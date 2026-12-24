@@ -14,12 +14,11 @@ use sim3x_avionics::suite::glide::LandingRunway;
 use sim3x_avionics::suite::radios::GUARD_KHZ;
 
 use super::super::View;
-use super::super::act::{Act, Popup};
+use super::super::act::Act;
 use super::super::forms::{self, Tile};
-use super::super::page::called;
+use super::super::page::{self, called};
 use super::super::style::{bold, compass};
 use super::super::symbols::{self, Ground};
-use super::options::chooser;
 
 /// The code of an aircraft in distress.
 const DISTRESS: u16 = 0o7700;
@@ -76,20 +75,11 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     }
     let (back, more) = foot.split_left(foot.w * 0.5);
     Tile::back().draw(ui, Rect::new(back.x, back.y, BACK_W, back.h));
-    let lists = checklists(view);
     let place = Rect::new(more.right() - LIST_W, more.y, LIST_W, more.h);
-    let there = !lists.is_empty();
-    let act = chooser("Emergency Checklist", lists);
-    ui.button(place, "Emergency\nChecklist", look.enabled(there), act);
-}
-
-/// The checklists for emergencies, each opening itself.
-fn checklists(view: &View<'_>) -> Vec<(String, Act)> {
-    let lists = view.suite.aircraft.checklists.iter().enumerate();
-    lists
-        .filter(|(_, list)| list.group == "Emergency")
-        .map(|(index, list)| (list.title.clone(), Act::Instead(Popup::Checklist(index))))
-        .collect()
+    let lists = page::emergency_checklists(&view.suite.checks);
+    let look = look.enabled(lists.is_some());
+    let act = lists.unwrap_or(Act::Nothing);
+    ui.button(place, "Emergency\nChecklist", look, act);
 }
 
 /// The airport to glide to, its runway and its wind.

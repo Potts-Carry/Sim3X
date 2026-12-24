@@ -119,7 +119,7 @@ pub struct Suite {
     pub settings: Settings,
     /// The load.
     pub load: Load,
-    /// What of the checklists is ticked, and the file of them on the memory card.
+    /// The checklists of the memory card, and what of them is ticked.
     pub checks: Checks,
     /// The nearest airport.
     pub nearest_airport: Option<NavPoint>,
@@ -163,7 +163,7 @@ impl Suite {
             receiver: Receiver::default(),
             settings: Settings::default(),
             load: Load::new(&aircraft.mass),
-            checks: Checks::new(&aircraft.checklists),
+            checks: Checks::default(),
             nearest_airport: None,
             glide: Glide::default(),
             emergency_glide: EmergencyGlide::default(),

@@ -10,7 +10,7 @@ use sim3x_avionics::suite::settings::{AlarmSetup, NextWaypointAlarm, Side};
 use sim_glass::pt;
 
 use super::super::bezel::set_display;
-use super::super::checklists::{OURS, insert};
+use super::super::checklists::{file, insert, ours};
 use super::super::crew::Crew;
 use super::{Shot, map_setup};
 use crate::unit::Key;
@@ -116,7 +116,10 @@ pub(super) const SHOTS: &[Shot] = &[
     ("41-menu-traffic", |crew| menu_of(crew, Page::Traffic)),
     ("41-menu-info", |crew| menu_of(crew, Page::Info)),
     ("41-menu-engine", |crew| menu_of(crew, Page::Engine)),
-    ("41-menu-checklists", |crew| menu_of(crew, Page::Checklists)),
+    ("41-menu-checklists", |crew| {
+        insert(crew, file(&ours()));
+        menu_of(crew, Page::Checklists);
+    }),
     ("42-setup-menu", |crew| crew.open(Popup::SetupMenu)),
     ("42-setup-data-bar", |crew| setup(crew, Setup::DataBar)),
     ("42-setup-display", |crew| setup(crew, Setup::Display)),
@@ -294,15 +297,6 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("47-screen-cleaning-right", |crew| {
         tool(crew, Tool::Cleaning { right: true });
-    }),
-    ("47-checklist", |crew| crew.open(Popup::Checklist(0))),
-    ("47-checklist-note", |crew| {
-        insert(crew, Some(OURS));
-        crew.open(Popup::Checklist(0));
-    }),
-    ("47-checklist-warning", |crew| {
-        insert(crew, Some(OURS));
-        crew.open(Popup::Checklist(1));
     }),
     ("47-fuel-remaining", |crew| {
         keypad(crew, Entry::Number(NumberFor::FuelRemaining));

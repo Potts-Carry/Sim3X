@@ -431,12 +431,14 @@ pub(crate) fn main_pages(suite: &Suite) -> Vec<Page> {
         Page::Terrain,
         Page::Traffic,
         Page::Info,
+        Page::Checklists,
         Page::Engine,
     ];
-    pages.retain(|page| *page != Page::Traffic || suite.settings.hazards.traffic.page);
-    if suite.settings.display.checklist_page && !suite.checklists().is_empty() {
-        pages.push(Page::Checklists);
-    }
+    pages.retain(|page| match page {
+        Page::Traffic => suite.settings.hazards.traffic.page,
+        Page::Checklists => suite.settings.display.checklist_page && suite.checks.has_file(),
+        _ => true,
+    });
     pages
 }
 

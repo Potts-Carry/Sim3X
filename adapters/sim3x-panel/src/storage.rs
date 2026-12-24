@@ -1,8 +1,8 @@
 //! What the unit keeps on the disk of whoever hosts it: its own memory, and a folder that
 //! stands for the card in its slot.
 //!
-//! The card holds flight plans and waypoints, which come and go with the crew's hands, the
-//! data of each flight, pictures of the screen, and databases to be installed.
+//! The card holds flight plans, waypoints and checklists, which come and go with the crew's
+//! hands, the data of each flight, pictures of the screen, and databases to be installed.
 
 mod card;
 mod checklists;
@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::checklists::ChecklistFault;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::suite::memory::Memory;
 use tracing::{info, warn};
@@ -53,6 +54,14 @@ pub enum StorageError {
         /// Why.
         #[source]
         source: serde_json::Error,
+    },
+    /// The checklists of the aircraft are none that a file can hold.
+    #[error("no checklists at {}: {}", path.display(), fault.message())]
+    Checklists {
+        /// Where they were to be.
+        path: PathBuf,
+        /// Why.
+        fault: ChecklistFault,
     },
     /// The data of the flight is not logged.
     #[error("flight data is not logged")]
@@ -106,13 +115,18 @@ pub struct Storage {
 impl Storage {
     /// Keeps everything in `folder`, which is made if there is none: the memory in a file,
     /// the card in the folder `card`, and what is installed from it in the folder `databases`.
+    /// A card that is made here is given the checklists of the aircraft.
     ///
     /// # Errors
     ///
     /// When there is no such folder and it cannot be made.
     pub fn open_blocking(folder: &Path) -> Result<Self, StorageError> {
         let card = folder.join("card");
-        std::fs::create_dir_all(&card).map_err(at(&card))?;
+        std::fs::create_dir_all(folder).map_err(at(folder))?;
+        let new = match std::fs::create_dir(&card) {
+            Err(error) if error.kind() == ErrorKind::AlreadyExists && card.is_dir() => false,
+            made => made.map(|()| true).map_err(at(&card))?,
+        };
         Ok(Self {
             memory: folder.join("memory.json"),
             kept: None,
@@ -121,7 +135,7 @@ impl Storage {
             looked: None,
             data_log: Some(DataLog::new(card.join("data_log"))),
             pictures: card.join("screenshots"),
-            checklists: ChecklistFile::on(&card),
+            checklists: ChecklistFile::on(card.clone(), new),
             databases: Databases::new(card.clone()),
             installed: folder.join("databases"),
             card: Card::new(card),
@@ -205,7 +219,7 @@ impl Storage {
     pub fn card_blocking(&mut self, suite: &Suite) -> Option<Command> {
         let card = &mut self.card;
         let files = card.step_blocking(&suite.fms.card, || suite.fms.card_text());
-        let files = files.or_else(|| self.checklists.step_blocking(&suite.checks));
+        let files = files.or_else(|| self.checklists.step_blocking(suite));
         files.or_else(|| {
             let databases = self.databases.step_blocking(&suite.updates);
             databases.map(Command::Databases)

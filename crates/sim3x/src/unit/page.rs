@@ -35,6 +35,7 @@ pub(crate) use chart_frame::{
     Framing, cross_failed, frame, frame_keys, ground, looking_at, night, scale, scale_nm,
     zoom_buttons,
 };
+pub(crate) use checklists::{emergency as emergency_checklists, outlined};
 pub(crate) use engine::cylinders;
 pub(crate) use features::{pointed, waypoints_at};
 #[cfg(test)]
@@ -116,7 +117,7 @@ pub(crate) fn menu(view: &View<'_>) -> Vec<Row> {
         Page::Traffic => traffic::menu(view),
         Page::Info => info::menu(view),
         Page::Engine => engine::menu(view),
-        Page::Checklists => checklists::menu(),
+        Page::Checklists => checklists::menu(view),
         Page::Nearest(nearest) => nearest::menu(view, nearest),
     }
 }

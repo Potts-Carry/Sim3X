@@ -9,6 +9,7 @@ use sim_glass::Rect;
 
 use sim3x_avionics::Command;
 use sim3x_avionics::calendar::Date;
+use sim3x_avionics::checklists::ListAt;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{Airspace, NavPoint, PointKind, ProcedureKind};
 use sim3x_avionics::suite::fms::PlanEdit;
@@ -188,6 +189,8 @@ pub(crate) enum ListId {
     MapTabs,
     /// What stands under the one in front.
     MapSettings,
+    /// The lines of a checklist.
+    Checklist(ListAt),
 }
 
 impl ListId {
@@ -328,7 +331,6 @@ pub(crate) enum Popup {
         airport: String,
         key: String,
     },
-    Checklist(usize),
     LeanAssist,
     Hazard(HazardWindow),
     Find(PointFor),
