@@ -78,6 +78,14 @@ fn at(path: &Path) -> impl FnOnce(std::io::Error) -> StorageError + use<> {
     move |source| StorageError::Disk { path, source }
 }
 
+/// Makes `folder` on the card if there is none, and never the card itself.
+fn folder_blocking(folder: &Path) -> std::io::Result<()> {
+    match std::fs::create_dir(folder) {
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+        made => made,
+    }
+}
+
 /// Tells of what went wrong, with what lies behind it.
 fn regret(error: &StorageError, lost: &'static str) {
     let error = error as &dyn std::error::Error;
@@ -97,8 +105,7 @@ pub struct Storage {
     databases: Databases,
     /// The folder of the databases that were installed from the card.
     installed: PathBuf,
-    /// None once it cannot be written.
-    data_log: Option<DataLog>,
+    data_log: DataLog,
     pictures: PathBuf,
 }
 
@@ -117,7 +124,7 @@ impl Storage {
             kept: None,
             full: false,
             looked: None,
-            data_log: Some(DataLog::new(card.join("data_log"))),
+            data_log: DataLog::new(&card),
             pictures: card.join("screenshots"),
             checklists: ChecklistFile::on(&card),
             databases: Databases::new(card.clone()),
@@ -181,11 +188,8 @@ impl Storage {
     /// Goes on with the card, the log and the memory for avionics that have power, once for
     /// every frame. What it returns is for them to do.
     pub fn step_blocking(&mut self, suite: &Suite) -> Option<Command> {
-        if let Some(log) = &mut self.data_log
-            && let Err(error) = log.step_blocking(suite)
-        {
-            regret(&error.into(), "flight data is no longer logged");
-            self.data_log = None;
+        if let Err(error) = self.data_log.step_blocking(suite) {
+            regret(&error.into(), "flight data is not logged to this card");
         }
         let since = self.looked.map(|looked| looked.elapsed());
         if since.is_none_or(|since| since > KEPT_EVERY) {

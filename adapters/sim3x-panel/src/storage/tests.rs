@@ -139,7 +139,6 @@ fn a_plan_goes_from_one_aircraft_to_another_on_the_card() {
 fn a_card_that_is_pulled_out_is_gone_from_the_pages() {
     let folder = tempfile::tempdir().unwrap();
     let mut unit = Unit::on(folder.path());
-    unit.storage.data_log = None;
     unit.go_on();
     assert!(unit.flier.suite.fms.card.files.is_some());
     std::fs::remove_dir_all(folder.path().join("card")).unwrap();
