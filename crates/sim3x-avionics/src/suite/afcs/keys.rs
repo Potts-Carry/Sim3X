@@ -100,14 +100,19 @@ impl Afcs {
             AfcsKey::Disconnect if self.engaged || self.yaw_damper => self.disconnect_by_hand(),
             AfcsKey::Disconnect | AfcsKey::Acknowledge => self.acknowledge(),
             _ => {
+                // A key that answers an alert has done something, even where it can do no more:
+                // that of a mode that lost its source, and the autopilot's own after it was
+                // disconnected.
+                let answers = self.answer_loss(key);
                 let alerted = self.disconnect.is_some() || self.yaw_disconnect.is_some();
                 let done = self.press_with_attitude(key, situation);
-                // The autopilot's key pressed again silences the alert of its disconnection
-                // even while the autopilot cannot come back.
-                if key != AfcsKey::Autopilot || done.is_ok() || !alerted {
+                let silences = key == AfcsKey::Autopilot && alerted && done.is_err();
+                if silences {
+                    self.acknowledge();
+                }
+                if !answers && !silences {
                     return done;
                 }
-                self.acknowledge();
             }
         }
         Ok(())
@@ -136,8 +141,8 @@ impl Afcs {
             }
             AfcsKey::Level => self.level(situation, &state)?,
             AfcsKey::TakeoffGoAround => self.takeoff_go_around(situation, &state),
-            AfcsKey::Heading => self.toggle_lateral(Lateral::Heading, situation, &state),
-            AfcsKey::Track => self.toggle_lateral(Lateral::Track, situation, &state),
+            AfcsKey::Heading => self.toggle_lateral(Lateral::Heading, situation, &state)?,
+            AfcsKey::Track => self.toggle_lateral(Lateral::Track, situation, &state)?,
             AfcsKey::Nav => self.navigate(situation, &state)?,
             AfcsKey::Approach => self.approach(situation, &state)?,
             AfcsKey::Altitude => self.toggle_vertical(Vertical::Altitude, &state),
@@ -222,15 +227,28 @@ impl Afcs {
         Ok(())
     }
 
-    fn toggle_lateral(&mut self, mode: Lateral, situation: &Situation<'_>, state: &State) {
-        self.turn_on(state);
+    fn toggle_lateral(
+        &mut self,
+        mode: Lateral,
+        situation: &Situation<'_>,
+        state: &State,
+    ) -> Result<(), Refusal> {
         let chosen = if self.lateral == mode {
             Lateral::Roll
         } else {
             mode
         };
+        match chosen {
+            Lateral::Heading if state.heading_deg.is_none() => {
+                return Err(Refusal::AttitudeOrAirDataInvalid);
+            }
+            Lateral::Track if state.track_deg.is_none() => return Err(Refusal::NoPosition),
+            _ => {}
+        }
+        self.turn_on(state);
         self.select_lateral(chosen, state);
         self.leave_paths(situation, state);
+        Ok(())
     }
 
     fn toggle_vertical(&mut self, mode: Vertical, state: &State) {
@@ -266,7 +284,6 @@ impl Afcs {
     }
 
     fn navigate(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
-        self.flashing.lost_lateral = None;
         // The first press gives up the path of the approach and keeps its course.
         if self.on_approach_path() {
             self.leave_approach_path(state);
@@ -292,6 +309,7 @@ impl Afcs {
         }
         let mode = Self::lateral_for_source(situation, state).ok_or(Refusal::NoGuidance)?;
         self.turn_on(state);
+        self.flashing.lost_lateral = None;
         self.lateral_armed = Some(mode);
         self.capture_at_key(situation, state);
         Ok(())

@@ -352,6 +352,36 @@ fn a_descent_far_off_its_path_is_given_up_when_too_fast() {
     assert_eq!(status_box(&flier), "AP | GPS | VNAV! PIT [ALTV] [VNAV]");
 }
 
+#[test]
+fn the_key_of_a_lost_descent_ends_its_flashing() {
+    check(&[
+        row(
+            "while the descent waits to be met again",
+            303,
+            descending,
+            |f| {
+                f.send(Command::Select(Select::Baro(30.22)));
+                f.tas_kt = 175.0;
+                f.fly(0.2);
+                assert_eq!(status_box(f), "AP | GPS | VNAV! PIT [ALTV] [VNAV]");
+                press(f, &[AfcsKey::VerticalNav]);
+            },
+            "AP | GPS | PIT [ALTS]",
+        ),
+        row(
+            "while there is no descent any more",
+            303,
+            descending,
+            |f| {
+                f.send(Command::Vnav(VnavCommand::Set(None)));
+                f.fly(0.1);
+                press(f, &[AfcsKey::VerticalNav]);
+            },
+            "AP | GPS | PIT [ALTS]",
+        ),
+    ]);
+}
+
 /// The director gives the descent up, whoever flies it. Only the protection from the speed is
 /// the autopilot's.
 #[test]

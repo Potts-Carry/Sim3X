@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::unit::Key;
+use sim3x_avionics::command::Command;
+use sim3x_avionics::demo::Flier;
 use sim3x_avionics::suite::afcs::{Lateral, Vertical};
 
 const NOW: Duration = Duration::from_secs(10);
@@ -218,7 +220,10 @@ fn the_light_of_a_mode_that_lost_its_source_flashes() {
         (None, Some(Vertical::Airspeed), AfcsKey::Airspeed),
         (None, Some(Vertical::VerticalSpeed), AfcsKey::VerticalSpeed),
         (None, Some(Vertical::Altitude), AfcsKey::Altitude),
+        (None, Some(Vertical::Level), AfcsKey::Level),
     ] {
+        let others = layout::MODE_KEYS.iter().map(|(other, _, _)| *other);
+        let others = others.filter(|other| *other != key && *other != AfcsKey::Director);
         let mut afcs = Afcs::default();
         afcs.director = true;
         assert!(!light(key, &afcs));
@@ -227,10 +232,32 @@ fn the_light_of_a_mode_that_lost_its_source_flashes() {
             afcs.flashing.lost_lateral = lateral.map(|mode| (mode, left_s));
             afcs.flashing.lost_vertical = vertical.map(|mode| (mode, left_s));
             seen[usize::from(light(key, &afcs))] = true;
-            assert!(!light(AfcsKey::Level, &afcs), "only its own");
+            let strays = others.clone().find(|other| light(*other, &afcs));
+            assert_eq!(strays, None, "only its own");
         }
         assert_eq!(seen, [true, true], "{key:?}");
     }
+}
+
+#[test]
+fn the_key_beside_a_flashing_light_puts_it_out_though_its_mode_has_nothing_to_follow() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    let shines = |flier: &mut Flier| {
+        (0..20).any(|_| {
+            flier.fly(0.1);
+            light(AfcsKey::Heading, &flier.suite.afcs)
+        })
+    };
+    flier.send(Command::Afcs(AfcsKey::Heading));
+    assert!(shines(&mut flier));
+    flier.fault = |sensed| {
+        if let Some(attitude) = &mut sensed.attitude {
+            attitude.heading_deg = None;
+        }
+    };
+    assert!(shines(&mut flier), "it flashes");
+    flier.send(Command::Afcs(AfcsKey::Heading));
+    assert!(!shines(&mut flier));
 }
 
 #[test]

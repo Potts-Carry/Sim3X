@@ -80,32 +80,18 @@ fn lit(key: AfcsKey, afcs: &Afcs) -> bool {
 
 /// How long the mode of a button still flashes because it lost its source, seconds.
 fn lost_for_s(key: AfcsKey, afcs: &Afcs) -> Option<f64> {
-    let of_lateral = |mode| match mode {
-        Lateral::Heading => Some(AfcsKey::Heading),
-        Lateral::Track => Some(AfcsKey::Track),
-        Lateral::Gps | Lateral::Vor | Lateral::Localizer | Lateral::BackCourse => {
-            Some(AfcsKey::Nav)
-        }
-        _ => None,
-    };
-    let of_vertical = |mode| match mode {
-        Vertical::Altitude => Some(AfcsKey::Altitude),
-        Vertical::VerticalSpeed => Some(AfcsKey::VerticalSpeed),
-        Vertical::Airspeed | Vertical::Glide => Some(AfcsKey::Airspeed),
-        Vertical::Profile => Some(AfcsKey::VerticalNav),
-        Vertical::Glidepath | Vertical::Glideslope => Some(AfcsKey::Approach),
-        _ => None,
-    };
-    let lateral = afcs.flashing.lost_lateral;
-    let vertical = afcs.flashing.lost_vertical;
-    lateral
-        .filter(|(mode, _)| of_lateral(*mode) == Some(key))
-        .map(|(_, left_s)| left_s)
-        .or_else(|| {
-            vertical
-                .filter(|(mode, _)| of_vertical(*mode) == Some(key))
-                .map(|(_, left_s)| left_s)
-        })
+    let flashing = &afcs.flashing;
+    let lateral = flashing
+        .lost_lateral
+        .map(|(mode, left_s)| (mode.key(), left_s));
+    let vertical = flashing
+        .lost_vertical
+        .map(|(mode, left_s)| (mode.key(), left_s));
+    let of_key = [lateral, vertical]
+        .into_iter()
+        .flatten()
+        .find(|(lost, _)| *lost == Some(key));
+    of_key.map(|(_, left_s)| left_s)
 }
 
 fn works(key: AfcsKey, afcs: &Afcs) -> bool {

@@ -179,6 +179,30 @@ fn a_failure_disconnects_the_autopilot() {
 }
 
 #[test]
+fn the_key_of_a_lost_vertical_mode_ends_its_flashing_without_air_data() {
+    for key in [
+        AfcsKey::Altitude,
+        AfcsKey::VerticalSpeed,
+        AfcsKey::Airspeed,
+        AfcsKey::Level,
+    ] {
+        let mut flier = cruise();
+        press(&mut flier, &[AfcsKey::Autopilot, key]);
+        flier.fly(0.1);
+        without_air_data(&mut flier);
+        press(&mut flier, &[AfcsKey::Acknowledge]);
+        let flashes = |flier: &Flier| flier.suite.afcs.flashing.lost_vertical.is_some();
+        assert!(flashes(&flier), "{key:?}");
+        press(&mut flier, &[AfcsKey::VerticalNav]);
+        assert!(flashes(&flier), "a key of another mode, dead too: {key:?}");
+        press(&mut flier, &[key]);
+        flier.fly(0.1);
+        assert!(!flashes(&flier), "{key:?}");
+        assert_eq!(flier.suite.afcs.vertical, Vertical::Pitch, "{key:?}");
+    }
+}
+
+#[test]
 fn without_an_attitude_there_is_no_director() {
     check(&[
         row(

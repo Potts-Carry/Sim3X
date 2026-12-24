@@ -196,7 +196,12 @@ const KEYS: &[Row] = &[
         }),
     ),
     // The lateral modes.
-    row(AfcsKey::Heading, 303, no_attitude, NO_DATA),
+    row(
+        AfcsKey::Heading,
+        303,
+        |m, f| no_attitude(m, f) || (!f.has(Heading) && m.lateral != Hdg),
+        NO_DATA,
+    ),
     row(
         AfcsKey::Heading,
         319,
@@ -212,6 +217,12 @@ const KEYS: &[Row] = &[
         296,
         |_, f| !f.has(TrackMode),
         Does::Refuses(Refusal::NotInstalled),
+    ),
+    row(
+        AfcsKey::Track,
+        303,
+        |m, f| !f.has(Track) && m.lateral != Trk,
+        Does::Refuses(Refusal::NoPosition),
     ),
     row(
         AfcsKey::Track,

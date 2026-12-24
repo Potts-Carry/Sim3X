@@ -11,7 +11,7 @@ use crate::suite::nav::{LocalizerSwitch, NavSource, SourceKind, VerticalKind};
 use crate::suite::vnav::VnavPath;
 
 use super::laws::State;
-use super::{Afcs, ArmedDescent, FLASH_S, Lateral, Situation, Vertical};
+use super::{Afcs, AfcsKey, ArmedDescent, FLASH_S, Lateral, Situation, Vertical};
 
 /// A descent is given up this far from its path while the aircraft is too fast, feet.
 const PROFILE_LOST_FT: f64 = 200.0;
@@ -146,6 +146,18 @@ impl Afcs {
         if lost == Vertical::Profile && state.air.is_some() && descent_ahead(situation) {
             self.descent_armed = Some(ArmedDescent::Crossing);
         }
+    }
+
+    /// Ends the flashing of the lost mode that `key` selects, and tells whether there was one.
+    pub(super) fn answer_loss(&mut self, key: AfcsKey) -> bool {
+        let flashing = &mut self.flashing;
+        let lateral = flashing
+            .lost_lateral
+            .take_if(|(mode, _)| mode.key() == Some(key));
+        let vertical = flashing
+            .lost_vertical
+            .take_if(|(mode, _)| mode.key() == Some(key));
+        lateral.is_some() || vertical.is_some()
     }
 
     /// The vertical mode has the lateral mode it is flown with.
