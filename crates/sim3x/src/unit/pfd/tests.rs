@@ -6,6 +6,7 @@ mod published;
 use sim_glass::{Rect, Theme};
 
 use sim3x_avionics::Command;
+use sim3x_avionics::aircraft::LoadDial;
 use sim3x_avionics::command::{NavCommand, RadioCommand, Select, TunerId, VnavCommand};
 use sim3x_avionics::demo::{FIELD, Flier, LOCALIZER_KHZ, VOR_KHZ};
 use sim3x_avionics::earth::FEET_PER_NM;
@@ -15,6 +16,7 @@ use sim3x_avionics::suite::vnav::VnavProfile;
 
 use super::Layout;
 use super::eye::Eye;
+use super::gmeter;
 use super::incidence::steps;
 use super::pathways::{Gate, gates};
 use super::roll::limit_deg;
@@ -282,6 +284,54 @@ fn the_roll_bars_move_in_while_the_protection_pushes() {
     flier.roll_deg = on + 5.0;
     flier.fly(1.0);
     assert_eq!(limit_deg(&flier.suite), (off, true));
+}
+
+/// Two dials as the documents have them: one with 72 degrees for a g, one with 36.
+#[test]
+fn the_ends_of_the_scale_of_loads_are_as_far_apart_as_two_figures() {
+    let turned = |scale_g, g| {
+        let dial = LoadDial {
+            scale_g,
+            red_g: None,
+            yellow_g: None,
+        };
+        gmeter::angle(&dial, g).to_degrees()
+    };
+    for (scale_g, g, degrees) in [
+        ([-1.0, 3.0], 1.0, -90.0),
+        ([-1.0, 3.0], 3.0, 54.0),
+        ([-3.0, 6.0], 1.0, -90.0),
+        ([-3.0, 6.0], 6.0, 90.0),
+        ([-3.0, 6.0], -3.0, -234.0),
+        ([-3.0, 6.0], 9.0, 90.0),
+    ] {
+        assert!(
+            (turned(scale_g, g) - degrees).abs() < 0.01,
+            "{g} of {scale_g:?}"
+        );
+    }
+}
+
+#[test]
+fn the_lines_of_the_installation_colour_the_scale_of_loads() {
+    let bands = |red_g, yellow_g| {
+        let scale_g = [-3.0, 6.0];
+        gmeter::bands(&LoadDial {
+            scale_g,
+            red_g,
+            yellow_g,
+        })
+    };
+    let [green, yellow, red] = [Theme::GREEN, Theme::YELLOW, Theme::RED];
+    assert!(bands(None, None).is_empty());
+    let narrow = [([-3.0, -1.5], red), ([-1.5, 3.8], green), ([3.8, 6.0], red)];
+    assert_eq!(bands(Some([-1.5, 3.8]), None), narrow);
+    let to_the_ends = [
+        ([-3.0, -1.0], yellow),
+        ([-1.0, 4.4], green),
+        ([4.4, 6.0], yellow),
+    ];
+    assert_eq!(bands(Some([-3.0, 6.0]), Some([-1.0, 4.4])), to_the_ends);
 }
 
 #[test]

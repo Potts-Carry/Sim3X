@@ -75,6 +75,8 @@ pub(in crate::suite) struct State {
 #[derive(Debug, Clone, Copy)]
 pub(in crate::suite) struct AirState {
     pub(super) ias_kt: f64,
+    /// The same to a whole number of what the pilot reads it in.
+    pub(super) whole_ias_kt: f64,
     /// The true airspeed, or the indicated one while that is not known.
     pub(super) tas_kt: f64,
     pub(super) accel_kt_s: f64,
@@ -300,7 +302,11 @@ impl Afcs {
             Lateral::Heading | Lateral::Track => {
                 (selections.heading_turn_deg * BANK_PER_DEG).clamp(-standard, standard)
             }
-            Lateral::Gps => self.follow_plan(situation, state, standard),
+            Lateral::Gps => {
+                // Height is lost with every second on the way round to the airport.
+                let gliding = self.vertical == Vertical::Glide;
+                follow_plan(situation, state, gliding).unwrap_or(0.0)
+            }
             Lateral::Vor => course_bank(state, cdi.course_deg, cdi.across_nm.unwrap_or(0.0))
                 .clamp(-standard, standard),
             Lateral::Localizer => self.laws.along_beam(state, front, known, standard, dt_s),
@@ -314,31 +320,6 @@ impl Afcs {
             }
             Lateral::Level | Lateral::Takeoff | Lateral::GoAround => 0.0,
         }
-    }
-
-    fn follow_plan(&self, situation: &Situation<'_>, state: &State, standard: f64) -> f64 {
-        let Some(guidance) = situation.fms.guidance else {
-            return 0.0;
-        };
-        if let Some(heading) = guidance.heading {
-            let to_deg = wrap_360(heading.deg - situation.variation_deg);
-            let turn = state
-                .heading_deg
-                .map(|now| turn_deg(now, to_deg, heading.turn));
-            return (turn.unwrap_or(0.0) * BANK_PER_DEG).clamp(-standard, standard);
-        }
-        let followed = Followed {
-            source: situation.fms.source,
-            on_approach: guidance.phase == FlightPhase::Approach,
-            tas_kt: state.air.map_or(state.speed_kt(), |air| air.tas_kt),
-        };
-        // Height is lost with every second on the way round to the airport.
-        let limit = if self.vertical == Vertical::Glide {
-            situation.limits.bank_deg
-        } else {
-            plan_bank_deg(followed, situation.limits)
-        };
-        plan_bank(situation, state, &guidance).clamp(-limit, limit)
     }
 
     fn pitch(&self, situation: &Situation<'_>, state: &State) -> f64 {
@@ -382,6 +363,31 @@ impl Afcs {
     }
 }
 
+/// Bank that follows the plan while it gives guidance, as steep as the aircraft may when
+/// `hurried`.
+fn follow_plan(situation: &Situation<'_>, state: &State, hurried: bool) -> Option<f64> {
+    let guidance = situation.fms.guidance?;
+    if let Some(heading) = guidance.heading {
+        let to_deg = wrap_360(heading.deg - situation.variation_deg);
+        let turn = state
+            .heading_deg
+            .map(|now| turn_deg(now, to_deg, heading.turn));
+        let standard = state.standard_rate_deg();
+        return Some((turn.unwrap_or(0.0) * BANK_PER_DEG).clamp(-standard, standard));
+    }
+    let followed = Followed {
+        source: situation.fms.source,
+        on_approach: guidance.phase == FlightPhase::Approach,
+        tas_kt: state.air.map_or(state.speed_kt(), |air| air.tas_kt),
+    };
+    let limit = if hurried {
+        situation.limits.bank_deg
+    } else {
+        plan_bank_deg(followed, situation.limits)
+    };
+    Some(plan_bank(situation, state, &guidance).clamp(-limit, limit))
+}
+
 /// Bank that follows the line of the plan: that of its bend, and what brings the aircraft
 /// back to it.
 fn plan_bank(situation: &Situation<'_>, state: &State, guidance: &GpsGuidance) -> f64 {
@@ -402,6 +408,13 @@ fn turn_deg(now: f64, to_deg: f64, side: Option<Side>) -> f64 {
         Some(Side::Left) if nearest > NEARLY_ROUND_DEG => nearest - 360.0,
         _ => nearest,
     }
+}
+
+/// The error in heading, degrees, that asks an autopilot flying a heading for the bank that
+/// follows the plan.
+pub(in crate::suite) fn plan_turn_deg(situation: &Situation<'_>) -> Option<f64> {
+    let state = situation.state()?;
+    follow_plan(situation, &state, false).map(|bank_deg| bank_deg / BANK_PER_DEG)
 }
 
 /// Bank that closes on and then follows a magnetic course the aircraft is `across_nm` to

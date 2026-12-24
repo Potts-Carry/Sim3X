@@ -1,6 +1,5 @@
 //! How far the aircraft can glide, and the best airport it can reach.
 
-use alloc::string::String;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 use libm::{cos, sin, sqrt};
@@ -8,13 +7,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::aircraft::{Aircraft, GlideLimits};
 use crate::earth::{FEET_PER_NM, LatLon, wrap_180};
-use crate::navdata::{
-    Airport, NavDb, NavPoint, Obstacle, Runway, RunwayEnd, RunwaySurface, Site, Surface, Usage,
-};
+use crate::navdata::{NavDb, NavPoint, Obstacle, Usage};
 use crate::sensed::Metar;
 
 use super::flight::Wind;
+use landing::{Merit, into_wind, is_seen, longest, reported_wind, unsurveyed};
 
+pub use landing::LandingRunway;
+
+mod landing;
 mod named;
 #[cfg(test)]
 mod tests;
@@ -28,11 +29,6 @@ const FARTHEST_NM: f64 = 60.0;
 /// An identifier that leads to an airport farther away than this, nautical miles, belongs to
 /// another one too: its frequencies and runways would be the wrong ones.
 const SAME_AIRPORT_NM: f64 = 5.0;
-/// Height over the airport that leaves room for a circuit, feet.
-const AMPLE_FT: f64 = 1_000.0;
-/// The least ceiling, feet, and visibility, statute miles, of marginal visual flight.
-const MARGINAL_CEILING_FT: f64 = 1_000.0;
-const MARGINAL_SM: f64 = 3.0;
 /// How fast the aircraft is turned toward the airport, degrees a second.
 const TURN_DEG_S: f64 = 3.0;
 
@@ -45,22 +41,6 @@ pub struct Glide {
     pub best: Option<NavPoint>,
     /// The runway to land on there.
     pub runway: Option<LandingRunway>,
-}
-
-/// The runway of an airport that a glide is to end on. Of some airports the database has no
-/// more than its length.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LandingRunway {
-    /// The designator of the end that lies into the wind.
-    pub ident: Option<String>,
-    /// The designators of both ends, `09-27`.
-    pub ends: Option<String>,
-    /// Length, feet.
-    pub length_ft: f64,
-    /// Width, feet.
-    pub width_ft: Option<f64>,
-    /// Whether it is paved.
-    pub hard: Option<bool>,
 }
 
 /// Where a glide starts.
@@ -98,6 +78,8 @@ impl Performance {
 pub(super) struct Known<'a> {
     pub(super) glides: Performance,
     pub(super) limits: GlideLimits,
+    /// It is night.
+    pub(super) dark: bool,
     pub(super) db: &'a dyn NavDb,
     pub(super) reports: &'a [Metar],
 }
@@ -255,6 +237,8 @@ impl<'a> Reach<'a> {
         let farthest = self.nm.iter().copied().fold(0.0, f64::max) + STEP_NM;
         let airports = self.known.db.landings_within(self.start.at, farthest);
         let landings = airports.into_iter().filter_map(|point| self.landing(point));
+        let paved_only = self.known.limits.paved_only;
+        let landings = landings.filter(|(merit, _, _)| merit.hard || !paved_only);
         // Of two that are alike the nearer one, which comes first.
         let best = landings.reduce(|best, next| match next.0.against(&best.0) {
             Ordering::Greater => next,
@@ -287,6 +271,7 @@ impl<'a> Reach<'a> {
             db,
             reports,
             limits,
+            dark,
             ..
         } = self.known;
         let airport = db.airport(&point.ident)?;
@@ -300,9 +285,11 @@ impl<'a> Reach<'a> {
             None => unsurveyed(&airport, db.surface(&point.ident), above)?,
         };
         let gusts = report.and_then(|report| report.gust_kt);
+        let seen = report.is_none_or(is_seen);
         let merit = Merit {
             public: airport.usage != Usage::Private,
-            seen: report.is_none_or(is_seen),
+            seen,
+            lit: merit.lit || (seen && !dark),
             long: limits
                 .least_runway_ft
                 .is_none_or(|ft| merit.length_ft >= ft),
@@ -321,155 +308,5 @@ impl<'a> Reach<'a> {
         let ways = (0..DIRECTIONS).zip(&self.nm);
         let way = ways.min_by(|a, b| apart(a.0).total_cmp(&apart(b.0)));
         way.map_or(0.0, |(_, nm)| *nm)
-    }
-}
-
-/// Whether a field with this report can be found by looking out: neither the ceiling nor
-/// the visibility is below those of marginal visual flight.
-fn is_seen(report: &Metar) -> bool {
-    report.ceiling_ft.is_none_or(|ft| ft >= MARGINAL_CEILING_FT)
-        && report.visibility_sm.is_none_or(|sm| sm >= MARGINAL_SM)
-}
-
-/// The wind on the ground, unless it blows from anywhere.
-fn reported_wind(report: &Metar) -> Option<Wind> {
-    let toward = (report.wind_deg? + 180.0).to_radians();
-    Some(Wind {
-        toward_north_kt: report.wind_kt * cos(toward),
-        toward_east_kt: report.wind_kt * sin(toward),
-    })
-}
-
-/// The longest paved runway, or the longest of all where none is; none where an aeroplane
-/// on wheels does not land.
-fn longest(airport: &Airport) -> Option<&Runway> {
-    let runways = airport.runways.iter();
-    let firm = runways
-        .filter(|runway| airport.site == Site::Land && runway.surface != RunwaySurface::Water);
-    firm.max_by(|a, b| {
-        let paved = a.surface.is_hard().cmp(&b.surface.is_hard());
-        paved.then(a.length_ft.total_cmp(&b.length_ft))
-    })
-}
-
-/// The landing at an airport of whose runways the database has nothing but the greatest
-/// length and perhaps the `surface`.
-fn unsurveyed(
-    airport: &Airport,
-    surface: Surface,
-    above_ft: f64,
-) -> Option<(Merit, LandingRunway)> {
-    let on_wheels = airport.site == Site::Land && airport.runways.is_empty();
-    let length_ft = airport.point.longest_runway_ft.filter(|_| on_wheels)?;
-    let merit = Merit {
-        surveyed: false,
-        seen: true,
-        public: true,
-        long: true,
-        calm: true,
-        ample: above_ft >= AMPLE_FT,
-        hard: surface == Surface::Hard,
-        length_ft,
-        head_wind_kt: 0.0,
-    };
-    let runway = LandingRunway {
-        ident: None,
-        ends: None,
-        length_ft,
-        width_ft: None,
-        // That no pavement is on record does not say that there is none.
-        hard: (surface == Surface::Hard).then_some(true),
-    };
-    Some((merit, runway))
-}
-
-/// How much of `wind` blows against an aircraft that lands on `end`, knots.
-fn head_wind_kt(end: &RunwayEnd, wind: Option<Wind>) -> f64 {
-    wind.map_or(0.0, |wind| {
-        cos(wrap_180(end.course_deg - wind.from_deg()).to_radians()) * wind.speed_kt()
-    })
-}
-
-/// `runway` toward the end that lies into the wind.
-fn into_wind(runway: &Runway, wind: Option<Wind>) -> LandingRunway {
-    let [first, second] = &runway.ends;
-    let end = if head_wind_kt(second, wind) > head_wind_kt(first, wind) {
-        second
-    } else {
-        first
-    };
-    LandingRunway {
-        ident: Some(end.ident.clone()),
-        ends: Some(
-            runway
-                .ends
-                .each_ref()
-                .map(|end| end.ident.as_str())
-                .join("-"),
-        ),
-        length_ft: runway.length_ft,
-        width_ft: Some(runway.width_ft),
-        hard: Some(runway.surface.is_hard()),
-    }
-}
-
-/// What speaks for an airport, what counts most first. The guide of the navigator names what
-/// puts an airport before or behind the others, but no order; this one is a reading. The
-/// weather stands before the owner: without an engine nothing guides the aircraft down
-/// through a cloud, so a private strip that can be seen beats a public field that cannot.
-#[derive(Debug, Clone, Copy)]
-struct Merit {
-    /// The database has its runways. A field of which only a length is known is for where
-    /// there is nothing else.
-    surveyed: bool,
-    /// No report says that it lies in instrument weather.
-    seen: bool,
-    /// Not only its owner may use it.
-    public: bool,
-    /// The runway to land on is no shorter than the aircraft is configured to want.
-    long: bool,
-    /// Nor is a gust reported that is stronger.
-    calm: bool,
-    /// The aircraft arrives with height for a circuit.
-    ample: bool,
-    /// That runway is paved.
-    hard: bool,
-    length_ft: f64,
-    /// How far it points into the wind, knots of head wind.
-    head_wind_kt: f64,
-}
-
-impl Merit {
-    fn of(runway: &Runway, above_ft: f64, wind: Option<Wind>) -> Self {
-        let ends = runway.ends.iter().map(|end| head_wind_kt(end, wind));
-        Self {
-            surveyed: true,
-            seen: true,
-            public: true,
-            long: true,
-            calm: true,
-            ample: above_ft >= AMPLE_FT,
-            hard: runway.surface.is_hard(),
-            length_ft: runway.length_ft,
-            head_wind_kt: ends.fold(0.0, f64::max),
-        }
-    }
-
-    fn against(&self, other: &Self) -> Ordering {
-        let marks = |merit: &Self| {
-            [
-                merit.surveyed,
-                merit.seen,
-                merit.public,
-                merit.long,
-                merit.calm,
-                merit.ample,
-                merit.hard,
-            ]
-        };
-        marks(self)
-            .cmp(&marks(other))
-            .then(self.length_ft.total_cmp(&other.length_ft))
-            .then(self.head_wind_kt.total_cmp(&other.head_wind_kt))
     }
 }

@@ -17,7 +17,7 @@ use crate::error::NavDataError;
 
 pub use legs::LegProblem;
 pub(crate) use legs::{PublishedLeg, PublishedLegs};
-pub(crate) use levels::ServiceLevels;
+pub(crate) use levels::{ServiceLevels, columns};
 pub(crate) use steps::Step;
 
 /// The pack's codes for what a stretch of a procedure is.

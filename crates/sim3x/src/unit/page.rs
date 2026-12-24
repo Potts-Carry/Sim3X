@@ -35,7 +35,7 @@ pub(crate) use chart_frame::{
     Framing, cross_failed, frame, frame_keys, ground, looking_at, night, scale, scale_nm,
     zoom_buttons,
 };
-pub(crate) use engine::cylinders;
+pub(crate) use engine::temperatures;
 pub(crate) use features::{pointed, waypoints_at};
 #[cfg(test)]
 pub(crate) use layers::Bands;

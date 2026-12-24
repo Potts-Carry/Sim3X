@@ -12,7 +12,6 @@ use std::collections::HashMap;
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{LatLon, wrap_180};
 use sim3x_avionics::navdata::{NavPoint, PointKind};
-use sim3x_avionics::suite::fms::Navigation;
 use sim3x_avionics::suite::settings::{DisplaySetup, Inset, Side, StartupPage};
 
 use super::act::{ListId, Nearest, Page, PointFor, Popup, Tabs};
@@ -21,7 +20,6 @@ use super::draft::Draft;
 use super::host::Host;
 use super::level::VolumeWatch;
 use super::notice::Advised;
-use super::planning::Worked;
 
 pub(crate) use beside::Beside;
 pub(crate) use chart::{ChartAct, ChartLook, Extent};
@@ -162,6 +160,15 @@ impl State {
         }
     }
 
+    /// Begins anew, as when power comes on. What the host draws stays as it is.
+    pub(crate) fn restart(&mut self) {
+        *self = Self {
+            terrain: self.terrain,
+            charts_drawn: self.charts_drawn,
+            ..Self::new()
+        };
+    }
+
     /// Follows what the avionics did since the last frame.
     pub(crate) fn follow(&mut self, suite: &Suite, now_s: f64) {
         if std::mem::take(&mut self.passing) && self.starting {
@@ -186,19 +193,6 @@ impl State {
         self.traffic_since_s = traffic.map(|_| self.traffic_since_s.unwrap_or(now_s));
         let window = self.starting || !self.popups.is_empty();
         self.advised = Advised::follow(self.advised, suite, window, now_s);
-    }
-
-    /// The list of the flight plan shows the active leg as the page comes up and as the leg
-    /// changes. In between it stays where the pilot draws it.
-    fn follow_plan(&mut self, suite: &Suite) {
-        let on_page = self.split && self.page == Page::Plan;
-        let leg = Worked::Active.flown(suite).filter(|_| on_page);
-        let leg = leg.and_then(Navigation::active_index);
-        if leg != self.plan_leg {
-            self.plan_leg = leg;
-            let up = leg.map_or(0.0, |leg| super::page::plan_drawn_up(suite, leg));
-            self.scrolls.insert(ListId::Page, up);
-        }
     }
 
     /// The heading comes up on the compass arc with the map, and again after a turn.

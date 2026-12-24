@@ -52,6 +52,9 @@ pub enum Select {
     Minimums(Option<f64>),
     /// Forgets the recorded accelerations.
     ResetG,
+    /// Whether an autopilot of another maker is turned along the plan in place of onto the
+    /// selected heading.
+    GpsSteering(bool),
 }
 
 /// Changes the navigation source or a pointer.
@@ -118,6 +121,24 @@ pub enum RadioCommand {
     User(UserFrequencyCommand),
     /// Works the link to the crew's own devices.
     Link(LinkCommand),
+}
+
+impl RadioCommand {
+    /// The radio it is for. A split is for the second one, without which there is none.
+    pub(crate) const fn radio(&self) -> Option<TunerId> {
+        match self {
+            Self::Swap(id)
+            | Self::Standby(id, _)
+            | Self::Active(id, _)
+            | Self::Monitor(id, _)
+            | Self::Volume(id, _)
+            | Self::Squelch(id, _)
+            | Self::Hear(id, _) => Some(*id),
+            Self::Microphone(n) => Some(TunerId::Com(*n)),
+            Self::Audio(AudioSwitch::Split) => Some(TunerId::Com(1)),
+            _ => None,
+        }
+    }
 }
 
 /// A switch of the audio panel.
@@ -248,9 +269,8 @@ pub enum Command {
     Load(LoadCommand),
     /// Whether what the unit remembers cannot be saved: the host that keeps it says so.
     MemoryFull(bool),
-    /// What the unit remembered cannot be read, and it starts as new: the host that kept it
-    /// says so, once.
-    MemoryLost,
     /// Installs databases from the memory card.
     Databases(DatabaseCommand),
+    /// Starts the display again: three of its keys pressed together.
+    RestartDisplay,
 }

@@ -93,7 +93,7 @@ fn the_engine_strip_opens_its_page_and_the_fuel_is_set_there() {
     assert!(crew.flier.suite.engine.lean.is_some());
     crew.tap(&Act::Tab(Tabs::Engine, 1));
     crew.tap(&Act::Send(Command::Engine(EngineCommand::ResetUsed)));
-    assert!(crew.flier.suite.engine.fuel_used_gal < 0.05);
+    assert!(crew.flier.suite.engine.fuel_used().unwrap() < 0.05);
 }
 
 #[test]

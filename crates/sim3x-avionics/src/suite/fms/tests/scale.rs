@@ -327,7 +327,7 @@ fn the_crew_makes_it_narrower_and_never_wider() {
     is_scaled(found, (angular(2.0), "LPV"));
     // It is kept without power, and the display's own receiver knows nothing of it.
     let kept = flier.suite.fms.memory(None);
-    assert_eq!(kept.widest, WidestScale::Approach);
+    assert_eq!(kept.widest, Some(WidestScale::Approach));
     let fitted = flier.suite.aircraft.navigators;
     let again = crate::suite::fms::Fms::remembering(fitted, kept);
     assert_eq!(again.navigator.widest, WidestScale::Approach);

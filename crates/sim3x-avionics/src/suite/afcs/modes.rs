@@ -194,7 +194,7 @@ impl Afcs {
             Vertical::VerticalSpeed => {
                 reference.vs_fpm = round(air.vs_fpm / 100.0) * 100.0;
             }
-            Vertical::Airspeed => reference.ias_kt = round(air.ias_kt),
+            Vertical::Airspeed => reference.ias_kt = air.whole_ias_kt,
             _ => {}
         }
     }

@@ -23,6 +23,8 @@ pub enum Refusal {
     NoVerticalProfile,
     /// The aircraft has no such radio.
     NoSuchRadio,
+    /// Nothing is heard from the unit that would have to do it.
+    UnitSilent,
     /// The radio does not cover the frequency, or it is not one of its channels.
     FrequencyOutOfRange,
     /// The code is not four digits from 0 to 7.
@@ -235,6 +237,7 @@ impl Refusal {
             Self::KeyInhibited
             | Self::NoReference
             | Self::NothingMeasured
+            | Self::UnitSilent
             | Self::NoSuchItem
             | Self::NotArmed => return None,
             Self::AttitudeOrAirDataInvalid => "Attitude or air data invalid",

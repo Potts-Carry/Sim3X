@@ -235,8 +235,7 @@ impl Deck {
     /// Takes the power from the avionics and gives it back, as for every new flight. They
     /// know what they do after any night in the hangar.
     fn restart(&mut self) {
-        let memory = self.suite.memory();
-        self.suite = Suite::remembering(c172s(REGISTRATION), memory);
+        self.suite = self.suite.restarted();
         self.sensing = Sensing::default();
         self.servos = Servos::default();
         self.uptime_s = 0.0;

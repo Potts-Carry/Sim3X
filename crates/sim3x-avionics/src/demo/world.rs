@@ -106,6 +106,8 @@ pub struct World {
     /// Where the height of the ground is not known: the middles of circles, and how far each
     /// reaches, nautical miles.
     pub uncharted: Vec<(LatLon, f64)>,
+    /// The altitudes published for squares of one degree, by their south-west corners.
+    pub grid: Vec<([i16; 2], f64)>,
 }
 
 impl Default for World {
@@ -127,6 +129,7 @@ impl Default for World {
             hilly: false,
             relief: None,
             uncharted: Vec::new(),
+            grid: country::grid(),
         }
     }
 }
@@ -359,6 +362,11 @@ impl NavDb for World {
         }
         let east = at.lon_deg > FIELD.moved(90.0, 10.0).lon_deg;
         Some(if east { self.ridge_ft } else { FIELD_FT })
+    }
+    fn grid_altitude_ft(&self, corner: [i16; 2]) -> Option<f64> {
+        let mut squares = self.grid.iter();
+        let square = squares.find(|(place, _)| *place == corner);
+        square.map(|(_, altitude_ft)| *altitude_ft)
     }
     fn variation_deg(&self, _at: LatLon) -> f64 {
         self.variation_deg

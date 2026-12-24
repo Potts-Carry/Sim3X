@@ -1,6 +1,7 @@
 //! Which flight plan the windows on the screen work on.
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::OwnProcedures;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::suite::fms::{
@@ -77,6 +78,19 @@ impl Worked {
             Self::Navigator => suite.fms.navigator.is_on(),
             Self::Stored(_) => true,
         }
+    }
+
+    /// An approach may be loaded into it here. The display's own receiver takes one only
+    /// where the installation has it fly them.
+    pub(crate) fn takes_approaches(self, suite: &Suite) -> bool {
+        let own = suite.aircraft.navigators.own_procedures != OwnProcedures::None;
+        self != Self::Active || own && self.is_open(suite)
+    }
+
+    /// Of an approach it takes the final course and nothing else.
+    pub(crate) fn takes_final_only(self, suite: &Suite) -> bool {
+        let own = suite.aircraft.navigators.own_procedures;
+        self != Self::Navigator && own == OwnProcedures::FinalCourse
     }
 
     /// What asks the navigator it is flown by for `command`.

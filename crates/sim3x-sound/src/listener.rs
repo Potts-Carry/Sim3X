@@ -95,7 +95,9 @@ impl Listener {
             // The tone of an autopilot that let go by itself is held, not played once.
             let is_held =
                 sound == Sound::Disconnect && suite.afcs.disconnect == Some(Disconnect::Automatic);
-            if !is_held && !give(Order::Play(sound)) {
+            // Nor is a sound told later that a dark display could not make.
+            let is_told = is_held || !suite.status.display.is_on();
+            if !is_told && !give(Order::Play(sound)) {
                 break;
             }
             now.heard = serial;
@@ -179,9 +181,12 @@ fn held(suite: &Suite) -> Held {
         let volume = headset.level(AudioSource::Nav(receiver));
         (volume > 0.0).then(|| Station::new(&signal.ident, volume))
     };
+    // The radios have their own way to the headset; the other tones the display makes.
+    let sounds = suite.status.display.is_on();
     let angle = suite.sensed.air.and_then(|air| air.aoa);
+    let angle = angle.filter(|_| sounds);
     Held {
-        disconnect: suite.afcs.disconnect == Some(Disconnect::Automatic),
+        disconnect: sounds && suite.afcs.disconnect == Some(Disconnect::Automatic),
         marker: marker.and_then(|marker| match marker {
             0 => Some(Marker::Outer),
             1 => Some(Marker::Middle),

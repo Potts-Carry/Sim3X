@@ -99,6 +99,16 @@ pub(super) enum Grip {
     Case,
 }
 
+impl Grip {
+    /// It belongs to the controller of the display's autopilot, or to that on the yoke.
+    pub(super) const fn works_autopilot(self) -> bool {
+        matches!(
+            self,
+            Self::Mode(_) | Self::Wheel | Self::Disconnect | Self::Trim(_) | Self::Selector(_)
+        )
+    }
+}
+
 pub(crate) const fn knob_centre(knob: Knob) -> Point {
     match knob {
         Knob::Left => pt(112.0, KNOBS_Y),

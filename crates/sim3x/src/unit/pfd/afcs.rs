@@ -6,6 +6,7 @@ use sim_glass::{
     Align, FaceId, FlightCaps, GroupId, LayerId, PageCaps, Point, Rect, Rgba8, Text, Theme, Ui, pt,
 };
 
+use sim3x_avionics::aircraft::SpeedUnit;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::suite::afcs::{
     Afcs, AfcsKey, AutopilotStatus, Lateral, Vertical, YawDamperStatus,
@@ -119,6 +120,9 @@ impl<'a> Word<'a> {
 
 /// Draws it: it hangs from the upper edge between the two tapes.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+    if !scene.suite.aircraft.has_own_autopilot() {
+        return;
+    }
     let bar = place(&scene.at);
     ui.canvas.layer(LayerId::Annunciation);
     ground(ui, bar);
@@ -137,7 +141,8 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     }
     if afcs.director {
         fit(ui, middle, &lateral(afcs, scene.now_s));
-        fit(ui, right, &vertical(afcs, scene.now_s));
+        let unit = scene.suite.aircraft.speed_unit;
+        fit(ui, right, &vertical(afcs, unit, scene.now_s));
     }
 }
 
@@ -234,7 +239,7 @@ fn lateral(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
 }
 
 /// The vertical modes, the armed ones at the right.
-fn vertical(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
+fn vertical(afcs: &Afcs, unit: SpeedUnit, now_s: f64) -> Vec<Piece<'_>> {
     let lost = afcs.flashing.lost_vertical;
     let lost = lost.map(|(mode, _)| lost_word(mode.label(), now_s));
     let came_by_itself = afcs.flashing.vertical_s > 0.0;
@@ -251,7 +256,7 @@ fn vertical(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
         _ => false,
     };
     if shown {
-        pieces.push(held(afcs));
+        pieces.push(held(afcs, unit));
     }
     if !shown || afcs.vertical == Vertical::Airspeed {
         let armed = afcs.vertical_armed();
@@ -261,11 +266,13 @@ fn vertical(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
 }
 
 /// What the vertical mode holds.
-fn held(afcs: &Afcs) -> Piece<'static> {
+fn held(afcs: &Afcs, speed: SpeedUnit) -> Piece<'static> {
     let held = &afcs.reference;
     let (value, unit) = match afcs.vertical {
         Vertical::VerticalSpeed => (format!("{:.0}", held.vs_fpm.abs()), "FPM"),
-        Vertical::Airspeed | Vertical::Glide => (format!("{:.0}", held.ias_kt), "KT"),
+        Vertical::Airspeed | Vertical::Glide => {
+            (format!("{:.0}", speed.of_kt(held.ias_kt)), speed.label())
+        }
         _ => (format!("{:.0}", held.altitude_ft), "FT"),
     };
     let moves = afcs.vertical == Vertical::VerticalSpeed && held.vs_fpm != 0.0;

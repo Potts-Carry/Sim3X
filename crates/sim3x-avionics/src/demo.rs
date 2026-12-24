@@ -18,10 +18,10 @@ use crate::navdata::{NavDb, PointKind};
 use crate::refusal::Refusal;
 use crate::sensed::failures::Failures;
 use crate::sensed::{
-    Ages, AirData, Attitude, DataLink, EngineSensors, GpsFix, NavGuidance, NavSignal,
+    Ages, AirData, Attitude, CabinAir, DataLink, EngineSensors, GpsFix, NavGuidance, NavSignal,
     ReceiverState, Sensed, Servos, Standby, Weather,
 };
-use crate::suite::engine::EngineLog;
+use crate::suite::engine::{EngineLog, LostCounts};
 use crate::suite::fms::{PlanCommand, PlanEdit};
 
 pub use crowd::swarm;
@@ -46,10 +46,16 @@ pub const VOR_KHZ: u32 = 114_100;
 const FLOWN: EngineLog = EngineLog {
     fuel_remaining_gal: Some(39.6),
     fuel_used_gal: 4.9,
+    lost: LostCounts {
+        remaining: false,
+        used: false,
+    },
     flow_factor: 1.0,
     tach_h: 1_212.4,
     total_h: 1_460.8,
 };
+/// Carbon monoxide in the cabin behind a sound exhaust, parts per million.
+const CLEAN_PPM: f64 = 4.0;
 /// Light on the bezel by day, lux.
 const DAYLIGHT_LUX: f32 = 5_000.0;
 
@@ -226,6 +232,11 @@ impl Flier {
                 integrity_lost: false,
             }),
             engine: EngineSensors::default(),
+            cabin: self.suite.aircraft.fitted.co_detector.map(|_| CabinAir {
+                co_ppm: CLEAN_PPM,
+                altitude_ft: self.altitude_ft,
+            }),
+            lights_controller: self.suite.aircraft.fitted.lights_controller,
             nav: [self.receive(0), self.receive(1)],
             data_link: DataLink {
                 state: ReceiverState::Operating,

@@ -5,7 +5,7 @@ use crate::demo::{LOCALIZER_KHZ, antenna};
 use crate::earth::LatLon;
 use crate::navdata::ApproachGuidance;
 use crate::suite::fms::{NavigatorCommand, PlanEdit, StoredCommand};
-use crate::suite::nav::{Bearing, VerticalKind};
+use crate::suite::nav::{Bearing, SourceKind, VerticalKind};
 use alloc::boxed::Box;
 
 /// Off the first receiver's station, with the needle on it.
@@ -207,4 +207,50 @@ fn an_approach_saved_with_a_plan_is_loaded_and_not_flown_with_it() {
     flier.fly(0.2);
     let fms = &flier.suite.fms;
     assert!(fms.approach().is_some() && !fms.approach_active());
+}
+
+/// The first decimal of a localizer's frequency is odd, up to 111.95 MHz.
+#[test]
+fn a_receiver_is_called_by_its_frequency_and_not_by_what_it_hears() {
+    let far = FIELD.moved(180.0, 400.0);
+    for (khz, name, kind) in [
+        (LOCALIZER_KHZ, "LOC1", SourceKind::Localizer),
+        (108_100, "LOC1", SourceKind::Localizer),
+        (111_950, "LOC1", SourceKind::Localizer),
+        (108_000, "VOR1", SourceKind::Vor),
+        (111_850, "VOR1", SourceKind::Vor),
+        (112_100, "VOR1", SourceKind::Vor),
+        (VOR_KHZ, "VOR1", SourceKind::Vor),
+    ] {
+        let mut flier = tuned(khz, far);
+        for deaf in [false, true] {
+            if deaf {
+                flier.fault = |sensed| sensed.nav = [None, None];
+            }
+            flier.fly(0.1);
+            let suite = &flier.suite;
+            assert_eq!(suite.receiver_name(0), name, "{khz}, deaf: {deaf}");
+            assert_eq!(suite.nav.cdi.kind, kind, "{khz}, deaf: {deaf}");
+        }
+        // Where there is a localizer there ought to be a glide slope too.
+        let vertical = flier.suite.nav.vdi.map(|vdi| (vdi.kind, vdi.up));
+        let missed = (kind == SourceKind::Localizer).then_some((VerticalKind::Glideslope, None));
+        assert_eq!(vertical, missed, "{khz}");
+        assert_eq!(flier.suite.nav.cdi.right, None, "{khz}");
+    }
+}
+
+#[test]
+fn a_receiver_whose_frequency_is_not_known_has_the_name_of_both_kinds() {
+    let mut flier = tuned(LOCALIZER_KHZ, FIELD.moved(270.0, 8.0));
+    assert!(flier.failures.switch("nav1-power", true));
+    flier.fly(0.1);
+    assert_eq!(flier.suite.receiver_name(0), "VLOC1");
+    assert_eq!(flier.suite.nav.vdi, None);
+    // The only one aboard has no number.
+    flier.suite.aircraft.nav_receivers = 1;
+    assert_eq!(flier.suite.receiver_name(0), "VLOC");
+    assert!(flier.failures.switch("nav1-power", false));
+    flier.fly(0.1);
+    assert_eq!(flier.suite.receiver_name(0), "LOC");
 }

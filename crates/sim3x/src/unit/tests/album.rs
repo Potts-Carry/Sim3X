@@ -18,6 +18,7 @@ use crate::unit::act::{Page, Popup, Setup};
 mod autopilot;
 mod databases;
 mod engine;
+mod fitted;
 pub(super) mod flying;
 mod gliding;
 mod ground;
@@ -43,6 +44,7 @@ pub(super) type Shot = (&'static str, fn(&mut Crew));
 /// Every frame of the album.
 pub(super) const SHOTS: &[&[Shot]] = &[
     engine::SHOTS,
+    fitted::SHOTS,
     flying::SHOTS,
     gliding::SHOTS,
     instruments::SHOTS,

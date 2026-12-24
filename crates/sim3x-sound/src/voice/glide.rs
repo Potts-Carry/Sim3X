@@ -21,6 +21,11 @@ const fn spelled(sound: Sound) -> Option<&'static str> {
         Sound::NoAirports => {
             "N OW1 | EH1 R P AO2 R T S | W IH0 DH IH1 N | G L AY1 D | R EY1 N N N JH"
         }
+        Sound::GlideActive => "IH0 M ER1 JH AX0 N S IY0 | G L AY1 D | AE1 K T IH0 V",
+        Sound::GlideDisabled => "IH0 M ER1 JH AX0 N S IY0 | G L AY1 D | D IH0 S EY1 B AX0 L D",
+        Sound::GlideTooLow => {
+            "IH0 M ER1 JH AX0 N S IY0 | G L AY1 D | D IH0 S EY1 B AX0 L D | L OW1 | AE1 L T IH0 T UW2 D"
+        }
         Sound::GlideCancelled => "IH0 M ER1 JH AX0 N S IY0 | G L AY1 D | K AE1 N S AX0 L D",
         // Several bars are the stop between two sentences.
         Sound::GlideFailed => {

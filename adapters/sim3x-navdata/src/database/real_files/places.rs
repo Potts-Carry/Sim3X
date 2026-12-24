@@ -2,7 +2,7 @@
 //! elsewhere is easily taken for that.
 
 use sim3x_avionics::command::Command;
-use sim3x_avionics::demo::{Procedure, STEP_S, World};
+use sim3x_avionics::demo::{Flier, Procedure, STEP_S, World};
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand};
 

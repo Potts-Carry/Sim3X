@@ -92,7 +92,9 @@ fn present_number(number: NumberFor, suite: &Suite, worked: Worked) -> String {
     let profile = suite.vnav.profile.as_ref();
     match number {
         NumberFor::FuelRemaining => engine.fuel_remaining().map_or_else(String::new, tenth),
-        NumberFor::FuelUsed | NumberFor::ActualFuel => tenth(engine.fuel_used_gal),
+        NumberFor::FuelUsed | NumberFor::ActualFuel => {
+            engine.fuel_used().map_or_else(String::new, tenth)
+        }
         NumberFor::Station(index) => {
             let lb = suite.load.stations_lb.get(index).copied();
             let pounds = lb.unwrap_or(0.0);

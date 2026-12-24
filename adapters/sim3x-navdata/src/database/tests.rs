@@ -387,6 +387,21 @@ fn every_part_adds_what_it_has() {
 }
 
 #[test]
+fn the_text_of_the_procedures_has_the_altitudes_of_the_squares() {
+    let record = format!("S   AS       N39W090{:10}{}\n", "", "023".repeat(30));
+    let read = |text: &str| {
+        Sim3xNavDb::from_parts_that_read(Parts {
+            service_levels: Some(text.as_bytes().to_vec()),
+            ..Parts::default()
+        })
+    };
+    // They hold for places, not for the procedures of a pack, and need none.
+    assert_eq!(read(&record).grid_altitude_ft([39, -76]), Some(2_300.0));
+    assert_eq!(read(&record).grid_altitude_ft([40, -76]), None);
+    assert_eq!(read("").grid_altitude_ft([39, -76]), None);
+}
+
+#[test]
 fn what_only_the_map_engine_draws_has_an_edition_too() {
     let directory = Directory::new("drawn");
     directory.write("ifr_low.pmtiles", &airspace_archive(&[class_d()]));

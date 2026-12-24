@@ -46,7 +46,7 @@ fn the_fuel_is_set_by_the_gallon_and_typed() {
     crew.enter("30");
     assert!((remaining(&crew) - 30.0).abs() < 0.05);
 
-    let used = |crew: &Crew| crew.flier.suite.engine.fuel_used_gal;
+    let used = |crew: &Crew| crew.flier.suite.engine.fuel_used().unwrap();
     let before = used(&crew);
     crew.tap_on(|act| match act {
         Act::Send(Command::Engine(EngineCommand::FuelUsed(gal))) => *gal > before,
@@ -55,6 +55,23 @@ fn the_fuel_is_set_by_the_gallon_and_typed() {
     assert!((used(&crew) - before - 1.0).abs() < 0.05);
     crew.tap(&Act::Send(Command::Engine(EngineCommand::ResetUsed)));
     assert!(used(&crew) < 0.05);
+}
+
+#[test]
+fn counts_that_miss_what_was_burnt_have_dashes_until_the_crew_sets_them() {
+    let mut crew = on_page(1);
+    assert_eq!(crew.lettered("___ gal"), 0);
+    assert!(crew.flier.failures.switch("probe-fuel-flow", true));
+    crew.pass(3.0);
+    assert_eq!(crew.lettered("___ gal"), 2, "remaining and used");
+    assert!(crew.flier.failures.switch("probe-fuel-flow", false));
+    crew.pass(3.0);
+    assert_eq!(crew.lettered("___ gal"), 2);
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FuelRemaining)));
+    crew.enter("30");
+    assert_eq!(crew.lettered("___ gal"), 1);
+    crew.tap(&Act::Send(Command::Engine(EngineCommand::ResetUsed)));
+    assert_eq!(crew.lettered("___ gal"), 0);
 }
 
 #[test]

@@ -360,6 +360,21 @@ pub(super) fn obstacles() -> Vec<Obstacle> {
         .to_vec()
 }
 
+/// The altitudes that clear the squares of one degree, by their south-west corners.
+pub(super) fn grid() -> Vec<([i16; 2], f64)> {
+    let row = |south| {
+        (-90..-60).map(move |west| {
+            let altitude_ft = match west {
+                ..-76 => 4_500.0,
+                -76 => 3_000.0,
+                _ => 2_200.0,
+            };
+            ([south, west], altitude_ft)
+        })
+    };
+    (30..50).flat_map(row).collect()
+}
+
 /// Height of the ground, feet: a plain that rolls gently and rises to hills in the west.
 pub(super) fn ground_ft(at: LatLon) -> f64 {
     let north = (at.lat_deg - FIELD.lat_deg) * 60.0;

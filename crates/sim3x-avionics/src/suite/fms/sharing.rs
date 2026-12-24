@@ -257,7 +257,7 @@ impl Fms {
     ) {
         let mut fresh = self.unit(unit).emptied();
         fresh.plan = plan;
-        fresh.plan.look_up_again(db);
+        fresh.plan.look_up_again(fresh.final_course_only, db);
         fresh.settle(None, None, here, db);
         *self.unit_mut(unit) = fresh;
     }

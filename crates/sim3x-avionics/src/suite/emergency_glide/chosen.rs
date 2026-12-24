@@ -3,6 +3,7 @@
 use crate::navdata::{NavDb, NavPoint, PointKind};
 use crate::suite::Suite;
 use crate::suite::glide::{Glide, Known, Performance, Start};
+use crate::sun::is_down;
 
 use super::Destination;
 
@@ -27,6 +28,7 @@ impl Suite {
         let known = Known {
             glides: Performance::of(&self.aircraft),
             limits: self.aircraft.glide_limits,
+            dark: self.sensed.utc_s.is_some_and(|utc| is_down(start.at, utc)),
             db,
             reports: weather.map_or(&[], |weather| &weather.metars),
         };

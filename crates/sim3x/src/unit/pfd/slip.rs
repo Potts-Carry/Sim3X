@@ -13,12 +13,18 @@ const BALL_PX: f32 = 38.0;
 /// From one dot of the lateral deviation to the next, pixels.
 const DOT_PX: f32 = 40.0;
 
+/// The plate the ball moves on.
+pub(super) fn plate(scene: &Scene<'_>) -> Rect {
+    let centre = scene.at.centre;
+    Rect::centred(pt(centre.x, centre.y + 113.0), 160.0, 30.0)
+}
+
 /// Draws them.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.layer(LayerId::Tapes);
     let centre = scene.at.centre;
     if let Some(attitude) = scene.suite.sensed.attitude {
-        let plate = Rect::centred(pt(centre.x, centre.y + 113.0), 160.0, 30.0);
+        let plate = plate(scene);
         ui.canvas.rounded(plate, 5.0, Some(PLATE), None);
         // The ball swings away from the acceleration it feels.
         let swing = (-attitude.lateral_g as f32 * 10.0 * BALL_PX).clamp(-64.0, 64.0);

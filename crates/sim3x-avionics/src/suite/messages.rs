@@ -41,8 +41,6 @@ pub enum Notice {
     ProximityOverlap,
     /// What the unit remembers cannot be saved.
     MemoryFull,
-    /// What the unit remembered is lost, and every setting is as in a new one.
-    MemoryLost,
     /// No more plans can be stored.
     RouteMemoryFull,
     /// A plan that came in had more points than there is room for.
@@ -74,7 +72,6 @@ impl Notice {
             Self::LostReception => "Lost Satellite Reception",
             Self::ProximityOverlap => "Proximity Waypoints Overlap",
             Self::MemoryFull => "Memory Full",
-            Self::MemoryLost => "Data Lost - Pilot stored data was lost. Recheck settings.",
             Self::RouteMemoryFull => "Route Memory Full",
             Self::RouteTruncated => "Route Truncated",
             Self::TrackLogFull => "Track Log Full",

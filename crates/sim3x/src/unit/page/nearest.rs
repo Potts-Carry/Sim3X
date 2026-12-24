@@ -15,10 +15,10 @@ use super::super::act::{Act, Entry, ListId, Nearest, NumberFor, PointFor};
 use super::super::fields::{self, to_magnetic};
 use super::super::forms::{self, Row};
 use super::super::painter::Painter;
-use super::super::popup::find_row;
+use super::super::popup::{find_row, offer};
 use super::super::style::{bold, compass, distance};
 use super::super::symbols::{self, Ground};
-use super::{beside, waypoint};
+use super::beside;
 
 /// Height of the map over a list, as a part of the page.
 const MAP: f32 = 0.34;
@@ -134,7 +134,7 @@ fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, points: &[NavPoin
             answers(ui, view, named, point);
         }
         ui.hit(named, Act::Take(PointFor::Look, Box::new(point.clone())));
-        tune(ui, tuned, &point.ident, khz);
+        tune(ui, view, tuned, &point.ident, khz);
     });
 }
 
@@ -150,14 +150,14 @@ fn answers(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, point: &NavPoi
 }
 
 /// The button that offers a frequency to a radio. A beacon's is for no radio here.
-fn tune(ui: &mut Ui<'_, '_, Act>, cell: Rect, name: &str, khz: u32) {
+fn tune(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, name: &str, khz: u32) {
     let place = Rect::new(cell.x + 4.0, cell.y, cell.w - 4.0, cell.h);
     let beacon = khz < 108_000;
     let (text, _) = fields::frequency(khz);
     let look = ButtonLook::default()
         .sized(PageCaps::ROW)
         .coloured(Theme::CYAN);
-    let act = waypoint::radios(name, khz);
+    let act = offer(view.suite, name, khz);
     ui.button(place, &text, look.enabled(!beacon), act);
 }
 
@@ -220,7 +220,7 @@ fn airports(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
             let text = format!("{:.3}", f64::from(khz) / 1_000.0);
             let look = ButtonLook::default().sized(PageCaps::ROW);
             let name = format!("{} {service}", point.ident);
-            ui.setting(place, service, &text, look, waypoint::radios(&name, khz));
+            ui.setting(place, service, &text, look, offer(view.suite, &name, khz));
         }
     });
 }

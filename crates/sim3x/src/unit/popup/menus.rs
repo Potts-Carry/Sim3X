@@ -2,17 +2,18 @@
 
 use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
 
-use sim3x_avionics::command::TunerId;
 use sim3x_avionics::suite::fms::FlightPlan;
 
 use super::super::View;
 use super::super::act::{Act, Entry, HazardWindow, ListId, Page, PlanWindow, Popup, Setup, Tool};
 use super::super::forms::{self, Row, Tile};
+use super::super::pad::radio_name;
 use super::super::page;
 use super::super::planning::Worked;
 use super::super::state::{main_pages, nearest_pages, page_names};
 use super::super::style::bold;
 use super::super::symbols;
+use super::radios::fitted;
 
 /// The airport whose procedures are offered first: that of the approach in the plan being
 /// worked on, else its destination, else the nearest.
@@ -31,18 +32,27 @@ pub(crate) fn procedures_airport(view: &View<'_>) -> Option<String> {
 pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let inside = ui.window(window, "Main Menu", Some(Act::Nothing));
     let open = |label: &str, popup: Popup| Tile::new(label, Act::Instead(popup));
-    let tune = |label: &str, id| Tile::new(label, Act::Enter(Entry::Frequency(id)));
-    let mut tiles = vec![
-        tune("COM 1\nRadio", TunerId::Com(0)),
-        tune("COM 2\nRadio", TunerId::Com(1)),
-        tune("NAV 1\nRadio", TunerId::Nav(0)),
-        tune("NAV 2\nRadio", TunerId::Nav(1)),
+    let tune = |id| {
+        let label = format!("{}\nRadio", radio_name(id));
+        Tile::new(&label, Act::Enter(Entry::Frequency(id)))
+    };
+    let mut tiles: Vec<Tile> = fitted(view.suite, |_| true).map(tune).collect();
+    tiles.extend([
         open("Audio\nPanel", Popup::Audio),
         Tile::new("XPDR", Act::Enter(Entry::Code)),
-        open("Flight\nControls", Popup::ModeController),
+    ]);
+    if view.suite.aircraft.has_own_autopilot() {
+        tiles.push(open("Flight\nControls", Popup::ModeController));
+    }
+    tiles.extend([
         open("PFD", Popup::PfdOptions),
         Tile::new("Direct-To", Act::DirectTo),
-        open("GPS\nNavigator", Popup::Plan(PlanWindow::Navigator)),
+    ]);
+    if view.suite.aircraft.navigators.external {
+        let navigator = Popup::Plan(PlanWindow::Navigator);
+        tiles.push(open("GPS\nNavigator", navigator));
+    }
+    tiles.extend([
         open("VNAV", Popup::Vnav),
         open("Flight Plan\nList", Popup::Tool(Tool::StoredPlans)),
         open("User\nWaypoints", Popup::Tool(Tool::UserPoints)),
@@ -51,7 +61,7 @@ pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         open("Track\nLog", Popup::Tool(Tool::TrackLog)).enabled(view.state.split),
         open("Flight\nLog", Popup::Tool(Tool::FlightLog)).enabled(view.state.split),
         open("Weight &\nBalance", Popup::Tool(Tool::WeightBalance)),
-    ];
+    ]);
     // A list that is not there is not offered.
     if !view.suite.checklists().is_empty() {
         tiles.push(Tile::new("Checklists", Act::Show(Page::Checklists)));
@@ -238,8 +248,9 @@ pub(super) fn tools(ui: &mut Ui<'_, '_, Act>, area: Rect) {
 }
 
 /// The pages of the setup.
-pub(super) fn setup(ui: &mut Ui<'_, '_, Act>, window: Rect) {
+pub(super) fn setup(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let inside = ui.window(window, "Setup", Some(Act::Nothing));
+    let own = view.suite.aircraft.has_own_autopilot();
     let tiles = [
         ("Data Bar", Setup::DataBar),
         ("Display", Setup::Display),
@@ -258,6 +269,8 @@ pub(super) fn setup(ui: &mut Ui<'_, '_, Act>, window: Rect) {
         ("Navigation", Setup::Navigation),
         ("Keyboard", Setup::Keyboard),
     ]
+    .into_iter()
+    .filter(|(_, page)| own || !matches!(page, Setup::Autopilot | Setup::Director))
     .map(|(name, page)| Tile::new(name, Act::Open(Popup::Setup(page))));
-    forms::grid(ui, inside, 3, 84.0, tiles.to_vec());
+    forms::grid(ui, inside, 3, 84.0, tiles.collect());
 }

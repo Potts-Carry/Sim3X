@@ -19,7 +19,7 @@ use super::super::fields::to_magnetic;
 use super::super::forms::{self, Row};
 use super::super::painter::Painter;
 use super::super::planning::Worked;
-use super::super::popup::{choose_radio, deleting, editing, is_stored};
+use super::super::popup::{deleting, editing, is_stored};
 use super::super::position::{self, written};
 use super::super::style::{bold, compass, distance};
 use super::super::symbols;
@@ -134,11 +134,6 @@ fn position(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, point: &NavP
     let half = widths.into_iter().fold(0.0, f32::max) / 2.0;
     let at = pt(panel.right() - 14.0 - half, panel.bottom() - 25.3);
     position::letter(ui.canvas, at, style, 15.5, &lines);
-}
-
-/// Which radio a frequency goes to.
-pub(crate) fn radios(name: &str, khz: u32) -> Act {
-    Act::Open(choose_radio(name, khz))
 }
 
 /// The page's menu.

@@ -239,6 +239,8 @@ pub struct DataBarSetup {
     pub most_fields: u8,
     /// The side of the button that splits the screen; none for the side of the page.
     pub mode_side: Option<Side>,
+    /// The side of the communication radio, where there is only one.
+    pub com_side: Side,
     /// A volume is shown on its radio for a moment after it changed.
     pub com_volume: bool,
     /// A knob works the volume and the squelch while a communication radio is tuned.
@@ -273,6 +275,7 @@ impl Default for DataBarSetup {
             ],
             most_fields: 3,
             mode_side: None,
+            com_side: Side::Left,
             com_volume: true,
             com_shortcut: false,
             transponder_side: Side::Left,

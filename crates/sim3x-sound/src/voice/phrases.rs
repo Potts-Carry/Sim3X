@@ -166,6 +166,9 @@ pub(crate) const fn phrase(sound: Sound) -> Phrase {
         | Sound::DisconnectAutopilot
         | Sound::AirportOutOfRange
         | Sound::NoAirports
+        | Sound::GlideActive
+        | Sound::GlideDisabled
+        | Sound::GlideTooLow
         | Sound::GlideCancelled
         | Sound::GlideFailed
         | Sound::TwoThousand

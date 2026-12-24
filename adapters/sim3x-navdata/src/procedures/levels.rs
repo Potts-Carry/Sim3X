@@ -161,7 +161,7 @@ fn published(line: &[u8]) -> Option<Level> {
 }
 
 /// The text between two columns counted from zero, without the blanks around it.
-pub(super) fn columns(line: &[u8], first: usize, end: usize) -> Option<&str> {
+pub(crate) fn columns(line: &[u8], first: usize, end: usize) -> Option<&str> {
     std::str::from_utf8(line.get(first..end)?)
         .ok()
         .map(str::trim)

@@ -31,7 +31,9 @@ pub(crate) use find::row as find_row;
 pub(crate) use menus::{has_menu, procedures_airport};
 pub(crate) use options::chooser;
 pub(crate) use plan::limit;
-pub(crate) use radios::{choose_radio, frequency};
+#[cfg(test)]
+pub(crate) use radios::choose_radio;
+pub(crate) use radios::{frequency, offer};
 pub(crate) use setup::{devices_menu, position_menu};
 pub(crate) use tools::flight_look;
 pub(crate) use user_points::{deleting, editing, is_stored, mark_here, new_user_point, storing};
@@ -198,7 +200,7 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, popup: &Popup) {
         Popup::PageMenu => menus::page(ui, view, window),
         Popup::WindowMenu => menus::of_window(ui, view, window),
         Popup::SelectPage => menus::select_page(ui, view, window),
-        Popup::SetupMenu => menus::setup(ui, window),
+        Popup::SetupMenu => menus::setup(ui, view, window),
         Popup::ModeController => modes::draw(ui, view, window),
         Popup::Audio => radios::audio(ui, view, window),
         Popup::Radio(which) => radios::draw(ui, view, window, which),

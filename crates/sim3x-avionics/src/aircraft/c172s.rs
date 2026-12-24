@@ -6,8 +6,9 @@
 //! from the aircraft's own papers.
 
 use super::{
-    Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, Gauge, GlideControl,
-    MassLayout, Navigators, ScaleBand, SpeedFlag, SpeedMarks, Station, StationKind,
+    Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, EngineProbes, Gauge,
+    GlideControl, LoadDial, MassLayout, Navigators, OwnProcedures, ScaleBand, SpeedFlag,
+    SpeedMarks, SpeedUnit, Station, StationKind,
 };
 use crate::checklists::{CheckItem, Checklist};
 use alloc::borrow::ToOwned;
@@ -73,6 +74,7 @@ fn engine() -> EngineLimits {
             ],
         ),
         egt: gauge(1_000.0, 1_600.0, &[(1_000.0, 1_600.0, Plain)]),
+        probes: EngineProbes::FOUR_CYLINDERS,
         fuel_pressure: gauge(
             0.0,
             35.0,
@@ -323,6 +325,7 @@ pub fn c172s(registration: &str) -> Aircraft {
     Aircraft {
         registration: registration.to_owned(),
         type_name: "C172S".to_owned(),
+        speed_unit: SpeedUnit::Knots,
         speeds: SpeedMarks {
             stall_flaps_kt: 40.0,
             stall_clean_kt: 48.0,
@@ -330,6 +333,8 @@ pub fn c172s(registration: &str) -> Aircraft {
             first_flaps_kt: 110.0,
             rough_air_kt: 129.0,
             never_exceed_kt: 163.0,
+            never_exceed_tas_kt: None,
+            never_exceed_mach: None,
         },
         flags: vec![
             flag('A', 105.0),
@@ -338,23 +343,32 @@ pub fn c172s(registration: &str) -> Aircraft {
             flag('X', 62.0),
             flag('R', 55.0),
         ],
+        // The limits of the normal category with the flaps up; its handbook has no others.
+        load_dial: Some(LoadDial {
+            scale_g: [-2.0, 4.0],
+            red_g: Some([-1.52, 3.8]),
+            yellow_g: None,
+        }),
         glide_kt: 68.0,
         glide_ratio: 9.0,
         // Its handbook names neither a least runway nor a greatest gust.
         glide_limits: super::GlideLimits::default(),
         engine: engine(),
+        total_time: super::TotalTime::OilPressure,
         fuel_capacity_gal: 53.0,
         fuel_tabs_gal: 35.0,
         fuel_lb_per_gal: 6.0,
         // Set by whoever installs the display; close to the ground the terrain of the
         // database is no measure of the height.
         least_height_ft: 100.0,
+        com_radios: 2,
         nav_receivers: 2,
         navigators: Navigators {
             external: true,
-            own_procedures: false,
+            own_procedures: OwnProcedures::None,
             emergency_glide: GlideControl::None,
         },
+        fitted: super::Fitted::default(),
         autopilot: AutopilotLimits {
             // The supplement of the autopilot gives the fastest from the speed never to be
             // exceeded: 10 knots less, and on again at 15 less. A pilot who flies by hand is

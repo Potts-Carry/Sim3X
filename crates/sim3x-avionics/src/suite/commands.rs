@@ -9,7 +9,7 @@ use crate::command::{
 };
 use crate::earth::wrap_360;
 use crate::navdata::{FixRole, NavDb, ProcedureKind};
-use crate::refusal::Refusal;
+use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::NavGuidance;
 use libm::round;
 
@@ -61,6 +61,9 @@ impl Suite {
     }
 
     fn act(&mut self, command: Command, db: &dyn NavDb) -> Result<(), Refusal> {
+        if !self.reaches(&command) {
+            return Err(Refusal::UnitSilent);
+        }
         match command {
             Command::Select(select) => return self.select(select),
             Command::Nav(nav) => return self.command_nav(nav),
@@ -95,10 +98,7 @@ impl Suite {
             }
             Command::Set(setting) => self.set(setting),
             Command::MemoryFull(full) => self.status.memory_full = full,
-            Command::MemoryLost => {
-                let told = Notice::MemoryLost.text();
-                self.alerts.tell(told, self.sensed.uptime_s);
-            }
+            Command::RestartDisplay => self.restart_display(),
         }
         Ok(())
     }
@@ -106,11 +106,14 @@ impl Suite {
     /// Whether the director would do something with `key` now.
     #[must_use]
     pub fn would_take(&self, key: AfcsKey) -> bool {
-        self.afcs.clone().press(key, &self.situation()).is_ok()
+        self.aircraft.has_own_autopilot() && self.afcs.clone().press(key, &self.situation()).is_ok()
     }
 
     /// Presses a key on a copy of the director, which is kept if the key did something.
     fn press(&mut self, key: AfcsKey) -> Result<(), Refusal> {
+        if !self.aircraft.has_own_autopilot() {
+            return Err(Refusal::NotInstalled);
+        }
         let mut afcs = self.afcs.clone();
         afcs.press(key, &self.situation())?;
         self.go_on_with(afcs);
@@ -166,6 +169,9 @@ impl Suite {
         command: NavigatorCommand,
         db: &dyn NavDb,
     ) -> Result<(), Refusal> {
+        if !self.aircraft.navigators.external {
+            return Err(PlanRefusal::NavigatorOff.into());
+        }
         if let NavigatorCommand::Plan(plan) = &command {
             self.may_change_plan(plan)?;
         }
@@ -273,6 +279,10 @@ impl Suite {
                 selections.minimums_ft = ft.map(number).transpose()?;
             }
             Select::ResetG => self.flight.reset_g(),
+            Select::GpsSteering(_) if self.aircraft.has_own_autopilot() => {
+                return Err(Refusal::NotInstalled);
+            }
+            Select::GpsSteering(on) => selections.gps_steering = on,
         }
         Ok(())
     }
@@ -351,11 +361,14 @@ impl Suite {
     }
 
     fn command_radio(&mut self, radio: RadioCommand) -> Result<(), Refusal> {
+        if radio.radio().is_some_and(|id| !self.aircraft.has_radio(id)) {
+            return Err(Refusal::NoSuchRadio);
+        }
         let tuned = match radio {
             RadioCommand::Swap(id) | RadioCommand::Active(id, _) => Some(id),
             _ => None,
         };
-        self.radios.command(radio)?;
+        self.radios.command(radio, &self.sensed)?;
         if let Some(id) = tuned {
             self.retuned(id);
         }

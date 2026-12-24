@@ -248,17 +248,21 @@ pub(super) fn needle_source(suite: &Suite) -> Row {
     let plan = |source| Act::Send(Command::Plan(PlanCommand::Source(source)));
     let needle = |source| Act::SendClose(Command::Nav(NavCommand::Source(source)));
     let along = |source| Act::All(vec![plan(source), needle(NavSource::Gps)]);
-    let options = [
-        ("GPS", along(PlanSource::Navigator)),
-        ("VLOC1", needle(NavSource::Vloc(0))),
-        ("VLOC2", needle(NavSource::Vloc(1))),
-        ("Internal GPS", along(PlanSource::Internal)),
-    ];
-    let chosen = match (suite.nav.source, suite.fms.source) {
-        (NavSource::Gps, PlanSource::Navigator) => 0,
-        (NavSource::Vloc(receiver), _) => usize::from(receiver).saturating_add(1),
-        (NavSource::Gps, PlanSource::Internal) => 3,
-    };
-    let options = options.map(|(name, act)| (name.to_owned(), act));
-    Row::choice("CDI Source", chosen, options.to_vec())
+    let (gps, vloc) = (NavSource::Gps, NavSource::Vloc);
+    let mut options: Vec<_> = (0..suite.aircraft.nav_receivers)
+        .map(|n| (suite.receiver_name(n), (vloc(n), None), needle(vloc(n))))
+        .collect();
+    let ours = (gps, Some(PlanSource::Internal));
+    if suite.aircraft.navigators.external {
+        let theirs = (gps, Some(PlanSource::Navigator));
+        options.insert(0, ("GPS".to_owned(), theirs, along(PlanSource::Navigator)));
+        options.push(("Internal GPS".to_owned(), ours, along(PlanSource::Internal)));
+    } else {
+        options.insert(0, ("GPS".to_owned(), ours, needle(gps)));
+    }
+    let now = suite.nav.source;
+    let now = (now, (now == gps).then_some(suite.fms.source));
+    let chosen = options.iter().position(|(_, source, _)| *source == now);
+    let options = options.into_iter().map(|(name, _, act)| (name, act));
+    Row::choice("CDI Source", chosen.unwrap_or(0), options.collect())
 }

@@ -25,6 +25,7 @@ use crate::earth::wrap_360;
 use crate::navdata::{Airport, NavDb, NavPoint};
 use crate::refusal::Refusal;
 use crate::sensed::NavigatorLink;
+use crate::sun::is_down;
 
 use super::Suite;
 use super::afcs::GlideModes;
@@ -130,9 +131,14 @@ impl Suite {
     pub fn can_begin_glide(&self) -> bool {
         let fitted = self.aircraft.navigators.emergency_glide.is_fitted();
         let ready = self.emergency_glide.armed && self.emergency_glide.active.is_none();
+        fitted && ready && self.has_all_for_glide()
+    }
+
+    /// Whether everything is there that a glide needs beside the height to begin it at.
+    fn has_all_for_glide(&self) -> bool {
         let level = self.sensed.attitude.is_some();
         let low = self.flight.altitude_ft.is_some_and(|ft| ft <= HIGHEST_FT);
-        fitted && ready && level && low && self.glide_error().is_none()
+        level && low && self.glide_error().is_none()
     }
 
     /// The airport that has come within reach of a glide that goes to none. The crew takes
@@ -149,6 +155,7 @@ impl Suite {
         let known = Known {
             glides: Performance::of(&self.aircraft),
             limits: self.aircraft.glide_limits,
+            dark: self.sensed.utc_s.is_some_and(|utc| is_down(start.at, utc)),
             db,
             reports: weather.map_or(&[], |weather| &weather.metars),
         };
@@ -182,10 +189,25 @@ impl Suite {
                 self.glide_to(self.best_landing(), db);
                 Ok(())
             }
-            (GlideCommand::Activate | GlideCommand::NavigatorKey | GlideCommand::Switch, _) => {
-                self.begin_glide(db)
+            (GlideCommand::Activate, _) => self.begin_glide(db),
+            (GlideCommand::NavigatorKey | GlideCommand::Switch, _) => {
+                self.begin_glide(db).inspect_err(|_| self.say_why_not())
             }
         }
+    }
+
+    /// Answers whoever asked for a glide by a key that is there whether there can be one or
+    /// not.
+    fn say_why_not(&mut self) {
+        if self.fms.navigator.link == NavigatorLink::Silent {
+            return;
+        }
+        // Height does not help where something else is missing.
+        self.alerts.play(if self.has_all_for_glide() {
+            Sound::GlideTooLow
+        } else {
+            Sound::GlideDisabled
+        });
     }
 
     fn best_landing(&self) -> Option<Destination> {
@@ -210,6 +232,7 @@ impl Suite {
             looked: false,
             calls: Calls::default(),
         });
+        self.alerts.play(Sound::GlideActive);
         self.glide_to(self.best_landing(), db);
         let to = self
             .emergency_glide
@@ -221,7 +244,7 @@ impl Suite {
             let nm = self.miles_to(&to.airport);
             nm.is_some_and(|nm| nm <= HANDS_ON_NM)
         });
-        if !near {
+        if !near && self.status.display.is_on() {
             let mut afcs = self.afcs.clone();
             afcs.engage_for_glide(&self.situation());
             self.go_on_with(afcs);
@@ -232,20 +255,23 @@ impl Suite {
     /// Sends the aircraft to `landing`, or straight on with level wings where there is none.
     fn glide_to(&mut self, landing: Option<Destination>, db: &dyn NavDb) {
         let to = landing.filter(|to| self.route_to(&to.airport, db).is_ok());
-        let mut afcs = self.afcs.clone();
-        let modes = GlideModes {
-            along_plan: to.is_some(),
-            ias_kt: self.aircraft.glide_kt,
-        };
-        afcs.begin_glide(modes, &self.situation());
-        self.go_on_with(afcs);
+        // A dark display has no flight director.
+        if self.status.display.is_on() {
+            let mut afcs = self.afcs.clone();
+            let modes = GlideModes {
+                along_plan: to.is_some(),
+                ias_kt: self.aircraft.glide_kt,
+            };
+            afcs.begin_glide(modes, &self.situation());
+            self.go_on_with(afcs);
+        }
         let station = to.as_ref().and_then(|to| db.airport(&to.airport.ident));
         let khz = station.as_ref().and_then(Airport::called).map(|f| f.khz);
         let tune = RadioCommand::Standby(TunerId::Com(0), khz.unwrap_or(GUARD_KHZ));
         // A frequency the radio does not cover leaves the one that everybody watches.
-        if self.radios.command(tune).is_err() {
+        if self.radios.command(tune, &self.sensed).is_err() {
             let guard = RadioCommand::Standby(TunerId::Com(0), GUARD_KHZ);
-            self.radios.command(guard).ok();
+            self.radios.command(guard, &self.sensed).ok();
         }
         let progress = self.progress(to.as_ref().map(|to| &to.airport));
         let Some(active) = &mut self.emergency_glide.active else {

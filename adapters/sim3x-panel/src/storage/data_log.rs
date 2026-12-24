@@ -56,8 +56,12 @@ impl DataLog {
     }
 
     /// Writes a row of `suite` if a second has gone since the last. Avionics whose power has
-    /// just come on begin a file of their own.
+    /// just come on begin a file of their own, and a dark display logs nothing.
     pub(super) fn step_blocking(&mut self, suite: &Suite) -> Result<(), DataLogError> {
+        if !suite.status.display.is_on() {
+            self.open = None;
+            return Ok(());
+        }
         let now_s = suite.sensed.uptime_s;
         let row = match &self.open {
             Some((_, last_s)) if (0.0..EVERY_S).contains(&(now_s - last_s)) => return Ok(()),

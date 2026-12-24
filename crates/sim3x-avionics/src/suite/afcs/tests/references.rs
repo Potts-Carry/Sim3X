@@ -2,6 +2,7 @@
 
 use super::table::{cruise, on_localizer, press, until_vertical};
 use super::*;
+use crate::aircraft::SpeedUnit;
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::sensed::Sensed;
 
@@ -161,5 +162,24 @@ fn a_descent_is_rejoined_at_no_more_than_500_feet_a_minute_beside_its_own() {
         assert!(path.above_ft.unwrap() > 150.0, "still far above the path");
         let steeper = path.path_fpm - flier.vs_fpm;
         assert!((400.0..=500.0).contains(&steeper), "p. 313, {steeper}");
+    }
+}
+
+#[test]
+fn a_speed_to_hold_is_a_whole_number_of_what_it_is_read_in() {
+    use SpeedUnit::{KilometresPerHour, Knots, MilesPerHour};
+    for unit in [Knots, MilesPerHour, KilometresPerHour] {
+        let mut flier = Flier::at(270.0, 40.0, 90.0);
+        flier.suite.aircraft.speed_unit = unit;
+        press(&mut flier, &[AfcsKey::Airspeed]);
+        let read = |flier: &Flier| unit.of_kt(flier.suite.afcs.reference.ias_kt);
+        let begun = read(&flier);
+        let flown = unit.of_kt(flier.suite.sensed.air.unwrap().ias_kt);
+        assert!(
+            (begun - libm::round(flown)).abs() < 1e-9,
+            "{unit:?} {begun}"
+        );
+        press(&mut flier, &[AfcsKey::Wheel(3)]);
+        assert!((read(&flier) - (begun - 3.0)).abs() < 1e-9, "{unit:?}");
     }
 }

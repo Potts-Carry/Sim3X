@@ -23,14 +23,16 @@ pub(super) fn pfd(view: &View<'_>) -> Vec<Row> {
         ("Speed/Dir", WindView::SpeedAndDirection),
         ("Head/X-wind", WindView::Components),
     ];
-    let knobs = [
+    let mut knobs = vec![
         ("Course/Baro", KnobAction::CourseBaro),
         ("FD Bug/Baro", KnobAction::DirectorBaro),
         ("Heading/Altitude", KnobAction::HeadingAltitude),
     ];
+    if !view.suite.aircraft.has_own_autopilot() {
+        knobs.retain(|(_, action)| *action != KnobAction::DirectorBaro);
+    }
     let looks = [("Tapes", false), ("Round Gauges", true)];
     let attitudes = [("Full Screen", false), ("Round Gauge", true)];
-    let [meter, reset] = g_meter(setup);
     let mut rows = vec![
         pfd_choice(
             setup,
@@ -60,9 +62,10 @@ pub(super) fn pfd(view: &View<'_>) -> Vec<Row> {
             &[("Off", false), ("On", true)],
             |s, v| s.press_toggles_knob = v,
         ),
-        meter,
-        reset,
     ];
+    if view.suite.aircraft.load_dial.is_some() {
+        rows.extend(g_meter(setup));
+    }
     rows.extend(over_the_attitude(setup));
     rows
 }
@@ -216,9 +219,11 @@ pub(super) fn navigation(view: &View<'_>) -> Vec<Row> {
         let entry = Entry::Number(NumberFor::TransitionDistance);
         rows.push(Row::typed("Distance", format!("{nm:.2}nm"), entry));
     }
-    let shared = view.suite.fms.crossfill;
-    let share = Act::Send(Command::Plan(PlanCommand::Crossfill(!shared)));
-    rows.push(Row::switch("External FPL Crossfill", shared, share));
+    if view.suite.aircraft.navigators.external {
+        let shared = view.suite.fms.crossfill;
+        let share = Act::Send(Command::Plan(PlanCommand::Crossfill(!shared)));
+        rows.push(Row::switch("External FPL Crossfill", shared, share));
+    }
     rows
 }
 

@@ -32,6 +32,7 @@ pub use directory::{AirportService, DirectoryEntry};
 pub use edition::{Database, Edition, Holds};
 pub use procedures::{
     AltitudeLimit, ApproachGuidance, FixRole, ProcedureHead, ProcedureKind, ProcedureLeg,
+    final_course,
 };
 pub use stations::{StationClass, StationFacts, Voice};
 pub use surface::{SurfaceKind, SurfacePart};
@@ -343,6 +344,11 @@ pub trait NavDb {
     fn obstacles(&self, near: LatLon, radius_nm: f64) -> Vec<Obstacle>;
     /// Terrain height above mean sea level, feet, where the database has it.
     fn terrain_ft(&self, at: LatLon) -> Option<f64>;
+    /// The altitude above mean sea level, feet, that is published to clear the square of one
+    /// degree with this south-west corner, whole degrees of latitude and longitude.
+    fn grid_altitude_ft(&self, _corner: [i16; 2]) -> Option<f64> {
+        None
+    }
     /// Magnetic variation, degrees, east positive.
     fn variation_deg(&self, at: LatLon) -> f64;
 }

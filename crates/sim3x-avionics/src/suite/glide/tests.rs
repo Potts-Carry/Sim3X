@@ -6,15 +6,19 @@ use core::cmp::Ordering;
 
 use super::Merit;
 use crate::demo::{FIELD, FIELD_FT, Flier, point};
-use crate::navdata::{NavDb, Obstacle, PointKind, Usage};
+use crate::navdata::{NavDb, Obstacle, PointKind, RunwayLights, Usage};
 use crate::sensed::Metar;
 
 /// Long enough for the avionics to look around once more, seconds.
 const LOOKS_S: f64 = 6.0;
 
-/// An aircraft high over a place `nm` west of the airport, that flies toward `heading`.
+/// An hour after noon at the airport, seconds since 1970.
+const BY_DAY_S: f64 = 1_800_036_000.0;
+
+/// An aircraft by day high over a place `nm` west of the airport, that flies toward `heading`.
 fn high(nm: f64, above_ft: f64, heading: f64) -> Flier {
     let mut flier = Flier::at(270.0, nm, heading);
+    flier.fault = |sensed| sensed.utc_s = Some(BY_DAY_S);
     flier.altitude_ft = FIELD_FT + above_ft;
     flier.wind = [0.0, 0.0];
     flier
@@ -123,6 +127,7 @@ fn pavement_counts_before_length_and_length_before_the_wind() {
     let merit = |hard, length_ft, head_wind_kt| Merit {
         surveyed: true,
         seen: true,
+        lit: true,
         public: true,
         long: true,
         calm: true,
@@ -148,6 +153,7 @@ fn each_mark_against_an_airport_outweighs_all_that_come_after_it() {
     let good = Merit {
         surveyed: true,
         seen: true,
+        lit: true,
         public: true,
         long: true,
         calm: true,
@@ -156,9 +162,10 @@ fn each_mark_against_an_airport_outweighs_all_that_come_after_it() {
         length_ft: 1_000.0,
         head_wind_kt: 0.0,
     };
-    let faults: [fn(&mut Merit); 7] = [
+    let faults: [fn(&mut Merit); 8] = [
         |merit| merit.surveyed = false,
         |merit| merit.seen = false,
+        |merit| merit.lit = false,
         |merit| merit.public = false,
         |merit| merit.long = false,
         |merit| merit.calm = false,
@@ -176,6 +183,54 @@ fn each_mark_against_an_airport_outweighs_all_that_come_after_it() {
         assert_eq!(one.against(&lesser), Ordering::Less, "{n}");
         assert_eq!(lesser.against(&one), Ordering::Greater, "{n}");
     }
+}
+
+/// The runways of the airport `ident` have these lights.
+fn light(flier: &mut Flier, ident: &str, lights: RunwayLights) {
+    let mut lit = flier.world.airport(ident).unwrap();
+    for runway in &mut lit.runways {
+        runway.lights = lights;
+    }
+    flier.world.fields = vec![lit];
+    flier.world.more.retain(|airport| airport.ident != ident);
+}
+
+#[test]
+fn a_runway_without_lights_counts_little_at_night_and_in_bad_weather() {
+    use RunwayLights::{FullTime, None as Dark, PartTime, Piloted, Unknown};
+    let night = |flier: &mut Flier| flier.fault = |_| {};
+    let choice = |lights, dark: bool, reports: &[_]| {
+        let mut flier = reported(reports);
+        light(&mut flier, "KCOL", lights);
+        if dark {
+            night(&mut flier);
+        }
+        flier.fly(LOOKS_S);
+        best(&flier).map(alloc::string::ToString::to_string)
+    };
+    // The longer runway, as long as it can be seen.
+    assert_eq!(choice(Dark, false, &[]).as_deref(), Some("KCOL"));
+    assert_eq!(choice(Dark, true, &[]).as_deref(), Some("KABL"));
+    for lights in [FullTime, PartTime, Piloted(122_800), Unknown] {
+        let chosen = choice(lights, true, &[]);
+        assert_eq!(chosen.as_deref(), Some("KCOL"), "{lights:?}");
+    }
+    let fog = [("KCOL", None, Some(0.5)), ("KABL", None, Some(0.5))];
+    assert_eq!(choice(Dark, false, &fog).as_deref(), Some("KABL"));
+    assert_eq!(choice(FullTime, false, &fog).as_deref(), Some("KCOL"));
+}
+
+#[test]
+fn an_installation_may_demand_a_paved_runway() {
+    let mut flier = high(40.0, 5_000.0, 360.0);
+    let mut grass = point("KDUN", PointKind::Airport, 0.0, 0.0);
+    grass.at = flier.at.moved(0.0, 3.0);
+    flier.world.more = vec![grass];
+    flier.fly(LOOKS_S);
+    assert_eq!(best(&flier), Some("KDUN"));
+    flier.suite.aircraft.glide_limits.paved_only = true;
+    flier.fly(LOOKS_S);
+    assert_eq!(best(&flier), None);
 }
 
 /// Only the owner of the airport `ident` may use it.
