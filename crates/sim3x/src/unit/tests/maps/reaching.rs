@@ -73,6 +73,29 @@ fn the_fuel_rings_are_as_far_as_the_fuel_and_the_wind_carry() {
 }
 
 #[test]
+fn the_ring_of_the_glide_fades_into_view_at_five_hundred_feet() {
+    let mut crew = Crew::aboard();
+    set_map(&mut crew, |map| map.glide_ring = true);
+    crew.pass(6.0);
+    range(&mut crew, 5.0);
+    let mut seen = |above_ft: Option<f64>, oat_c: Option<f64>| {
+        let suite = &mut crew.flier.suite;
+        suite.flight.above_ground_ft = above_ft;
+        suite.sensed.air.as_mut().unwrap().oat_c = oat_c;
+        crew.look();
+        let ink = Ink::of(crew.frame());
+        let mut rings = ink.lines.iter().filter(|line| line.points.len() > 30);
+        let ring = rings.find(|line| Theme::with_alpha(line.colour, 255) == Theme::CYAN);
+        ring.map(|line| line.colour.a)
+    };
+    assert_eq!(seen(Some(2_000.0), Some(10.0)), Some(255));
+    assert_eq!(seen(Some(500.0), Some(10.0)), Some(127));
+    assert_eq!(seen(Some(400.0), Some(10.0)), None);
+    assert_eq!(seen(None, Some(10.0)), Some(255), "the ground is not known");
+    assert_eq!(seen(Some(2_000.0), None), None, "without a temperature");
+}
+
+#[test]
 fn an_arc_marks_where_the_selected_altitude_is_reached() {
     let mut crew = Crew::aboard();
     set_map(&mut crew, |map| map.altitude_arc = true);

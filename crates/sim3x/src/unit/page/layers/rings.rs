@@ -10,6 +10,8 @@ use super::traced;
 
 /// Points of a ring.
 const RING_POINTS: u8 = 48;
+/// The heights above the ground between which the ring of the glide fades into view, feet.
+const FADES_FT: [f64; 2] = [450.0, 550.0];
 
 /// Where the aircraft can fly to in `hours` at its present airspeed, moved by the wind.
 fn reach(suite: &Suite, at: LatLon, hours: f64) -> Option<Vec<LatLon>> {
@@ -26,6 +28,18 @@ fn reach(suite: &Suite, at: LatLon, hours: f64) -> Option<Vec<LatLon>> {
     Some(ring.collect())
 }
 
+/// How much of the ring of the best glide is in view, from 0 to 1. It is worked out with the
+/// temperature outside, and fades into view while the aircraft climbs through 500 feet. Over
+/// ground whose height is not known it is never hidden.
+fn in_view(suite: &Suite) -> f64 {
+    if suite.sensed.air.is_none_or(|air| air.oat_c.is_none()) {
+        return 0.0;
+    }
+    let [from, to] = FADES_FT;
+    let above = suite.flight.above_ground_ft;
+    above.map_or(1.0, |ft| ((ft - from) / (to - from)).clamp(0.0, 1.0))
+}
+
 /// Draws the rings and lines the map is set up to show.
 pub(crate) fn rings(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     let Some(fix) = suite.sensed.gps else { return };
@@ -36,10 +50,17 @@ pub(crate) fn rings(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     if setup.glide_ring && !suite.glide.ring.is_empty() && !suite.sensed.on_ground {
         let mut ring = suite.glide.ring.clone();
         ring.extend(ring.first().copied());
-        // While the aircraft glides the ring is that of its own glide, not of the best one.
+        // While the aircraft glides the ring is that of its own glide, not of the best one,
+        // and is wanted down to the ground.
         let gliding = suite.emergency_glide.active.is_some();
-        let colour = if gliding { Theme::YELLOW } else { Theme::CYAN };
-        c.path(&traced(map, &ring), 2.0, colour);
+        let colour = if gliding {
+            Theme::YELLOW
+        } else {
+            Theme::with_alpha(Theme::CYAN, (in_view(suite) * 255.0) as u8)
+        };
+        if colour.a > 0 {
+            c.path(&traced(map, &ring), 2.0, colour);
+        }
     }
     let here = map.project(fix.at.lat_deg, fix.at.lon_deg);
     if let Some(best) = suite
