@@ -177,7 +177,7 @@ const SHOWS: [(&str, &[&str]); 103] = [
     ("outside-air-probe", &["no air temperature"]),
     ("angle-of-attack", &["AOA FAIL", "no angle of attack"]),
     ("magnetometer", &["'AHRS not receiving magnetometer data'", "HDG NO COMP", "no heading"]),
-    ("magnetometer-disturbed", &["'AHRS magnetic anomaly - check mag installation'", "HDG NO COMP", "no heading"]),
+    ("magnetometer-disturbed", &["'AHRS magnetic anomaly - check mag installation'", "doubtful heading"]),
     ("magnetometer-wrong", &["HDG MISCOMP"]),
     ("magnetometer-not-calibrated", &["'AHRS magnetometer not calibrated'", "'AHRS not receiving magnetometer data'", "HDG NO COMP", "no heading"]),
     ("field-model", &["'AHRS magnetic field model invalid'", "'AHRS not receiving magnetometer data'", "HDG NO COMP", "no heading"]),

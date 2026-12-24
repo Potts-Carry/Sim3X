@@ -204,7 +204,7 @@ impl Suite {
         self.power_display(dt_s, db);
         self.receiver.step(&self.sensed);
         self.fms.navigator.lend_position(&mut self.sensed);
-        self.status.stand_in(&mut self.sensed);
+        self.status.stand_in(&mut self.sensed, dt_s);
         self.look_around(dt_s, db);
         self.share_baro(dt_s);
         self.flight

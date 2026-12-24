@@ -2,6 +2,7 @@
 
 mod display;
 mod engine;
+mod heading;
 
 use alloc::borrow::ToOwned;
 use alloc::string::String;
@@ -10,14 +11,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::aircraft::EngineLimits;
 use crate::earth::wrap_180;
-use crate::sensed::{Fault, FaultKind, Sensed, Standby, Unit};
+use crate::sensed::{Sensed, Standby};
 
 use super::alerts::AlertLevel;
 
 pub use display::DisplayPower;
-
-/// An aircraft that turns slower than this does not turn, degrees per second.
-const STILL_DPS: f64 = 1.0;
+use heading::DisturbedHeading;
 
 /// Whether the standby instrument stands in for a primary sensor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -61,8 +60,7 @@ pub struct Status {
     pub display: DisplayPower,
     /// What the unit remembers cannot be saved.
     pub memory_full: bool,
-    /// The heading the attitude reference last vouched for.
-    held_heading_deg: Option<f64>,
+    disturbed: DisturbedHeading,
     /// A standby instrument is fitted: it has been heard since the power came on.
     has_standby: bool,
     /// A probe for the angle of attack is fitted: it has been heard since the power came on.
@@ -84,10 +82,10 @@ fn choose<T>(primary: &mut Option<T>, standby: Option<T>) -> Reversion {
 impl Status {
     /// Lets the standby stand in for what the primary sensors do not give, and compares
     /// the two where both do.
-    pub(super) fn stand_in(&mut self, sensed: &mut Sensed) {
+    pub(super) fn stand_in(&mut self, sensed: &mut Sensed, dt_s: f64) {
         self.aligning = sensed.aligning.is_some();
         self.depend(sensed);
-        self.hold_heading(sensed);
+        self.disturbed.step(sensed, dt_s);
         self.has_standby |= sensed.standby.is_some();
         self.has_incidence |= sensed.air.is_some_and(|air| air.aoa.is_some());
         let standby = sensed.standby.unwrap_or_default();
@@ -113,28 +111,6 @@ impl Status {
         if self.lacking.contains(&AhrsInput::Gps) && self.lacking.len() > 1 {
             sensed.attitude = None;
         }
-    }
-
-    /// Near iron the magnetometer cannot be trusted. An aircraft that does not move keeps the
-    /// heading it stands on; one that moves has none until the anomaly has ended.
-    fn hold_heading(&mut self, sensed: &mut Sensed) {
-        let disturbed = Fault {
-            unit: Unit::Adahrs,
-            kind: FaultKind::MagneticAnomaly,
-        };
-        let disturbed = sensed.faults.contains(&disturbed);
-        let stands = sensed.stands();
-        let held = self.held_heading_deg.take();
-        let Some(attitude) = &mut sensed.attitude else {
-            return;
-        };
-        let measured = attitude.heading_deg;
-        if disturbed {
-            let still = stands && attitude.turn_rate_dps.abs() < STILL_DPS;
-            attitude.heading_deg = measured.filter(|_| still).map(|now| held.unwrap_or(now));
-            attitude.heading_doubtful = attitude.heading_deg.is_some();
-        }
-        self.held_heading_deg = attitude.heading_deg;
     }
 
     fn compare(&mut self, sensed: &Sensed, standby: &Standby) {

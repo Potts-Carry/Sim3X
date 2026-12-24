@@ -39,7 +39,7 @@ pub(super) const ALL: [Listed; 103] = [
     row(Failure::AirData(Air::Temperature), "outside-air-probe", "Outside air temperature probe", Advisory, "outside air temperature, true airspeed and wind"),
     row(Failure::AirData(Air::AngleOfAttack), "angle-of-attack", "Angle of attack probe", Advisory, "angle of attack and its tone"),
     row(Failure::Heading(Hdg::Lost), "magnetometer", "Magnetometer", Caution, "heading"),
-    row(Failure::Heading(Hdg::Disturbed), "magnetometer-disturbed", "Magnetic field disturbed", Caution, "heading, except where the aircraft stands still"),
+    row(Failure::Heading(Hdg::Disturbed), "magnetometer-disturbed", "Magnetic field disturbed", Caution, "the accuracy of the heading, and on the ground at times the heading itself"),
     row(Failure::Heading(Hdg::Wrong), "magnetometer-wrong", "Magnetometer errs", Caution, "the right heading"),
     row(Failure::Heading(Hdg::NotCalibrated), "magnetometer-not-calibrated", "Magnetometer not calibrated", Caution, "heading"),
     row(Failure::Heading(Hdg::FieldModelInvalid), "field-model", "Magnetic field model invalid", Caution, "heading"),

@@ -25,12 +25,21 @@ fn a_heading_in_doubt_is_yellow_and_one_lost_is_crossed() {
     let crew = full();
     let heading = format!("{:03.0}°", crew.flier.heading());
     assert!(crew.reads(&heading, Theme::WHITE));
+    assert!(!crew.reads("HDG", Theme::BLACK));
     let crew = faulty(|sensed| {
         if let Some(attitude) = &mut sensed.attitude {
             attitude.heading_doubtful = true;
         }
     });
     assert!(crew.reads(&heading, Theme::YELLOW));
+    // The word itself stands beside it on an amber ground.
+    let word = crew.words("HDG").into_iter();
+    let word = word.filter(|mark| mark.colour == Theme::BLACK);
+    let word: Vec<_> = word.map(|mark| mark.at[0]).collect();
+    assert_eq!(word.len(), 1);
+    let mut beneath = crew.painted();
+    beneath.retain(|mark| mark.covers(word[0]) && mark.shape == Shape::Filled);
+    assert_eq!(beneath.last().unwrap().colour, Theme::YELLOW);
     let crew = faulty(|sensed| {
         if let Some(attitude) = &mut sensed.attitude {
             attitude.heading_deg = None;
