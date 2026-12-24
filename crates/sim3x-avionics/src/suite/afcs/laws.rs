@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::aircraft::AutopilotLimits;
 use crate::earth::{FEET_PER_NM, wrap_180, wrap_360};
-use crate::legs::{KT2_PER_NM, Side};
+use crate::legs::{Side, turn_bank_deg};
 use crate::suite::flight::blend;
 use crate::suite::fms::{FlightPhase, GpsGuidance, PlanSource};
 use crate::suite::nav::VerticalKind;
@@ -394,10 +394,9 @@ fn follow_plan(situation: &Situation<'_>, state: &State, hurried: bool) -> Optio
 /// Bank that follows the line of the plan: that of its bend, and what brings the aircraft
 /// back to it.
 fn plan_bank(situation: &Situation<'_>, state: &State, guidance: &GpsGuidance) -> f64 {
-    let speed = state.speed_kt();
-    let round = guidance.bend_nm.map_or(0.0, |radius_nm| {
-        atan(speed * speed / (KT2_PER_NM * radius_nm)).to_degrees()
-    });
+    let round = guidance
+        .bend_nm
+        .map_or(0.0, |radius_nm| turn_bank_deg(state.speed_kt(), radius_nm));
     let line = wrap_360(guidance.course_deg - situation.variation_deg);
     round + course_bank(state, line, guidance.across_nm.unwrap_or(0.0))
 }

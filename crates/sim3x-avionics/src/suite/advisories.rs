@@ -3,11 +3,11 @@
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use libm::{atan, tan};
+use libm::tan;
 use serde::{Deserialize, Serialize};
 
 use crate::earth::wrap_180;
-use crate::legs::KT2_PER_NM;
+use crate::legs::turn_bank_deg;
 use crate::sensed::GpsFix;
 
 use super::alerts::Alerts;
@@ -130,12 +130,11 @@ impl Advisories {
         // The bank that turns in no more room than the leg leaves.
         let turn = wrap_180(course - guidance.course_deg).abs().min(150.0);
         let radius = next.nm? / tan((turn / 2.0).to_radians()).max(0.05);
-        let speed = fix.ground_speed_kt;
-        let bank = atan(speed * speed / (KT2_PER_NM * radius.max(0.05)));
+        let bank_deg = turn_bank_deg(fix.ground_speed_kt, radius.max(0.05));
         Some(Turn {
             ident: ident.clone(),
             text: format!("Next DTK {magnetic:03.0}°"),
-            steep: bank.to_degrees() > STEEP_BANK_DEG,
+            steep: bank_deg > STEEP_BANK_DEG,
         })
     }
 }

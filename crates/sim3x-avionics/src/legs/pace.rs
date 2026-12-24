@@ -1,16 +1,23 @@
 //! How fast a line is flown and how its turns are planned.
 
-use libm::{asin, cos, sin, sqrt, tan};
+use libm::{asin, atan, cos, sin, sqrt, tan};
 use serde::{Deserialize, Serialize};
 
 use crate::earth::wrap_360;
 
-/// Radius of a turn in nautical miles, times the tangent of its bank, for one knot squared.
-pub(crate) const KT2_PER_NM: f64 = 68_624.4;
+/// The square of the speed, knots, at which a bank of 45 degrees turns on a radius of one
+/// nautical mile.
+const KT2_PER_NM: f64 = 68_624.4;
 /// The fastest turn an aircraft is asked for, degrees in a second.
 const MOST_RATE_DEG_S: f64 = 3.0;
 /// Turns are planned for at least this bank, degrees: without any they would have no end.
 const LEAST_BANK_DEG: f64 = 3.0;
+
+/// The bank of a turn with `radius_nm` at `kt` over the ground, degrees.
+#[must_use]
+pub fn turn_bank_deg(kt: f64, radius_nm: f64) -> f64 {
+    atan(kt * kt / (KT2_PER_NM * radius_nm)).to_degrees()
+}
 
 /// The wind.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
