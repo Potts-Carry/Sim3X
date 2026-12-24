@@ -11,9 +11,9 @@ use crate::suite::nav::{LocalizerSwitch, NavSource, SourceKind, VerticalKind};
 use crate::suite::vnav::VnavPath;
 
 use super::laws::State;
-use super::{Afcs, ArmedDescent, FLASH_S, Lateral, Situation, SpeedLimit, Vertical};
+use super::{Afcs, ArmedDescent, FLASH_S, Lateral, Situation, Vertical};
 
-/// A descent is given up this far from its path while the speed is limited, feet.
+/// A descent is given up this far from its path while the aircraft is too fast, feet.
 const PROFILE_LOST_FT: f64 = 200.0;
 
 impl Afcs {
@@ -87,7 +87,7 @@ impl Afcs {
                     path.above_ft
                         .is_some_and(|above| above.abs() > PROFILE_LOST_FT)
                 };
-                let hurried = self.limit == Some(SpeedLimit::Maximum);
+                let hurried = self.is_too_fast(situation, state.air.as_ref());
                 situation.vnav.following() && !(hurried && situation.vnav.path.is_some_and(far))
             }
             _ => true,

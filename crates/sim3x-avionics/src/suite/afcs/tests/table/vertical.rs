@@ -352,6 +352,21 @@ fn a_descent_far_off_its_path_is_given_up_when_too_fast() {
     assert_eq!(status_box(&flier), "AP | GPS | VNAV! PIT [ALTV] [VNAV]");
 }
 
+/// The director gives the descent up, whoever flies it. Only the protection from the speed is
+/// the autopilot's.
+#[test]
+fn a_pilot_by_hand_loses_the_descent_when_too_fast_as_the_autopilot_does() {
+    let mut flier = descending();
+    press(&mut flier, &[AfcsKey::Disconnect, AfcsKey::Acknowledge]);
+    flier.send(Command::Select(Select::Baro(30.22)));
+    flier.fly(0.5);
+    assert_eq!(status_box(&flier), " | GPS | VNAV [ALTV]");
+    flier.tas_kt = 175.0;
+    flier.fly(0.2);
+    assert_eq!(status_box(&flier), " | GPS | VNAV! PIT [ALTV] [VNAV]");
+    assert_eq!(flier.suite.afcs.limit, None, "nobody holds the pilot back");
+}
+
 #[test]
 fn a_changed_altimeter_setting_never_makes_a_descent_climb() {
     let mut flier = descending();
