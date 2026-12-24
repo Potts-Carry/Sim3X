@@ -6,7 +6,7 @@ use core::cmp::Ordering;
 
 use super::Merit;
 use crate::demo::{FIELD, FIELD_FT, Flier, point};
-use crate::navdata::{NavDb, Obstacle, PointKind, RunwayLights, Usage};
+use crate::navdata::{NavDb, Obstacle, PointKind, RunwayLights, RunwaySurface, Usage};
 use crate::sensed::Metar;
 
 /// Long enough for the avionics to look around once more, seconds.
@@ -221,6 +221,25 @@ fn a_runway_without_lights_counts_little_at_night_and_in_bad_weather() {
 }
 
 #[test]
+fn the_display_points_at_the_longest_runway_whatever_else_speaks_against_it() {
+    let mut flier = reported(&[("KCOL", Some(200.0), Some(0.5))]);
+    make_private(&mut flier, "KCOL");
+    flier.fault = |_| {};
+    flier.fly(LOOKS_S);
+    let pointed = |flier: &Flier| flier.suite.glide.pointed.clone().map(|point| point.ident);
+    assert_eq!(best(&flier), Some("KABL"));
+    assert_eq!(pointed(&flier).as_deref(), Some("KCOL"));
+    // Pavement, and before it height for a circuit, count for the display too.
+    let mut grass = flier.world.airport("KCOL").unwrap();
+    for runway in &mut grass.runways {
+        runway.surface = RunwaySurface::Turf;
+    }
+    flier.world.fields = vec![grass];
+    flier.fly(LOOKS_S);
+    assert_eq!(pointed(&flier).as_deref(), Some("KABL"));
+}
+
+#[test]
 fn an_installation_may_demand_a_paved_runway() {
     let mut flier = high(40.0, 5_000.0, 360.0);
     let mut grass = point("KDUN", PointKind::Airport, 0.0, 0.0);
@@ -413,4 +432,33 @@ fn the_wind_that_is_reported_on_the_ground_chooses_the_runway() {
     flier.weather = Some(weather);
     flier.fly(LOOKS_S);
     assert_eq!(landing(&flier), "09");
+}
+
+#[test]
+fn a_field_that_reports_no_weather_has_the_wind_of_the_next_report() {
+    let mut flier = high(6.0, 6_000.0, 90.0);
+    flier.wind = [0.0, 20.0];
+    let any = Flier::touring().weather.unwrap().metars[0].clone();
+    let mut landing = |reports: &[(f64, Option<f64>)]| {
+        let mut weather = Flier::touring().weather.unwrap();
+        let report = |&(nm, wind_deg): &(f64, _)| Metar {
+            ident: "KNXT".into(),
+            at: FIELD.moved(200.0, nm),
+            wind_deg,
+            wind_kt: 12.0,
+            ceiling_ft: Some(100.0),
+            ..any.clone()
+        };
+        weather.metars = reports.iter().map(report).collect();
+        flier.weather = Some(weather);
+        flier.fly(LOOKS_S);
+        flier.suite.glide.runway.clone().unwrap().ident.unwrap()
+    };
+    // Aloft it blows from the west.
+    assert_eq!(landing(&[]), "27");
+    assert_eq!(landing(&[(4.9, Some(80.0))]), "09");
+    assert_eq!(landing(&[(5.1, Some(80.0))]), "27");
+    // The nearer report counts, but not one that names no direction.
+    assert_eq!(landing(&[(4.0, Some(80.0)), (2.0, Some(280.0))]), "27");
+    assert_eq!(landing(&[(4.0, Some(80.0)), (2.0, None)]), "09");
 }

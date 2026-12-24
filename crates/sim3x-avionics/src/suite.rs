@@ -290,7 +290,7 @@ impl Suite {
         let tuned = [0, 1].map(|n| self.receiver_kind(n).unwrap_or(SourceKind::Vor));
         let airports = Airports {
             nearest: self.nearest_airport.as_ref(),
-            best: self.glide.best.as_ref(),
+            best: self.glide.pointed.as_ref(),
         };
         self.nav.step(
             &self.sensed,

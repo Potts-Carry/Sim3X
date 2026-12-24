@@ -170,6 +170,7 @@ impl Merit {
         }
     }
 
+    /// Which of the two is the better for a landing without an engine.
     pub(super) fn against(&self, other: &Self) -> Ordering {
         let marks = |merit: &Self| {
             [
@@ -183,9 +184,21 @@ impl Merit {
                 merit.hard,
             ]
         };
-        marks(self)
-            .cmp(&marks(other))
-            .then(self.length_ft.total_cmp(&other.length_ft))
-            .then(self.head_wind_kt.total_cmp(&other.head_wind_kt))
+        let by_marks = marks(self).cmp(&marks(other));
+        by_marks.then(self.runway_against(other))
+    }
+
+    /// Which of the two the display points at: it weighs the height left, the pavement and
+    /// the runway, in this order.
+    pub(super) fn pointed_against(&self, other: &Self) -> Ordering {
+        let marks = |merit: &Self| [merit.surveyed, merit.ample, merit.hard];
+        let by_marks = marks(self).cmp(&marks(other));
+        by_marks.then(self.runway_against(other))
+    }
+
+    /// The longer runway, or the one that lies better into the wind.
+    fn runway_against(&self, other: &Self) -> Ordering {
+        let by_length = self.length_ft.total_cmp(&other.length_ft);
+        by_length.then(self.head_wind_kt.total_cmp(&other.head_wind_kt))
     }
 }

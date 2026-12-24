@@ -29,6 +29,9 @@ const FARTHEST_NM: f64 = 60.0;
 /// An identifier that leads to an airport farther away than this, nautical miles, belongs to
 /// another one too: its frequencies and runways would be the wrong ones.
 const SAME_AIRPORT_NM: f64 = 5.0;
+/// Where an airport reports no weather, the wind of another one within this distance holds
+/// there too, nautical miles.
+const NEXT_REPORT_NM: f64 = 5.0;
 /// How fast the aircraft is turned toward the airport, degrees a second.
 const TURN_DEG_S: f64 = 3.0;
 
@@ -37,11 +40,17 @@ const TURN_DEG_S: f64 = 3.0;
 pub struct Glide {
     /// Where a glide in each direction meets the ground, clockwise from north.
     pub ring: Vec<LatLon>,
-    /// The best airport within reach.
+    /// The airport within reach that is the best for a landing without an engine.
     pub best: Option<NavPoint>,
     /// The runway to land on there.
     pub runway: Option<LandingRunway>,
+    /// The one the bearing pointer and the line on the map lead to. The display chooses it by
+    /// itself, and knows of neither weather nor owner nor lights.
+    pub pointed: Option<NavPoint>,
 }
+
+/// A landing within reach, and what speaks for it.
+type Landing = (Merit, NavPoint, LandingRunway);
 
 /// Where a glide starts.
 #[derive(Debug, Clone, Copy)]
@@ -144,9 +153,10 @@ impl Glide {
     /// Works the glide out from `start`.
     pub(super) fn from(start: Start, known: Known<'_>) -> Self {
         let reach = Reach::of(start, known);
-        let (best, runway) = reach.best_airport().unzip();
-        let ring = reach.ring();
-        Self { ring, best, runway }
+        Self {
+            ring: reach.ring(),
+            ..reach.airports()
+        }
     }
 
     /// Works out the glide that is being flown from `start` at the `measured` ratio, and the
@@ -165,15 +175,39 @@ impl Glide {
         };
         let reach = Reach::of(start, Known { glides, ..known });
         let left_ft = to.and_then(|airport| reach.left_ft(airport));
-        let best = if measured <= known.glides.ratio {
-            reach.best_airport()
+        let airports = if measured <= known.glides.ratio {
+            reach.airports()
         } else {
-            Reach::of(start, known).best_airport()
+            Reach::of(start, known).airports()
         };
-        let (best, runway) = best.unzip();
         let ring = reach.ring();
-        (Self { ring, best, runway }, left_ft)
+        (Self { ring, ..airports }, left_ft)
     }
+}
+
+/// The landing that comes first by `against`; of two that are alike the nearer one, which
+/// stands before the other.
+fn first<'a>(
+    mut landings: impl Iterator<Item = &'a Landing>,
+    against: fn(&Merit, &Merit) -> Ordering,
+) -> Option<&'a Landing> {
+    let start = landings.next()?;
+    let better = |next: &Landing, best: &Landing| against(&next.0, &best.0) == Ordering::Greater;
+    Some(landings.fold(
+        start,
+        |best, next| if better(next, best) { next } else { best },
+    ))
+}
+
+/// The wind of the nearest report about `at` that has one.
+fn wind_near(at: LatLon, reports: &[Metar]) -> Option<Wind> {
+    let near = reports.iter().filter_map(|report| {
+        let nm = report.at.distance_nm(at);
+        let wind = reported_wind(report)?;
+        (nm <= NEXT_REPORT_NM).then_some((nm, wind))
+    });
+    let nearest = near.min_by(|a, b| a.0.total_cmp(&b.0));
+    nearest.map(|(_, wind)| wind)
 }
 
 /// The course of one of the directions the ring is worked out in.
@@ -230,21 +264,24 @@ impl<'a> Reach<'a> {
         ring.collect()
     }
 
-    /// The best airport the glide reaches, and its runway. Every airport as near as the
+    /// The best airports the glide reaches, without the ring. Every airport as near as the
     /// farthest part of the ring is weighed: any number of small fields can lie nearer than
     /// the one to go to.
-    fn best_airport(&self) -> Option<(NavPoint, LandingRunway)> {
+    fn airports(&self) -> Glide {
         let farthest = self.nm.iter().copied().fold(0.0, f64::max) + STEP_NM;
         let airports = self.known.db.landings_within(self.start.at, farthest);
         let landings = airports.into_iter().filter_map(|point| self.landing(point));
+        let landings: Vec<Landing> = landings.collect();
         let paved_only = self.known.limits.paved_only;
-        let landings = landings.filter(|(merit, _, _)| merit.hard || !paved_only);
-        // Of two that are alike the nearer one, which comes first.
-        let best = landings.reduce(|best, next| match next.0.against(&best.0) {
-            Ordering::Greater => next,
-            _ => best,
-        });
-        best.map(|(_, point, runway)| (point, runway))
+        let fit = landings.iter().filter(|it| it.0.hard || !paved_only);
+        let best = first(fit, Merit::against);
+        let pointed = first(landings.iter(), Merit::pointed_against);
+        Glide {
+            ring: Vec::new(),
+            best: best.map(|(_, point, _)| point.clone()),
+            runway: best.map(|(_, _, runway)| runway.clone()),
+            pointed: pointed.map(|(_, point, _)| point.clone()),
+        }
     }
 
     /// The height left over `point` once the glide has turned to it and got there, feet.
@@ -265,7 +302,7 @@ impl<'a> Reach<'a> {
 
     /// The landing at the airport `point`, if the glide gets there and the aircraft can
     /// land there. What has to be looked up comes last.
-    fn landing(&self, point: NavPoint) -> Option<(Merit, NavPoint, LandingRunway)> {
+    fn landing(&self, point: NavPoint) -> Option<Landing> {
         let above = self.left_ft(&point)?;
         let Known {
             db,
@@ -279,7 +316,11 @@ impl<'a> Reach<'a> {
             return None;
         }
         let report = reports.iter().find(|report| report.ident == point.ident);
-        let wind = report.and_then(reported_wind).or(self.start.wind);
+        let wind = match report {
+            Some(report) => reported_wind(report),
+            None => wind_near(point.at, reports),
+        };
+        let wind = wind.or(self.start.wind);
         let (merit, runway) = match longest(&airport) {
             Some(runway) => (Merit::of(runway, above, wind), into_wind(runway, wind)),
             None => unsurveyed(&airport, db.surface(&point.ident), above)?,

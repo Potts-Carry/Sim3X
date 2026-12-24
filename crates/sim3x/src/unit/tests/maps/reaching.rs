@@ -142,7 +142,7 @@ fn chevrons_lead_to_the_best_airport() {
     let map = projection(&crew);
     let suite = &crew.flier.suite;
     let from = on_screen(&map, suite.sensed.gps.unwrap().at);
-    let to = on_screen(&map, suite.glide.best.as_ref().unwrap().at);
+    let to = on_screen(&map, suite.glide.pointed.as_ref().unwrap().at);
     let way = [to.x - from.x, to.y - from.y];
     let length = way[0].hypot(way[1]);
     let tips = chevrons(&crew);

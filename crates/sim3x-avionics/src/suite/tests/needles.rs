@@ -142,7 +142,7 @@ fn a_pointer_leads_to_the_best_airport_of_a_glide() {
         BearingSource::BestAirport,
     )));
     flier.fly(12.0);
-    let best = flier.suite.glide.best.clone().unwrap();
+    let best = flier.suite.glide.pointed.clone().unwrap();
     let window = &flier.suite.nav.bearings[1];
     assert_eq!(window.ident, best.ident);
     let here = flier.at.course_deg(best.at) - flier.suite.flight.variation_deg;
@@ -151,7 +151,7 @@ fn a_pointer_leads_to_the_best_airport_of_a_glide() {
     // Out of reach of every airport there is none.
     flier.altitude_ft = 800.0;
     flier.fly(12.0);
-    assert_eq!(flier.suite.glide.best, None);
+    assert_eq!(flier.suite.glide.pointed, None);
     assert_eq!(flier.suite.nav.bearings[1], Bearing::default());
 }
 

@@ -65,7 +65,7 @@ pub(crate) fn rings(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     let here = map.project(fix.at.lat_deg, fix.at.lon_deg);
     if let Some(best) = suite
         .glide
-        .best
+        .pointed
         .as_ref()
         .filter(|_| setup.best_airport_line)
     {
