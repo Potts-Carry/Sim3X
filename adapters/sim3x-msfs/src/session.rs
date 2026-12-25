@@ -118,6 +118,12 @@ impl Session {
         std::mem::take(&mut self.orders)
     }
 
+    /// Whether `message` is a frame of the simulator, be it of a flight or of its menus.
+    #[must_use]
+    pub const fn is_frame(message: &Message) -> bool {
+        matches!(message, Message::Data(data) if data.request == FLIGHT)
+    }
+
     /// Whether the flight stands still, as the simulator has said. The menus are paused too,
     /// but have no flight to go on with.
     #[must_use]
