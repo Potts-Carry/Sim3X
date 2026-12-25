@@ -1,6 +1,8 @@
 //! The engine strip, its page, the fuel computer and the crew alerts.
 
+mod leaning;
 mod pointers;
+mod ranges;
 mod shapes;
 
 use sim_glass::{Rect, Theme};
@@ -338,4 +340,62 @@ fn the_attitude_tells_how_far_its_reference_has_aligned() {
     crew.flier.fault = |_| {};
     crew.pass(0.5);
     assert_eq!(crew.lettered("ALIGNING"), 0);
+}
+
+/// Page 89 and its figures: the hours and minutes that the fuel lasts, and the power as a
+/// share of what the engine is rated for.
+#[test]
+fn the_endurance_is_told_in_hours_and_minutes_and_the_power_in_percent() {
+    let mut crew = on_page(1);
+    crew.flier.fault = |sensed| sensed.engine.fuel_flow_gph = Some(8.0);
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FuelRemaining)));
+    crew.enter("30");
+    // Thirty gallons at eight an hour are three hours and three quarters, less what was used
+    // since they were typed in.
+    assert_eq!(crew.lettered("3:45") + crew.lettered("3:44"), 1);
+    crew.flier.fault = |sensed| {
+        sensed.engine.fuel_flow_gph = Some(9.0);
+        sensed.engine.rpm = Some(2_430.0);
+        sensed.engine.manifold_inhg = Some(28.6);
+    };
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FuelRemaining)));
+    crew.enter("10");
+    assert_eq!(crew.lettered("1:06") + crew.lettered("1:07"), 1);
+    // At nine tenths of the rated speed and with all the pressure of the air there is.
+    crew.unit.state.tabs.insert(Tabs::Engine, 0);
+    crew.pass(0.3);
+    let name = crew.words("Power")[0].middle();
+    let row = Rect::new(name.x, name.y - 4.0, 300.0, 8.0);
+    let figures = crew.words("90");
+    assert!(figures.iter().any(|word| row.contains(word.at[0])));
+    assert!(crew.words("%").iter().any(|word| row.contains(word.at[0])));
+}
+
+/// The two figures on page 88.
+#[test]
+fn the_page_has_the_tabs_the_groups_and_the_gauges_of_the_figures() {
+    let mut crew = on_page(0);
+    let tab = |index| move |act: &Act| *act == Act::Tab(Tabs::Engine, index);
+    assert!(crew.is_called(tab(0), "Main") && crew.is_called(tab(1), "Fuel Calculator"));
+    let page = Rect::new(660.0, 60.0, 620.0, 660.0);
+    let there = |crew: &Crew, name: &str| {
+        let words = crew.words(name);
+        let mut places = words
+            .iter()
+            .map(Mark::middle)
+            .filter(|at| page.contains(*at));
+        places.next().map(|at| at.x)
+    };
+    let across = ["Temperature", "Fuel", "Electrical"].map(|name| there(&crew, name).unwrap());
+    assert!(across.is_sorted(), "{across:?}");
+    let across = ["CHT", "PSI", "VOLTS", "AMPS"].map(|name| there(&crew, name).unwrap());
+    assert!(across.is_sorted(), "{across:?}");
+    assert!(there(&crew, "Lean Assist").is_some());
+    crew.tap_on(tab(1));
+    let names = ["PSI", "Endurance", "Fuel Remaining"].map(|name| there(&crew, name).unwrap());
+    assert!(names.is_sorted(), "{names:?}");
+    for name in ["No-Wind Range", "Economy", "Fuel Used", "Reset"] {
+        assert!(there(&crew, name).is_some(), "{name}");
+    }
+    assert!(there(&crew, "Lean Assist").is_none());
 }
