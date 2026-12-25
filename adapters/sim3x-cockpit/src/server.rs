@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::{CockpitError, Said};
+use crate::wire::Told;
+use crate::{CockpitError, Offer, Ready, Said, Sharing};
 use viewer::{Next, Viewer};
 
 /// How often it is looked whether a cockpit calls.
@@ -136,6 +137,49 @@ impl Server {
         std::mem::take(&mut locked(&self.shared.heard))
     }
 
+    /// What the cockpit has said about sharing textures, while there is one. Each texture it
+    /// has done with is told of once. The bell rings for all of it.
+    #[must_use]
+    pub fn sharing(&self) -> Option<Sharing> {
+        let (viewer, cockpit) = locked(&self.shared.viewer).clone();
+        viewer.map(|viewer| Sharing {
+            cockpit,
+            ..viewer.sharing()
+        })
+    }
+
+    /// Offers textures of the size that is [`wanted`](Self::wanted) to `cockpit`, unless
+    /// another has taken its place.
+    pub fn offer(&self, cockpit: u32, offer: Offer) {
+        if let Some(viewer) = self.is_shown_to(cockpit) {
+            viewer.offer(offer);
+        }
+    }
+
+    /// Shows `cockpit` the picture that is finished in one of the textures it has taken.
+    pub fn show_ready(&mut self, cockpit: u32, ready: Ready) {
+        if let Some(viewer) = self.is_shown_to(cockpit) {
+            // One through main memory that is the same as the last of those is new again.
+            self.last_to = None;
+            self.spoke = Some(Instant::now());
+            viewer.show_ready(ready);
+        }
+    }
+
+    /// Says that the picture shown last is still the present one, whatever way it went. This
+    /// is to be called at least once a second when there is no new one.
+    pub fn vouch(&mut self) {
+        let viewer = locked(&self.shared.viewer).0.clone();
+        if let Some(viewer) = viewer.filter(|_| self.is_due()) {
+            viewer.send(Next::Same);
+        }
+    }
+
+    fn is_shown_to(&self, cockpit: u32) -> Option<Arc<Viewer>> {
+        let (viewer, number) = locked(&self.shared.viewer).clone();
+        viewer.filter(|_| number == cockpit)
+    }
+
     /// Shows the picture with these rows of pixels, the top one first, or with `None` nothing.
     /// It must be of the size that is [`wanted`](Self::wanted), or it is not sent. This is to be
     /// called at least once a second: it also says that the picture is the present one.
@@ -225,7 +269,14 @@ fn attend(stream: TcpStream, shared: &Shared) {
         }
         shown_to.1 = shown_to.1.wrapping_add(1);
     }
-    viewer.serve(|said| shared.hear(Heard::Said(said)));
+    viewer.serve(|told| match told {
+        Told::Here => {}
+        Told::Said(said) => shared.hear(Heard::Said(said)),
+        told => {
+            viewer.note(told);
+            (shared.bell)();
+        }
+    });
     shared.hear(Heard::Left);
     let mut shown_to = locked(&shared.viewer);
     if shown_to

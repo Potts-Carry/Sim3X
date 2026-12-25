@@ -12,6 +12,7 @@ use crate::aim::Aim;
 use crate::entry;
 use crate::gl::{self, Texture};
 use crate::raw::{COMMAND_BEGIN, COMMAND_END, MOUSE_DOWN, MOUSE_DRAG, MOUSE_UP};
+use crate::shared::Shared;
 use crate::sim::{DataRef, Device, EveryFrame, Sim, TakenCommands, Window};
 
 /// The size of the pilot's screen, texels.
@@ -51,6 +52,11 @@ pub(crate) struct Plugin {
     device: Device,
     screen: Screen,
     texture: Option<Texture>,
+    /// The textures of the panel's program, and whether the newest picture is in them.
+    shared: Option<Shared>,
+    is_shared: bool,
+    /// Whether the panel has been told what OpenGL can do here.
+    offered: bool,
     sim: Sim,
     hand: Hand,
     keys: Keys,
@@ -64,6 +70,7 @@ pub(crate) struct Plugin {
     wheel_found: Vec<&'static str>,
     drawn: Tally,
     filled: Tally,
+    taken: Tally,
     asked: Option<Instant>,
     shows: Shows,
     seen: Option<State>,
@@ -96,6 +103,9 @@ impl Plugin {
             device,
             screen,
             texture: None,
+            shared: None,
+            is_shared: false,
+            offered: false,
             sim,
             hand: Hand::over(SIZE),
             keys: Keys::default(),
@@ -108,6 +118,7 @@ impl Plugin {
             wheel_found: Vec::new(),
             drawn: Tally::default(),
             filled: Tally::default(),
+            taken: Tally::default(),
             asked: None,
             shows: Shows::NoPicture,
             seen: None,
@@ -119,6 +130,7 @@ impl Plugin {
     pub(crate) fn draw(&mut self) -> bool {
         let began = Instant::now();
         self.asked = Some(began);
+        self.share(began);
         let ours = match self.screen.look() {
             Glass::Dark => false,
             // Before the first picture is in the texture there is nothing to go on with.
@@ -129,13 +141,13 @@ impl Plugin {
                 let texture = self.texture.get_or_insert_with(|| Texture::new(sim));
                 let filled = texture.fill(&picture);
                 self.screen.give_back(picture);
+                self.is_shared = false;
                 self.filled.add(began.elapsed());
                 if first {
                     let [_, _, width, height] = gl::viewport();
                     sim.log(&format!(
                         "the first picture is there: {filled}; X-Plane's screen is {width} x {height}"
                     ));
-                    sim.log(&gl::offer());
                 }
                 self.is_filled()
             }
@@ -147,15 +159,62 @@ impl Plugin {
             true => Shows::NoPower,
         };
         let ours = self.shows == Shows::Panel;
-        if ours && let Some(texture) = &self.texture {
-            texture.draw();
+        if ours {
+            match (&self.shared, &self.texture) {
+                (Some(shared), _) if self.is_shared => shared.draw(),
+                (_, Some(texture)) => texture.draw(),
+                _ => {}
+            }
             self.drawn.add(began.elapsed());
         }
         !ours
     }
 
+    /// Does what the panel's program asks about textures it shares, in the draw call.
+    fn share(&mut self, began: Instant) {
+        if !self.offered {
+            self.offered = true;
+            self.sim.log(&gl::offer());
+            if let Some(device) = gl::sharing() {
+                self.screen.name_device(device);
+            }
+        }
+        let came = self.screen.came();
+        if came.ended {
+            self.shared = None;
+            self.is_shared = false;
+        }
+        if let Some(offer) = came.offer {
+            let opened = Shared::open(self.sim, &offer, SIZE);
+            let opened = opened.inspect_err(|why| {
+                self.sim
+                    .log(&format!("the picture goes through main memory: {why}"));
+            });
+            self.shared = opened.ok();
+            self.screen.answer(self.shared.is_some());
+        }
+        let Some(shared) = &mut self.shared else {
+            return;
+        };
+        if !came.ready.is_empty() {
+            if !shared.is_filled() {
+                self.sim
+                    .log("the picture stays in the graphics processor's memory");
+            }
+            shared.take(&came.ready);
+            self.is_shared = true;
+            self.taken.add(began.elapsed());
+        }
+        for texture in shared.freed() {
+            self.screen.free(texture);
+        }
+    }
+
     fn is_filled(&self) -> bool {
-        self.texture.as_ref().is_some_and(Texture::is_filled)
+        match &self.shared {
+            Some(shared) if self.is_shared => shared.is_filled(),
+            _ => self.texture.as_ref().is_some_and(Texture::is_filled),
+        }
     }
 
     /// Whether the panel is on the screen of this aircraft, so that hands on it are ours.
@@ -397,9 +456,11 @@ impl Servos {
 
 impl Drop for Plugin {
     fn drop(&mut self) {
-        let (drawn, filled) = (self.drawn, self.filled);
+        let (drawn, filled, taken) = (self.drawn, self.filled, self.taken);
         self.sim.log(&format!("drew the screen {drawn}"));
         self.sim
             .log(&format!("of these with a new picture {filled}"));
+        self.sim
+            .log(&format!("and with one in shared memory {taken}"));
     }
 }

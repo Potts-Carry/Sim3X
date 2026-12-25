@@ -60,3 +60,17 @@ fn memory_goes_round() {
     handover.give_back(taken);
     assert_eq!(handover.put(picture(2), now).rgba().as_ptr(), place);
 }
+
+#[test]
+fn a_picture_in_shared_memory_overtakes_one_that_waits() {
+    let handover = Handover::default();
+    let now = Instant::now();
+    handover.put(Picture::default(), now);
+    handover.overtake(now);
+    assert_eq!(handover.look(now), Glass::Same);
+    // It is the present one even if none came through main memory before.
+    let fresh = Handover::default();
+    fresh.overtake(now);
+    assert!(fresh.is_live(now));
+    assert_eq!(fresh.look(now + STALE + STALE), Glass::Dark);
+}

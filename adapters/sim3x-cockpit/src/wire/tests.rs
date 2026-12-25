@@ -24,14 +24,14 @@ const SAID: [Said; 6] = [
 fn what_is_said_is_understood() {
     let mut wire = Vec::new();
     for said in SAID {
-        write_said(&mut wire, Some(said)).unwrap();
+        write_told(&mut wire, Told::Said(said)).unwrap();
     }
-    write_said(&mut wire, None).unwrap();
+    write_told(&mut wire, Told::Here).unwrap();
     let mut from = wire.as_slice();
     for said in SAID {
-        assert_eq!(read_said(&mut from).unwrap(), Some(said));
+        assert_eq!(read_told(&mut from).unwrap(), Told::Said(said));
     }
-    assert_eq!(read_said(&mut from).unwrap(), None);
+    assert_eq!(read_told(&mut from).unwrap(), Told::Here);
     assert!(from.is_empty());
 }
 
@@ -55,9 +55,65 @@ fn what_no_cockpit_says_is_refused() {
         vec![CONTROL, 3, 0, 7, 0],
         vec![99, 0],
         vec![TOUCH, 255],
+        vec![DEVICE, 2, 1, 2],
+        vec![ANSWER, 1, 2],
+        vec![FREE, 0],
     ] {
-        let read = read_said(&mut wrong.as_slice());
+        let read = read_told(&mut wrong.as_slice());
         assert!(matches!(read, Err(CockpitError::Foreign(_))), "{wrong:?}");
+    }
+}
+
+#[test]
+fn what_is_said_of_textures_is_understood() {
+    let texture = |number| Texture {
+        bytes: 3_276_800 + number,
+        memory: u64::MAX - number,
+        semaphore: 0x1_0000_0000 + number,
+    };
+    let offer = Offer {
+        process: 0xFEDC_BA98,
+        textures: (0..3).map(texture).collect(),
+    };
+    let ready = Ready {
+        texture: 2,
+        number: 1 << 40,
+    };
+    let mut wire = Vec::new();
+    write_offer(&mut wire, &offer).unwrap();
+    write_ready(&mut wire, ready).unwrap();
+    let mut from = wire.as_slice();
+    let mut none = Picture::default();
+    assert_eq!(
+        read_shown(&mut from, &mut none).unwrap(),
+        Shown::Offer(offer)
+    );
+    assert_eq!(
+        read_shown(&mut from, &mut none).unwrap(),
+        Shown::Ready(ready)
+    );
+    assert!(from.is_empty());
+    let all = [
+        Told::Device(std::array::from_fn(|place| place as u8)),
+        Told::Answer(true),
+        Told::Answer(false),
+        Told::Free(2),
+    ];
+    let mut wire = Vec::new();
+    for told in all {
+        write_told(&mut wire, told).unwrap();
+    }
+    let mut from = wire.as_slice();
+    assert_eq!(all.map(|_| read_told(&mut from).unwrap()), all);
+}
+
+#[test]
+fn an_offer_of_no_possible_number_of_textures_is_refused() {
+    for count in [0, MOST_TEXTURES as u8 + 1, u8::MAX] {
+        let mut wire = vec![OFFER, count];
+        wire.extend([0; 256]);
+        let read = read_shown(&mut wire.as_slice(), &mut Picture::default());
+        assert!(matches!(read, Err(CockpitError::Foreign(_))), "{count}");
     }
 }
 
@@ -93,6 +149,10 @@ fn only_one_of_us_is_greeted() {
     greet(&mut hello, [1_024, 768]).unwrap();
     assert_eq!(greeted(&mut hello.as_slice()).unwrap(), [1_024, 768]);
     let mut newer = hello.clone();
+    let mut other = hello.clone();
+    other[10] = 1;
+    let read = greeted(&mut other.as_slice());
+    assert!(matches!(read, Err(CockpitError::Foreign(_))));
     newer[8] = 200;
     let read = greeted(&mut newer.as_slice());
     assert!(matches!(

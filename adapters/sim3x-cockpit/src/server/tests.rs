@@ -1,5 +1,7 @@
 //! Both ends on a socket of this computer.
 
+mod sharing;
+
 use std::io::Write;
 use std::net::Ipv4Addr;
 
