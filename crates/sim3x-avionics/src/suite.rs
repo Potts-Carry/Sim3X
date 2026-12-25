@@ -7,6 +7,7 @@ pub mod advisories;
 pub mod afcs;
 pub mod alerts;
 pub mod baro_sync;
+pub mod beside;
 pub mod checks;
 mod commands;
 pub mod emergency_glide;

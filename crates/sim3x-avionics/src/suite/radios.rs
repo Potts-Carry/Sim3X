@@ -23,6 +23,7 @@ pub use wireless::{DEVICE_NAME, DeviceLink, LinkCommand, LinkStage, PairedDevice
 
 use crate::sensed::units::{ComFault, NavFault};
 use crate::sensed::{Broadcasts, NavGuidance, Sensed};
+use crate::suite::beside::Beside;
 
 /// Emergency frequency, kilohertz.
 pub const GUARD_KHZ: u32 = 121_500;
@@ -64,8 +65,9 @@ impl Radios {
         }
     }
 
-    /// Follows the units, and takes away what one that has failed cannot give.
-    pub(super) fn step(&mut self, sensed: &mut Sensed, dt_s: f64) {
+    /// Follows the units, and takes away what one that has failed cannot give. The transponder
+    /// is heard from `beside`, once the readings are as the display takes them.
+    pub(super) fn step(&mut self, sensed: &mut Sensed, dt_s: f64, beside: &mut dyn Beside) {
         let units = sensed.units;
         for (receiving, fault) in sensed.com_receiving.iter_mut().zip(units.com) {
             *receiving &= fault != Some(ComFault::Silent);
@@ -93,7 +95,7 @@ impl Radios {
         }
         let faint = units.faint_marker.filter(|_| self.audio.marker_high);
         sensed.marker = sensed.marker.or(faint);
-        self.transponder.step(sensed, dt_s);
+        beside.listen(&mut self.transponder, sensed, dt_s);
         self.wireless.step(&sensed.devices, sensed.uptime_s);
     }
 }

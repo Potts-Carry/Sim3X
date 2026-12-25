@@ -19,6 +19,7 @@ use crate::navdata::NavDb;
 use crate::sensed::Sensed;
 
 use super::Suite;
+use super::beside::{Beside, BuiltIn};
 
 /// Longest step the laws and the timers are run over, seconds. More time than this between
 /// two steps is an interruption, not a flight.
@@ -27,6 +28,18 @@ const LONGEST_STEP_S: f64 = 1.0;
 impl Suite {
     /// Takes new sensor data `dt_s` after the last and works everything out again.
     pub fn step(&mut self, sensed: Sensed, dt_s: f64, db: &dyn NavDb) {
+        self.step_with(sensed, dt_s, db, &mut BuiltIn);
+    }
+
+    /// [Steps](Self::step) with units that are not the suite's own: `beside` is asked for what
+    /// the display hears from them.
+    pub fn step_with(
+        &mut self,
+        sensed: Sensed,
+        dt_s: f64,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) {
         let dt_s = if dt_s.is_finite() {
             dt_s.clamp(0.0, LONGEST_STEP_S)
         } else {
@@ -41,7 +54,7 @@ impl Suite {
         self.share_baro(dt_s);
         self.flight
             .step(&self.sensed, self.selections.baro_inhg, dt_s);
-        self.radios.step(&mut self.sensed, dt_s);
+        self.radios.step(&mut self.sensed, dt_s, beside);
         self.nav.range(&self.sensed, db);
         self.navigate_with(Some(db));
         self.nav.measure(&self.sensed, db);
