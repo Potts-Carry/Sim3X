@@ -65,8 +65,10 @@ pub struct Advisory {
     pub kind: AdvisoryKind,
     /// Its text.
     pub text: String,
-    /// The area it covers.
+    /// The area it covers, or the line it is.
     pub outline: Vec<LatLon>,
+    /// The height a line is lettered with, feet: that at which water freezes along it.
+    pub height_ft: Option<f64>,
     /// Age of the advisory, minutes.
     pub age_min: f64,
 }
@@ -98,6 +100,12 @@ impl AdvisoryKind {
             Self::FlightRestriction { .. } => WeatherProduct::FlightRestriction,
         }
     }
+
+    /// Whether it is a line on the map, and not an area.
+    #[must_use]
+    pub const fn is_line(self) -> bool {
+        matches!(self, Self::Airmet(AirmetKind::FreezingLevel))
+    }
 }
 
 /// What makes weather significant for light aircraft.
@@ -115,17 +123,20 @@ pub enum AirmetKind {
     SurfaceWinds,
     /// Wind shear near the ground.
     WindShear,
+    /// Where water freezes at a height.
+    FreezingLevel,
 }
 
 impl AirmetKind {
     /// All of them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::LowVisibility,
         Self::MountainObscuration,
         Self::Turbulence,
         Self::Icing,
         Self::SurfaceWinds,
         Self::WindShear,
+        Self::FreezingLevel,
     ];
 
     /// What the displays call it.
@@ -138,6 +149,7 @@ impl AirmetKind {
             Self::Icing => "Icing",
             Self::SurfaceWinds => "Surface Winds",
             Self::WindShear => "Low Level Shear",
+            Self::FreezingLevel => "Freezing Level",
         }
     }
 }

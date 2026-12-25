@@ -8,7 +8,7 @@ use sim3x_avionics::sensed::{Intensity, WeatherGrid, WeatherSlice};
 use sim3x_stations::{FARTHEST_SM, KNOTS_PER_M_S, METRES_PER_MILE};
 
 use super::Air;
-use super::report::{MAST_M, wind_of};
+use super::report::{FREEZING_K, MAST_M, wind_of};
 use super::scan::CLOUD_KG_M3;
 
 /// Cells in a row, and rows.
@@ -44,6 +44,9 @@ pub(super) struct Column {
     pub(super) echo_dbz: f64,
     /// Lightning flashes in a minute.
     pub(super) flashes: f64,
+    /// The lowest height at which water freezes, feet: that of the ground where it does so
+    /// there, and without end where it does so above the forecast.
+    pub(super) freezing_ft: f64,
     /// The altitudes of the forecast, the lowest first.
     pub(super) levels: Vec<Level>,
 }
@@ -164,10 +167,14 @@ fn column(at: LatLon, air: Air<'_>) -> Option<Column> {
     let mut levels = Vec::with_capacity(LEVELS);
     let mut echo_dbz = ground.weather.radar_reflectivity_dbz;
     let mut flashes = ground.weather.lightning_flash_rate_per_min;
+    let mut warmth = vec![[ground_ft, ground.temperature_k]];
     for altitude_ft in (0..LEVELS).map(altitude_ft) {
         let aloft = sample(altitude_ft.max(ground_ft))?;
         echo_dbz = echo_dbz.max(aloft.weather.radar_reflectivity_dbz);
         flashes = flashes.max(aloft.weather.lightning_flash_rate_per_min);
+        if altitude_ft > ground_ft {
+            warmth.push([altitude_ft, aloft.temperature_k]);
+        }
         levels.push(level(altitude_ft, &aloft, altitude_ft <= ground_ft));
     }
     let shear = above.wind_ned_m_s - ground.wind_ned_m_s;
@@ -180,8 +187,25 @@ fn column(at: LatLon, air: Air<'_>) -> Option<Column> {
         shear_kt: shear.x.hypot(shear.y) * KNOTS_PER_M_S,
         echo_dbz,
         flashes,
+        freezing_ft: freezing_ft(&warmth),
         levels,
     })
+}
+
+/// The lowest height at which water freezes among heights with their temperatures, `warmth`.
+fn freezing_ft(warmth: &[[f64; 2]]) -> f64 {
+    let Some(first) = warmth.iter().position(|[_, kelvin]| *kelvin <= FREEZING_K) else {
+        return f64::INFINITY;
+    };
+    let below = first.checked_sub(1).and_then(|index| warmth.get(index));
+    match (below, warmth.get(first)) {
+        (Some([low_ft, warm]), Some([high_ft, cold])) => {
+            let part = (warm - FREEZING_K) / (warm - cold);
+            low_ft + part * (high_ft - low_ft)
+        }
+        (None, Some([ground_ft, _])) => *ground_ft,
+        _ => f64::INFINITY,
+    }
 }
 
 fn level(altitude_ft: f64, sample: &AtmosphereSample, in_the_ground: bool) -> Level {

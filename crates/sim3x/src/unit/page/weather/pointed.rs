@@ -151,7 +151,8 @@ pub(crate) fn pointed<'a>(
     if matches!(products, [Product::Winds | Product::Temperatures]) {
         found.extend(aloft(view, weather, products, |at| near(at, STATION_PX)));
     }
-    let over = weather.advisories.iter();
+    // Nothing lies within a line.
+    let over = weather.advisories.iter().filter(|a| !a.kind.is_line());
     let over = over.filter(|a| sky::is_wanted(view, products, a) && inside(&a.outline, at));
     found.extend(over.map(|advisory| Pointed {
         kind: match advisory.kind {

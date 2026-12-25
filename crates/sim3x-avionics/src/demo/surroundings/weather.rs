@@ -178,6 +178,7 @@ fn advisories() -> Vec<Advisory> {
         kind,
         text: text.to_owned(),
         outline: ring(FIELD.moved(course, nm), wide, sides),
+        height_ft: None,
         age_min,
     };
     let airmets = [
@@ -210,6 +211,15 @@ fn advisories() -> Vec<Advisory> {
             area(AdvisoryKind::Airmet(kind), &text, place, 6, 130.0)
         })
         .to_vec();
+    all.push(Advisory {
+        kind: AdvisoryKind::Airmet(AirmetKind::FreezingLevel),
+        text: alloc::format!("G-AIRMET {}: 8000FT MSL", AirmetKind::FreezingLevel.name()),
+        outline: [(320.0, 45.0), (300.0, 20.0), (240.0, 20.0), (215.0, 42.0)]
+            .map(|(course, nm)| FIELD.moved(course, nm))
+            .to_vec(),
+        height_ft: Some(8_000.0),
+        age_min: 130.0,
+    });
     all.extend([
         area(
             AdvisoryKind::Sigmet,

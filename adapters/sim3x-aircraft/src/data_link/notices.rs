@@ -130,6 +130,7 @@ fn restriction(point: &NavPoint, air: Air<'_>) -> Option<Advisory> {
         outline: (0..SIDES)
             .map(|side| point.at.moved(f64::from(side) * turn, nm))
             .collect(),
+        height_ft: None,
         age_min: 0.0,
     })
 }

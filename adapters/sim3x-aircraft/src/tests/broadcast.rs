@@ -130,6 +130,45 @@ fn a_forecaster_draws_every_advisory_where_the_air_deserves_it() {
     }
 }
 
+/// The standard air, colder north of the airport.
+struct Front;
+
+impl AtmosphereField for Front {
+    fn sample(
+        &self,
+        position: &Geodetic,
+        utc: UtcTime,
+    ) -> Result<AtmosphereSample, AtmosphereError> {
+        let mut sample = GeoidStandardAtmosphere::new().sample(position, utc)?;
+        let [_, north] = from_field(position);
+        if north > 0.0 {
+            sample.temperature_k -= 10.0;
+        }
+        Ok(sample)
+    }
+}
+
+/// Water freezes at 7,500 feet in the standard air, and ten degrees colder at 2,500.
+#[test]
+fn a_line_tells_where_water_freezes_at_four_thousand_feet() {
+    let weather = heard(&mut DataLink::default(), &Front, &World::default());
+    let lines = of_kind(&weather, AdvisoryKind::Airmet(AirmetKind::FreezingLevel));
+    let [line] = lines[..] else {
+        panic!("{lines:?}");
+    };
+    assert_eq!(line.height_ft, Some(4_000.0));
+    assert!(line.text.starts_with("G-AIRMET Freezing Level: 4000FT MSL"));
+    // It runs through all that is known, along the front, and not round it.
+    let near = |at: &LatLon| (at.lat_deg - FIELD.lat_deg).abs() < 0.26;
+    assert!(line.outline.iter().all(near), "{:?}", line.outline);
+    let lon = line.outline.iter().map(|at| at.lon_deg);
+    let [west, east] = [
+        lon.clone().fold(f64::MAX, f64::min),
+        lon.fold(f64::MIN, f64::max),
+    ];
+    assert!((east - west - 4.0).abs() < 0.01, "{west} {east}");
+}
+
 #[test]
 fn a_line_of_storms_is_a_sigmet_and_a_single_one_the_centres() {
     let weather = heard(&mut DataLink::default(), &Storms, &World::default());
