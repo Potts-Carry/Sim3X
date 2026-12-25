@@ -132,7 +132,12 @@ impl Plugin {
         self.asked = Some(began);
         self.share(began);
         let ours = match self.screen.look() {
-            Glass::Dark => false,
+            Glass::Dark => {
+                if let Some(shared) = &mut self.shared {
+                    shared.forget();
+                }
+                false
+            }
             // Before the first picture is in the texture there is nothing to go on with.
             Glass::Same | Glass::Busy => self.is_filled(),
             Glass::New(picture) => {
@@ -197,7 +202,7 @@ impl Plugin {
             return;
         };
         if !came.ready.is_empty() {
-            if !shared.is_filled() {
+            if shared.is_empty() {
                 self.sim
                     .log("the picture stays in the graphics processor's memory");
             }

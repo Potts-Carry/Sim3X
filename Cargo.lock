@@ -6845,6 +6845,7 @@ dependencies = [
  "sim-glass",
  "sim-glass-link",
  "sim-glass-maps",
+ "sim-glass-shared",
  "sim-glass-view",
  "sim-maplibre",
  "sim-render",

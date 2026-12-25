@@ -5,6 +5,7 @@ use sim3x_cockpit::{Control, Glass, Picture, Screen};
 use super::*;
 
 mod delay;
+mod sharing;
 
 const SIZE: [u32; 2] = [1_024, 768];
 /// Any port of this computer.

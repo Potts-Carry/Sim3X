@@ -58,6 +58,8 @@ pub struct Came {
 pub struct Sharing {
     /// Which cockpit it is. With another number everything offered before is void.
     pub cockpit: u32,
+    /// The size of the picture it asks for, and of the textures it can open.
+    pub size: [u32; 2],
     /// Its graphics processor, if it can open textures at all.
     pub device: Option<Device>,
     /// Whether it has taken the offer, once it has answered.

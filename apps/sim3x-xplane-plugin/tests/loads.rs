@@ -16,15 +16,12 @@
 mod loaded {
     use std::ffi::{CString, c_char, c_int, c_void};
     use std::net::Ipv4Addr;
-    use std::os::windows::io::AsRawHandle;
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
 
     use libloading::Library;
     use sim3x_cockpit::xplane::COMMANDS;
-    use sim3x_cockpit::{
-        Control, Heard, Offer, Phase, Ready, Said, Server, Sharing, Texture, Worked,
-    };
+    use sim3x_cockpit::{Control, Heard, Phase, Said, Server, Worked};
 
     const PATIENCE: Duration = Duration::from_secs(10);
     const PIXELS: usize = 1_024 * 768 * 4;
@@ -63,6 +60,8 @@ mod loaded {
         }
     };
 }
+
+    mod sharing;
 
     impl XPlane {
         fn start() -> Self {
@@ -277,7 +276,7 @@ mod loaded {
         xplane.disable();
         xplane.shares(true, true);
         xplane.enable();
-        shared(&xplane, &mut server, &picture);
+        sharing::shared(&xplane, server, &picture);
         let plugin = xplane.plugin();
         call!(plugin, b"XPluginStop", () -> (),);
         assert_eq!(xplane.left(), (0, 0), "{}", xplane.log());
@@ -285,97 +284,6 @@ mod loaded {
         let offer = "has GL_EXT_memory_object_win32; lacks GL_EXT_semaphore; \
             lacks GL_EXT_semaphore_win32; device 000102030405060708090a0b0c0d0e0f";
         assert!(xplane.log().contains(offer), "{}", xplane.log());
-    }
-
-    /// What the plugin tells about sharing, with a frame drawn between two looks.
-    fn asked(xplane: &XPlane, server: &Server, told: impl Fn(&Sharing) -> bool) -> Sharing {
-        let mut found = None;
-        until("the word about sharing", || {
-            xplane.frame();
-            found = server.sharing().filter(&told);
-            found.is_some()
-        });
-        found.unwrap()
-    }
-
-    /// Pictures in textures of the panel's program. OpenGL is a stand-in, so this shows what it
-    /// is asked and in which order, not that a picture arrives.
-    fn shared(xplane: &XPlane, server: &mut Server, picture: &[u8]) {
-        let cockpit = asked(xplane, server, |sharing| sharing.device.is_some()).cockpit;
-        // One that cannot be opened leaves the picture on its way through main memory.
-        let offer = |process, texture| Offer {
-            process,
-            textures: vec![texture; 3],
-        };
-        let none = Texture {
-            bytes: PIXELS as u64,
-            memory: 0,
-            semaphore: 0,
-        };
-        server.offer(cockpit, offer(std::process::id(), none));
-        asked(xplane, server, |sharing| sharing.taken == Some(false));
-        until("the picture through main memory", || {
-            server.show(Some(picture));
-            xplane.frame()
-        });
-
-        let file = tempfile::tempfile().unwrap();
-        let handle = file.as_raw_handle().addr() as u64;
-        let real = Texture {
-            memory: handle,
-            semaphore: handle,
-            ..none
-        };
-        xplane.events();
-        server.offer(cockpit, offer(std::process::id(), real));
-        asked(xplane, server, |sharing| sharing.taken == Some(true));
-        let opened = xplane.events();
-        let one = format!("memory {PIXELS} true; semaphore true; storage 1 8058 1024 768 0; ");
-        assert!(opened.contains(&one.repeat(3)), "{opened}");
-
-        // The graphics processor is slow, so no texture comes back.
-        xplane.shares(true, false);
-        let ready = |texture, number| Ready { texture, number };
-        server.show_ready(cockpit, ready(0, 1));
-        let mut seen = String::new();
-        until("the first picture", || {
-            assert!(xplane.frame());
-            seen = xplane.events();
-            seen.contains("wait")
-        });
-        let first = xplane.bound();
-        assert_eq!(seen, format!("wait 0 1 {first} 9591; draw; "));
-        server.show_ready(cockpit, ready(1, 2));
-        until("the second picture", || {
-            assert!(xplane.frame());
-            seen = xplane.events();
-            seen.contains("wait")
-        });
-        let second = xplane.bound();
-        assert_ne!(second, first);
-        assert_eq!(seen, format!("wait 0 1 {second} 9591; fence; draw; "));
-        // Neither the one on the screen nor the one that is leaving can have a new picture.
-        server.show_ready(cockpit, ready(1, 3));
-        server.show_ready(cockpit, ready(0, 4));
-        for _ in 0..20 {
-            assert!(xplane.frame());
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert_eq!(xplane.events(), "draw; ".repeat(20));
-        assert_eq!(server.sharing().unwrap().freed, []);
-        xplane.shares(true, true);
-        let freed = asked(xplane, server, |sharing| !sharing.freed.is_empty()).freed;
-        assert_eq!(freed, [0]);
-        assert!(xplane.events().starts_with("no fence; draw; "));
-
-        // The panel's program goes with a texture on the screen, and nothing of it stays.
-        server.show(None);
-        until("the dark", || !xplane.frame());
-        // What was drawn while it waited does not matter.
-        xplane.events();
-        xplane.disable();
-        assert_eq!(xplane.events(), "no semaphore; no memory; ".repeat(3));
-        assert_eq!(xplane.left(), (0, 0), "{}", xplane.log());
     }
 
     fn touches(xplane: &XPlane, server: &mut Server, picture: &[u8]) {

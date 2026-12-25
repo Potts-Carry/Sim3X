@@ -77,19 +77,47 @@ fn finished_pictures_all_arrive_and_textures_come_back() {
 }
 
 #[test]
-fn a_shared_picture_lasts_as_long_as_the_panel_vouches_for_it() {
+fn a_texture_that_comes_back_rings_only_if_a_picture_waits_for_it() {
+    let rung = Arc::new(Mutex::new(0));
+    let ring = Arc::clone(&rung);
+    let address = (Ipv4Addr::LOCALHOST, 0).into();
+    let server = Server::listen(address, move || *locked(&ring) += 1).unwrap();
+    let screen = Screen::open(server.address(), SIZE).unwrap();
+    let cockpit = until("the cockpit", || server.sharing()).cockpit;
+    server.offer(cockpit, offer());
+    until("the offer", || screen.came().offer);
+    screen.answer(true);
+    asked(&server, |sharing| sharing.taken == Some(true));
+    until("the bell", || (*locked(&rung) > 0).then_some(()));
+    let before = *locked(&rung);
+    let freed = |texture| {
+        screen.free(texture);
+        asked(&server, |sharing| sharing.freed == [texture]);
+    };
+    freed(0);
+    freed(1);
+    assert_eq!(*locked(&rung), before);
+    server.await_texture(cockpit);
+    freed(2);
+    until("the bell", || (*locked(&rung) > before).then_some(()));
+    freed(0);
+    assert_eq!(*locked(&rung), before + 1);
+    // One that came back before anybody waited is told of at once.
+    screen.free(1);
+    until("the bell", || {
+        server.await_texture(cockpit);
+        (*locked(&rung) > before + 1).then_some(())
+    });
+}
+
+#[test]
+fn a_shared_picture_grows_old_like_any_other() {
     let (mut server, screen, cockpit) = sharing();
     server.show_ready(cockpit, ready(0, 1));
     pictures(&screen, 1);
     until("the picture", || {
         (screen.look() == Glass::Same).then_some(())
     });
-    let end = Instant::now() + crate::STALE + Duration::from_millis(500);
-    while Instant::now() < end {
-        server.vouch();
-        assert_eq!(screen.look(), Glass::Same);
-        std::thread::sleep(Duration::from_millis(20));
-    }
     std::thread::sleep(crate::STALE + Duration::from_millis(100));
     assert_eq!(screen.look(), Glass::Dark);
 }

@@ -5,6 +5,9 @@
 
 mod controls;
 mod easel;
+#[cfg_attr(not(windows), path = "cockpit/lender_of_none.rs")]
+mod lender;
+mod lending;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +28,7 @@ use crate::session::{Session, Status};
 use crate::sound::Sound;
 use controls::{glass, is_between, place_of};
 use easel::Easel;
+use lending::{Lending, Turn};
 
 /// The longest time between two pictures of the demonstration, which goes on with them. One is
 /// drawn at once when the crew does something and when new avionics have come.
@@ -69,6 +73,8 @@ struct Unit {
     session: Session,
     sound: Sound,
     easel: Easel,
+    /// Which way the pictures go.
+    lending: Lending,
     /// Fingers that are down, and where.
     down: Vec<(u32, [f64; 2])>,
     looked: Instant,
@@ -87,6 +93,7 @@ impl Unit {
             session,
             sound: Sound::new(),
             easel: Easel::new(tiles)?,
+            lending: Lending::default(),
             down: Vec::new(),
             looked: Instant::now(),
             size: None,
@@ -126,13 +133,32 @@ impl Unit {
         if let Some(charts) = self.session.new_charts() {
             self.easel.use_charts(charts);
         }
-        let shown = self.session.shown();
-        let (Some(size), Some(shown)) = (size, shown) else {
+        let Some(size) = size else {
+            // Nobody draws with them any more.
+            self.easel.let_go();
+            return Ok(());
+        };
+        let Some(shown) = self.session.shown() else {
             self.server.show(None);
             return Ok(());
         };
-        let rgba = self.easel.draw_blocking(size, shown)?;
-        self.server.show(Some(rgba));
+        match lend(&mut self.lending, &mut self.easel, &self.server, size) {
+            Turn::Into(cockpit, ready) => {
+                let place = (ready.texture, size);
+                match self.easel.draw_lent_blocking(place, shown) {
+                    Ok(()) => self.server.show_ready(cockpit, ready),
+                    Err(error) => {
+                        warn!(%error, "the picture goes through main memory again");
+                        self.lending.give_up();
+                    }
+                }
+            }
+            Turn::Wait(cockpit) => self.server.await_texture(cockpit),
+            Turn::Memory | Turn::Offer(_) => {
+                let rgba = self.easel.draw_blocking(size, shown)?;
+                self.server.show(Some(rgba));
+            }
+        }
         self.easel.save_picture_blocking(&self.session);
         Ok(())
     }
@@ -215,4 +241,24 @@ impl Unit {
             self.session.work(action);
         }
     }
+}
+
+/// The way of the next picture of `size`. If textures are to be offered for it, that is done.
+fn lend(lending: &mut Lending, easel: &mut Easel, server: &Server, size: [u32; 2]) -> Turn {
+    // Another cockpit may just have come, which wants another size: the next step is for it.
+    let sharing = server.sharing().filter(|sharing| sharing.size == size);
+    let Some(sharing) = sharing else {
+        return Turn::Memory;
+    };
+    let turn = lending.turn(sharing, easel.lends(), Instant::now());
+    if let Turn::Offer(cockpit) = turn {
+        let offer = easel.lend(size);
+        let count = offer.as_ref().map_or(0, |offer| offer.textures.len());
+        lending.offered(u8::try_from(count).unwrap_or(0));
+        if let Some(offer) = offer {
+            info!(count, "textures are offered to the cockpit");
+            server.offer(cockpit, offer);
+        }
+    }
+    turn
 }

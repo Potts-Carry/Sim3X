@@ -138,7 +138,8 @@ impl Server {
     }
 
     /// What the cockpit has said about sharing textures, while there is one. Each texture it
-    /// has done with is told of once. The bell rings for all of it.
+    /// has done with is told of once. The bell rings for all of it but the textures, for which
+    /// it rings only if a picture [waits](Self::await_texture).
     #[must_use]
     pub fn sharing(&self) -> Option<Sharing> {
         let (viewer, cockpit) = locked(&self.shared.viewer).clone();
@@ -146,6 +147,17 @@ impl Server {
             cockpit,
             ..viewer.sharing()
         })
+    }
+
+    /// Has the bell ring once when the cockpit has done with a texture. Without a picture that
+    /// waits for it that is no reason to draw: each picture would bring about the next.
+    pub fn await_texture(&self, cockpit: u32) {
+        if self
+            .is_shown_to(cockpit)
+            .is_some_and(|viewer| viewer.await_texture())
+        {
+            (self.shared.bell)();
+        }
     }
 
     /// Offers textures of the size that is [`wanted`](Self::wanted) to `cockpit`, unless
@@ -163,15 +175,6 @@ impl Server {
             self.last_to = None;
             self.spoke = Some(Instant::now());
             viewer.show_ready(ready);
-        }
-    }
-
-    /// Says that the picture shown last is still the present one, whatever way it went. This
-    /// is to be called at least once a second when there is no new one.
-    pub fn vouch(&mut self) {
-        let viewer = locked(&self.shared.viewer).0.clone();
-        if let Some(viewer) = viewer.filter(|_| self.is_due()) {
-            viewer.send(Next::Same);
         }
     }
 
@@ -273,8 +276,9 @@ fn attend(stream: TcpStream, shared: &Shared) {
         Told::Here => {}
         Told::Said(said) => shared.hear(Heard::Said(said)),
         told => {
-            viewer.note(told);
-            (shared.bell)();
+            if viewer.note(told) {
+                (shared.bell)();
+            }
         }
     });
     shared.hear(Heard::Left);

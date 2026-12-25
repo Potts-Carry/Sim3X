@@ -38,12 +38,20 @@ struct Outbox {
     on_the_way: u8,
 }
 
+/// What the cockpit has said about sharing.
+#[derive(Debug, Default)]
+struct Agreed {
+    sharing: Sharing,
+    /// Whether a picture waits for a texture.
+    awaited: bool,
+}
+
 /// A screen that has been greeted.
 #[derive(Debug)]
 pub(super) struct Viewer {
     line: Line,
     wants: [u32; 2],
-    sharing: Mutex<Sharing>,
+    agreed: Mutex<Agreed>,
     outbox: Mutex<Outbox>,
     waiting: Condvar,
 }
@@ -64,7 +72,7 @@ impl Viewer {
         Ok(Self {
             line,
             wants,
-            sharing: Mutex::default(),
+            agreed: Mutex::default(),
             outbox: Mutex::default(),
             waiting: Condvar::new(),
         })
@@ -99,25 +107,36 @@ impl Viewer {
         self.waiting.notify_one();
     }
 
-    /// Keeps what the cockpit told about sharing.
-    pub(super) fn note(&self, told: Told) {
-        let mut sharing = locked(&self.sharing);
+    /// Keeps what the cockpit told about sharing. Whether the panel should look at it now.
+    pub(super) fn note(&self, told: Told) -> bool {
+        let mut agreed = locked(&self.agreed);
+        let Agreed { sharing, awaited } = &mut *agreed;
         match told {
             Told::Device(device) => sharing.device = Some(device),
             Told::Answer(taken) => sharing.taken = Some(taken),
             // Honest cockpits have no more textures than these.
             Told::Free(texture) if sharing.freed.len() < MOST_TEXTURES => {
                 sharing.freed.push(texture);
+                return std::mem::take(awaited);
             }
-            Told::Free(_) | Told::Here | Told::Said(_) => {}
+            Told::Free(_) | Told::Here | Told::Said(_) => return false,
         }
+        true
+    }
+
+    /// Has [`note`](Self::note) say when a texture comes back. Whether one has already.
+    pub(super) fn await_texture(&self) -> bool {
+        let mut agreed = locked(&self.agreed);
+        agreed.awaited = agreed.sharing.freed.is_empty();
+        !agreed.awaited
     }
 
     /// What was told, and each freed texture once.
     pub(super) fn sharing(&self) -> Sharing {
-        let mut sharing = locked(&self.sharing);
+        let sharing = &mut locked(&self.agreed).sharing;
         let freed = std::mem::take(&mut sharing.freed);
         Sharing {
+            size: self.wants,
             freed,
             ..sharing.clone()
         }

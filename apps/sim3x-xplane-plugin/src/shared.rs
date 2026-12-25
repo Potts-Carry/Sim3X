@@ -166,6 +166,8 @@ pub(crate) struct Shared {
     slots: Vec<Slot>,
     /// The one with the newest picture.
     shown: Option<u8>,
+    /// It is not too old to be shown, as far as is known.
+    is_present: bool,
     /// Those that go back once their fences are passed.
     leaving: Vec<(u8, usize)>,
     bind_sampler: Option<BindSampler>,
@@ -182,6 +184,7 @@ impl Shared {
             size,
             slots: Vec::new(),
             shown: None,
+            is_present: false,
             leaving: Vec::new(),
             bind_sampler: gl::bind_sampler(),
         };
@@ -231,9 +234,20 @@ impl Shared {
         slot
     }
 
-    /// Whether there is a picture in them.
+    /// Whether there has been no picture in them.
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.shown.is_none()
+    }
+
+    /// Whether there is a present picture in them.
     pub(crate) const fn is_filled(&self) -> bool {
-        self.shown.is_some()
+        self.shown.is_some() && self.is_present
+    }
+
+    /// Notes that the newest picture is too old. It is not shown again, not even when word of
+    /// the next one comes before that one is taken.
+    pub(crate) const fn forget(&mut self) {
+        self.is_present = false;
     }
 
     /// Goes on to the newest of the pictures that are `ready`. This is for a draw callback only.
@@ -260,6 +274,7 @@ impl Shared {
                     &raw const layout,
                 )
             }
+            self.is_present = true;
             if let Some(before) = self.shown.replace(ready.texture) {
                 // SAFETY: OpenGL is ready, and these are the only values there are.
                 let fence = unsafe { (self.gl.fence)(SYNC_GPU_COMMANDS_COMPLETE, 0) };
