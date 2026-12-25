@@ -310,6 +310,7 @@ fn a_code_is_entered_with_an_identification() {
     crew.tap(&Act::Enter(Entry::Code));
     assert_eq!(crew.lettered("ENT+ID"), 0);
     types(&mut crew, "3257");
+    assert!(crew.is_called(|act| *act == Act::Key(KeyCap::EnterIdent), "ENT+ID"));
     crew.tap(&Act::Key(KeyCap::EnterIdent));
     let transponder = &crew.flier.suite.radios.transponder;
     assert_eq!(transponder.code, 0o3257);
@@ -339,7 +340,9 @@ fn the_transponder_is_worked_in_its_window() {
     assert_eq!(crew.lettered("NO ADSB"), 0);
     crew.flier.send(Command::Radio(RadioCommand::Code(0o4321)));
     crew.look();
-    crew.tap(&Act::SendClose(Command::Radio(RadioCommand::VisualCode)));
+    let visual = Act::SendClose(Command::Radio(RadioCommand::VisualCode));
+    assert!(crew.is_called(|act| *act == visual, "VFR"));
+    crew.tap(&visual);
     assert_eq!(crew.flier.suite.radios.transponder.code, 0o1200);
 }
 

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::unit::Key;
+use indicate_instrument_scene::{Cmd, SceneCmds};
 use sim3x_avionics::suite::afcs::{Lateral, Vertical};
 
 const NOW: Duration = Duration::from_secs(10);
@@ -165,6 +166,65 @@ fn the_controller_gives_its_buttons_and_the_disconnect_button_both_ways() {
     }
 }
 
+/// Where the face is lettered so.
+fn lettered(letters: &str) -> Point {
+    let drawn = face().draw(&Afcs::default()).unwrap().unwrap();
+    let mut commands = SceneCmds::new(&drawn.scene).unwrap();
+    let place = commands.find_map(|command| match command.unwrap() {
+        Cmd::Text { x, y, text, .. } if text == letters => Some(pt(x, y)),
+        _ => None,
+    });
+    place.unwrap_or_else(|| panic!("no {letters}"))
+}
+
+/// What the guide has each button and knob do, by the letters in its figure.
+#[test]
+fn the_controller_does_what_is_lettered_on_it() {
+    let mut face = face();
+    for (letters, key) in [
+        ("HDG", AfcsKey::Heading),
+        ("TRK", AfcsKey::Track),
+        ("NAV", AfcsKey::Nav),
+        ("APR", AfcsKey::Approach),
+        ("AP", AfcsKey::Autopilot),
+        ("FD", AfcsKey::Director),
+        ("LVL", AfcsKey::Level),
+        ("IAS", AfcsKey::Airspeed),
+        ("VS", AfcsKey::VerticalSpeed),
+        ("VNAV", AfcsKey::VerticalNav),
+        ("ALT", AfcsKey::Altitude),
+        ("GA", AfcsKey::TakeoffGoAround),
+    ] {
+        let at = lettered(letters);
+        face.finger(1, TouchPhase::Down, at, NOW);
+        let given = face.finger(1, TouchPhase::Up, at, NOW);
+        assert_eq!(given, Some(Worked::Autopilot(key)), "{letters}");
+    }
+    for (letters, turned, pressed) in [
+        (
+            "HDG / TRK",
+            Select::TurnHeading(3),
+            Select::HeadingToCurrent,
+        ),
+        (
+            "ALT SEL",
+            Select::TurnAltitude(3),
+            Select::AltitudeToCurrent,
+        ),
+    ] {
+        let below = lettered(letters);
+        let centre = pt(below.x, below.y + 46.0);
+        let on = |turn: f32| sim_glass::polar(centre, 28.0, turn * std::f32::consts::TAU);
+        face.finger(1, TouchPhase::Down, on(0.0), NOW);
+        let given = face.finger(1, TouchPhase::Move, on(0.126), NOW);
+        assert_eq!(given, Some(Worked::Select(turned)), "{letters} turned");
+        face.finger(1, TouchPhase::Up, on(0.126), NOW);
+        face.finger(1, TouchPhase::Down, centre, NOW);
+        let given = face.finger(1, TouchPhase::Up, centre, NOW);
+        assert_eq!(given, Some(Worked::Select(pressed)), "{letters} pressed");
+    }
+}
+
 #[test]
 fn it_is_drawn_again_only_when_it_looks_different() {
     let mut face = face();
@@ -234,12 +294,17 @@ fn the_light_of_a_mode_that_lost_its_source_flashes() {
 }
 
 #[test]
-fn the_course_light_is_on_for_every_course() {
-    let mut afcs = Afcs::default();
-    afcs.director = true;
-    let mut shown = |lateral| {
-        afcs.lateral = lateral;
-        light(AfcsKey::Nav, &afcs)
+fn the_course_light_is_on_for_every_course_flown_or_armed() {
+    let shown = |lateral| {
+        let mut flown = Afcs::default();
+        flown.director = true;
+        let mut armed = flown.clone();
+        flown.lateral = lateral;
+        armed.lateral = Lateral::Roll;
+        armed.lateral_armed = Some(lateral);
+        let [flown, armed] = [flown, armed].map(|afcs| light(AfcsKey::Nav, &afcs));
+        assert_eq!(flown, armed, "{lateral:?}");
+        flown
     };
     for course in [
         Lateral::Gps,

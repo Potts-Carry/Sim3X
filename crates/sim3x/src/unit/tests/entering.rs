@@ -11,11 +11,15 @@ fn a_frequency_is_typed_into_standby_and_swapped() {
     let mut crew = Crew::aboard();
     crew.tap(&Act::Enter(Entry::Frequency(TunerId::Com(0))));
     crew.enter("12345");
-    assert_eq!(crew.flier.suite.radios.com[0].standby_khz, 123_450);
+    let before = crew.flier.suite.radios.com[0].clone();
+    assert_eq!(before.standby_khz, 123_450);
     crew.tap(&Act::Send(Command::Radio(RadioCommand::Swap(
         TunerId::Com(0),
     ))));
-    assert_eq!(crew.flier.suite.radios.com[0].active_khz, 123_450);
+    let after = &crew.flier.suite.radios.com[0];
+    assert_eq!(after.active_khz, 123_450);
+    assert_eq!(after.standby_khz, before.active_khz, "they change places");
+    assert_ne!(before.active_khz, before.standby_khz);
 }
 
 #[test]

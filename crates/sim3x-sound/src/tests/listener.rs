@@ -197,19 +197,27 @@ fn an_autopilot_that_drops_out_is_held_until_it_is_acknowledged() {
 
 #[test]
 fn an_autopilot_let_go_by_hand_is_told_once_and_silenced_by_the_next_press() {
-    let mut flier = Flier::at(270.0, 20.0, 90.0);
-    flier.send(Command::Afcs(AfcsKey::Autopilot));
-    flier.fly(20.0);
-    let mut listener = following(&flier);
-    flier.send(Command::Afcs(AfcsKey::Disconnect));
-    flier.fly(FRAME_S);
-    let first = orders(&mut listener, &flier);
-    assert_eq!(played(&first), [Sound::Disconnect]);
-    assert!(!held(&first).unwrap().disconnect);
-    flier.send(Command::Afcs(AfcsKey::Disconnect));
-    flier.fly(FRAME_S);
-    let next = orders(&mut listener, &flier);
-    assert!(next.contains(&Order::Silence(Sound::Disconnect)));
+    // The button on the yoke, the key, or a touch of the letters AP.
+    for answer in [
+        AfcsKey::Disconnect,
+        AfcsKey::Autopilot,
+        AfcsKey::Acknowledge,
+    ] {
+        let mut flier = Flier::at(270.0, 20.0, 90.0);
+        flier.send(Command::Afcs(AfcsKey::Autopilot));
+        flier.fly(20.0);
+        let mut listener = following(&flier);
+        flier.send(Command::Afcs(AfcsKey::Disconnect));
+        flier.fly(FRAME_S);
+        let first = orders(&mut listener, &flier);
+        assert_eq!(played(&first), [Sound::Disconnect]);
+        assert!(!held(&first).unwrap().disconnect);
+        flier.send(Command::Afcs(answer));
+        flier.fly(FRAME_S);
+        let next = orders(&mut listener, &flier);
+        let silenced = next.contains(&Order::Silence(Sound::Disconnect));
+        assert!(silenced, "{answer:?}");
+    }
 }
 
 #[test]

@@ -1,5 +1,7 @@
 //! The setup pages: every row changes what it names.
 
+mod sounds;
+
 use sim_glass::{MapContent, Point, pt};
 use sim3x_avionics::command::{Command, RadioCommand, Setting, TunerId};
 use sim3x_avionics::navdata::{Airspace, AirspaceClass};
@@ -123,19 +125,6 @@ fn the_volume_of_messages_is_set_with_a_finger() {
     let volume = crew.flier.suite.settings.sound.messages;
     assert!((volume - 0.25).abs() < 0.011, "{volume}");
     assert!(crew.lettered("25%") > 0);
-}
-
-#[test]
-fn the_sounds_are_turned_on_and_off() {
-    let mut crew = Crew::aboard();
-    crew.open(Popup::Setup(Setup::Sound));
-    let mut off = crew.flier.suite.settings.sound;
-    off.traffic_lost = false;
-    crew.tap(&Act::Send(Command::Set(Setting::Sound(off))));
-    assert!(!crew.flier.suite.settings.sound.traffic_lost);
-    off.traffic_lost = true;
-    crew.tap(&Act::Send(Command::Set(Setting::Sound(off))));
-    assert!(crew.flier.suite.settings.sound.traffic_lost);
 }
 
 #[test]
