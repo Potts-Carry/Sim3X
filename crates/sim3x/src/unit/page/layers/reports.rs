@@ -18,7 +18,9 @@ pub(crate) fn conditions(metar: &Metar) -> Rgba8 {
 /// statute miles.
 pub(crate) fn flight_conditions(ceiling_ft: Option<f64>, visibility_sm: Option<f64>) -> Rgba8 {
     let ceiling = ceiling_ft.unwrap_or(f64::INFINITY);
-    let Some(visibility) = visibility_sm else {
+    // For the worst conditions either of the two is enough. Better ones cannot be told
+    // without the visibility, which can be worse than the ceiling.
+    let Some(visibility) = visibility_sm.or((ceiling < 500.0).then_some(0.0)) else {
         return Rgba8::rgb(150, 154, 158);
     };
     if ceiling < 500.0 || visibility < 1.0 {

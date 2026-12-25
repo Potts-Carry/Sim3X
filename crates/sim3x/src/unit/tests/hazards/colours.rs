@@ -50,6 +50,9 @@ fn a_flag_has_the_colour_of_the_ceiling_and_the_visibility() {
         (Some(500.0), Some(1.0), Theme::YELLOW),
         (Some(400.0), Some(10.0), Theme::RED),
         (None, Some(0.75), Theme::RED),
+        (Some(499.0), None, Theme::RED),
+        (Some(500.0), None, gray),
+        (Some(4_000.0), None, gray),
         (None, None, gray),
     ];
     let without = on_page(METARS, |weather| weather.metars.clear());
