@@ -19,7 +19,7 @@ use super::eye::Eye;
 use super::gmeter;
 use super::incidence::steps;
 use super::pathways::{Gate, gates};
-use super::roll::limit_deg;
+use super::roll::limits_deg;
 use crate::unit::planning::Worked;
 
 fn layout() -> Layout {
@@ -301,15 +301,17 @@ fn a_place_straight_ahead_stands_over_the_nose_at_its_angle() {
 }
 
 #[test]
-fn the_roll_bars_move_in_while_the_protection_pushes() {
+fn the_roll_bar_that_was_crossed_moves_in_while_the_protection_pushes() {
     let mut flier = Flier::at(270.0, 9.0, 90.0);
     let [on, off] = flier.suite.aircraft.autopilot.protected_bank_deg;
     flier.fly(1.0);
-    assert_eq!(limit_deg(&flier.suite), (on, false));
-    flier.hands = Some([on + 5.0, 2.0]);
-    flier.roll_deg = on + 5.0;
-    flier.fly(1.0);
-    assert_eq!(limit_deg(&flier.suite), (off, true));
+    assert_eq!(limits_deg(&flier.suite), ([on, on], false));
+    for (side, limits) in [(1.0, [on, off]), (-1.0, [off, on])] {
+        flier.hands = Some([side * (on + 5.0), 2.0]);
+        flier.roll_deg = side * (on + 5.0);
+        flier.fly(1.0);
+        assert_eq!(limits_deg(&flier.suite), (limits, true));
+    }
 }
 
 /// Two dials as the documents have them: one with 72 degrees for a g, one with 36.

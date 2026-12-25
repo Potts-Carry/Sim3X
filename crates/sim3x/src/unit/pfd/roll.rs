@@ -69,21 +69,31 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, scene: &Scene<'_>, roll: f32) {
     }
 }
 
-/// Where the double bars of envelope protection stand, and whether it is pushing: at the
-/// bank it starts to push at, and both at the bank it lets go at while it does.
-pub(super) fn limit_deg(suite: &Suite) -> (f64, bool) {
+/// The banks to the left and to the right at which the double bars of envelope protection
+/// stand, and whether it is pushing: where it starts to push, and on the side that was
+/// crossed where it lets go while it does (190-02291-02, section 7).
+pub(super) fn limits_deg(suite: &Suite) -> ([f64; 2], bool) {
     let [on, off] = suite.aircraft.autopilot.protected_bank_deg;
-    let pushing = suite.afcs.protection.push().roll.is_some();
-    (if pushing { off } else { on }, pushing)
+    match suite.afcs.protection.push().roll {
+        None => ([on, on], false),
+        // It pushes back to a bank on the side that was crossed.
+        Some(push) if push.toward_deg < 0.0 => ([off, on], true),
+        Some(_) => ([on, off], true),
+    }
 }
 
 /// One bar at each side with a groove along it, over whatever lies there.
 fn limits(canvas: &mut Canvas<'_>, scene: &Scene<'_>, at: &impl Fn(f32, f32) -> Point) {
-    let (bank, pushing) = limit_deg(scene.suite);
+    let ([left, right], pushing) = limits_deg(scene.suite);
+    // The pointer of the sky goes to the other side of the scale than the bank.
+    let ends = if scene.suite.settings.pfd.sky_pointer {
+        [-right, left]
+    } else {
+        [-left, right]
+    };
     let colour: Rgba8 = if pushing { Theme::YELLOW } else { Theme::GREEN };
     let groove = Theme::mix(colour, Theme::BLACK, 0.6);
-    for side in [-1.0_f32, 1.0] {
-        let deg = bank as f32 * side;
+    for deg in ends.map(|deg| deg as f32) {
         let (from, middle) = (at(deg, RADIUS - 13.0), at(deg, RADIUS + 6.5));
         let turn = (middle.y - from.y).atan2(middle.x - from.x);
         canvas.placed(middle, turn, |c| {
