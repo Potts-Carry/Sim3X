@@ -77,7 +77,9 @@ pub(crate) fn airport(
         Ground::White if mark.instrument => BLUE,
         Ground::White => BROWN,
     };
-    let runways = mark.site == Site::Land && !mark.usage.is_restricted();
+    // A military airport shows its runway and its services like a public one.
+    let private = mark.usage == Usage::Private;
+    let runways = mark.site == Site::Land && !private;
     let soft = mark.surface == Surface::Soft;
     let served = runways && mark.serviced;
     let radius = half
@@ -115,7 +117,7 @@ pub(crate) fn airport(
             letter(c, "H");
         }
         Site::Water => anchor(c, at, radius * 0.72),
-        Site::Land if mark.usage.is_restricted() => {
+        Site::Land if private => {
             if soft {
                 c.disc(at, radius * 0.72, DARK);
             }
