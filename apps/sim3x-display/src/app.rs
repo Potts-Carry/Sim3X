@@ -14,6 +14,7 @@ use winit::window::{Window, WindowAttributes, WindowId};
 
 use crate::arguments::Arguments;
 use crate::error::DisplayError;
+use crate::places::Places;
 use crate::session::{Session, Status};
 use crate::sound::Sound;
 use crate::stage::Stage;
@@ -31,16 +32,14 @@ const ROW_PX: f64 = 24.0;
 ///
 /// When there is no window, no graphics processor or no lettering to show it with.
 pub fn run(arguments: &Arguments) -> Result<(), DisplayError> {
-    let home = std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from);
-    let library = home.join("Library");
-    let folder = library.join("Application Support/Sim3X Display");
-    if let Err(error) = std::fs::create_dir_all(&folder) {
+    let places = Places::of_user();
+    if let Err(error) = std::fs::create_dir_all(&places.memory) {
         tracing::warn!(%error, "nothing will be kept for the next time");
     }
     let mut app = App {
-        session: Session::begin(folder, DEFAULT_PORT, arguments.clone()),
+        session: Session::begin(places.memory, DEFAULT_PORT, arguments.clone()),
         sound: Sound::new(),
-        tiles: library.join("Caches/Sim3X Display/tiles"),
+        tiles: places.tiles,
         stage: None,
         cursor: [0.0; 2],
         pressed: false,
