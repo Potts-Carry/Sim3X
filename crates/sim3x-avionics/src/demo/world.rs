@@ -21,9 +21,9 @@ use super::{FIELD, FIELD_FT, LOCALIZER, VARIATION_DEG, VOR_KHZ, antenna};
 use crate::earth::LatLon;
 use crate::navdata::{
     Airport, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel, AltitudeLimit,
-    ApproachGuidance, Database, DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint, NavaidMark,
-    Obstacle, PathPoint, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg, StationFacts,
-    SurfacePart, TerminalChart, UserSymbol,
+    ApproachGuidance, Database, DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint,
+    NavaidMark, Obstacle, PathPoint, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
+    StationFacts, SurfacePart, TerminalChart, UserSymbol,
 };
 
 /// Height the final path crosses the threshold at, feet.
