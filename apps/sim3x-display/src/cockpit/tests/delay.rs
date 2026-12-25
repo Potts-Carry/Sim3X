@@ -1,6 +1,7 @@
 //! How the cockpit's screen keeps up: with a hand, from the knob in the simulator by the avionics
 //! beside it to the picture back in the simulator, and with a flight.
 
+use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -134,7 +135,11 @@ fn report(what: &str, mut took: Vec<Duration>) {
         let at = (took.len() - 1) as f64 * share;
         took[at as usize].as_secs_f64() * 1_000.0
     });
-    println!("{what}: median {half:.1} ms, 90 of 100 in {few:.1} to {most:.1}, longest {all:.1}");
+    writeln!(
+        std::io::stdout(),
+        "{what}: median {half:.1} ms, 90 of 100 in {few:.1} to {most:.1}, longest {all:.1}"
+    )
+    .ok();
 }
 
 #[test]
