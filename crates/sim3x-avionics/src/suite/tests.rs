@@ -9,6 +9,7 @@ mod next_waypoint;
 mod outcomes;
 mod proximity;
 mod receiver;
+mod sent;
 mod unmeasured;
 mod validity;
 
