@@ -32,6 +32,7 @@ check sim3x-avionics avionics-base
 check sim3x-lines none
 check sim3x-sound "sim3x-avionics|avionics-base"
 check sim3x-transponder sim3x-lines
+check sim3x-units sim3x-lines
 check sim3x "sim3x-avionics|avionics-base|sim-glass|$scenes"
 
 # Unsafe code is for two crates alone: the plugin that X-Plane loads, and the textures that the

@@ -7126,6 +7126,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-units"
+version = "0.1.0"
+dependencies = [
+ "sim3x-lines",
+]
+
+[[package]]
 name = "sim3x-xplane"
 version = "0.1.0"
 dependencies = [
