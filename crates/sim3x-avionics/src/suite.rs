@@ -212,7 +212,7 @@ impl Suite {
             .step(&self.sensed, self.selections.baro_inhg, dt_s);
         self.radios.step(&mut self.sensed, dt_s);
         self.nav.range(&self.sensed, db);
-        self.navigate();
+        self.navigate_with(Some(db));
         self.nav.measure(&self.sensed, db);
         self.go_on_gliding(dt_s, db);
         self.fly(dt_s);
@@ -275,6 +275,10 @@ impl Suite {
     }
 
     fn navigate(&mut self) {
+        self.navigate_with(None);
+    }
+
+    fn navigate_with(&mut self, db: Option<&dyn NavDb>) {
         let fix = self.sensed.gps;
         let variation = self.flight.variation_deg;
         let steered = self.fms.source;
@@ -296,6 +300,10 @@ impl Suite {
             nearest: self.nearest_airport.as_ref(),
             best: self.glide.pointed.as_ref(),
         };
+        // Only a fresh receiver sample may cause an automatic source change.
+        if let Some(db) = db {
+            self.nav.switch_to_localizer(&self.sensed, &self.fms, db);
+        }
         self.nav.step(
             &self.sensed,
             &self.fms,

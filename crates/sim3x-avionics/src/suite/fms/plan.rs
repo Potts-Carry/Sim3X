@@ -39,6 +39,12 @@ pub struct LoadedProcedure {
 }
 
 impl LoadedProcedure {
+    pub(in crate::suite) fn localizer_khz(&self, db: &dyn NavDb) -> Option<u32> {
+        let airport = db.airport(&self.airport)?;
+        let aid = airport.approach_localizer(&self.title, self.runway.as_deref()?)?;
+        Some(aid.khz)
+    }
+
     pub(super) fn of(
         airport: &str,
         head: &ProcedureHead,

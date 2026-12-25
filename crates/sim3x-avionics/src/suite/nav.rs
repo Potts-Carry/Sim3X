@@ -207,12 +207,18 @@ pub struct Nav {
 impl Nav {
     /// The crew chooses `source`. A choice made before the localizer leads does not keep the
     /// source from changing itself later; one made after that stays.
-    pub(super) fn choose(&mut self, source: NavSource, sensed: &Sensed, fms: &Fms) {
+    pub(super) fn choose(
+        &mut self,
+        source: NavSource,
+        sensed: &Sensed,
+        fms: &Fms,
+        db: Option<&dyn NavDb>,
+    ) {
         if source == self.source {
             return;
         }
         let changed = self.localizer_switch == LocalizerSwitch::Automatic;
-        if changed || localizer_leads(sensed, fms) {
+        if changed || db.is_some_and(|db| localizer_leads(sensed, fms, db)) {
             self.localizer_switch = LocalizerSwitch::ByHand;
         }
         self.source = source;
@@ -227,7 +233,6 @@ impl Nav {
         around: Around<'_>,
     ) {
         let Around { airports, tuned } = around;
-        self.switch_to_localizer(sensed, fms);
         let ranges_nm = self.ranges_nm;
         let mut received = |receiver: usize| {
             let signal = sensed.nav.get(receiver).and_then(Option::as_ref);
@@ -291,13 +296,13 @@ impl Nav {
 
     /// On an approach with a localizer the needle changes to it once the final course is
     /// being flown and the localizer is received, unless the crew wanted it otherwise.
-    fn switch_to_localizer(&mut self, sensed: &Sensed, fms: &Fms) {
+    pub(super) fn switch_to_localizer(&mut self, sensed: &Sensed, fms: &Fms, db: &dyn NavDb) {
         if !flies_by_localizer(fms) {
             self.localizer_switch = LocalizerSwitch::Due;
             return;
         }
         let due = self.localizer_switch == LocalizerSwitch::Due;
-        if due && self.source == NavSource::Gps && localizer_leads(sensed, fms) {
+        if due && self.source == NavSource::Gps && localizer_leads(sensed, fms, db) {
             self.source = NavSource::Vloc(0);
             self.localizer_switch = LocalizerSwitch::Automatic;
         }
@@ -353,13 +358,17 @@ fn flies_by_localizer(fms: &Fms) -> bool {
 }
 
 /// The first receiver has the localizer of the final course being flown, in scale.
-fn localizer_leads(sensed: &Sensed, fms: &Fms) -> bool {
+fn localizer_leads(sensed: &Sensed, fms: &Fms, db: &dyn NavDb) -> bool {
     let signal = sensed.nav.first().and_then(Option::as_ref);
     let in_scale = signal.is_some_and(|signal| match signal.guidance {
         NavGuidance::Localizer { right_deg, .. } => right_deg.abs() < LOCALIZER_FULL_DEG,
         NavGuidance::Vor { .. } => false,
     });
-    in_scale && flies_by_localizer(fms)
+    in_scale
+        && flies_by_localizer(fms)
+        && signal.is_some_and(|received| {
+            fms.approach().and_then(|loaded| loaded.localizer_khz(db)) == Some(received.khz)
+        })
 }
 
 fn gps_cdi(fms: &Fms, variation: f64) -> Cdi {

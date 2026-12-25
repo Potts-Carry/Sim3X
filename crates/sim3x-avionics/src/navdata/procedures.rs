@@ -139,14 +139,7 @@ impl ProcedureHead {
     pub fn aid(&self, airport: &Airport, legs: &[ProcedureLeg]) -> Option<(String, u32)> {
         match self.guidance {
             ApproachGuidance::Ils | ApproachGuidance::Localizer => {
-                let runway = self.runway.as_deref()?;
-                // A back course is that of the localizer for the other direction.
-                let end = if self.title.starts_with("LOC BC") {
-                    airport.other_end(runway)?
-                } else {
-                    runway
-                };
-                let aid = airport.localizer(end)?;
+                let aid = airport.approach_localizer(&self.title, self.runway.as_deref()?)?;
                 Some((aid.service.clone(), aid.khz))
             }
             ApproachGuidance::Vor => {
@@ -160,6 +153,20 @@ impl ProcedureHead {
 }
 
 impl Airport {
+    pub(crate) fn approach_localizer(
+        &self,
+        title: &str,
+        runway: &str,
+    ) -> Option<&AirportFrequency> {
+        // A back course uses the localizer for the opposite end.
+        let end = if title.starts_with("LOC BC") {
+            self.other_end(runway)?
+        } else {
+            runway
+        };
+        self.localizer(end)
+    }
+
     /// The localizer that leads to the runway `end`.
     fn localizer(&self, end: &str) -> Option<&AirportFrequency> {
         let aids = self.frequencies.iter();

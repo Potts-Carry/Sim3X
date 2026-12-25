@@ -303,7 +303,8 @@ impl Suite {
         if let Some(active) = &mut self.emergency_glide.active {
             active.replaced.get_or_insert_with(|| Box::new(before));
         }
-        self.nav.choose(NavSource::Gps, &self.sensed, &self.fms);
+        self.nav
+            .choose(NavSource::Gps, &self.sensed, &self.fms, Some(db));
         self.navigate();
         Ok(())
     }

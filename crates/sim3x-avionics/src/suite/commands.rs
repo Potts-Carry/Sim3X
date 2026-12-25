@@ -68,7 +68,7 @@ impl Suite {
         }
         match command {
             Command::Select(select) => return self.select(select),
-            Command::Nav(nav) => return self.command_nav(nav),
+            Command::Nav(nav) => return self.command_nav(nav, db),
             Command::Radio(radio) => return self.command_radio(radio),
             Command::Plan(plan) => return self.command_plan(plan, db),
             Command::Navigator(navigator) => return self.command_navigator(navigator, db),
@@ -138,7 +138,7 @@ impl Suite {
         let steers = self.nav.cdi.is_guided();
         if on_approach && steers && fms.fly_missed(self.here()).is_ok() {
             self.fms = fms;
-            self.show(NavSource::Gps);
+            self.show(NavSource::Gps, None);
             self.navigate();
         }
     }
@@ -210,7 +210,7 @@ impl Suite {
         // The missed approach is flown by satellite, whatever led down the approach (navigator's
         // guide, "Automatic CDI Source Selection & Missed Approaches").
         if on_approach && self.fms.on_missed() {
-            self.show(NavSource::Gps);
+            self.show(NavSource::Gps, None);
         }
         if switched {
             self.navigate();
@@ -335,7 +335,7 @@ impl Suite {
         Ok(())
     }
 
-    fn command_nav(&mut self, nav: NavCommand) -> Result<(), Refusal> {
+    fn command_nav(&mut self, nav: NavCommand, db: &dyn NavDb) -> Result<(), Refusal> {
         let fitted = self.aircraft.nav_receivers;
         match nav {
             NavCommand::NextSource => {
@@ -343,12 +343,12 @@ impl Suite {
                 while matches!(source, NavSource::Vloc(n) if n >= fitted) {
                     source = source.next();
                 }
-                self.show(source);
+                self.show(source, Some(db));
             }
             NavCommand::Source(NavSource::Vloc(n)) if n >= fitted => {
                 return Err(Refusal::NoSuchRadio);
             }
-            NavCommand::Source(source) => self.show(source),
+            NavCommand::Source(source) => self.show(source, Some(db)),
             NavCommand::Bearing(pointer, source) => {
                 let chosen = self.nav.bearing_sources.get_mut(usize::from(pointer));
                 *chosen.ok_or(Refusal::NoSuchItem)? = source;
@@ -359,9 +359,9 @@ impl Suite {
 
     /// Shows `source` on the needle. The director must not go on along a course that is no
     /// longer the one shown.
-    fn show(&mut self, source: NavSource) {
+    fn show(&mut self, source: NavSource, db: Option<&dyn NavDb>) {
         let before = self.nav.source;
-        self.nav.choose(source, &self.sensed, &self.fms);
+        self.nav.choose(source, &self.sensed, &self.fms, db);
         if self.nav.source != before {
             self.navigate();
             let mut afcs = self.afcs.clone();
