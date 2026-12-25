@@ -6,6 +6,7 @@ mod messages;
 mod needles;
 mod outcomes;
 mod proximity;
+mod receiver;
 mod unmeasured;
 mod validity;
 

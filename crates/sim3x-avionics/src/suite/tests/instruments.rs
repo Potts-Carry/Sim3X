@@ -288,11 +288,13 @@ fn the_selected_altitude_flashes_five_seconds_at_each_event_and_begins_anew_when
     let flown = [
         (5_000.0, None, no_event(0), "nothing is selected"),
         (5_000.0, Some(8_000.0), no_event(0), "far away"),
-        (6_950.0, None, no_event(0), "more than a thousand feet"),
-        (7_050.0, None, (true, false, 1), "within a thousand feet"),
-        (7_850.0, None, (true, false, 2), "within two hundred feet"),
+        (6_980.0, None, no_event(0), "more than a thousand feet"),
+        (7_020.0, None, (true, false, 1), "within a thousand feet"),
+        (7_780.0, None, no_event(1), "more than two hundred feet"),
+        (7_820.0, None, (true, false, 2), "within two hundred feet"),
         (8_000.0, None, no_event(2), "reached"),
-        (8_250.0, None, (true, true, 3), "left"),
+        (8_180.0, None, no_event(2), "still within two hundred feet"),
+        (8_220.0, None, (true, true, 3), "left"),
         (8_100.0, None, no_event(3), "back in the band"),
         // Another altitude: the alerter begins anew where the aircraft now is.
         (8_100.0, Some(9_500.0), no_event(3), "another is selected"),
@@ -389,15 +391,22 @@ fn a_descent_may_end_after_its_waypoint() {
     );
 }
 
+/// The deviation is taken away and the message comes two hundred feet above the target.
 #[test]
 fn the_deviation_from_a_descent_ends_near_its_target() {
     let mut flier = descending(0.0);
+    flier.send(Command::Vnav(VnavCommand::Messages(true)));
     flier.fly(0.1);
     let path = flier.suite.vnav.path.unwrap();
     assert!(path.above_ft.is_some() && path.shown_above_ft().is_some());
-    flier.altitude_ft = 1_690.0;
-    flier.vs_fpm = 0.0;
-    flier.fly(0.1);
-    let path = flier.suite.vnav.path.unwrap();
-    assert!(path.above_ft.is_some() && path.shown_above_ft().is_none());
+    for (altitude_ft, near) in [(1_710.0, false), (1_690.0, true)] {
+        flier.altitude_ft = altitude_ft;
+        flier.vs_fpm = 0.0;
+        flier.fly(0.1);
+        let path = flier.suite.vnav.path.unwrap();
+        assert!(path.above_ft.is_some(), "{altitude_ft}");
+        assert_eq!(path.shown_above_ft().is_none(), near, "{altitude_ft}");
+        let message = told(&flier.suite, "Approaching Target Altitude");
+        assert_eq!(message, near, "{altitude_ft}");
+    }
 }

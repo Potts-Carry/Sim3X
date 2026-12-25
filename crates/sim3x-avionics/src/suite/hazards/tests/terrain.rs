@@ -37,12 +37,19 @@ pub(super) fn alert(flier: &Flier) -> Option<HazardAlert> {
 #[test]
 fn the_caution_elevation_is_how_far_below_is_cautioned_of() {
     let cases = [
-        (CautionElevation::Below1000, [true, true, true]),
-        (CautionElevation::Below750, [true, true, false]),
-        (CautionElevation::Below500, [true, false, false]),
+        (CautionElevation::Below1000, [true, true, true, true, false]),
+        (
+            CautionElevation::Below750,
+            [true, true, false, false, false],
+        ),
+        (
+            CautionElevation::Below500,
+            [true, false, false, false, false],
+        ),
     ];
     for (caution, expected) in cases {
-        for (below_ft, given) in [400.0, 700.0, 950.0].into_iter().zip(expected) {
+        let below = [480.0, 730.0, 770.0, 980.0, 1_020.0];
+        for (below_ft, given) in below.into_iter().zip(expected) {
             let mut flier = toward_a_tower(1.2, below_ft);
             let setup = TerrainSetup {
                 caution,
@@ -228,7 +235,12 @@ fn nothing_watches_the_ground_while_the_terrain_aboard_has_failed() {
         }
         flier.fly(0.1);
         flier.hands = Some([0.0, -3.0]);
-        flier.fly(60.0);
+        let high_ft = |flier: &Flier| flier.altitude_ft - FIELD_FT;
+        if flier.fly_until(60.0, |f| heard(f, Sound::FiveHundred) > 0) {
+            let called_at = high_ft(&flier);
+            assert!((480.0..=500.0).contains(&called_at), "{called_at}");
+            flier.fly(20.0);
+        }
         assert!(flier.altitude_ft < FIELD_FT + 400.0);
         heard(&flier, Sound::FiveHundred)
     });
@@ -289,7 +301,12 @@ fn five_hundred_is_called_above_the_destination_and_no_other_airport() {
         flier.altitude_ft = FIELD_FT + 800.0;
         flier.fly(0.1);
         flier.hands = Some([0.0, -3.0]);
-        flier.fly(60.0);
+        let high_ft = |flier: &Flier| flier.altitude_ft - FIELD_FT;
+        if flier.fly_until(60.0, |f| heard(f, Sound::FiveHundred) > 0) {
+            let called_at = high_ft(&flier);
+            assert!((480.0..=500.0).contains(&called_at), "{called_at}");
+            flier.fly(20.0);
+        }
         assert!(flier.altitude_ft < FIELD_FT + 400.0);
         heard(&flier, Sound::FiveHundred)
     };
@@ -353,7 +370,12 @@ fn five_hundred_is_called_above_a_stored_airport_even_without_its_elevation() {
         flier.altitude_ft = ground + 800.0;
         flier.fly(0.1);
         flier.hands = Some([0.0, -3.0]);
-        flier.fly(60.0);
+        let high_ft = |flier: &Flier| flier.altitude_ft - ground;
+        if flier.fly_until(60.0, |f| heard(f, Sound::FiveHundred) > 0) {
+            let called_at = high_ft(&flier);
+            assert!((480.0..=500.0).contains(&called_at), "{called_at}");
+            flier.fly(20.0);
+        }
         assert!(flier.altitude_ft < ground + 400.0);
         assert_eq!(heard(&flier, Sound::FiveHundred), calls, "{symbol:?}");
     }

@@ -173,9 +173,14 @@ fn the_displays_own_scale_follows_the_phase_of_the_flight() {
         (guidance.phase, guidance.full_scale_nm)
     };
     assert_eq!(scale(&flier), (FlightPhase::Enroute, 5.0));
-    flier.at = crate::demo::FIELD.moved(270.0, 29.0);
-    flier.fly(0.2);
-    assert_eq!(scale(&flier), (FlightPhase::Terminal, 1.25));
+    for (nm, wanted) in [
+        (30.5, (FlightPhase::Enroute, 5.0)),
+        (29.5, (FlightPhase::Terminal, 1.25)),
+    ] {
+        flier.at = crate::demo::FIELD.moved(270.0, nm);
+        flier.fly(0.2);
+        assert_eq!(scale(&flier), wanted, "{nm}");
+    }
     let load = PlanCommand::Load {
         airport: "KTST".to_owned(),
         key: "R09".to_owned(),
