@@ -32,6 +32,7 @@ pub(crate) struct Plugin {
     keys: Keys,
     window_shown: bool,
     linked: bool,
+    mouse_found: bool,
     drawn: Tally,
     filled: Tally,
 }
@@ -67,6 +68,7 @@ impl Plugin {
             keys: Keys::default(),
             window_shown: false,
             linked: false,
+            mouse_found: false,
             drawn: Tally::default(),
             filled: Tally::default(),
         })
@@ -155,6 +157,12 @@ impl Plugin {
         let under = (shown && self.device.is_powered())
             .then(|| self.device.under_mouse())
             .flatten();
+        if let (Some([x, y]), false) = (under, self.mouse_found) {
+            self.mouse_found = true;
+            self.sim.log(&format!(
+                "X-Plane tells of the mouse on the screen: {x}, {y}"
+            ));
+        }
         self.hand.point(under);
     }
 
