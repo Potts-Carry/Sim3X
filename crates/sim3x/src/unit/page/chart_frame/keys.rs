@@ -2,6 +2,8 @@
 
 use sim_glass::{Canvas, Point, Rect, Rgba8, Theme, Ui, pt};
 
+use sim3x_avionics::Suite;
+
 use super::super::super::act::Act;
 use super::super::super::symbols;
 
@@ -45,19 +47,21 @@ pub(crate) fn inset_keys(ui: &mut Ui<'_, '_, Act>, rect: Rect, [closer, wider]: 
     }
 }
 
-/// The two keys that change the range.
-pub(crate) fn zoom_buttons(ui: &mut Ui<'_, '_, Act>, rect: Rect, acts: [Act; 2]) {
-    strip(ui, rect, Some(acts), None);
+/// The two keys that change the range, unless the pilot has them hidden.
+pub(crate) fn zoom_buttons(ui: &mut Ui<'_, '_, Act>, suite: &Suite, rect: Rect, acts: [Act; 2]) {
+    strip(ui, suite, rect, acts, None);
 }
 
-/// The keys: the two of `zooms`, in and out, and the one that goes `back` to
-/// the aircraft.
+/// The keys: the two of `zooms`, in and out, unless the pilot has them hidden, and the one
+/// that goes `back` to the aircraft.
 pub(super) fn strip(
     ui: &mut Ui<'_, '_, Act>,
+    suite: &Suite,
     rect: Rect,
-    zooms: Option<[Act; 2]>,
+    zooms: [Act; 2],
     back: Option<Act>,
 ) {
+    let zooms = suite.settings.display.zoom_buttons.then_some(zooms);
     // Zooming in is below zooming out.
     let zooms = zooms
         .into_iter()

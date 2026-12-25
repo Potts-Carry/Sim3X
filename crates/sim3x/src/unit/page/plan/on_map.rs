@@ -41,7 +41,7 @@ pub(in super::super) fn draw(
         ui.hit(chart, Act::Draft(DraftAct::Touch));
         let zooms = [1, -1].map(|steps| Act::Map(MapAct::Zoom(steps)));
         chart_frame::cross_failed(ui, view, chart);
-        chart_frame::zoom_buttons(ui, chart, zooms);
+        chart_frame::zoom_buttons(ui, view.suite, chart, zooms);
         chart_frame::scale(ui, &map, Shows::on(view, &map).ground(), 0.0);
         ui.clip(chart, |ui| {
             route(ui, view, &map, draft);
