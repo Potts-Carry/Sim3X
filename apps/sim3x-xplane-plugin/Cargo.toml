@@ -29,6 +29,12 @@ name = "xplm_stand_in"
 crate-type = ["cdylib"]
 required-features = ["plugin"]
 
+# And OpenGL as X-Plane leaves it to a plugin.
+[[example]]
+name = "opengl_stand_in"
+crate-type = ["cdylib"]
+required-features = ["plugin"]
+
 # The lints of the workspace, but for unsafe code: a plugin of X-Plane is a C library. It is
 # denied here too, and allowed by name in the modules that call C or are called by it.
 [lints.rust]

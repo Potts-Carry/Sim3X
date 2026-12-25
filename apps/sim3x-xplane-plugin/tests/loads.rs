@@ -1,7 +1,8 @@
 //! The built plugin, loaded into a stand-in for X-Plane as X-Plane loads it.
 //!
-//! The panel's program is a [`Server`] of this test. OpenGL has nothing to draw on here and does
-//! nothing, so this shows that the plugin loads, answers and leaves, not what is on the screen.
+//! The panel's program is a [`Server`] of this test. OpenGL is a stand-in too, which draws
+//! nothing but knows what X-Plane would not show. So this shows that the plugin loads, answers,
+//! draws and leaves, not what is on the screen.
 
 #![cfg(all(windows, feature = "plugin"))]
 #![allow(
@@ -45,6 +46,7 @@ mod loaded {
     struct XPlane {
         plugin: Option<Library>,
         xplm: Library,
+        opengl: Library,
         _folder: tempfile::TempDir,
     }
 
@@ -66,7 +68,10 @@ mod loaded {
             std::fs::copy(built("xplm_stand_in.dll"), &xplm).unwrap();
             let plugin = folder.path().join("sim3x.xpl");
             std::fs::copy(built("sim3x_xplane_plugin.dll"), &plugin).unwrap();
-            // As in X-Plane, the SDK's library is there before any plugin.
+            let opengl = folder.path().join("opengl32.dll");
+            std::fs::copy(built("opengl_stand_in.dll"), &opengl).unwrap();
+            // As in X-Plane, these libraries are there before any plugin, which gets them by name.
+            let opengl = unsafe { Library::new(opengl) }.unwrap();
             let xplm = unsafe { Library::new(xplm) }.unwrap();
             let plugin = unsafe { Library::new(plugin) }.unwrap();
             let mut texts = [[0 as c_char; 256]; 3];
@@ -79,6 +84,7 @@ mod loaded {
             Self {
                 plugin: Some(plugin),
                 xplm,
+                opengl,
                 _folder: folder,
             }
         }
@@ -95,10 +101,13 @@ mod loaded {
             call!(self.plugin(), b"XPluginDisable", () -> (),);
         }
 
-        /// Whether the plugin drew the screen in a frame.
+        /// Whether the plugin drew the screen in a frame. If it did, X-Plane has to show it.
         fn frame(&self) -> bool {
             call!(self.xplm, b"stand_in_frame", () -> (),);
-            call!(self.xplm, b"stand_in_draw", () -> c_int,) == 0
+            let drew = call!(self.xplm, b"stand_in_draw", () -> c_int,) == 0;
+            let shown = call!(self.opengl, b"stand_in_shown", () -> c_int,) == 1;
+            assert_eq!(drew, shown, "the screen is black, or not left as it was");
+            drew
         }
 
         fn mouse(&self, x: c_int, y: c_int) {

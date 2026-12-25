@@ -2,7 +2,7 @@
 
 #![allow(unsafe_code, reason = "OpenGL is a C library")]
 
-use std::ffi::{c_float, c_int, c_uint, c_void};
+use std::ffi::{c_char, c_float, c_int, c_uint, c_void};
 
 use sim3x_cockpit::Picture;
 
@@ -26,10 +26,12 @@ const UNPACK_SKIP_ROWS: c_uint = 0x0CF3;
 const UNPACK_SKIP_PIXELS: c_uint = 0x0CF4;
 const UNPACK_ALIGNMENT: c_uint = 0x0CF5;
 const QUADS: c_uint = 0x0007;
+const SAMPLER_BINDING: c_uint = 0x8919;
 
 #[link(name = "opengl32", kind = "raw-dylib")]
 unsafe extern "system" {
     fn wglGetCurrentContext() -> *mut c_void;
+    fn wglGetProcAddress(name: *const c_char) -> *mut c_void;
     fn glGetIntegerv(what: c_uint, into: *mut c_int);
     fn glPushClientAttrib(mask: c_uint);
     fn glPopClientAttrib();
@@ -65,6 +67,9 @@ unsafe extern "system" {
     fn glEnd();
 }
 
+/// OpenGL's `glBindSampler`, which `opengl32.dll` does not have by name.
+type BindSampler = unsafe extern "system" fn(c_uint, c_uint);
+
 /// The texture with the picture.
 #[derive(Debug)]
 pub(crate) struct Texture {
@@ -72,6 +77,8 @@ pub(crate) struct Texture {
     number: c_int,
     /// The size it has room for, once a picture has been in it.
     size: Option<[u32; 2]>,
+    /// What binds a sampler, if this OpenGL has samplers.
+    bind_sampler: Option<BindSampler>,
 }
 
 impl Texture {
@@ -81,6 +88,7 @@ impl Texture {
             sim,
             number: sim.texture_number(),
             size: None,
+            bind_sampler: None,
         }
     }
 
@@ -154,6 +162,7 @@ impl Texture {
                 // SAFETY: OpenGL is ready, and these are values it allows.
                 unsafe { glTexParameteri(TEXTURE_2D, what, value) }
             }
+            self.bind_sampler = bind_sampler();
             self.size = Some(size);
         }
         // SAFETY: OpenGL is ready, and this takes back what was pushed above.
@@ -168,25 +177,53 @@ impl Texture {
         };
         let [right, top] = size.map(|side| side as c_float);
         self.sim.draw_with_texture(self.number);
-        // SAFETY: a draw callback, so OpenGL is ready on this thread.
-        unsafe { glColor4f(1.0, 1.0, 1.0, 1.0) }
-        // SAFETY: OpenGL is ready; ended below, with only corners between.
-        unsafe { glBegin(QUADS) }
-        // The first row of the picture is the top one, and the screen's origin is below.
-        for (s, t, x, y) in [
-            (0.0, 1.0, 0.0, 0.0),
-            (1.0, 1.0, right, 0.0),
-            (1.0, 0.0, right, top),
-            (0.0, 0.0, 0.0, top),
-        ] {
-            // SAFETY: between `glBegin` and `glEnd`.
-            unsafe { glTexCoord2f(s, t) }
-            // SAFETY: between `glBegin` and `glEnd`.
-            unsafe { glVertex2f(x, y) }
-        }
-        // SAFETY: this ends what was begun above.
-        unsafe { glEnd() }
+        // X-Plane has a sampler of its own on this unit, and with it the screen stays black.
+        let Some(bind) = self.bind_sampler else {
+            return rectangle(right, top);
+        };
+        let [theirs] = integer::<1>(SAMPLER_BINDING);
+        // SAFETY: a draw callback, so OpenGL is ready; the first unit is always there.
+        unsafe { bind(0, 0) }
+        rectangle(right, top);
+        // SAFETY: the same, with the sampler that was bound before.
+        unsafe { bind(0, theirs.cast_unsigned()) }
     }
+}
+
+/// Draws the bound texture over a screen that goes from its origin to `right` and `top`. This is
+/// for a draw callback only.
+fn rectangle(right: c_float, top: c_float) {
+    // SAFETY: a draw callback, so OpenGL is ready on this thread.
+    unsafe { glColor4f(1.0, 1.0, 1.0, 1.0) }
+    // SAFETY: OpenGL is ready; ended below, with only corners between.
+    unsafe { glBegin(QUADS) }
+    // The first row of the picture is the top one, and the screen's origin is below. X-Plane
+    // leaves out what is not drawn clockwise.
+    for (s, t, x, y) in [
+        (0.0, 1.0, 0.0, 0.0),
+        (0.0, 0.0, 0.0, top),
+        (1.0, 0.0, right, top),
+        (1.0, 1.0, right, 0.0),
+    ] {
+        // SAFETY: between `glBegin` and `glEnd`.
+        unsafe { glTexCoord2f(s, t) }
+        // SAFETY: between `glBegin` and `glEnd`.
+        unsafe { glVertex2f(x, y) }
+    }
+    // SAFETY: this ends what was begun above.
+    unsafe { glEnd() }
+}
+
+/// What binds a sampler, or `None` if this OpenGL has none. This is for a draw callback only.
+fn bind_sampler() -> Option<BindSampler> {
+    // SAFETY: OpenGL is ready, and the name ends with a zero.
+    let found = unsafe { wglGetProcAddress(c"glBindSampler".as_ptr()) };
+    // Windows says with these too that there is no such function.
+    if matches!(found.addr(), 0..=3 | usize::MAX) {
+        return None;
+    }
+    // SAFETY: it is the function of this name, and OpenGL gives it this type.
+    Some(unsafe { std::mem::transmute::<*mut c_void, BindSampler>(found) })
 }
 
 impl Drop for Texture {
