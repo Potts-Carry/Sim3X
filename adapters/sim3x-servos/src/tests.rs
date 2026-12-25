@@ -2,9 +2,9 @@
 //! with the adapters.
 
 use sim3x_avionics::sensed::{Attitude, Sensed, Yoke};
-use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
+use sim3x_avionics::suite::afcs::{Commands, EnvelopePush, Push, ServoCommands};
 
-use crate::{Controls, Gains, Servos};
+use crate::{Controls, Gains, Protection, Servos};
 
 fn level() -> Sensed {
     Sensed {
@@ -70,4 +70,46 @@ fn without_an_attitude_the_pilot_has_the_controls() {
     let blind = (&Sensed::default(), Controls::default());
     let moved = servos.drive(&asked(10.0, 5.0), Yoke::default(), blind, 0.02);
     assert_eq!(moved, None);
+}
+
+#[test]
+fn protection_takes_its_share_of_a_control_and_no_more() {
+    let banked = Sensed {
+        attitude: Some(Attitude {
+            roll_deg: 60.0,
+            pitch_deg: 3.0,
+            ..Attitude::default()
+        }),
+        ..Sensed::default()
+    };
+    let toward_level = |strength| Push {
+        toward_deg: 30.0,
+        strength,
+    };
+    let push = |strength| EnvelopePush {
+        roll: Some(toward_level(strength)),
+        pitch: None,
+    };
+    let mut protection = Protection::new(Gains::LIGHT_AIRCRAFT);
+    let mut after = |strength, seconds: f64| {
+        let mut adds = [0.0; 2];
+        for _ in 0..(seconds / 0.02) as usize {
+            adds = protection.push(&push(strength), &banked, 0.02).unwrap();
+        }
+        adds
+    };
+    assert_eq!(
+        after(1.0, 20.0),
+        [-0.45, 0.0],
+        "to the left, and no elevator"
+    );
+    assert_eq!(
+        after(0.2, 1.0),
+        [-toward_level(0.2).share(), 0.0],
+        "a weaker push lets go of the rest"
+    );
+    let none = protection.push(&EnvelopePush::default(), &banked, 0.02);
+    assert_eq!(none, None);
+    let blind = protection.push(&push(1.0), &Sensed::default(), 0.02);
+    assert_eq!(blind, None, "without an attitude there is no way back");
 }

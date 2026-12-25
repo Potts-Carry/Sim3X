@@ -67,13 +67,13 @@ impl Bench {
     }
 
     /// Has the avionics hear a record of the aircraft as it is, `after_s` later.
-    fn hear(&mut self, after_s: f64) -> Option<Controls> {
+    fn hear(&mut self, after_s: f64) -> Option<Moved> {
         self.now += Duration::from_secs_f64(after_s);
         self.aircraft.show(&mut self.tree);
         self.deck.hear(&self.record(), self.now)
     }
 
-    fn fly(&mut self, seconds: f64) -> Option<Controls> {
+    fn fly(&mut self, seconds: f64) -> Option<Moved> {
         let mut moved = None;
         for _ in 0..(seconds / FRAME_S).round() as u32 {
             self.aircraft.fly(&self.tree, FRAME_S);
@@ -201,7 +201,9 @@ fn a_clock_put_forward_is_not_an_hour_of_flight() {
     // The elevator is held up, so that the trim motor runs.
     assert!(before.sensed.servos.pitch_effort.abs() > 0.1);
     bench.aircraft.clock_s += 3_600.0;
-    let moved = bench.hear(FRAME_S).unwrap();
+    let Some(Moved::All(moved)) = bench.hear(FRAME_S) else {
+        panic!("the servos have let go");
+    };
     assert!((moved.trim - trim(&bench.tree)).abs() < 0.05, "{moved:?}");
     let suite = bench.suite();
     assert!(suite.afcs.engaged && suite.sensed.attitude.is_some());
@@ -290,7 +292,9 @@ fn the_buttons_of_both_yokes_work() {
         trim: -1,
     };
     bench.deck.work(CrewAction::Hold(nose_down));
-    let trimmed = bench.fly(FRAME_S).unwrap();
+    let Some(Moved::Trims(trimmed)) = bench.fly(FRAME_S) else {
+        panic!("the panel's does nothing, or the pilot has lost the elevator");
+    };
     assert!(trimmed.trim > 0.0, "the panel's: {trimmed:?}");
     bench.deck.work(CrewAction::Hold(Yoke::default()));
     assert_eq!(bench.fly(FRAME_S), None);

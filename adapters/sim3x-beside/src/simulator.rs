@@ -17,7 +17,7 @@ pub const PATIENCE: Duration = Duration::from_millis(20);
 const AGAIN: Duration = Duration::from_secs(1);
 
 /// The sensors and the servos of an aircraft that a simulator flies. The default is as they
-/// are when their power comes on: they are made anew for every flight, and after a silence.
+/// are when their power comes on: they are made anew for every flight.
 pub trait Equipment: Default {
     /// What the simulator tells of one moment.
     type Record;
@@ -51,6 +51,18 @@ pub trait Equipment: Default {
         sensed: &Sensed,
         dt_s: f64,
     ) -> Option<Self::Controls>;
+
+    /// Has the sensors and the servos begin anew in the same flight, after a silence or a time
+    /// without power. Servos that have left something on the controls keep it in mind here, and
+    /// take it back the next time they are [driven](Self::drive).
+    fn rest(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Lets go of the controls for good, and gives what is still to be sent for that.
+    fn let_go(&mut self) -> Option<Self::Controls> {
+        None
+    }
 }
 
 /// What came from a simulator.

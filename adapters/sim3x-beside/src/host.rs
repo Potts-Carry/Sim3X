@@ -127,6 +127,9 @@ impl<S: Simulator> Host<S> {
         while ran.is_ok() && !stop.load(Ordering::SeqCst) {
             ran = self.step_blocking(Instant::now()).map(|_| ());
         }
+        if let Some(controls) = self.deck.let_go() {
+            self.simulator.send_controls(&controls);
+        }
         if self.moving {
             self.simulator.release_controls();
         }

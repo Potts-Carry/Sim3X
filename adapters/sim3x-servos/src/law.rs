@@ -1,7 +1,7 @@
 //! The pitch and roll servos and the pitch trim motor.
 
 use sim3x_avionics::sensed::{Sensed, Servos as Report, Yoke};
-use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
+use sim3x_avionics::suite::afcs::ServoCommands;
 
 /// Where the controls stand, as shares of their travel: right and nose up are positive.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -57,13 +57,70 @@ impl Gains {
 /// The trim motor goes by what the elevator holds on average over this long, seconds.
 const EFFORT_OVER_S: f64 = 1.5;
 
+/// The bank and the pitch in a step of the servos.
+pub(crate) struct Step {
+    pub(crate) is: [f64; 2],
+    before: [f64; 2],
+    /// More of the control is needed where the air is slower.
+    share: f64,
+    dt_s: f64,
+}
+
+impl Step {
+    /// A step of `dt_s` that began at `before`, or in no turn if that is not known. There is
+    /// none without an attitude or in no time.
+    pub(crate) fn of(
+        sensed: &Sensed,
+        before: Option<[f64; 2]>,
+        gains: &Gains,
+        dt_s: f64,
+    ) -> Option<Self> {
+        let attitude = sensed.attitude.filter(|_| dt_s > 0.0)?;
+        let is = [attitude.roll_deg, attitude.pitch_deg];
+        let ias_kt = sensed.air.map_or(gains.at_kt, |air| air.ias_kt);
+        Some(Self {
+            is,
+            before: before.unwrap_or(is),
+            share: (gains.at_kt / ias_kt.max(1.0)).powi(2).clamp(0.4, 2.5),
+            dt_s,
+        })
+    }
+
+    /// What the ailerons and the elevator need to turn the aircraft `to` a bank and a pitch,
+    /// neither beyond its part of `most`. What adds up with time is kept in `held`.
+    pub(crate) fn toward(
+        &self,
+        to: [f64; 2],
+        gains: &Gains,
+        held: &mut [f64; 2],
+        most: [f64; 2],
+    ) -> [f64; 2] {
+        let mut put = [0.0; 2];
+        let turns = self.is.into_iter().zip(self.before).zip(to);
+        let works = [
+            (gains.roll_rate, gains.roll),
+            (gains.pitch_rate, gains.pitch),
+        ];
+        let servos = held.iter_mut().zip(&mut put).zip(most);
+        for ((((is, before), to), works), ((held, put), most)) in turns.zip(works).zip(servos) {
+            let ([per_s, fastest], [at_once, with_time]) = works;
+            let wanted = ((to - is) * per_s).clamp(-fastest, fastest);
+            let off = wanted - (is - before) / self.dt_s;
+            *held = (*held + self.share * with_time * off * self.dt_s).clamp(-most, most);
+            *put = (*held + self.share * at_once * off).clamp(-most, most);
+        }
+        put
+    }
+}
+
 /// The pitch and roll servos and the pitch trim motor.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Servos {
     gains: Gains,
     /// What the servos hold of the ailerons and the elevator, while they are engaged.
     held: Option<[f64; 2]>,
-    before: Commands,
+    /// The bank and the pitch a step ago.
+    before: [f64; 2],
     effort: f64,
     trimming: bool,
 }
@@ -75,7 +132,7 @@ impl Servos {
         Self {
             gains,
             held: None,
-            before: Commands::default(),
+            before: [0.0; 2],
             effort: 0.0,
             trimming: false,
         }
@@ -102,37 +159,18 @@ impl Servos {
         let switch = if asked.trim_dead { 0 } else { yoke.trim };
         let switched = f64::from(switch.signum()) * gains.switch_per_s * dt_s;
         moved.trim = (moved.trim + switched).clamp(-1.0, 1.0);
-        let attitude = sensed.attitude.zip(asked.follow).filter(|_| dt_s > 0.0);
-        let Some((attitude, follow)) = attitude else {
+        // They take the controls over where the pilot has them.
+        let before = self.held.map(|_| self.before);
+        let step = Step::of(sensed, before, &gains, dt_s);
+        let Some((step, follow)) = step.zip(asked.follow) else {
             *self = Self::new(gains);
             return (switch != 0).then_some(moved);
         };
-        let is = Commands {
-            roll_deg: attitude.roll_deg,
-            pitch_deg: attitude.pitch_deg,
-        };
-        // They take the controls over where the pilot has them.
-        let begins = self.held.is_none();
-        let before = if begins { is } else { self.before };
         let mut held = self.held.unwrap_or([controls.roll, controls.pitch]);
-        self.before = is;
-        let ias_kt = sensed.air.map_or(gains.at_kt, |air| air.ias_kt);
-        let share = (gains.at_kt / ias_kt.max(1.0)).powi(2).clamp(0.4, 2.5);
-        let rate = |now: f64, was: f64| (now - was) / dt_s;
-        let toward = |off: f64, [per_s, fastest]: [f64; 2]| (off * per_s).clamp(-fastest, fastest);
-        let roll = toward(follow.roll_deg - is.roll_deg, gains.roll_rate)
-            - rate(is.roll_deg, before.roll_deg);
-        let pitch = toward(follow.pitch_deg - is.pitch_deg, gains.pitch_rate)
-            - rate(is.pitch_deg, before.pitch_deg);
-        let works = [(roll, gains.roll), (pitch, gains.pitch)];
-        let most = gains.most;
-        let mut put = [0.0; 2];
-        for ((held, put), (off, [at_once, with_time])) in held.iter_mut().zip(&mut put).zip(works) {
-            *held = (*held + share * with_time * off * dt_s).clamp(-most, most);
-            *put = (*held + share * at_once * off).clamp(-most, most);
-        }
+        let to = [follow.roll_deg, follow.pitch_deg];
+        [moved.roll, moved.pitch] = step.toward(to, &gains, &mut held, [gains.most; 2]);
         self.held = Some(held);
-        [moved.roll, moved.pitch] = put;
+        self.before = step.is;
         moved.trim = self.trim(moved, dt_s);
         Some(moved)
     }

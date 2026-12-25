@@ -45,7 +45,7 @@ const FLIGHT: [&str; 25] = [
     "/instrumentation/marker-beacon/inner",
     "/surface-positions/flap-pos-norm",
 ];
-const SYSTEMS: [&str; 20] = [
+const SYSTEMS: [&str; 21] = [
     "/engines/engine[0]/rpm",
     "/engines/engine[0]/mp-osi",
     "/engines/engine[0]/fuel-flow-gph",
@@ -60,6 +60,7 @@ const SYSTEMS: [&str; 20] = [
     "/systems/electrical/amps",
     "/controls/flight/aileron",
     "/controls/flight/elevator",
+    "/controls/flight/aileron-trim",
     "/controls/flight/elevator-trim",
     "/instrumentation/dme/in-range",
     "/instrumentation/dme/frequencies/selected-mhz",
@@ -87,11 +88,12 @@ const TARGET: [&str; 8] = [
     "velocities/vertical-speed-fps",
     "orientation/true-heading-deg",
 ];
-/// The controls the servos move.
-const CONTROLS: [&str; 3] = [
+/// The controls the servos move. A line with the first two leaves the others alone.
+const CONTROLS: [&str; 4] = [
+    "/controls/flight/aileron-trim",
+    "/controls/flight/elevator-trim",
     "/controls/flight/aileron",
     "/controls/flight/elevator",
-    "/controls/flight/elevator-trim",
 ];
 /// What is set on the panel and used by FlightGear.
 const SETTINGS: [&str; 12] = [

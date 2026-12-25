@@ -7,7 +7,7 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_beside::Equipment;
-use sim3x_flightgear::{Controls, Record, Sensing, Servos, yoke};
+use sim3x_flightgear::{Controls, Moved, Record, Sensing, Servos, yoke};
 
 /// What the avionics have of it, by FlightGear's records.
 #[derive(Debug, Default)]
@@ -18,7 +18,7 @@ pub struct Aircraft {
 
 impl Equipment for Aircraft {
     type Record = Record;
-    type Controls = Controls;
+    type Controls = Moved;
 
     fn clock_s(record: &Record) -> Option<f64> {
         record.clock_s()
@@ -44,8 +44,17 @@ impl Equipment for Aircraft {
         yoke: Yoke,
         sensed: &Sensed,
         dt_s: f64,
-    ) -> Option<Controls> {
+    ) -> Option<Moved> {
         let controls = Controls::of(record);
         self.servos.drive(asked, yoke, (sensed, controls), dt_s)
+    }
+
+    fn rest(&mut self) {
+        self.sensing = Sensing::default();
+        self.servos.rest();
+    }
+
+    fn let_go(&mut self) -> Option<Moved> {
+        self.servos.let_go()
     }
 }

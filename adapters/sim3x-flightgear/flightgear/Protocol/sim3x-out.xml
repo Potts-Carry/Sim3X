@@ -43,6 +43,7 @@
       <chunk><name>/systems/electrical/amps</name><type>string</type><format>%s</format><node>/systems/electrical/amps</node></chunk>
       <chunk><name>/controls/flight/aileron</name><type>string</type><format>%s</format><node>/controls/flight/aileron</node></chunk>
       <chunk><name>/controls/flight/elevator</name><type>string</type><format>%s</format><node>/controls/flight/elevator</node></chunk>
+      <chunk><name>/controls/flight/aileron-trim</name><type>string</type><format>%s</format><node>/controls/flight/aileron-trim</node></chunk>
       <chunk><name>/controls/flight/elevator-trim</name><type>string</type><format>%s</format><node>/controls/flight/elevator-trim</node></chunk>
       <chunk><name>/instrumentation/dme/in-range</name><type>string</type><format>%s</format><node>/instrumentation/dme/in-range</node></chunk>
       <chunk><name>/instrumentation/dme/frequencies/selected-mhz</name><type>string</type><format>%s</format><node>/instrumentation/dme/frequencies/selected-mhz</node></chunk>

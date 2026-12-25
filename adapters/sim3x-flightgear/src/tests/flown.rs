@@ -1,10 +1,14 @@
 //! The servos at the controls of a simple aircraft.
 
+use std::collections::VecDeque;
+
 use sim3x_avionics::sensed::{Servos as Report, Yoke};
 use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
 
 use super::Tree;
-use crate::{Controls, Sensing, Servos, yoke};
+use crate::{Controls, Record, Sensing, Servos, yoke};
+
+mod pushed;
 
 pub(super) const DT_S: f64 = 0.02;
 
@@ -21,6 +25,11 @@ pub(super) struct Aircraft {
     asked: ServoCommands,
     /// What the pilot's hand adds to the elevator against the servo.
     hand: f64,
+    /// A record comes this many steps after it was sent.
+    late: usize,
+    under_way: VecDeque<Record>,
+    /// Lines that were sent back.
+    sent: usize,
 }
 
 impl Aircraft {
@@ -29,7 +38,7 @@ impl Aircraft {
         let controls = Controls {
             aileron: 0.05,
             elevator: -0.2,
-            trim: 0.0,
+            ..Controls::default()
         };
         Self {
             tree: Tree::flying(),
@@ -41,6 +50,9 @@ impl Aircraft {
             ias_kt,
             asked: ServoCommands::default(),
             hand: 0.0,
+            late: 0,
+            under_way: VecDeque::new(),
+            sent: 0,
         }
     }
 
@@ -56,6 +68,7 @@ impl Aircraft {
             let Controls {
                 aileron,
                 elevator,
+                aileron_trim,
                 trim,
             } = self.controls;
             for (path, value) in [
@@ -67,19 +80,44 @@ impl Aircraft {
                 ),
                 ("/controls/flight/aileron", aileron),
                 ("/controls/flight/elevator", elevator),
+                ("/controls/flight/aileron-trim", aileron_trim),
                 ("/controls/flight/elevator-trim", trim),
             ] {
                 self.tree.set(path, value);
             }
-            let record = self.tree.record();
-            let held = yoke(&record);
-            let report = self.servos.report(held);
-            let sensed = self.sensing.sense(&record, report, 1.0, DT_S);
-            let at = (&sensed, Controls::of(&record));
-            if let Some(moved) = self.servos.drive(&self.asked, held, at, DT_S) {
-                self.controls = read_back(&moved.line());
+            self.under_way.push_back(self.tree.record());
+            if self.under_way.len() > self.late
+                && let Some(record) = self.under_way.pop_front()
+            {
+                self.hear(&record);
             }
             self.respond();
+        }
+    }
+
+    /// Moves the controls as the servos tell on a `record`.
+    fn hear(&mut self, record: &Record) {
+        let held = yoke(record);
+        let report = self.servos.report(held);
+        let sensed = self.sensing.sense(record, report, 1.0, DT_S);
+        let at = (&sensed, Controls::of(record));
+        if let Some(moved) = self.servos.drive(&self.asked, held, at, DT_S) {
+            self.take(&moved.line());
+            self.sent += 1;
+        }
+    }
+
+    /// Takes the controls from a line as FlightGear does: those it does not reach stay.
+    fn take(&mut self, line: &str) {
+        let at = &mut self.controls;
+        let controls = [
+            &mut at.aileron_trim,
+            &mut at.trim,
+            &mut at.aileron,
+            &mut at.elevator,
+        ];
+        for (control, word) in controls.into_iter().zip(line.trim_end().split('\t')) {
+            *control = word.parse().unwrap();
         }
     }
 
@@ -88,7 +126,8 @@ impl Aircraft {
     /// a fifth of the elevator or as much trim.
     fn respond(&mut self) {
         let pressure = (self.ias_kt / 100.0).powi(2);
-        let roll = 60.0 * (self.controls.aileron - 0.05) * pressure;
+        let ailerons = self.controls.aileron + self.controls.aileron_trim;
+        let roll = 60.0 * (ailerons - 0.05) * pressure;
         let elevator = self.controls.elevator + self.hand;
         let nose_up = -(elevator + 1.5 * self.controls.trim) - 0.2;
         let pitch = 30.0 * nose_up * pressure - 0.4 * (self.is[1] - 2.0);
@@ -101,20 +140,6 @@ impl Aircraft {
             *rate += (to - *rate) * DT_S / lag_s;
             *is += *rate * DT_S;
         }
-    }
-}
-
-/// The controls as FlightGear takes them from the line.
-fn read_back(line: &str) -> Controls {
-    let words: Vec<f64> = line
-        .trim_end()
-        .split('\t')
-        .map(|w| w.parse().unwrap())
-        .collect();
-    Controls {
-        aileron: words[0],
-        elevator: words[1],
-        trim: words[2],
     }
 }
 

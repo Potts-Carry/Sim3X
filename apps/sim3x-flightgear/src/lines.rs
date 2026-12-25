@@ -8,7 +8,7 @@ use std::net::{IpAddr, SocketAddr, UdpSocket};
 
 use sim3x_avionics::Suite;
 use sim3x_beside::{Heard, PATIENCE, Simulator};
-use sim3x_flightgear::{Controls, ProtocolError, Record, settings};
+use sim3x_flightgear::{Moved, ProtocolError, Record, settings};
 use tracing::{info, warn};
 
 use crate::aircraft::Aircraft;
@@ -139,8 +139,8 @@ impl Simulator for Lines {
         Ok(record.map_or(Heard::Nothing, Heard::Record))
     }
 
-    fn send_controls(&mut self, controls: &Controls) {
-        self.send(&controls.line(), self.servos_port);
+    fn send_controls(&mut self, moved: &Moved) {
+        self.send(&moved.line(), self.servos_port);
     }
 
     fn settings(suite: &Suite) -> String {

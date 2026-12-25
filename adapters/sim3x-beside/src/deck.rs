@@ -20,6 +20,7 @@ use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{Failures, PlannedFailure};
 use sim3x_avionics::sensed::{Ages, Sensed, Yoke};
+use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::memory::Memory;
 use sim3x_panel::CrewAction;
@@ -184,6 +185,8 @@ impl<E: Equipment> Deck<E> {
                 info!("another flight begins: the avionics are switched off and on");
                 self.power = Power::default();
                 self.restart();
+                // Its controls stand as they were set for it.
+                self.equipment = E::default();
                 0.0
             }
             Moment::Paused => 0.0,
@@ -192,7 +195,7 @@ impl<E: Equipment> Deck<E> {
         };
         if deaf {
             // Rates across the gap would be of nothing that was flown.
-            self.equipment = E::default();
+            self.equipment.rest();
         }
         self.heard = Some(now);
         self.alone_s = 0.0;
@@ -253,6 +256,11 @@ impl<E: Equipment> Deck<E> {
         self.suite.step(sensed, dt_s, self.database.as_ref());
     }
 
+    /// Lets go of the controls for good, and gives what is still to be sent for that.
+    pub fn let_go(&mut self) -> Option<E::Controls> {
+        self.equipment.let_go()
+    }
+
     /// The time in seconds from 1970 that the simulator told last, whether or not the avionics have
     /// a receiver that works.
     #[must_use]
@@ -284,7 +292,7 @@ impl<E: Equipment> Deck<E> {
     /// know what they do after any night in the hangar.
     fn restart(&mut self) {
         self.suite = self.suite.restarted();
-        self.equipment = E::default();
+        self.equipment.rest();
         self.has_controls = false;
         self.uptime_s = 0.0;
         self.knows_time = false;
@@ -305,7 +313,7 @@ impl<E: Equipment> Deck<E> {
             }
             Supply::Fails => {
                 self.darken();
-                return None;
+                return self.slacken(record, dt_s);
             }
             Supply::Returns => {
                 info!("the avionics have power again and start");
@@ -317,12 +325,26 @@ impl<E: Equipment> Deck<E> {
         self.failures.apply(&mut sensed);
         self.fuelled(&sensed);
         self.suite.step(sensed, dt_s, self.database.as_ref());
-        if dt_s == 0.0 || supply == Supply::Dips {
+        if dt_s == 0.0 {
             return None;
+        }
+        if supply == Supply::Dips {
+            return self.slacken(record, dt_s);
         }
         let asked = self.suite.afcs.servo_commands();
         self.equipment
             .drive(record, &asked, yoke, &self.suite.sensed, dt_s)
+    }
+
+    /// Has servos without power let go, and gives what that still moves: a push at the trims is
+    /// taken back.
+    fn slacken(&mut self, record: &E::Record, dt_s: f64) -> Option<E::Controls> {
+        if dt_s == 0.0 {
+            return None;
+        }
+        let (nobody, nothing) = (Yoke::default(), Sensed::default());
+        self.equipment
+            .drive(record, &ServoCommands::default(), nobody, &nothing, dt_s)
     }
 
     /// The avionics without power: the panel is dark, and time stands still for them. What
