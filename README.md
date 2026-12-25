@@ -177,6 +177,7 @@ on Windows.
 2. `cargo run --release -p sim3x-msfs-host` runs the avionics.
 3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the script, in no window. Without
    `--release` its pictures come later.
+   Should spots of older pictures stay on the panel, add `--opaque`: the pictures are then sent in larger pieces.
 
 The script in the package only shows pictures and sends back what the crew does. Without a present picture the
 simulator's own display is seen and works. The program lets in no page of a browser, only the simulator's.

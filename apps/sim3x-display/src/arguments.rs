@@ -19,6 +19,8 @@ pub struct Arguments {
     /// Where a simulator's plugin finds the panel, which is then drawn for the screen in that
     /// cockpit and not in a window.
     pub cockpit: Option<SocketAddr>,
+    /// The page of an instrument in that cockpit is sent only parts that hide all under them.
+    pub opaque: bool,
 }
 
 impl Arguments {
@@ -52,6 +54,7 @@ mod line {
                 failures: failures.copied().collect(),
                 emergency_glide: found.get_flag("emergency-glide"),
                 cockpit: found.get_one("cockpit").copied(),
+                opaque: found.get_flag("opaque"),
             }
         }
     }
@@ -86,9 +89,17 @@ mod line {
                  whose plugin finds it at this address of this computer, {COCKPIT} unless \
                  another is given"
             ));
+        let opaque = Arg::new("opaque")
+            .long("opaque")
+            .action(ArgAction::SetTrue)
+            .requires("cockpit")
+            .help(
+                "With --cockpit, send a simulator's page larger parts of the picture that hide \
+                 all under them, if it draws the smaller ones wrongly",
+            );
         Command::new("sim3x-display")
             .about(env!("CARGO_PKG_DESCRIPTION"))
-            .args([fault, glide, cockpit])
+            .args([fault, glide, cockpit, opaque])
             .after_long_help(format!("What can fail:\n{}", Failure::manual()))
     }
 }
