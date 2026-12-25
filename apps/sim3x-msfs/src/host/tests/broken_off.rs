@@ -60,6 +60,26 @@ fn a_simulator_that_stutters_does_not_cost_the_autopilot() {
     assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
 }
 
+/// Beside another simulator on a busy computer, frames came up to 0.6 seconds late, many times
+/// in a flight.
+#[test]
+fn the_servos_keep_the_controls_through_a_late_frame() {
+    let mut together = Together::with_the_autopilot();
+    let (began, now) = (Instant::now(), together.now);
+    together.frame();
+    loop {
+        together.now = now + began.elapsed();
+        together.host.step_blocking(together.now).unwrap();
+        together.msfs.attend();
+        // A turn that the computer held up for longer says nothing.
+        if began.elapsed() > Duration::from_millis(600) {
+            break;
+        }
+        // Controls that were handed back would stay in the middle, as no frame moves them.
+        assert_ne!(together.is("AILERON POSITION"), 0.0);
+    }
+}
+
 #[test]
 fn a_simulator_that_hangs_is_told_from_one_that_stutters() {
     let mut together = Together::with_the_autopilot();

@@ -15,8 +15,9 @@ const STUCK: Duration = Duration::from_secs(1);
 /// scenery or the computer is busy, the flight stands still, and no sensor has failed. This
 /// is how long after a frame of a flight a silence is taken for that.
 const STANDS_STILL: Duration = Duration::from_secs(5);
-/// A silence as short as this is only a late frame.
-const LATE: Duration = Duration::from_millis(300);
+/// A silence as short as this is only a late frame, through which the servos keep the controls.
+/// It has to end before the avionics take the simulator for silent, after a second.
+const LATE: Duration = Duration::from_millis(700);
 /// As the program ends, the simulator has this long to take the last orders.
 const FAREWELL: Duration = Duration::from_millis(300);
 /// The orders remembered, to tell which one the simulator could not follow.
