@@ -60,6 +60,21 @@ fn a_simulator_that_stutters_does_not_cost_the_autopilot() {
     assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
 }
 
+/// While the simulator draws no frame it still answers what is asked once a second. That cost
+/// the autopilot in a flight: the frames stopped for 1.15 seconds.
+#[test]
+fn a_stutter_with_other_answers_in_it_does_not_cost_the_autopilot() {
+    let mut together = Together::with_the_autopilot();
+    let began = Instant::now();
+    for answered in [500, 1_000, 1_500, 2_000] {
+        together.keep_silent_until(|_| began.elapsed() >= Duration::from_millis(answered));
+        together.msfs.system_event("Sim", 1);
+    }
+    assert!(together.host.suite().sensed.attitude.is_some());
+    together.fly(2.0);
+    assert!(together.host.suite().afcs.engaged);
+}
+
 /// Beside another simulator on a busy computer, frames came up to 0.6 seconds late, many times
 /// in a flight.
 #[test]

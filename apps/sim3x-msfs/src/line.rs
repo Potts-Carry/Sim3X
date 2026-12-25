@@ -46,8 +46,8 @@ pub(crate) struct Line {
     sent: VecDeque<(u32, String)>,
     /// What the simulator has refused, which the log tells once.
     refused: BTreeSet<String>,
-    /// When anything came last.
-    received: Instant,
+    /// When the last frame came, of a flight or of the menus.
+    framed: Instant,
     /// When the last frame of a flight came.
     flown: Option<Instant>,
     /// The aircraft in the last frame.
@@ -68,7 +68,7 @@ pub(crate) fn call_blocking(address: SocketAddr) -> Result<Line, Broken> {
         sequence: 0,
         sent: VecDeque::new(),
         refused: BTreeSet::new(),
-        received: Instant::now(),
+        framed: Instant::now(),
         flown: None,
         last: None,
     };
@@ -100,13 +100,14 @@ impl Line {
         }
     }
 
-    /// Whether a flight went on a moment ago, and now nothing comes at all. In the menus the
-    /// frames go on.
+    /// Whether a flight went on a moment ago, and now no frame comes. In the menus the frames go
+    /// on. Other answers may come all the while and mean nothing: the simulator sends what it
+    /// was asked for once a second through a standstill too.
     fn stands_still(&self) -> bool {
         let flown = self
             .flown
             .is_some_and(|flown| flown.elapsed() < STANDS_STILL);
-        flown && self.received.elapsed() > LATE
+        flown && self.framed.elapsed() > LATE
     }
 
     /// Whether anything came.
@@ -116,7 +117,6 @@ impl Line {
             Ok(length) => {
                 let bytes = self.buffer.get(..length).unwrap_or_default();
                 self.inbox.receive(bytes);
-                self.received = Instant::now();
                 Ok(true)
             }
             Err(error) if waits(error.kind()) => Ok(false),
@@ -125,6 +125,9 @@ impl Line {
     }
 
     fn take(&mut self, message: Message) -> Result<News, Broken> {
+        if Session::is_frame(&message) {
+            self.framed = Instant::now();
+        }
         match &message {
             Message::Quit => return Err(Broken::Closed),
             Message::Open { name, version } => {
