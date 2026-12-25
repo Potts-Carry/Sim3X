@@ -7,18 +7,18 @@ use sim3x_avionics::suite::nav::NavSource;
 use super::*;
 
 /// A localizer as the FAA lists it.
-struct Listed {
+pub(super) struct Listed {
     khz: u32,
     ident: &'static str,
     antenna: LatLon,
     course_true_deg: f64,
     /// From full scale on one side to full scale on the other, degrees.
-    width_deg: f64,
+    pub(super) width_deg: f64,
 }
 
 /// Newark 22L. Its threshold is displaced, so the course is wider than the length of the
 /// runway tells.
-const NEWARK: Listed = Listed {
+pub(super) const NEWARK: Listed = Listed {
     khz: 108_700,
     ident: "ILSQ",
     antenna: LatLon::new(40.674_713_7, -74.176_070_4),
@@ -38,7 +38,7 @@ const WASHINGTON: Listed = Listed {
 impl Listed {
     /// An aeroplane on this course's way in, `out_nm` out and about `aside_deg` to the left of
     /// it as seen from the antenna, with the localizer on its needle.
-    fn followed(&self, out_nm: f64, aside_deg: f64) -> Flown {
+    pub(super) fn followed(&self, out_nm: f64, aside_deg: f64) -> Flown {
         let back = self.course_true_deg + 180.0;
         let start = self.antenna.moved(back + aside_deg, out_nm);
         let mut flown = Flown::at(start, self.course_true_deg);
@@ -54,7 +54,7 @@ impl Listed {
     }
 
     /// How far to the left of the course `flown` truly is, degrees at the antenna.
-    fn left_deg(&self, flown: &Flown) -> f64 {
+    pub(super) fn left_deg(&self, flown: &Flown) -> f64 {
         let antenna = Geodetic::from_degrees(self.antenna.lat_deg, self.antenna.lon_deg, 0.0);
         let way = geodetic_to_ecef(&flown.position()) - geodetic_to_ecef(&antenna);
         let ned = LocalFrame::at(&antenna).ecef_to_ned_vector(way);

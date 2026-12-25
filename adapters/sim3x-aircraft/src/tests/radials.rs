@@ -10,8 +10,8 @@ use super::localizers::{Crosswind, WINDS};
 use super::*;
 
 /// The range at Dupont.
-const DUPONT: LatLon = LatLon::new(39.678_14, -75.607_09);
-const DUPONT_KHZ: u32 = 114_000;
+pub(super) const DUPONT: LatLon = LatLon::new(39.678_14, -75.607_09);
+pub(super) const DUPONT_KHZ: u32 = 114_000;
 /// Today's variation there.
 const VARIATION_DEG: f64 = -11.6;
 /// Half a dot of the two on each side of the needle, as a fraction of full scale.

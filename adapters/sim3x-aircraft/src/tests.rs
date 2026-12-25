@@ -38,6 +38,7 @@ mod shown;
 mod silence;
 mod standby;
 mod voice;
+mod which_way;
 
 /// Cycles of the flight controller between two steps of the avionics.
 const CYCLES: u64 = 5;
