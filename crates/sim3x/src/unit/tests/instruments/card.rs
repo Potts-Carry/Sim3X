@@ -136,7 +136,7 @@ fn the_ring_divides_the_bearing_pointers_from_the_deviation_bar() {
         .painted()
         .into_iter()
         .find_map(|mark| match mark.shape {
-            Shape::Ring(radius) if mark.colour == GREY => Some(radius),
+            Shape::Ring(radius) if mark.colour == Theme::WHITE && radius > 70.0 => Some(radius),
             _ => None,
         });
     let ring = ring.unwrap();
