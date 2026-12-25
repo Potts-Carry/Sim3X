@@ -10,7 +10,7 @@ use super::super::super::View;
 use super::super::super::detail::Shows;
 use super::super::super::style::bold;
 use super::super::super::symbols::Ground;
-use super::super::chart_frame::{blocks, patterned, toothed};
+use super::super::chart_frame::{Across, across, patterned, toothed};
 use super::{Room, may_show, traced};
 use line::{Edge, SWELLING, line_of};
 
@@ -53,7 +53,8 @@ impl Laid<'_> {
             Edge::Solid => corners,
             Edge::Dashed(pattern) => corners + shown / pattern.step * 24.0,
             Edge::Swelling => corners * 2.0 + shown / SWELLING.step * 48.0,
-            Edge::Blocks => corners + shown / 6.5 * 18.0,
+            // Each block has its edge beneath it.
+            Edge::Blocks => corners + shown / Across::BLOCKS.step * 36.0,
             Edge::Toothed => corners + shown / 7.0 * 48.0,
         }
     }
@@ -66,7 +67,7 @@ impl Laid<'_> {
             match line.edge {
                 Edge::Solid | Edge::Swelling => c.path(points, 1.2, colour),
                 Edge::Dashed(pattern) => patterned(c, window, points, pattern, 1.2, colour),
-                Edge::Blocks => blocks(c, window, points, colour),
+                Edge::Blocks => across(c, window, points, Across::BLOCKS, colour),
                 Edge::Toothed => toothed(c, window, points, 1.0, colour),
             }
             return;
@@ -95,9 +96,9 @@ impl Laid<'_> {
             }
             Edge::Blocks => {
                 if let Some(beneath) = line.beneath {
-                    c.path(points, 1.2, beneath);
+                    across(c, window, points, Across::BLOCKS.edged(1.0), beneath);
                 }
-                blocks(c, window, points, line.colour);
+                across(c, window, points, Across::BLOCKS, line.colour);
             }
             Edge::Toothed => {
                 if let Some(beneath) = line.beneath {

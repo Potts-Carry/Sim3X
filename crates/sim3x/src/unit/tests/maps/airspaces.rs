@@ -182,6 +182,30 @@ fn class_b_and_class_d_have_the_blues_of_the_screen() {
     }
 }
 
+/// The table of airspaces of 190-02472-00 Rev. F, section 11.
+#[test]
+fn the_blocks_of_an_alert_area_stand_apart_each_with_its_own_dark_edge() {
+    for class in [Class::Alert, Class::Other] {
+        let (kinds, _) = drawn(&with(class, MapType::Vfr));
+        let [edges, blocks] = &kinds[..] else {
+            panic!("{class:?}: {} kinds", kinds.len());
+        };
+        assert_eq!(edges.len(), blocks.len(), "{class:?}");
+        let light = |line: &Line| u16::from(line.colour.g) + u16::from(line.colour.b);
+        for (edge, block) in edges.iter().zip(blocks) {
+            assert_eq!(edge.points, block.points);
+            assert!(edge.width > block.width + 1.0 && light(edge) < light(block));
+        }
+        // Ground shows between the edges of one and the next.
+        let apart = edges.windows(2).map(|pair| {
+            let [a, b] = [pair[0].points[0], pair[1].points[0]];
+            (a.x - b.x).hypot(a.y - b.y) - pair[0].width
+        });
+        let open = apart.filter(|gap| *gap > 1.0).count();
+        assert!(open * 10 > edges.len() * 8, "{class:?}: {open}");
+    }
+}
+
 #[test]
 fn a_map_for_instruments_has_thin_lines_of_its_own_colours() {
     let table = [

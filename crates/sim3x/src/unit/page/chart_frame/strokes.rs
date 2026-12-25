@@ -178,22 +178,54 @@ pub(crate) fn toothed(
     c.path(&chain, width, colour);
 }
 
-/// Draws what shows in `window` of a chain of lines as blocks that stand across it.
-pub(crate) fn blocks(c: &mut Canvas<'_>, window: Rect, points: &[Point], colour: Rgba8) {
-    const APART: f32 = 6.5;
-    const WIDE: f32 = 3.0;
-    const HALF: f32 = 1.8;
+/// Marks that stand across a line side by side, pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Across {
+    /// Width of one, along the line.
+    pub(crate) wide: f32,
+    /// How far it is drawn to either side of the line; its ends stand out by half its width.
+    pub(crate) half: f32,
+    /// From the middle of one to the middle of the next.
+    pub(crate) step: f32,
+}
+
+impl Across {
+    /// Separate blocks.
+    pub(crate) const BLOCKS: Self = Self {
+        wide: 3.0,
+        half: 1.8,
+        step: 6.5,
+    };
+
+    /// The same with an edge of `edge` all round each.
+    pub(crate) const fn edged(self, edge: f32) -> Self {
+        Self {
+            wide: self.wide + 2.0 * edge,
+            ..self
+        }
+    }
+}
+
+/// Draws what shows in `window` of a chain of lines as `marks` that stand across it.
+pub(crate) fn across(
+    c: &mut Canvas<'_>,
+    window: Rect,
+    points: &[Point],
+    marks: Across,
+    colour: Rgba8,
+) {
+    let Across { wide, half, step } = marks;
     for side in sides(points) {
         let Some([enters, leaves]) = side.seen(window) else {
             continue;
         };
         let [x, y] = side.along;
-        let first = (enters / APART).ceil() as u32;
-        let last = (leaves / APART).floor() as u32;
+        let first = (enters / step).ceil() as u32;
+        let last = (leaves / step).floor() as u32;
         for number in first..=last {
-            let at = side.at(number as f32 * APART);
+            let at = side.at(number as f32 * step);
             let end = |half: f32| pt(at.x - y * half, at.y + x * half);
-            c.line(end(HALF), end(-HALF), WIDE, colour);
+            c.line(end(half), end(-half), wide, colour);
         }
     }
 }

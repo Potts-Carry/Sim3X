@@ -22,7 +22,9 @@ use super::traffic;
 
 pub(crate) use arc::compass_arc;
 pub(crate) use keys::{INSET_KEYS_W, frame as frame_keys, inset_keys, zoom_buttons};
-pub(crate) use strokes::{Pattern, blocks, dashed, dotted, patterned, toothed, visible_length};
+pub(crate) use strokes::{
+    Across, Pattern, across, dashed, dotted, patterned, toothed, visible_length,
+};
 
 /// How far down the map the aircraft stands when the way ahead is up, as a part of its
 /// height.
