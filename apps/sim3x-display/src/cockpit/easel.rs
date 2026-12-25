@@ -14,6 +14,7 @@ use sim_render::{APERTURE_COLOUR_FORMAT, CompositorPass, CompositorTarget, Headl
 use sim3x::face::{FACE_PX, SCREEN};
 use sim3x_panel::{GlassSize, Panel, Shown};
 
+use super::ground;
 use crate::error::DisplayError;
 use crate::session::Session;
 use crate::stage::maps_or_none;
@@ -148,7 +149,7 @@ impl Easel {
         &mut self.panel
     }
 
-    /// Draws the maps anew, with `charts` among them.
+    /// Draws the maps anew, with `charts` among them, or none if they may not be read back.
     pub(super) fn use_charts(&mut self, charts: Charts) {
         let gpu = HostGpu {
             instance: self.gpu.instance.clone(),
@@ -156,7 +157,9 @@ impl Easel {
             device: self.gpu.device.clone(),
             queue: self.gpu.queue.clone(),
         };
-        self.panel.use_maps(maps_or_none(gpu, &self.tiles, charts));
+        let sources = ground::sources(charts);
+        let maps = sources.and_then(|sources| maps_or_none(gpu, &self.tiles, sources));
+        self.panel.use_maps(maps);
     }
 
     /// Places the panel in a picture of `size`.
