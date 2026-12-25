@@ -1,7 +1,5 @@
 //! Localizers, their back courses, glide slopes and glidepaths.
 
-use alloc::string::String;
-
 use super::*;
 use crate::navdata::FixRole;
 use crate::sensed::{NavGuidance, Sensed};
@@ -32,7 +30,7 @@ pub(super) fn switched(flier: &Flier) -> bool {
 }
 
 /// The satellite approach, within one dot of its course.
-fn satellite() -> Flier {
+pub(super) fn satellite() -> Flier {
     let mut flier = Flier::at(270.0, 36.0, 90.0);
     flier.altitude_ft = 2_000.0;
     select_altitude(&mut flier, 5_000.0);
@@ -198,7 +196,7 @@ fn a_glide_slope_is_given_up_or_lost() {
 }
 
 /// The whole approach asked for while the satellite course still leads.
-fn approach_from_afar(flier: &mut Flier) {
+pub(super) fn approach_from_afar(flier: &mut Flier) {
     press(flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
     press(flier, &[AfcsKey::Altitude, AfcsKey::Approach]);
 }
@@ -387,69 +385,6 @@ fn a_glidepath_follows_its_satellite_course() {
             "AP | GPS | PIT [ALTS]",
         ),
     ]);
-}
-
-fn flown_to(flier: &Flier) -> (String, FixRole) {
-    let leg = flier.suite.fms.leg.as_ref().unwrap();
-    (leg.to.ident().to_owned(), leg.to.role())
-}
-
-#[test]
-fn going_around_from_an_approach_flies_its_missed_approach() {
-    let mut by_satellites = satellite();
-    approach(&mut by_satellites);
-    until_vertical(&mut by_satellites, 1_500.0, Vertical::Glidepath);
-    let mut by_radio = inbound();
-    approach_from_afar(&mut by_radio);
-    until_vertical(&mut by_radio, 1_500.0, Vertical::Glideslope);
-    for mut flier in [by_satellites, by_radio] {
-        press(&mut flier, &[AfcsKey::TakeoffGoAround]);
-        assert_eq!(flown_to(&flier).1, FixRole::Missed);
-        // Again on the way out it does not begin anew.
-        flier.fly_until(900.0, |f| flown_to(f).1 != FixRole::Missed);
-        let before = flown_to(&flier);
-        press(&mut flier, &[AfcsKey::TakeoffGoAround]);
-        assert_eq!(flown_to(&flier), before);
-    }
-}
-
-#[test]
-fn going_around_on_the_way_to_an_approach_leaves_the_plan_alone() {
-    let mut flier = on_course();
-    load(&mut flier, "I09");
-    flier.fly(0.2);
-    assert!(flier.suite.fms.approach().is_some());
-    let before = flown_to(&flier);
-    press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::TakeoffGoAround]);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::GoAround);
-    assert_eq!(flown_to(&flier), before);
-}
-
-/// A receiver without a signal says nothing of an approach. A range is as good a source as a
-/// localizer.
-#[test]
-fn going_around_flies_the_missed_approach_only_with_a_source_that_is_received() {
-    let dead: fn(&mut Flier) = |flier| flier.fault = |sensed| sensed.nav = [None, None];
-    let untuned: fn(&mut Flier) = |flier| tune(flier, 113_000);
-    let range: fn(&mut Flier) = |flier| tune(flier, crate::demo::VOR_KHZ);
-    for (what, source, missed) in [
-        ("a dead receiver", dead, false),
-        ("no station on the frequency", untuned, false),
-        ("a range", range, true),
-    ] {
-        let mut flier = inbound();
-        approach_from_afar(&mut flier);
-        until_vertical(&mut flier, 1_500.0, Vertical::Glideslope);
-        source(&mut flier);
-        flier.fly(0.1);
-        assert!(matches!(flier.suite.nav.source, NavSource::Vloc(0)));
-        let before = flown_to(&flier);
-        press(&mut flier, &[AfcsKey::TakeoffGoAround]);
-        assert_eq!(flier.suite.afcs.lateral, Lateral::GoAround, "{what}");
-        let after = flown_to(&flier);
-        assert_eq!(after.1 == FixRole::Missed, missed, "{what}: {after:?}");
-        assert_eq!(after == before, !missed, "{what}: {after:?}");
-    }
 }
 
 /// Presses `keys` as soon as the localizer is armed by the source changing itself.

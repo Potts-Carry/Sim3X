@@ -200,6 +200,16 @@ fn the_held_disconnect_button_takes_the_power_from_the_servos_and_the_trim() {
 }
 
 #[test]
+fn a_failed_director_takes_the_trim_switch_with_it() {
+    let mut aircraft = Aircraft::at(100.0);
+    aircraft.asked.trim_dead = true;
+    aircraft.tree.set("/sim3x/yoke/trim", 1);
+    let before = aircraft.controls;
+    aircraft.fly(1.0);
+    assert_eq!(aircraft.controls, before, "the pilot has them all");
+}
+
+#[test]
 fn a_hand_against_the_servo_runs_the_trim_away() {
     let mut aircraft = Aircraft::at(100.0);
     aircraft.follow(0.0, 2.0);

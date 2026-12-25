@@ -76,6 +76,8 @@ fn a_real_missed_approach_is_flown_into_its_hold() {
         }],
         ..World::default()
     };
+    // The avionics have to know where it was set down.
+    flier.fly(1.0);
     let plan = |command| Command::Navigator(NavigatorCommand::Plan(command));
     let load = PlanCommand::Load {
         airport: "KBRD".to_owned(),

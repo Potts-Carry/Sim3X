@@ -237,6 +237,83 @@ fn heading_and_track_need_a_heading_and_a_track() {
     ]);
 }
 
+fn without_heading(flier: &mut Flier) {
+    flier.fault = |sensed| {
+        if let Some(attitude) = &mut sensed.attitude {
+            attitude.heading_deg = None;
+        }
+    };
+    flier.fly(0.1);
+}
+
+/// The key of the mode is the pilot's answer, whether it can do more or not.
+#[test]
+fn the_key_of_a_lost_lateral_mode_ends_its_flashing_with_nothing_to_follow() {
+    check(&[
+        row(
+            "navigation without a position",
+            303,
+            on_course,
+            |f| {
+                nav(f);
+                f.gps = false;
+                f.fly(0.1);
+                press(f, &[AfcsKey::Nav]);
+            },
+            "AP | ROL | PIT [ALTS]",
+        ),
+        row(
+            "heading without a heading",
+            303,
+            cruise,
+            |f| {
+                press(f, &[AfcsKey::Autopilot, AfcsKey::Heading]);
+                without_heading(f);
+                press(f, &[AfcsKey::Heading]);
+                f.fly(0.1);
+            },
+            "AP | ROL | PIT [ALTS]",
+        ),
+        row(
+            "track without a track",
+            303,
+            cruise,
+            |f| {
+                press(f, &[AfcsKey::Autopilot, AfcsKey::Track]);
+                f.gps = false;
+                f.fly(0.1);
+                press(f, &[AfcsKey::Track]);
+                f.fly(0.1);
+            },
+            "AP | ROL | PIT [ALTS]",
+        ),
+        row(
+            "a key of another mode that cannot be flown either",
+            303,
+            on_course,
+            |f| {
+                nav(f);
+                f.gps = false;
+                f.fly(0.1);
+                press(f, &[AfcsKey::Track]);
+                f.fly(0.1);
+            },
+            "AP | GPS! ROL | PIT [ALTS]",
+        ),
+        row(
+            "a course armed after a lost heading",
+            303,
+            beside_course,
+            |f| {
+                press(f, &[AfcsKey::Autopilot, AfcsKey::Heading]);
+                without_heading(f);
+                press(f, &[AfcsKey::Nav]);
+            },
+            "AP | [GPS] ROL | PIT [ALTS]",
+        ),
+    ]);
+}
+
 /// Flies a heading with the course of the source armed.
 fn waiting(mut flier: Flier) -> Flier {
     press(

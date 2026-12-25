@@ -20,10 +20,12 @@ use crate::suite::nav::NavSource;
 use crate::suite::vnav::VnavProfile;
 
 mod approach;
+mod descents;
 mod director;
 mod failures;
 mod held;
 mod lateral;
+mod missed;
 mod paths;
 mod reach;
 mod sources;
@@ -202,13 +204,7 @@ pub(super) fn descent(selected_ft: f64) -> Flier {
     let mut flier = Flier::at(270.0, 34.0, 90.0);
     flier.altitude_ft = 5_000.0;
     let mut flier = planned(flier);
-    flier.send(Command::Vnav(VnavCommand::Set(Some(VnavProfile {
-        waypoint: "BRAVO".to_owned(),
-        rate_fpm: 500.0,
-        altitude_ft: 2_000.0,
-        above_waypoint: false,
-        before_nm: 0.0,
-    }))));
+    descend_to(&mut flier, "BRAVO", 2_000.0);
     select_altitude(&mut flier, selected_ft);
     flier.fly(0.2);
     press(
@@ -231,13 +227,29 @@ pub(super) fn descent_to(key: &str) -> Flier {
     tune(&mut flier, LOCALIZER_KHZ);
     load(&mut flier, key);
     flier.send(Command::Plan(PlanCommand::ActivateApproach));
+    descend_to(&mut flier, "INTER", 2_000.0);
+    flier.fly(0.2);
+    flier
+}
+
+fn descend_to(flier: &mut Flier, waypoint: &str, altitude_ft: f64) {
     flier.send(Command::Vnav(VnavCommand::Set(Some(VnavProfile {
-        waypoint: "INTER".to_owned(),
+        waypoint: waypoint.to_owned(),
         rate_fpm: 500.0,
-        altitude_ft: 2_000.0,
+        altitude_ft,
         above_waypoint: false,
         before_nm: 0.0,
     }))));
+}
+
+/// Level on the way in to the satellite approach, with a descent to its runway.
+pub(super) fn to_the_runway(to_ft: f64) -> Flier {
+    let mut flier = descent_to("R09");
+    descend_to(&mut flier, "RW09", to_ft);
+    press(
+        &mut flier,
+        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav],
+    );
     flier.fly(0.2);
     flier
 }

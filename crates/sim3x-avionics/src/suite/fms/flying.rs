@@ -20,7 +20,8 @@ const CLIMBS_FROM_KT: f64 = 40.0;
 const NO_LENGTH_NM: f64 = 0.01;
 /// A corner is never cut as if it turned farther than this, degrees.
 const MOST_CORNER_DEG: f64 = 150.0;
-/// How a navigator plans turns that flies them as they are published.
+/// How a navigator plans turns that flies them as they are published, with the bank its guide
+/// calls nominal ([`plan_bank_deg`]).
 const CURVED: Turning = Turning {
     bank_deg: 15.0,
     steep_deg: 30.0,
@@ -124,10 +125,8 @@ impl Navigation {
     /// How steeply the active leg may be flown at `airspeed_kt`, in level flight without
     /// wind.
     pub(super) fn pace_at(&self, airspeed_kt: f64, aboard: Aboard<'_>) -> Pace {
-        let next = self.next_index();
         let followed = Followed {
             source: self.source,
-            on_approach: self.on_final() || next.is_some_and(|next| self.plan.is_fixed(next)),
             tas_kt: airspeed_kt,
         };
         Pace {

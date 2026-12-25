@@ -4,11 +4,10 @@ use libm::cos;
 
 use crate::earth::wrap_180;
 use crate::suite::nav::{NavSource, SourceKind, VerticalKind};
-use crate::suite::vnav::FULL_SCALE_FT;
 
 use super::laws::{AirState, State};
 use super::reversion::{approach_ahead, course_of, localizer_ahead};
-use super::{Afcs, ArmedDescent, Lateral, Situation, Vertical};
+use super::{Afcs, Lateral, Situation, Vertical};
 
 /// Half of full scale: one dot.
 const ONE_DOT: f64 = 0.5;
@@ -22,8 +21,6 @@ const LEVEL_FPM: f64 = 200.0;
 const CAPTURE_LEAD_S: f64 = 10.0;
 /// A localizer is not captured further off its course than this, degrees.
 const LOCALIZER_CONE_DEG: f64 = 105.0;
-/// The selected altitude must be this far below for a descent to be captured, feet.
-const DESCENT_ROOM_FT: f64 = 75.0;
 
 impl Afcs {
     /// The lateral mode the selected source gives. There is none without a signal, nor,
@@ -35,9 +32,9 @@ impl Afcs {
         }
         match cdi.kind {
             SourceKind::Gps => Some(Lateral::Gps),
-            SourceKind::Vor => situation.sensed.gps.map(|_| Lateral::Vor),
+            SourceKind::Vor => situation.may_receive().is_ok().then_some(Lateral::Vor),
             SourceKind::Localizer => {
-                situation.sensed.gps?;
+                situation.may_receive().ok()?;
                 localizer_course(state, cdi.course_deg)
             }
         }
@@ -62,7 +59,7 @@ impl Afcs {
             return;
         };
         let cdi = &situation.nav.cdi;
-        if cdi.kind != SourceKind::Gps && situation.sensed.gps.is_none() {
+        if cdi.kind != SourceKind::Gps && situation.may_receive().is_err() {
             return;
         }
         let mode = match (armed, cdi.kind) {
@@ -110,8 +107,7 @@ impl Afcs {
             self.capture_as_vertical(path);
             return;
         }
-        let room_ft = air.altitude_ft - situation.selected_ft;
-        if self.meets_descent(situation) && room_ft >= DESCENT_ROOM_FT {
+        if self.meets_descent(situation, air) {
             self.descent_armed = None;
             self.altitude_armed = None;
             self.capture_as_vertical(Vertical::Profile);
@@ -124,51 +120,28 @@ impl Afcs {
         let goes_on = !situation.fms.is_suspended() && situation.fms.obs_deg().is_none();
         let kind = match path {
             Vertical::Glidepath if goes_on => VerticalKind::Glidepath,
-            Vertical::Glideslope if situation.sensed.gps.is_some() => VerticalKind::Glideslope,
+            Vertical::Glideslope if situation.may_receive().is_ok() => VerticalKind::Glideslope,
             _ => return false,
         };
         course_of(path, situation) == Some(self.lateral) && near_path(situation, kind)
     }
 
-    /// The aircraft may begin to follow the armed descent.
-    fn meets_descent(&mut self, situation: &Situation<'_>) -> bool {
-        let course = course_of(Vertical::Profile, situation);
-        let along = course.is_none_or(|course| self.lateral == course);
-        // Near its end the deviation is no longer shown, and there is nothing to follow.
-        let above_ft = situation.vnav.path.and_then(|path| path.shown_above_ft());
-        let (Some(armed), Some(above), true) = (self.descent_armed, above_ft, along) else {
-            return false;
-        };
-        let on_path = above.abs() < HOLD_WITHIN_FT;
-        match armed {
-            ArmedDescent::InScale => on_path || (0.0..=FULL_SCALE_FT).contains(&above),
-            ArmedDescent::Crossing => on_path,
-            ArmedDescent::Interrupted => {
-                if !on_path {
-                    self.descent_armed = Some(ArmedDescent::Crossing);
-                }
-                false
-            }
-        }
-    }
-
     /// The altitude the vertical mode is heading for, and the mode that captures it: with a
-    /// descent flown or armed the first on the way down, its own or the selected one.
+    /// descent flown or armed the first on the way down, its own or the selected one. Where
+    /// both are the same it is the selected one.
     fn altitude_ahead(&self, situation: &Situation<'_>, altitude_ft: f64) -> (Vertical, f64) {
         let selected_ft = situation.selected_ft;
         let selected = (Vertical::SelectedCapture, selected_ft);
         let Some(target_ft) = situation.vnav.path.map(|path| path.target_ft) else {
             return selected;
         };
-        // One selected above the aircraft is not on the way of a descent being flown; the
-        // other modes may be climbing to it.
-        let ends_descent = match self.vertical {
-            Vertical::Profile => target_ft >= selected_ft || selected_ft > altitude_ft,
-            _ => {
-                let below = selected_ft <= target_ft && target_ft <= altitude_ft;
-                self.descent_armed.is_some() && below
-            }
-        };
+        let comes_first = target_ft > selected_ft;
+        let ends_descent = comes_first
+            && match self.vertical {
+                Vertical::Profile => true,
+                // The other modes may be climbing away from both.
+                _ => self.descent_armed.is_some() && target_ft <= altitude_ft,
+            };
         if ends_descent {
             (Vertical::ProfileCapture, target_ft)
         } else {

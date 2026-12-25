@@ -329,6 +329,7 @@ impl Suite {
             nav: &self.nav,
             fms: &self.fms,
             vnav: &self.vnav,
+            has_navdata: self.installed.has_navigation(),
             limits: &self.aircraft.autopilot,
             speed_unit: self.aircraft.speed_unit,
         }
