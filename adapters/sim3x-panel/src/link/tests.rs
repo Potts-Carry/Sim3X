@@ -156,6 +156,7 @@ fn what_a_crew_does_is_answered_at_once() {
     let before = beside.station.latest_blocking(PATIENCE).unwrap();
     // As if the time between two states were far from over.
     beside.link.shown = Some(Instant::now() + PATIENCE);
+    beside.link.near.shown(Instant::now() + PATIENCE);
     beside.link.show(&beside.flier.suite, &beside.flier.world);
     let turn = Command::Select(Select::TurnHeading(10));
     beside.station.send(&CrewAction::Command(turn)).unwrap();
@@ -311,6 +312,31 @@ fn a_picture_comes_whole_and_its_device_hears_that_it_is_kept() {
 }
 
 #[test]
+fn every_device_is_told_at_once_of_a_kept_picture() {
+    let mut beside = Beside::new(&[]);
+    for part in parts(&[0; 9]) {
+        beside.station.send(&part).unwrap();
+    }
+    // Nothing else is due for anybody.
+    let later = Instant::now() + PATIENCE;
+    beside.link.near.shown(later);
+    beside.link.shown = Some(later);
+    let mut kept = false;
+    while !kept {
+        assert!(Instant::now() < later, "the picture never came");
+        assert!(!beside.link.near.is_due(Instant::now()));
+        beside.link.hear(|_| ());
+        beside.link.keep_pictures(|_| {
+            kept = true;
+            true
+        });
+        std::thread::yield_now();
+    }
+    assert!(beside.link.near.is_due(Instant::now()));
+    assert_eq!(beside.link.shown, None);
+}
+
+#[test]
 fn a_picture_without_end_is_not_gathered_for_ever() {
     let mut pictures = pictures::Pictures::default();
     let mut take = |goes_on| {
@@ -334,4 +360,23 @@ fn a_picture_without_end_is_not_gathered_for_ever() {
         false
     });
     assert!(length.is_some_and(|length| length <= 8 << 20), "{length:?}");
+}
+
+/// Of X-Plane's records, 60 a second, a display on this computer is shown the one that another
+/// device is not.
+#[test]
+fn a_display_on_this_computer_is_shown_every_frame() {
+    let mut beside = Beside::new(&[]);
+    beside.next();
+    beside.link.show(&beside.flier.suite, &beside.flier.world);
+    assert!(beside.station.latest_blocking(PATIENCE).is_some());
+    // Another device was shown one just now.
+    let other = Some(Instant::now() + PATIENCE);
+    beside.link.shown = other;
+    beside.flier.fly(0.05);
+    beside.link.frame(Instant::now());
+    beside.link.show(&beside.flier.suite, &beside.flier.world);
+    let shown = beside.station.latest_blocking(PATIENCE).unwrap();
+    assert_eq!(*shown.suite, beside.flier.suite);
+    assert_eq!(beside.link.shown, other, "the other device still waits");
 }

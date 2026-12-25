@@ -56,6 +56,11 @@ impl Frames {
         self.last = None;
     }
 
+    /// The mean time between two of them.
+    pub(super) const fn apart(&self) -> Duration {
+        self.apart
+    }
+
     /// Whether they come slower than 60 a second.
     pub(super) const fn are_slow(&self) -> bool {
         self.slow
