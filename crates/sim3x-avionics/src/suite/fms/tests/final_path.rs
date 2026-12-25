@@ -38,7 +38,17 @@ fn legs(last: ProcedureLeg) -> Vec<ProcedureLeg> {
 
 /// Four miles before the airport on an approach to `runway` by `guidance`, `legs` long.
 fn on(guidance: ApproachGuidance, runway: Option<&str>, legs: Vec<ProcedureLeg>) -> Flier {
+    in_world(World::default(), guidance, runway, legs)
+}
+
+fn in_world(
+    world: World,
+    guidance: ApproachGuidance,
+    runway: Option<&str>,
+    legs: Vec<ProcedureLeg>,
+) -> Flier {
     let mut flier = Flier::at(270.0, 4.0, 90.0);
+    flier.world = world;
     flier.world.procedures = vec![Procedure {
         airport: "KTST".to_owned(),
         head: ProcedureHead {
@@ -164,6 +174,28 @@ fn an_lpv_approach_is_flown_down_the_path_of_its_path_point() {
     // Seen from 305 metres behind the second place, 1.2 miles behind the threshold.
     let width = path(ApproachGuidance::Lpv, Some(record)).width.unwrap();
     assert!((width.at_end_ft - 350.2).abs() < 1e-9 && (width.opens_deg - 2.418).abs() < 0.002);
+}
+
+/// Its path is 8 feet lower over the threshold than that of the legs, and steeper.
+#[test]
+fn an_lpv_approach_shows_no_deviation_on_the_path_of_its_path_point() {
+    let point = path_point(FIELD_FT);
+    let world = World {
+        path_points: vec![("R09-Z".to_owned(), point)],
+        ..World::default()
+    };
+    let legs = legs(to_the_point(0.5, FIELD_FT + 50.0, Some(3.0)));
+    let mut flier = in_world(world, ApproachGuidance::Lpv, Some("09"), legs);
+    let over_the_threshold = FIELD_FT + 42.0;
+    // At the final approach fix, two miles before the threshold, and just before it.
+    for nm in [6.4, 2.5, 0.52] {
+        let on_path = up(over_the_threshold, 3.1, nm - 0.5);
+        let shown = needle(&mut flier, nm, on_path).unwrap();
+        assert!(shown.abs() < 0.01, "{nm}: {shown}");
+        let on_the_legs = up(FIELD_FT + 50.0, 3.0, nm - 0.5);
+        let shown = needle(&mut flier, nm, on_the_legs).unwrap();
+        assert!(shown.abs() > 0.05, "{nm}: {shown}");
+    }
 }
 
 #[test]

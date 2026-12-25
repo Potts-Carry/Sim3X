@@ -1,7 +1,10 @@
 //! The final paths of a whole cycle.
 
+use sim3x_avionics::Suite;
+use sim3x_avionics::command::Command;
+use sim3x_avionics::demo::Flier;
 use sim3x_avionics::navdata::{PathPoint, ProcedureHead, RunwayEnd};
-use sim3x_avionics::suite::fms::{CourseWidth, FinalPath};
+use sim3x_avionics::suite::fms::{CourseWidth, FinalPath, PlanCommand};
 
 use super::*;
 
@@ -9,6 +12,7 @@ use super::*;
 struct Approach {
     /// Airport and key.
     name: String,
+    airport: String,
     head: ProcedureHead,
     legs: Vec<ProcedureLeg>,
     runway: Option<RunwayEnd>,
@@ -25,6 +29,21 @@ impl Approach {
     fn flown(&self) -> Option<[f64; 2]> {
         let descent = self.path(self.record.as_ref()).descent?;
         Some([descent.altitude_ft, descent.angle_deg])
+    }
+
+    /// Its path, and whether that guides, once the crew has loaded it aboard `suite`.
+    fn loaded(&self, suite: &Suite, db: &Sim3xNavDb) -> (Option<FinalPath>, ApproachGuidance) {
+        let mut suite = suite.clone();
+        let load = PlanCommand::Load {
+            airport: self.airport.clone(),
+            key: self.head.key.clone(),
+            transition: None,
+            activate: false,
+        };
+        let done = suite.command(Command::Plan(load), db);
+        assert_eq!(done, Ok(()), "{}", self.name);
+        let approach = suite.fms.approach().expect(&self.name);
+        (suite.fms.final_path, approach.guidance)
     }
 }
 
@@ -51,6 +70,7 @@ fn satellite_approaches(db: &Sim3xNavDb) -> Vec<Approach> {
             let runway = head.runway.as_deref();
             approaches.push(Approach {
                 name: format!("{ident} {}", head.key),
+                airport: ident.clone(),
                 legs: db.procedure(&ident, &head.key, None),
                 runway: ends
                     .iter()
@@ -127,7 +147,16 @@ fn path_points_and_legs_lead_down_the_same_paths() {
 fn every_glidepath_that_is_announced_is_published() {
     let db = open();
     let approaches = satellite_approaches(&db);
+    let suite = Flier::touring().suite;
     for approach in &approaches {
+        let path = approach.path(approach.record.as_ref());
+        let loaded = approach.loaded(&suite, &db);
+        assert_eq!(
+            loaded,
+            (Some(path), approach.head.guidance),
+            "{}",
+            approach.name
+        );
         let flown = approach.flown();
         if approach.head.guidance.has_glidepath() {
             assert!(flown.is_some(), "{} has a path", approach.name);
@@ -171,7 +200,12 @@ fn paths_are_as_steep_and_as_high_as_published() {
         assert!((height_ft - altitude_ft).abs() < 1.5, "{name}: {height_ft}");
         let angle = path.descent.expect(name).angle_deg;
         assert!((angle - angle_deg).abs() < 1e-9, "{name}: {angle}");
+        let has_width = name != "KEZZ R17";
+        let is_recorded = approach.record.is_some() && has_width;
+        assert_eq!(path.width.is_some(), is_recorded, "{name}");
     }
+    let steep = find("KENV R08").record.expect("a path point");
+    assert!((steep.crossing_ft - 60.0).abs() < 0.1, "{steep:?}");
     for name in [
         "12D R26", "KBAX R22", "PAKV R03", "26N P06", "E45 P27", "KFOT P11", "KJAQ P01", "KPTV P30",
     ] {

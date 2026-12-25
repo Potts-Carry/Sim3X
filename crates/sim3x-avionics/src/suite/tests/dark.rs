@@ -61,6 +61,7 @@ fn a_display_that_started_again_knows_what_it_keeps() {
     let setup = Setting::Engine(EngineSetup { fuel_used_reset });
     flier.send(Command::Set(setup));
     flier.fly(5.0);
+    flier.suite.tanks.used_gal = 3.0;
     let used = flier.suite.engine.fuel_used().unwrap();
     assert!(used > 0.001, "{used}");
     let navigator = flier.suite.fms.navigator.flown.plan.clone();
@@ -71,7 +72,9 @@ fn a_display_that_started_again_knows_what_it_keeps() {
     let suite = &flier.suite;
     assert_eq!(suite.fms.own.plan, plan);
     assert_eq!(suite.timers.user.elapsed_s, 0.0);
-    // The flight goes on: it is no new one.
+    // The amount for the reminder to change tanks begins anew with every power cycle. The
+    // fuel used does not: the flight goes on.
+    assert!(suite.tanks.used_gal < 0.1);
     assert!(suite.engine.fuel_used().unwrap() > used);
     // Radios and the external navigator have a supply of their own.
     assert_eq!(suite.fms.navigator.flown.plan, navigator);

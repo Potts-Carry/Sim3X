@@ -98,6 +98,8 @@ pub struct World {
     pub localizers: Vec<(String, LatLon)>,
     /// Procedures given whole besides the airport's own.
     pub procedures: Vec<Procedure>,
+    /// The path points of its approaches besides the airport's own, by their keys.
+    pub path_points: Vec<(String, PathPoint)>,
     /// What the tables of its authority say of airports and stations is there too.
     pub published: bool,
     /// It has a directory of airports.
@@ -128,6 +130,7 @@ impl Default for World {
             variation_deg: VARIATION_DEG,
             localizers: vec![(LOCALIZER.to_owned(), antenna())],
             procedures: Vec::new(),
+            path_points: Vec::new(),
             published: false,
             directory: false,
             ground: Vec::new(),
@@ -337,6 +340,10 @@ impl NavDb for World {
         fixes
     }
     fn path_point(&self, ident: &str, key: &str) -> Option<PathPoint> {
+        let mut more = self.path_points.iter();
+        if let Some((_, more)) = more.find(|(name, _)| ident == "KTST" && name == key) {
+            return Some(*more);
+        }
         (ident == "KTST" && key == "R09").then_some(PathPoint {
             threshold: FIELD.moved(270.0, 0.5),
             elevation_ft: FIELD_FT,
