@@ -135,8 +135,8 @@ stock Cessna 172 SP with the glass cockpit. No file of the aircraft is changed. 
 3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the plugin, in no window. It is heard only
    with `SIM3X_DISPLAY_SOUND=on`.
 
-The screen, the knobs and the keys of the panel are worked with the mouse, and the knobs and keys around the screen
-work those of the panel that are like them. When the panel's program ends, X-Plane's own instrument comes back. The
+The knobs and keys around the screen work those of the panel that are like them. The screen, the knobs and the keys of
+the panel are meant to be worked with the mouse, but nobody has done so in X-Plane yet: it is not proven. When the panel's program ends, X-Plane's own instrument comes back. The
 plugin and the program talk on port 46430 of this computer; `--cockpit IP:PORT` and the variable `SIM3X_COCKPIT_PORT`
 of X-Plane choose another.
 
