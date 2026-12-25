@@ -10,7 +10,7 @@ use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_avionics::suite::settings::{KnobAction, Side};
 
-use super::act::{Act, Entry, Popup};
+use super::act::{Act, Entry, Page, Popup};
 use super::input::KnobJob;
 use super::painter::{Painter, SCREEN};
 use super::state::instruments_left;
@@ -81,6 +81,7 @@ fn hint(unit: &DisplayUnit, knob: Knob, suite: &Suite, now_s: f64) -> [&'static 
             Some(_) => ["Move Selector", "Move Selector"],
             None if unit.changes_weather() => ["Zoom Map / Push Change Wx", "Select Page"],
             None if unit.maps() => ["Zoom Map", "Select Page"],
+            None if unit.state.page == Page::Checklists => ["Scroll List", "Select Page"],
             None => [
                 unit.on_airport(suite).unwrap_or("Move Selector"),
                 "Select Page",
@@ -327,7 +328,7 @@ fn focus(unit: &mut DisplayUnit, frame: UnitFrame) -> Result<UnitFrame, GlassErr
         unit.state.focus = None;
     }
     let at = unit.on_knob();
-    let on = at.and_then(|at| unit.focusable().nth(at).map(|hit| hit.rect));
+    let on = at.and_then(|at| unit.focusable().nth(at).map(page::outlined));
     let zoomed = unit.zoomed_by_ring();
     if on.is_none() && zoomed.is_none() {
         return Ok(frame);

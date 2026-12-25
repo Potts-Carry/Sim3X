@@ -11,7 +11,7 @@ use crate::unit::act::{
 };
 use crate::unit::level::Level;
 use crate::unit::popup;
-use sim3x_avionics::command::{CheckCommand, Command, Setting, TunerId};
+use sim3x_avionics::command::{Command, Setting, TunerId};
 use sim3x_avionics::navdata::ProcedureKind;
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
 use sim3x_avionics::suite::fms::{LegKind, NavigatorCommand, PlanCommand};
@@ -49,7 +49,6 @@ fn all_windows() -> Vec<Popup> {
             airport: "KTST".to_owned(),
             key: "I09".to_owned(),
         },
-        Popup::Checklist(0),
         Popup::LeanAssist,
         Popup::Find(PointFor::Look),
         crate::unit::popup::choose_radio("KTST  TWR", 118_300),
@@ -241,16 +240,6 @@ fn direct_to_the_destination_and_back_to_the_plan() {
     let leg = crew.flier.suite.fms.leg.clone().unwrap();
     assert_eq!(leg.to.ident(), "KTST");
     assert!(!matches!(leg.kind, LegKind::Plan(_)));
-}
-
-#[test]
-fn a_checklist_is_ticked() {
-    let mut crew = Crew::aboard();
-    crew.unit.state.show(Page::Checklists);
-    crew.look();
-    crew.tap(&Act::Open(Popup::Checklist(0)));
-    crew.tap(&Act::Send(Command::Check(CheckCommand::Item(0, 0, true))));
-    assert!(crew.flier.suite.checks.is_ticked(0, 0));
 }
 
 #[test]

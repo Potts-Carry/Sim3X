@@ -62,8 +62,7 @@ pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         open("Flight\nLog", Popup::Tool(Tool::FlightLog)).enabled(view.state.split),
         open("Weight &\nBalance", Popup::Tool(Tool::WeightBalance)),
     ]);
-    // A list that is not there is not offered.
-    if !view.suite.checklists().is_empty() {
+    if view.suite.checks.has_file() {
         tiles.push(Tile::new("Checklists", Act::Show(Page::Checklists)));
     }
     tiles.extend([

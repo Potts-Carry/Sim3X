@@ -123,12 +123,19 @@ impl Aboard {
     pub(crate) fn wake(&self, aircraft: Aircraft) -> Suite {
         #[cfg(not(target_arch = "wasm32"))]
         self.open_blocking();
-        let Some(memory) = self.memory.borrow().as_deref().cloned() else {
-            return Suite::new(aircraft);
+        let memory = self.memory.borrow().as_deref().cloned();
+        let mut suite = match memory {
+            Some(memory) => Suite::remembering(aircraft, memory),
+            None => Suite::new(aircraft),
         };
-        let suite = Suite::remembering(aircraft, memory);
         #[cfg(not(target_arch = "wasm32"))]
-        self.with_storage(|storage| storage.powered_on(&suite));
+        if self
+            .with_storage(|storage| storage.powered_on(&suite))
+            .is_some()
+        {
+            return suite;
+        }
+        suite.insert_new_card();
         suite
     }
 

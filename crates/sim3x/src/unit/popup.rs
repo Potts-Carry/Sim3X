@@ -1,7 +1,6 @@
 //! Windows over the page.
 
 mod card;
-mod checklist;
 mod cleaning;
 mod crew_alerts;
 mod databases;
@@ -206,7 +205,6 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, popup: &Popup) {
         Popup::Radio(which) => radios::draw(ui, view, window, which),
         Popup::Setup(page) => setup::draw(ui, view, window, *page),
         Popup::Tool(tool) => tools::draw(ui, view, window, *tool),
-        Popup::Checklist(index) => checklist::draw(ui, view, window, *index),
         Popup::LeanAssist => lean::draw(ui, view, window),
         Popup::Hazard(about) => hazards::draw(ui, view, window, about),
         // It has a map: see `draw_mapped`.
