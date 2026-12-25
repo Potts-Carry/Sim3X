@@ -175,8 +175,8 @@ pub(crate) fn day(suite: &Suite, utc_s: f64) -> String {
 
 /// The present time.
 pub(crate) fn clock(suite: &Suite) -> Clock {
-    suite.sensed.utc_s.map_or_else(
-        || Clock {
+    suite.sensed.utc_s.map_or(
+        Clock {
             label: "UTC",
             hands: None,
             half: "",
@@ -277,7 +277,7 @@ fn flight(suite: &Suite, field: FlightField) -> Shown {
         .zip(oat)
         .map(|(tas, oat)| tas / sound_kt(oat));
     let climb = air.zip(fix).and_then(|(air, fix)| {
-        (fix.ground_speed_kt > 20.0).then(|| air.vs_fpm / (fix.ground_speed_kt / 60.0))
+        (fix.ground_speed_kt > 20.0).then_some(air.vs_fpm / (fix.ground_speed_kt / 60.0))
     });
     match field {
         FlightField::AboveGround => {
