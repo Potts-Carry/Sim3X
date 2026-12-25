@@ -115,6 +115,8 @@ pub enum DirectorRefusal {
     NoPath,
     /// A descent of the external navigator's plan is flown along its course only.
     NotOnGps,
+    /// The external navigator gives no vertical path where the aircraft is.
+    NoVerticalPath,
     /// The path of an approach is being flown, and no other descent goes on from there.
     OnApproachPath,
     /// A descent is not flown on the ground.
@@ -145,6 +147,7 @@ impl DirectorRefusal {
             Self::NothingToAdjust => "Nothing to adjust in this mode",
             Self::NoPath => "No glideslope or glidepath here",
             Self::NotOnGps => "VNAV needs GPS as the lateral mode",
+            Self::NoVerticalPath => "The navigator gives no VNAV path here",
             Self::OnApproachPath => "No VNAV on the approach path",
             Self::OnGround => "No VNAV on the ground",
             Self::SourceNotGps => "VNAV needs GPS as the source",

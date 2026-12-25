@@ -118,6 +118,12 @@ impl PlanLeg {
         }
     }
 
+    /// Its length is known before it is flown. A hold ends at its fix, after as many rounds
+    /// as it takes.
+    pub(in crate::suite) fn has_length(&self) -> bool {
+        !self.is_hold() && self.known_end().is_some()
+    }
+
     /// A course can be held through its fix: it leads there in a straight line.
     pub(super) fn takes_a_course(&self) -> bool {
         let is_line = matches!(
