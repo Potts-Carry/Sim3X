@@ -6986,6 +6986,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-xplane"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
+ "sim3x-servos",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sim3x-xplane-host"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "signal-hook",
+ "sim-glass-link",
+ "sim3x-avionics",
+ "sim3x-beside",
+ "sim3x-panel",
+ "sim3x-xplane",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "simba"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,266 @@
+//! The connection with X-Plane over UDP.
+
+use std::collections::VecDeque;
+use std::io::{Error, ErrorKind};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use sim3x_avionics::Suite;
+use sim3x_beside::{Heard, PATIENCE, Simulator};
+use sim3x_xplane::{Controls, Record, RecordError, Settings, requests, silences};
+use tracing::{debug, info, warn};
+
+use crate::HostError;
+use crate::aircraft::Aircraft;
+
+/// Larger than any datagram, so that none is cut off here.
+const DATAGRAM: usize = 65_536;
+/// Requests sent at a time, a step apart. X-Plane loses some of more than it takes in a frame.
+const AT_A_TIME: usize = 30;
+/// X-Plane is asked again after this long without a record: it may have been started since.
+const ASK_AGAIN: Duration = Duration::from_secs(2);
+/// The longest wait, as the program ends, for X-Plane to tell that the servos are off.
+const FAREWELL: Duration = Duration::from_millis(500);
+
+/// Who has hold of the servos in X-Plane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    /// Not known yet: a flight deck that was killed may have left them engaged.
+    Unknown,
+    /// The autopilot of this flight deck.
+    Taken,
+    /// It let go, and X-Plane has not told yet that it did, too.
+    Leaving,
+    /// Not this flight deck.
+    Free,
+}
+
+/// The connection with one X-Plane.
+#[derive(Debug)]
+pub(crate) struct Link {
+    socket: UdpSocket,
+    xplane: SocketAddr,
+    buffer: Vec<u8>,
+    /// Requests that are still to be sent.
+    asking: VecDeque<Vec<u8>>,
+    /// When X-Plane was asked last.
+    asked: Option<Instant>,
+    /// The clock of the last record.
+    clock_s: Option<f64>,
+    hold: Hold,
+    /// The user has been told that X-Plane does not take what is sent.
+    told: bool,
+}
+
+impl Link {
+    pub(crate) fn open(xplane: SocketAddr) -> Result<Self, HostError> {
+        let failed = |source| HostError::Connect {
+            address: xplane,
+            source,
+        };
+        // Nobody but this computer needs to reach it, unless X-Plane is on another.
+        let own = match xplane.ip() {
+            ip if ip.is_loopback() => ip,
+            IpAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+            IpAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+        };
+        let socket = UdpSocket::bind((own, 0)).map_err(failed)?;
+        socket.set_read_timeout(Some(PATIENCE)).map_err(failed)?;
+        info!(address = %xplane, "asking X-Plane for its datarefs");
+        Ok(Self {
+            socket,
+            xplane,
+            buffer: vec![0; DATAGRAM],
+            asking: VecDeque::new(),
+            asked: None,
+            clock_s: None,
+            hold: Hold::Unknown,
+            told: false,
+        })
+    }
+
+    /// Sends some of what is still to be asked, and asks for everything again if X-Plane has
+    /// been silent for long.
+    fn ask(&mut self, deaf: bool) {
+        let since = self.asked.map(|asked| asked.elapsed());
+        if deaf && self.asking.is_empty() && since.is_none_or(|since| since >= ASK_AGAIN) {
+            self.asking = requests().into();
+            self.asked = Some(Instant::now());
+        }
+        let some = self.asking.len().min(AT_A_TIME);
+        let some: Vec<Vec<u8>> = self.asking.drain(..some).collect();
+        self.send(&some);
+    }
+
+    fn send(&mut self, datagrams: &[Vec<u8>]) {
+        for datagram in datagrams {
+            match self.socket.send_to(datagram, self.xplane) {
+                Ok(_) => self.told = false,
+                // It is all said again before long.
+                Err(error) if !self.told => {
+                    warn!(%error, "X-Plane cannot be reached");
+                    self.told = true;
+                }
+                Err(_) => {}
+            }
+        }
+    }
+
+    /// The newest record, waiting [`PATIENCE`] for one. Those that a busy computer left
+    /// waiting are passed over, so that the servos do not work on what is past.
+    fn record_blocking(&mut self) -> Result<Option<Record>, HostError> {
+        let mut newest = self.next(false)?;
+        while newest.is_some() {
+            match self.next(true)? {
+                None => break,
+                newer => newest = newer,
+            }
+        }
+        Ok(newest)
+    }
+
+    /// The next record, or none if none comes, or something else does.
+    fn next(&mut self, at_once: bool) -> Result<Option<Record>, HostError> {
+        let set = self.socket.set_nonblocking(at_once);
+        set.map_err(HostError::Receive)?;
+        let (length, from) = match self.socket.recv_from(&mut self.buffer) {
+            Ok(received) => received,
+            // Windows tells the receiver that nobody took what was sent.
+            Err(error) if passes(&error) => return Ok(None),
+            Err(error) => return Err(HostError::Receive(error)),
+        };
+        // X-Plane answers from another port than it listens at.
+        if from.ip() != self.xplane.ip() {
+            return Ok(None);
+        }
+        let datagram = self.buffer.get(..length).unwrap_or_default();
+        match Record::read(datagram, today_s()) {
+            Ok(record) => Ok(Some(record)),
+            Err(RecordError::Incomplete { missing }) => {
+                self.ask_for(&missing);
+                Ok(None)
+            }
+            Err(error) => {
+                debug!(%error, "X-Plane sends something else");
+                Ok(None)
+            }
+        }
+    }
+
+    /// Asks again for what never came, once those that are on their way have had their time.
+    fn ask_for(&mut self, missing: &[usize]) {
+        let waited = self.asked.is_some_and(|asked| asked.elapsed() >= ASK_AGAIN);
+        if self.asking.is_empty() && waited {
+            let numbered = requests().into_iter().enumerate();
+            self.asking = numbered
+                .filter(|(index, _)| missing.contains(index))
+                .map(|(_, request)| request)
+                .collect();
+            self.asked = Some(Instant::now());
+        }
+    }
+
+    /// Sees by `record` that X-Plane has let go of the servos too, and tells it again if not.
+    fn see_off(&mut self, record: &Record) {
+        self.hold = match (self.hold, record.has_servos()) {
+            (Hold::Unknown, true) => {
+                warn!("the autopilot's servos were left engaged: taking them off the controls");
+                Hold::Leaving
+            }
+            (Hold::Unknown | Hold::Leaving, false) => Hold::Free,
+            (hold, _) => hold,
+        };
+        if self.hold == Hold::Leaving {
+            self.send(&Controls::release());
+        }
+    }
+}
+
+impl Simulator for Link {
+    const NAME: &'static str = "X-Plane";
+    type Equipment = Aircraft;
+    type Settings = Settings;
+    type Error = HostError;
+
+    fn next_blocking(&mut self, deaf: bool) -> Result<Heard<Record>, HostError> {
+        self.ask(deaf);
+        let Some(record) = self.record_blocking()? else {
+            return Ok(Heard::Nothing);
+        };
+        self.see_off(&record);
+        let clock_s = record.clock_s();
+        let stands = self.clock_s == clock_s;
+        self.clock_s = clock_s;
+        // In a pause the sensors go on reading, once somebody listens again; in a replay they
+        // would read what is past.
+        Ok(if record.is_replay() || (record.is_paused() && !deaf) {
+            Heard::Paused
+        } else if stands && !record.is_paused() {
+            // The same frame again.
+            Heard::Nothing
+        } else {
+            Heard::Record(record)
+        })
+    }
+
+    fn send_controls(&mut self, controls: &Controls) {
+        self.hold = Hold::Taken;
+        self.send(&controls.datagrams());
+    }
+
+    fn release_controls(&mut self) {
+        self.hold = Hold::Leaving;
+        self.send(&Controls::release());
+    }
+
+    fn settings(suite: &Suite) -> Settings {
+        Settings::of(suite)
+    }
+
+    fn send_settings(&mut self, settings: &Settings) {
+        self.send(&settings.datagrams());
+    }
+}
+
+/// The servos are off when the program ends, whatever ended it, short of being killed.
+impl Drop for Link {
+    fn drop(&mut self) {
+        if self.hold == Hold::Taken {
+            self.release_controls();
+        }
+        let until = Instant::now() + FAREWELL;
+        while self.hold == Hold::Leaving && Instant::now() < until {
+            match self.record_blocking() {
+                Ok(Some(record)) => self.see_off(&record),
+                Ok(None) => {}
+                Err(_) => break,
+            }
+        }
+        if self.hold == Hold::Leaving {
+            warn!("X-Plane did not tell that the servos are off the controls");
+        }
+        for some in silences().chunks(AT_A_TIME) {
+            self.send(some);
+            std::thread::sleep(PATIENCE);
+        }
+    }
+}
+
+/// The time on the clock of this computer, seconds from 1970.
+fn today_s() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_secs_f64())
+}
+
+/// Whether receiving goes on after `error`.
+fn passes(error: &Error) -> bool {
+    matches!(
+        error.kind(),
+        ErrorKind::WouldBlock
+            | ErrorKind::TimedOut
+            | ErrorKind::Interrupted
+            | ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionRefused
+    )
+}

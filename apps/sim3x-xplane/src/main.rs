@@ -1,0 +1,33 @@
+//! Runs the Sim3X flight deck beside X-Plane.
+
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use sim3x_xplane_host::{Arguments, Host, HostError, command};
+use tracing::error;
+use tracing_subscriber::EnvFilter;
+
+fn main() -> ExitCode {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_env_filter(filter)
+        .init();
+    match run_blocking(&Arguments::of(&command().get_matches())) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let error = &error as &dyn std::error::Error;
+            error!(error, "the flight deck is not running");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_blocking(arguments: &Arguments) -> Result<(), HostError> {
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
+        signal_hook::flag::register(signal, Arc::clone(&stop)).map_err(HostError::Signal)?;
+    }
+    Host::open_blocking(arguments)?.run_blocking(&stop)
+}

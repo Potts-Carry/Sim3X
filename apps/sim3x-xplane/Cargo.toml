@@ -1,0 +1,26 @@
+[package]
+name = "sim3x-xplane-host"
+description = "Runs the Sim3X flight deck in an aircraft X-Plane flies, for a tablet or a second screen to show"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap = { workspace = true }
+signal-hook = { workspace = true }
+sim-glass-link = { workspace = true }
+sim3x-avionics = { workspace = true }
+sim3x-beside = { workspace = true }
+sim3x-panel = { workspace = true }
+sim3x-xplane = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+sim3x-avionics = { workspace = true, features = ["demo"] }
+tempfile = { workspace = true }
