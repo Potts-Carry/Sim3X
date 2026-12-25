@@ -146,7 +146,7 @@ fn the_radios_and_the_code_go_back_as_flightgear_writes_them() {
         .collect();
     let [_, input, taken] = definitions();
     assert_eq!(words.len(), taken.text.matches("<chunk>").count());
-    assert_eq!(input.text.matches("<chunk>").count(), 3);
+    assert_eq!(input.text.matches("<chunk>").count(), 4);
     let com = f64::from(suite.radios.com[0].active_khz) / 1_000.0;
     assert_eq!(words[0], com);
     assert_eq!(words[8], 4_271.0);

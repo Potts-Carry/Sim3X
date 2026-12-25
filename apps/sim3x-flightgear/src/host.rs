@@ -122,6 +122,9 @@ impl Host {
         while ran.is_ok() && !stop.load(Ordering::SeqCst) {
             ran = self.step_blocking(Instant::now()).map(|_| ());
         }
+        if let Some(moved) = self.deck.let_go() {
+            self.lines.send_controls(&moved.line());
+        }
         self.storage.keep_blocking(self.deck.suite().memory());
         info!("the panel's memory is kept");
         ran
@@ -144,8 +147,8 @@ impl Host {
             }
             Some(record) => match self.deck.hear(&record, now) {
                 None => Stepped::Heard,
-                Some(controls) => {
-                    self.lines.send_controls(&controls.line());
+                Some(moved) => {
+                    self.lines.send_controls(&moved.line());
                     Stepped::Moved
                 }
             },

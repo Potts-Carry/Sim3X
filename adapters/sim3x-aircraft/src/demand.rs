@@ -4,10 +4,6 @@ use sim_avionics_bay::{AxisDemand, ServoDemand, ServoReport, TrimSwitch, YokeBut
 use sim3x_avionics::sensed::{Servos, Yoke};
 use sim3x_avionics::suite::afcs::{Push, ServoCommands};
 
-/// Largest share of a control that envelope protection takes: enough to feel and to fly
-/// back with, and less than a pilot's arm.
-const PUSH_SHARE: f64 = 0.45;
-
 /// What the avionics have `asked`, and the buttons held on the `yoke`, as the aircraft's
 /// servos take it.
 #[must_use]
@@ -18,10 +14,9 @@ pub fn servo_demand(asked: &ServoCommands, yoke: Yoke) -> ServoDemand {
             attitude_deg: push.map_or(held, |push| push.toward_deg),
             share: 1.0,
         }),
-        // The force grows with how far the limit is exceeded.
         (None, Some(push)) => Some(AxisDemand {
             attitude_deg: push.toward_deg,
-            share: PUSH_SHARE * push.strength,
+            share: push.share(),
         }),
         (None, None) => None,
     };

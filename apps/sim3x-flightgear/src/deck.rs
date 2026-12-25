@@ -19,7 +19,7 @@ use sim3x_avionics::sensed::failures::{Failures, PlannedFailure};
 use sim3x_avionics::sensed::{Ages, Sensed, Yoke};
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::memory::Memory;
-use sim3x_flightgear::{Controls, Record, Sensing, Servos, yoke};
+use sim3x_flightgear::{Controls, Moved, Record, Sensing, Servos, yoke};
 use sim3x_panel::CrewAction;
 use tracing::{debug, info, warn};
 
@@ -140,7 +140,7 @@ impl Deck {
 
     /// Steps the avionics on the `record` that came at `now`, and gives where the controls
     /// are to go, unless the pilot has them.
-    pub fn hear(&mut self, record: &Record, now: Instant) -> Option<Controls> {
+    pub fn hear(&mut self, record: &Record, now: Instant) -> Option<Moved> {
         // Without the time of the simulation nothing can be said of the record.
         let clock_s = record.clock_s()?;
         let deaf = self.is_deaf(now);
@@ -157,6 +157,8 @@ impl Deck {
             Moment::Elsewhere => {
                 info!("another flight begins: the avionics are switched off and on");
                 self.restart();
+                // Its controls stand as they were set for it.
+                self.servos = Servos::default();
                 0.0
             }
             Moment::Paused => 0.0,
@@ -166,7 +168,7 @@ impl Deck {
         if deaf {
             // Rates across the gap would be of nothing that was flown.
             self.sensing = Sensing::default();
-            self.servos = Servos::default();
+            self.servos.rest();
         }
         self.heard = Some(now);
         self.alone_s = 0.0;
@@ -207,6 +209,11 @@ impl Deck {
         self.suite.step(sensed, dt_s, self.database.as_ref());
     }
 
+    /// Lets go of the controls for good, and gives what is still to be sent for that.
+    pub fn let_go(&mut self) -> Option<Moved> {
+        self.servos.let_go()
+    }
+
     /// The time in seconds from 1970 that FlightGear told last, whether or not the avionics have
     /// a receiver that works.
     #[must_use]
@@ -237,12 +244,12 @@ impl Deck {
     fn restart(&mut self) {
         self.suite = self.suite.restarted();
         self.sensing = Sensing::default();
-        self.servos = Servos::default();
+        self.servos.rest();
         self.uptime_s = 0.0;
         self.knows_time = false;
     }
 
-    fn fly(&mut self, record: &Record, dt_s: f64) -> Option<Controls> {
+    fn fly(&mut self, record: &Record, dt_s: f64) -> Option<Moved> {
         self.uptime_s += dt_s;
         let yoke = both(self.held, yoke(record));
         let report = self.servos.report(yoke);

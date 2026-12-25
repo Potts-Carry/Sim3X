@@ -64,7 +64,7 @@ impl Aircraft {
             tree.number(&node).unwrap_or_default().clamp(-1.0, 1.0)
         };
         let nose_up = -(control("elevator") + 1.5 * control("elevator-trim")) - 0.2;
-        let roll = 60.0 * (control("aileron") - 0.05);
+        let roll = 60.0 * (control("aileron") + control("aileron-trim") - 0.05);
         let pitch = 30.0 * nose_up - 0.4 * (self.pitch_deg - LEVEL_DEG);
         for (rate, (to, lag_s)) in self.rates.iter_mut().zip([(roll, 0.15), (pitch, 0.3)]) {
             *rate += (to - *rate) * (dt_s / lag_s).min(1.0);
@@ -140,6 +140,7 @@ impl Aircraft {
         for (node, at_first) in [
             ("/controls/flight/aileron", 0.05),
             ("/controls/flight/elevator", -0.2),
+            ("/controls/flight/aileron-trim", 0.0),
             ("/controls/flight/elevator-trim", 0.0),
         ] {
             let now = tree.number(node).unwrap_or(at_first);

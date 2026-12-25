@@ -29,6 +29,10 @@ const SPEED_MARGIN_KT: f64 = 5.0;
 /// Holding the disconnect button this long in flight turns protection off, seconds.
 const HOLD_TO_DISABLE_S: f64 = 5.0;
 
+/// Largest share of a control that the servos take against the pilot: enough to feel and to
+/// fly back with, and less than an arm.
+const PUSH_SHARE: f64 = 0.45;
+
 /// The force the servos apply against the pilot about one axis.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Push {
@@ -36,6 +40,20 @@ pub struct Push {
     pub toward_deg: f64,
     /// How hard, from the least force at 0 to the greatest at 1.
     pub strength: f64,
+}
+
+impl Push {
+    /// The share of the control that this force takes: it grows with how far the limit is
+    /// exceeded.
+    #[must_use]
+    pub fn share(&self) -> f64 {
+        // A strength that is no number gives none.
+        if self.strength > 0.0 {
+            PUSH_SHARE * self.strength.min(1.0)
+        } else {
+            0.0
+        }
+    }
 }
 
 /// The force the servos apply against the pilot.
