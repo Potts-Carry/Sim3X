@@ -282,10 +282,11 @@ mod loaded {
         // One without power shows nothing that could be touched.
         xplane.aircraft(true, 0.0);
         server.show(Some(picture));
-        xplane.frame();
+        assert!(!xplane.frame(), "the screen is lit without power");
         assert_eq!(xplane.click(1), -1);
         xplane.aircraft(true, 1.0);
         xplane.mouse(-1, 0);
-        xplane.frame();
+        server.show(Some(picture));
+        assert!(xplane.frame(), "the screen is dark with power");
     }
 }

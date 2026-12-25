@@ -100,6 +100,8 @@ impl Plugin {
                 self.is_filled()
             }
         };
+        // Without power X-Plane's own instrument is what is dark. Ours would be lit.
+        let ours = ours && self.device.is_powered();
         if ours && let Some(texture) = &self.texture {
             texture.draw();
             self.drawn.add(began.elapsed());
