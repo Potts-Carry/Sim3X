@@ -8,7 +8,7 @@ use crate::command::{
     AlertCommand, Command, NavCommand, RadioCommand, Select, Setting, TunerId, VnavCommand,
 };
 use crate::earth::wrap_360;
-use crate::navdata::{FixRole, NavDb, ProcedureKind};
+use crate::navdata::NavDb;
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::NavGuidance;
 use libm::round;
@@ -17,7 +17,7 @@ use super::Suite;
 use super::afcs::AfcsKey;
 use super::emergency_glide::Ending;
 use super::flight::altimeter_for;
-use super::fms::{Fms, NavigatorCommand, PlanCommand, PointOrigin};
+use super::fms::{Fms, NavigatorCommand, PlanCommand};
 use super::logs::LogCommand;
 use super::logs::track::TrackCommand;
 use super::messages::Notice;
