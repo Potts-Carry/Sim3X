@@ -255,7 +255,7 @@ fn all_is_asked_for_once_and_fits_one_datagram() {
     assert_eq!(once.len(), paths.len());
     let [asked, ended] = [requests(), silences()].map(|all| all.concat());
     assert_eq!(asked.len(), paths.len() * 413);
-    assert_eq!(asked[5..9], 60_u32.to_le_bytes());
+    assert_eq!(asked[5..9], 150_u32.to_le_bytes());
     assert_eq!(ended[5..9], 0_u32.to_le_bytes());
 }
 

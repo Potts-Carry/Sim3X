@@ -1,5 +1,8 @@
 //! The sensors and the servos of the aircraft that X-Plane flies.
 
+#[cfg(test)]
+mod tests;
+
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::ServoCommands;
