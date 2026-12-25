@@ -83,10 +83,16 @@ data and what can fail. The radios, the transponder and the altimeter setting of
 every second, and not taken from it.
 
 The autopilot works beside the yoke, and leaves X-Plane's own autopilot off: do not engage both. Its servos are
-off the controls when it disconnects, in a pause, and when the program is stopped with Ctrl+C. When the
-program is killed or its window is closed, what the servos held stays in X-Plane; the yoke still works, and
-starting the program again takes the servos off. X-Plane does not tell of the buttons on the yoke, so the
-disconnect button and the trim switch are those of the display.
+off the controls when it disconnects, in a pause, and when the program is stopped with Ctrl+C. A program that
+is killed or crashes cannot let go: X-Plane then goes on adding what the servos held last to the yoke. The yoke
+still works against it. Start the program again, which takes the servos off, or end X-Plane.
+
+X-Plane's time stands still while it draws no frame, and so do the avionics, for up to five seconds: the panel
+keeps its last picture and the autopilot stays engaged. After that they take their sensors for failed, and the
+autopilot disconnects.
+
+X-Plane does not tell of the buttons on the yoke, so the disconnect button and the trim switch are those of the
+display.
 
 ## Licence
 
