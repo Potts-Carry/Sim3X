@@ -3,10 +3,10 @@
 use sim3x_avionics::sensed::{NavGuidance, Sensed, Servos};
 
 use super::Aircraft;
-use crate::Sensing;
+use crate::sense;
 
 fn sensed(aircraft: &Aircraft) -> Sensed {
-    Sensing::default().sense(&aircraft.record(), Servos::default(), 1.0, 0.02)
+    sense(&aircraft.record(), Servos::default(), 1.0)
 }
 
 #[test]
@@ -74,22 +74,30 @@ fn the_ball_moves_by_what_gravity_does_not_explain() {
     assert!(lateral(-10.0, 0.0) < -0.1, "slipping to the right");
 }
 
+/// As recorded in a climb of 200 feet a minute: the pressure altitude leaves the climb by up to
+/// twelve feet and comes back to it.
 #[test]
-fn the_climb_is_that_of_the_pressure_altitude() {
+fn a_jump_of_the_pressure_altitude_is_no_climb() {
     let mut aircraft = Aircraft::flying();
-    let mut sensing = Sensing::default();
-    let mut climbs = |by_ft: f64, frames: u32| {
-        let mut vs_fpm = 0.0;
-        for _ in 0..frames {
-            let at = aircraft.numbers["PRESSURE ALTITUDE"];
-            aircraft.set("PRESSURE ALTITUDE", at + by_ft);
-            let sensed = sensing.sense(&aircraft.record(), Servos::default(), 1.0, 0.02);
-            vs_fpm = sensed.air.unwrap().vs_fpm;
-        }
-        vs_fpm
-    };
-    assert!((climbs(0.2, 300) - 600.0).abs() < 1.0);
-    assert_eq!(climbs(500.0, 1), 0.0, "it was put there");
+    aircraft.set("VERTICAL SPEED", 200.0);
+    for off_ft in [0.0, 6.1, 4.5, 3.1, 12.4, 10.1, 7.7, 5.4, 0.0] {
+        aircraft.set("PRESSURE ALTITUDE", 4_805.0 + off_ft);
+        let air = sensed(&aircraft).air.unwrap();
+        assert_eq!((air.pressure_alt_ft, air.vs_fpm), (4_805.0 + off_ft, 200.0));
+    }
+}
+
+/// A climb rate is only as good as the air data it belongs to: one that is lost takes the other
+/// readings with it, and is not shown as a level flight.
+#[test]
+fn without_air_data_there_is_no_climb() {
+    for name in ["VERTICAL SPEED", "PRESSURE ALTITUDE", "AIRSPEED INDICATED"] {
+        let mut aircraft = Aircraft::flying();
+        aircraft.set(name, f64::NAN);
+        assert_eq!(sensed(&aircraft).air, None, "{name} is no number");
+        aircraft.numbers.remove(name);
+        assert_eq!(sensed(&aircraft).air, None, "{name} is missing");
+    }
 }
 
 #[test]
