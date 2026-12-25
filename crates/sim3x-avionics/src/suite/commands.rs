@@ -4,7 +4,9 @@
 //! that says why. What the command changed is worked into the guidance at once, so the next
 //! command finds it, however soon it comes.
 
+mod alerts;
 mod autopilot;
+mod logs;
 mod plan;
 mod radios;
 mod selections;
@@ -12,13 +14,11 @@ mod settings;
 mod source;
 mod vertical;
 
-use crate::command::{AlertCommand, Command, Select, Setting};
+use crate::command::{Command, Select};
 use crate::navdata::NavDb;
 use crate::refusal::Refusal;
 
 use super::Suite;
-use super::logs::LogCommand;
-use super::logs::track::TrackCommand;
 use super::messages::Notice;
 
 /// `value`, if it is a number at all: a command may come over a network.
@@ -75,33 +75,14 @@ impl Suite {
             Command::Check(check) => return self.check(check),
             Command::Load(load) => return self.load.command(load),
             Command::Databases(databases) => return self.updates.command(databases),
-            Command::Log(LogCommand::Track(TrackCommand::Export(index))) => {
-                let track = self.logs.track.saved.get(index);
-                let title = &track.ok_or(Refusal::NoSuchItem)?.name;
-                return self.fms.card.export_track(index, title);
-            }
-            Command::Log(log) => return self.logs.command(log, self.sensed.utc_s),
+            Command::Log(log) => return self.command_log(log),
             Command::Proximity(proximity) => return self.proximity.command(proximity),
             Command::Gps(gps) => return self.receiver.command(gps),
             Command::Vnav(vnav) => return self.command_vnav(vnav),
             Command::Engine(engine) => return self.engine.command(engine, &self.aircraft),
-            Command::Alert(AlertCommand::Acknowledge) => {
-                self.alerts.acknowledge();
-                self.afcs.acknowledge();
-            }
-            Command::Alert(AlertCommand::SeeMessages) => self.alerts.see_messages(),
-            Command::Alert(AlertCommand::SilenceTerrain) => {
-                self.hazards.silence_terrain();
-            }
-            Command::Alert(AlertCommand::SilenceTraffic) => {
-                self.hazards.traffic_silenced = self.hazards.traffic_alert().is_some();
-            }
+            Command::Alert(alert) => self.command_alert(alert),
             Command::Timer(timer) => self.timers.command(timer),
-            Command::Set(Setting::Nearest(nearest)) => {
-                number(nearest.criteria.runway_ft)?;
-                self.settings.nearest = nearest;
-            }
-            Command::Set(setting) => self.set(setting),
+            Command::Set(setting) => return self.set(setting),
             Command::MemoryFull(full) => self.status.memory_full = full,
             Command::RestartDisplay => self.restart_display(),
         }

@@ -1,12 +1,11 @@
-//! Everything that warns the crew.
+//! What the crew is alerted to and told.
 
-use crate::navdata::NavDb;
+use crate::suite::Suite;
 use crate::suite::advisories::Progress;
-use crate::suite::hazards::Surroundings;
-use crate::suite::{Suite, hazards};
 
 impl Suite {
-    pub(in crate::suite) fn watch(&mut self, dt_s: f64, burnt_gal: f64, db: &dyn NavDb) {
+    /// The altitude alerter and the minimums.
+    pub(in crate::suite) fn watch_heights(&mut self, dt_s: f64) {
         let sounds = self.settings.sound;
         let altitude = self.flight.altitude_ft;
         let vs_fpm = self.sensed.air.map_or(0.0, |air| air.vs_fpm);
@@ -18,23 +17,10 @@ impl Suite {
             vs_fpm < 0.0,
             sounds.minimums,
         );
-        let around = Surroundings {
-            fix: self.sensed.gps.as_ref(),
-            altitude_ft: altitude,
-            pressure_altitude_ft: self.sensed.air.map(|air| air.pressure_alt_ft),
-            vs_fpm,
-            above_ground_ft: self.flight.above_ground_ft,
-            on_ground: self.sensed.on_ground,
-            traffic: self.sensed.traffic.as_deref(),
-            service: self.sensed.traffic_service(),
-            user_points: &self.fms.user_points,
-            // Of a glide that leads to no airport the heights above the ground are called.
-            destination: hazards::destination(&self.fms)
-                .filter(|_| !self.emergency_glide.leads_nowhere()),
-            terrain_failed: self.sensed.terrain_failed,
-        };
-        self.hazards
-            .step(&around, &self.settings, db, &mut self.alerts, dt_s);
+    }
+
+    /// What the crew is told as the flight goes on. The tanks count `burnt_gal` in the step.
+    pub(in crate::suite) fn advise(&mut self, dt_s: f64, burnt_gal: f64) {
         let progress = Progress {
             fix: self.sensed.gps.as_ref(),
             fms: &self.fms,
@@ -49,6 +35,10 @@ impl Suite {
         };
         self.advisories
             .step(&progress, &self.settings.alarms, &mut self.alerts);
+    }
+
+    /// Holds the alerts and the messages whose causes hold now, and lets the others go.
+    pub(in crate::suite) fn hold_alerts(&mut self, dt_s: f64) {
         let mut causes = self.status.causes(
             &self.sensed,
             &self.aircraft.engine,

@@ -1,16 +1,22 @@
 //! One step of the avionics: which part works after which.
 //!
-//! Each part has what it does in a step in a file of its own; here is their order.
+//! Each part has what it does in a step in a file of its own; here is their order, the whole
+//! of it.
 
 mod alerts;
 mod around;
 mod autopilot;
+mod engine;
+mod hazards;
+mod logs;
 mod plan;
 mod sensors;
+mod source;
 mod timers;
+mod vertical;
 
 use crate::navdata::NavDb;
-use crate::sensed::{Navigator, Sensed};
+use crate::sensed::Sensed;
 
 use super::Suite;
 
@@ -26,17 +32,7 @@ impl Suite {
         } else {
             0.0
         };
-        self.sensed = sensed;
-        self.sensed.discard_invalid();
-        let probes = self.aircraft.engine.probes;
-        probes.keep_fitted(&mut self.sensed.engine);
-        if !self.aircraft.navigators.external {
-            // The transponder then has a receiver of its own, which finds what this one does.
-            self.sensed.navigator = Navigator {
-                fix: self.sensed.gps,
-                ..Navigator::default()
-            };
-        }
+        self.take_sensed(sensed);
         self.power_display(dt_s, db);
         self.receiver.step(&self.sensed);
         self.fms.navigator.lend_position(&mut self.sensed);
@@ -51,17 +47,24 @@ impl Suite {
         self.nav.measure(&self.sensed, db);
         self.go_on_gliding(dt_s, db);
         self.fly(dt_s);
-        let reset = self.settings.engine.fuel_used_reset;
-        self.engine
-            .begin_flight(&self.sensed, self.timers.flying, reset);
-        let burnt_gal = self.engine.step(
-            (&self.sensed.engine, self.sensed.ages.engine_s),
-            &self.aircraft,
-            self.timers.flying,
-            dt_s,
-        );
+        let burnt_gal = self.run_engine(dt_s);
         self.keep_time(dt_s);
+        self.keep_logs(dt_s);
         self.measure_cabin(dt_s);
-        self.watch(dt_s, burnt_gal, db);
+        self.watch_heights(dt_s);
+        self.watch_surroundings(dt_s, db);
+        self.advise(dt_s, burnt_gal);
+        self.hold_alerts(dt_s);
+    }
+
+    /// Works what a command has changed into the guidance.
+    pub(in crate::suite) fn navigate(&mut self) {
+        self.navigate_with(None);
+    }
+
+    fn navigate_with(&mut self, db: Option<&dyn NavDb>) {
+        self.follow_plan();
+        self.follow_descent();
+        self.follow_source(db);
     }
 }

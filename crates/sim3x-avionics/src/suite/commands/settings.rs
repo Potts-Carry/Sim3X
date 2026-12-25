@@ -1,10 +1,13 @@
 //! What the pilots set up.
 
 use crate::command::Setting;
+use crate::refusal::Refusal;
 use crate::suite::Suite;
 
+use super::number;
+
 impl Suite {
-    pub(in crate::suite) fn set(&mut self, setting: Setting) {
+    pub(in crate::suite) fn set(&mut self, setting: Setting) -> Result<(), Refusal> {
         let settings = &mut self.settings;
         match setting {
             Setting::Units(units) => settings.units = units,
@@ -20,7 +23,11 @@ impl Suite {
             Setting::Hazards(hazards) => settings.hazards = hazards,
             Setting::Info(fields) => settings.info_fields = fields,
             Setting::Track(track) => settings.track = track,
-            Setting::Nearest(nearest) => settings.nearest = nearest,
+            Setting::Nearest(nearest) => {
+                number(nearest.criteria.runway_ft)?;
+                settings.nearest = nearest;
+            }
         }
+        Ok(())
     }
 }
