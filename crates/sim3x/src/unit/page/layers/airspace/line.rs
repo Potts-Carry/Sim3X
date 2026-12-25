@@ -18,6 +18,10 @@ pub(super) enum Edge {
     Blocks,
     /// With teeth toward the inside.
     Toothed,
+    /// Separate upturned T, their stems toward the inside.
+    Tees,
+    /// Fine ticks beside one another.
+    Ticks,
 }
 
 /// How the line of a class is drawn: its pattern, its width and its colour, and on coloured
@@ -107,13 +111,13 @@ const fn on_white(class: AirspaceClass) -> Line {
         Class::B | Class::E => (Edge::Solid, 2.4, BLUE),
         Class::A | Class::C | Class::RadarService => (Edge::Solid, 1.4, PALE_BLUE),
         Class::D => (Edge::Dashed(LONG_DASHES), 1.4, PALE_BLUE),
-        Class::Military => (Edge::Toothed, 1.2, BROWN),
-        Class::Alert => (Edge::Blocks, 3.0, BROWN),
-        Class::Restricted | Class::Prohibited | Class::Warning => (Edge::Toothed, 1.2, BLUE),
+        Class::Military => (Edge::Tees, 1.2, BROWN),
+        Class::Alert => (Edge::Ticks, 1.5, BROWN),
+        Class::Restricted | Class::Prohibited | Class::Warning => (Edge::Tees, 1.2, BLUE),
         Class::Radar => (Edge::Dashed(FINE_DASHES), 1.2, BROWN),
         Class::TrafficZone | Class::MilitaryZone => (Edge::Dashed(LONG_DASHES), 1.4, BROWN),
         Class::ModeCVeil | Class::Identification | Class::Other | Class::EuroAirway => {
-            (Edge::Blocks, 3.0, LILAC)
+            (Edge::Ticks, 1.5, LILAC)
         }
     };
     Line {

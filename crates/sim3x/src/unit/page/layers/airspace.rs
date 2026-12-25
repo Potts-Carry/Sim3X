@@ -10,7 +10,7 @@ use super::super::super::View;
 use super::super::super::detail::Shows;
 use super::super::super::style::bold;
 use super::super::super::symbols::Ground;
-use super::super::chart_frame::{Across, across, patterned, toothed};
+use super::super::chart_frame::{Across, TEES_PX, across, patterned, tees, toothed};
 use super::{Room, may_show, traced};
 use line::{Edge, SWELLING, line_of};
 
@@ -42,20 +42,27 @@ const fn faded(colour: Rgba8) -> Rgba8 {
 }
 
 impl Laid<'_> {
-    /// About how many bytes its line takes.
+    /// About how many bytes its line takes, on the ground where it takes more.
     fn weight(&self) -> f32 {
+        let on = |ground| self.weight_on(ground);
+        on(Ground::Coloured).max(on(Ground::White))
+    }
+
+    fn weight_on(&self, ground: Ground) -> f32 {
         let pairs = self.points.iter().zip(self.points.iter().skip(1));
         let length: f32 = pairs.map(|(a, b)| (a.x - b.x).hypot(a.y - b.y)).sum();
         let corners = self.points.len() as f32 * 16.0;
         // No more of it is drawn than what crosses the map, whatever its size.
         let shown = length.min(6_000.0);
-        match line_of(self.space.class, Ground::Coloured).edge {
+        match line_of(self.space.class, ground).edge {
             Edge::Solid => corners,
             Edge::Dashed(pattern) => corners + shown / pattern.step * 24.0,
             Edge::Swelling => corners * 2.0 + shown / SWELLING.step * 48.0,
             // Each block has its edge beneath it.
             Edge::Blocks => corners + shown / Across::BLOCKS.step * 36.0,
             Edge::Toothed => corners + shown / 7.0 * 48.0,
+            Edge::Tees => corners + shown / TEES_PX * 48.0,
+            Edge::Ticks => corners + shown / Across::TICKS.step * 18.0,
         }
     }
 
@@ -69,6 +76,8 @@ impl Laid<'_> {
                 Edge::Dashed(pattern) => patterned(c, window, points, pattern, 1.2, colour),
                 Edge::Blocks => across(c, window, points, Across::BLOCKS, colour),
                 Edge::Toothed => toothed(c, window, points, 1.0, colour),
+                Edge::Tees => tees(c, window, points, 1.0, colour),
+                Edge::Ticks => across(c, window, points, Across::TICKS, colour),
             }
             return;
         }
@@ -106,6 +115,8 @@ impl Laid<'_> {
                 }
                 toothed(c, window, points, line.width, line.colour);
             }
+            Edge::Tees => tees(c, window, points, line.width, line.colour),
+            Edge::Ticks => across(c, window, points, Across::TICKS, line.colour),
         }
     }
 

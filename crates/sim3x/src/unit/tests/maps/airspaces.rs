@@ -19,6 +19,8 @@ enum Look {
     /// Across it, side by side.
     Blocks,
     Teeth,
+    /// Separate marks with a part along it and a part across it.
+    Tees,
 }
 
 /// The family of a colour.
@@ -122,6 +124,8 @@ fn look_of(kinds: &[Vec<Line>], around: &Line) -> (Look, Hue, f32) {
         Look::Whole
     } else if top.iter().all(across) {
         Look::Blocks
+    } else if top.iter().any(across) {
+        Look::Tees
     } else {
         let beneath = kinds.iter().rev().nth(1);
         let thin = beneath.filter(|kind| kind[0].colour == first.colour);
@@ -216,10 +220,10 @@ fn a_map_for_instruments_has_thin_lines_of_its_own_colours() {
         (Class::E, Look::Whole, Hue::Blue),
         (Class::RadarService, Look::Whole, Hue::Blue),
         (Class::ModeCVeil, Look::Blocks, Hue::Purple),
-        (Class::Restricted, Look::Teeth, Hue::Blue),
-        (Class::Prohibited, Look::Teeth, Hue::Blue),
-        (Class::Warning, Look::Teeth, Hue::Blue),
-        (Class::Military, Look::Teeth, Hue::Brown),
+        (Class::Restricted, Look::Tees, Hue::Blue),
+        (Class::Prohibited, Look::Tees, Hue::Blue),
+        (Class::Warning, Look::Tees, Hue::Blue),
+        (Class::Military, Look::Tees, Hue::Brown),
         (Class::Alert, Look::Blocks, Hue::Brown),
         (Class::Radar, Look::Dashes, Hue::Brown),
         (Class::TrafficZone, Look::Dashes, Hue::Brown),
@@ -233,5 +237,27 @@ fn a_map_for_instruments_has_thin_lines_of_its_own_colours() {
         let (seen, hue, _) = look_of(&kinds, &around);
         assert_eq!((seen, hue), (look, colour), "{class:?}");
         assert_eq!(kinds.len(), 1, "{class:?}: nothing beneath it on white");
+    }
+}
+
+/// The table of airspaces of 190-02472-00 Rev. F, section 11: a tick is a quarter as wide as
+/// from one to the next, and no line joins the marks.
+#[test]
+fn the_marks_of_a_map_for_instruments_are_fine_and_stand_apart() {
+    for class in [Class::Alert, Class::Other] {
+        let (kinds, _) = drawn(&with(class, MapType::Ifr));
+        let ticks = &kinds[0];
+        let steps = ticks.windows(2).map(|pair| {
+            let [a, b] = [pair[0].points[0], pair[1].points[0]];
+            (a.x - b.x).hypot(a.y - b.y)
+        });
+        let fine = steps.filter(|step| (step / ticks[0].width - 4.0).abs() < 0.2);
+        assert!(fine.count() * 10 > ticks.len() * 7, "{class:?}");
+    }
+    for class in [Class::Military, Class::Restricted] {
+        let (kinds, around) = drawn(&with(class, MapType::Ifr));
+        assert!(kinds[0].iter().all(|line| length(line) < 7.0), "{class:?}");
+        let share = covered(&around, &kinds[0].iter().collect::<Vec<_>>());
+        assert!((0.4..0.85).contains(&share), "{class:?}: {share}");
     }
 }

@@ -178,6 +178,33 @@ pub(crate) fn toothed(
     c.path(&chain, width, colour);
 }
 
+/// From one upturned T to the next, pixels.
+pub(crate) const TEES_PX: f32 = 9.0;
+
+/// Draws what shows in `window` of the closed line `outline` as separate upturned T: the bar of
+/// each lies on the line, and its stem points to the inner side.
+pub(crate) fn tees(c: &mut Canvas<'_>, window: Rect, outline: &[Point], width: f32, colour: Rgba8) {
+    const HALF_BAR: f32 = 2.2;
+    const STEM: f32 = 5.0;
+    let inward = if clockwise(outline) { STEM } else { -STEM };
+    for side in sides(outline) {
+        let Some([enters, leaves]) = side.seen(window) else {
+            continue;
+        };
+        let [x, y] = side.along;
+        let first = (enters / TEES_PX).ceil() as u32;
+        let last = (leaves / TEES_PX).floor() as u32;
+        for number in first..=last {
+            let along = number as f32 * TEES_PX;
+            let foot = side.at(along);
+            let bar = [-HALF_BAR, HALF_BAR].map(|off| side.at(along + off));
+            c.path(&bar, width, colour);
+            let tip = pt(foot.x - y * inward, foot.y + x * inward);
+            c.line(foot, tip, width, colour);
+        }
+    }
+}
+
 /// Marks that stand across a line side by side, pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Across {
@@ -195,6 +222,12 @@ impl Across {
         wide: 3.0,
         half: 1.8,
         step: 6.5,
+    };
+    /// Fine ticks, four times as far apart as they are wide.
+    pub(crate) const TICKS: Self = Self {
+        wide: 1.5,
+        half: 2.5,
+        step: 6.0,
     };
 
     /// The same with an edge of `edge` all round each.
