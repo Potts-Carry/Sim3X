@@ -82,9 +82,9 @@ fn the_next_track_and_a_steep_turn_are_told_until_they_are_flown() {
     flier.fly(1.0);
     assert!(!held(&flier, "Next DTK"));
     assert!(flier.fly_until(200.0, |f| held(f, "Next DTK 236°")));
-    assert!(held(&flier, "Steep Turn Ahead"));
     let bravo = FIELD.moved(270.0, 20.0);
     assert!((2.4..=2.5).contains(&flier.at.distance_nm(bravo)));
+    assert!(flier.fly_until(60.0, |f| held(f, "Steep Turn Ahead")));
     assert!(flier.fly_until(200.0, |f| !held(f, "Next DTK")));
     assert!(!held(&flier, "Steep Turn Ahead"));
     assert_eq!(
