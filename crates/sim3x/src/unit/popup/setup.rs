@@ -43,16 +43,12 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, page
         Setup::Keyboard => ("Keyboard Setup", flying::keyboard(view)),
         Setup::Engine => ("Engine Setup", flying::engine(view)),
     };
-    let sign = (page == Setup::Position).then_some(Sign::Compass);
-    let body = titled(ui, window, title, sign);
+    let body = titled(ui, window, title, Sign::Setup(page));
     rows::draw(ui, view.state, body, &rows);
 }
 
-/// Draws the page itself with `title`, before which its `sign` stands where it has one.
-fn titled(ui: &mut Ui<'_, '_, Act>, window: Rect, title: &str, sign: Option<Sign>) -> Rect {
-    let Some(sign) = sign else {
-        return ui.page(window, title, Act::Nothing);
-    };
+/// Draws the page itself with `title`, before which its `sign` stands.
+fn titled(ui: &mut Ui<'_, '_, Act>, window: Rect, title: &str, sign: Sign) -> Rect {
     let body = ui.page(window, "", Act::Nothing);
     let band = window.split_top(PAGE_BAND).0;
     forms::titled(ui, band, title, sign.wide(), |canvas, at| {

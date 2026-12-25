@@ -64,12 +64,6 @@ fn another_touch_of_the_compass_returns_from_the_options() {
         assert_eq!(crew.unit.state.popups, [Popup::PfdOptions], "{split}");
         crew.finger(&[at]);
         assert!(crew.unit.state.popups.is_empty(), "{split}");
-        // From the main menu too it leads to the instruments, not to the menu.
-        crew.open(Popup::MainMenu);
-        crew.tap(&Act::Open(Popup::PfdOptions));
-        assert_eq!(crew.top(), Some(&Popup::PfdOptions));
-        crew.finger(&[at]);
-        assert!(crew.unit.state.popups.is_empty(), "{split}");
     }
 }
 
@@ -322,7 +316,19 @@ fn each_window_beside_the_compass_is_the_one_that_was_chosen() {
             ("Off", Inset::Off),
         ] {
             let left = |crew: &Crew| {
-                let words = crew.words(name).into_iter();
+                if inset == Inset::Map {
+                    let windows = layout().insets(&crew.flier.suite);
+                    let map = crew.unit.hits.iter().find(|hit| {
+                        hit.action == Act::Show(Page::Map) && windows.contains(&hit.rect)
+                    });
+                    return map.map(|hit| hit.rect.centre().x < layout().compass.x);
+                }
+                let title = if inset == Inset::FlightPlan {
+                    "Active Flight Plan"
+                } else {
+                    name
+                };
+                let words = crew.words(title).into_iter();
                 let mut beside = words.filter(|word| word.at[0].y > layout().compass.y - 150.0);
                 beside.next().map(|word| word.at[0].x < layout().compass.x)
             };

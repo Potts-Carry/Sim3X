@@ -23,7 +23,7 @@ pub(crate) use measured::{
     measured, measured_from, measured_setting, measured_width, measured_within, rimmed_measured,
     setting, valued, written,
 };
-pub(crate) use parts::parts;
+pub(crate) use parts::{Face, Part, joined, parts};
 pub(crate) use side::{side_tab, side_tabs};
 pub(crate) use tabs::{first_tabs, tab, tabs, tabs_apart, tabs_round, titled};
 pub(crate) use turning::turning;

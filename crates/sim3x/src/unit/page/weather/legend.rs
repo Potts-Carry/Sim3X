@@ -7,7 +7,6 @@ use sim3x_avionics::sensed::{AdvisoryKind, AirmetKind, Intensity, Reported, SkyC
 use super::super::super::View;
 use super::super::super::act::{Act, Tabs, WeatherChoice};
 use super::super::super::style::bold;
-use super::super::chart_frame::dashed;
 use super::super::layers;
 use super::choice::turner;
 use super::product::Product;
@@ -212,12 +211,7 @@ fn outlines(ui: &mut Ui<'_, '_, Act>, body: Rect, product: Product) {
     for (index, (name, kind)) in (0_u8..).zip(rows) {
         let at = row(ui, body, index, name);
         let ends = [-0.5, 0.5].map(|side| pt(at.x + side * BAR[0], at.y));
-        let colour = layers::advisory_colour(kind);
-        if product == Product::Restrictions {
-            ui.canvas.path(&ends, 3.0, colour);
-        } else {
-            dashed(ui.canvas, &ends, 2.5, colour);
-        }
+        layers::advisory_line(ui.canvas, &ends, kind);
     }
 }
 
@@ -293,10 +287,10 @@ fn pilot_reports(ui: &mut Ui<'_, '_, Act>, body: Rect) {
         );
         for (index, (of, name)) in (0_u8..).zip(rows) {
             let y = body.y + 36.0 + f32::from(index) * 31.0;
-            layers::pilot_report(ui.canvas, pt(x + 13.0, y), of);
+            layers::pilot_report(ui.canvas, (pt(x + 14.0, y), 14.0), of);
             let style = bold(PageCaps::SMALL, Theme::WHITE).left();
             ui.canvas
-                .text_fitted(pt(x + 30.0, y), style, wide - 34.0, name);
+                .text_fitted(pt(x + 33.0, y), style, wide - 37.0, name);
         }
         x += wide;
     }

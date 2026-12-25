@@ -15,6 +15,7 @@ use super::super::act::{Act, Choices, Entry, FieldPlace, ListId, Popup, Setup};
 use super::super::fields;
 use super::super::forms::{self, Row, Tile};
 use super::super::style::{bold, duration};
+use super::super::{page, pfd};
 
 /// A choice among the values of a setting of the flight display.
 pub(super) fn pfd_choice<T: Copy + PartialEq>(
@@ -69,15 +70,67 @@ fn bearing(suite: &Suite, name: &str, index: u8) -> Row {
     Row::choice(name, chosen.unwrap_or(0), options)
 }
 
-/// Size of the window with the options of the flight instruments.
-pub(super) const PFD: [f32; 2] = [549.0, 425.0];
+/// Height of a row of that window with what is around it, pixels.
+const ROW_H: f32 = 113.0;
 
-/// The options of the flight instruments, page 145 of the guide. Where the figure has the
-/// button that resets the g meter, the source of the course needle is chosen, which page 65
-/// has here for an aircraft with more than one; the g meter is reset behind `More Options`,
-/// as on page 71.
+/// Size of the window with the options of the flight instruments: as on page 145 of the guide,
+/// and a row higher where there is a choice of sources, as on page 333.
+pub(super) fn size(suite: &Suite) -> [f32; 2] {
+    let above = if has_sources(suite) { ROW_H } else { 0.0 };
+    [549.0, 425.0 + above]
+}
+
+/// Whether a navigator of another maker plans as well, and whether the needle follows more
+/// than the satellites.
+fn sources(suite: &Suite) -> [bool; 2] {
+    let aircraft = &suite.aircraft;
+    [aircraft.navigators.external, aircraft.nav_receivers > 0]
+}
+
+fn has_sources(suite: &Suite) -> bool {
+    sources(suite).contains(&true)
+}
+
+/// Whose plan is flown, and what the needle follows, each a button that turns to the next.
+fn pfd_sources(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, row: Rect) {
+    let suite = view.suite;
+    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let plan = page::plan_source(view);
+    let needle = Act::Send(Command::Nav(NavCommand::NextSource));
+    if let Row::Value(_, _, act) = super::navigator::needle_source(suite) {
+        ui.hit(row.part([308.0, 36.0], [137.5, 28.0]), act);
+    }
+    let offered = [
+        plan.map(|p| ("FPL Source", p.value.unwrap_or_default(), look, p.act)),
+        Some((
+            "CDI Source",
+            pfd::needle_name(suite),
+            look.coloured(pfd::needle_colour(suite)),
+            needle,
+        )),
+    ];
+    let offered = offered.into_iter().zip(sources(suite));
+    let offered: Vec<_> = offered
+        .filter_map(|(v, there)| v.filter(|_| there))
+        .collect();
+    let wide = 204.0 * offered.len() as f32 - 38.5;
+    for (index, (name, shown, look, act)) in (0_u8..).zip(offered) {
+        let x = (row.w - wide) / 2.0 + 204.0 * f32::from(index);
+        forms::framed(ui, row.part([x, 48.5], [165.5, 97.5]), name);
+        let place = row.part([x + 14.0, 65.5], [137.5, TALL]);
+        ui.button(place, &shown, look, act);
+    }
+}
+
+/// The options of the flight instruments.
 pub(super) fn pfd(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     ui.window(window, "PFD Options", Some(Act::Nothing));
+    let window = if has_sources(view.suite) {
+        pfd_sources(ui, view, window);
+        window.split_top(ROW_H).1
+    } else {
+        window
+    };
     let suite = view.suite;
     let setup = suite.settings.pfd;
     let [left, right] = setup.insets;
@@ -135,6 +188,16 @@ pub(super) fn pfd(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
 /// The source of the course needle, and above it GPS steering where the display tells an
 /// autopilot of another maker where to turn (page 333).
 fn beside_the_pointers(ui: &mut Ui<'_, '_, Act>, suite: &Suite, place: Rect) {
+    if suite.aircraft.has_own_autopilot() && suite.aircraft.load_dial.is_some() {
+        let reset = Act::Send(Command::Select(Select::ResetG));
+        ui.button(
+            place.part([0.0, 16.5], SHORT),
+            "Reset\nG Meter",
+            ButtonLook::default().sized(PageCaps::ROW),
+            reset,
+        );
+        return;
+    }
     let source = if suite.aircraft.has_own_autopilot() {
         place.part([0.0, 16.5], SHORT)
     } else {
@@ -231,9 +294,9 @@ pub(super) fn fields(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, pl
             field.label(),
         );
         ui.canvas.text_fitted(
-            pt(cell.x + 126.0, y),
+            pt(cell.x + 144.0, y),
             bold(PageCaps::ROW, Theme::WHITE).left(),
-            cell.w - 256.0,
+            cell.w - 274.0,
             field.title(),
         );
         let value = bold(PageCaps::ROW, Theme::MAGENTA);

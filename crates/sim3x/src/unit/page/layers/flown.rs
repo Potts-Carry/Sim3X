@@ -57,9 +57,7 @@ fn was_flown(
     ink: Rgba8,
     marks: &mut usize,
 ) {
-    let sides = points.iter().zip(points.iter().skip(1));
-    let shown = sides.filter(|(a, b)| may_show(&[**a, **b], map.rect));
-    let long: f32 = shown.map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
+    let long = super::super::chart_frame::visible_length(map.rect, points);
     let wanted = (long / BY_TURNS.step).ceil() as usize;
     let Some(left) = marks.checked_sub(wanted) else {
         solid(c, points, ink);

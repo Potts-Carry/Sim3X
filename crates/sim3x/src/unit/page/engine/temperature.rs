@@ -1,6 +1,6 @@
 //! The temperatures of the cylinders, and what lean assist says of them.
 
-use sim_glass::{Canvas, GroupId, PageCaps, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Canvas, GroupId, Lost, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::aircraft::{BandKind, EngineLimits, ExhaustProbes};
 use sim3x_avionics::suite::engine::LeanAssist;
@@ -8,7 +8,7 @@ use sim3x_avionics::suite::engine::LeanAssist;
 use super::super::super::View;
 use super::super::super::act::Act;
 use super::super::super::eis::{
-    BAND, LINE, PEAK, band_colour, column as rising, delta, deviation, failed, judged, upright,
+    BAND, LINE, PEAK, band_colour, column as rising, delta, deviation, judged, upright,
 };
 use super::super::super::style::bold;
 use super::super::chart_frame::dotted;
@@ -167,7 +167,8 @@ fn column(c: &mut Canvas<'_>, plot: Rect, limits: &EngineLimits, cylinder: &Cyli
         let peaked = cylinder.peak_f.is_some();
         rising(c, up_to(egt), if peaked { PEAKED } else { COLUMN });
     } else {
-        failed(c, Rect::new(x - half, plot.y, half * 2.0, plot.h));
+        let place = Rect::new(x - half, plot.y, half * 2.0, plot.h);
+        c.lost(place, Lost::GAUGE, |_| {});
     }
     if let Some(peak) = cylinder.peak_f {
         let outline = up_to(peak);
@@ -190,7 +191,7 @@ pub(super) fn head(
 ) {
     let (x, half) = (head.x, head.wide * 0.453);
     let Some(cht) = head.cht_f else {
-        failed(c, Rect::centred(pt(x, top), 28.0, 14.0));
+        c.lost(Rect::centred(pt(x, top), 28.0, 14.0), Lost::GAUGE, |_| {});
         return;
     };
     let y = plot.bottom() - plot.h * limits.cht.fraction(cht) as f32;
@@ -221,7 +222,7 @@ fn exhaust(
 ) {
     let at = pt(cylinder.head.x, y);
     let Some(egt) = cylinder.egt_f else {
-        failed(c, Rect::centred(at, 28.0, 14.0));
+        c.lost(Rect::centred(at, 28.0, 14.0), Lost::GAUGE, |_| {});
         return;
     };
     let (Some(lean), Some(peak)) = (lean, cylinder.peak_f) else {

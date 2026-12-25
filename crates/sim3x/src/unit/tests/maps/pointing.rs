@@ -272,6 +272,11 @@ fn airspace_traffic_and_obstacles_open_what_is_known_of_them() {
     assert_eq!(fact(&told, "Floor"), "SFC");
     crew.key(Key::Back);
 
+    crew.flier.fault = |sensed| {
+        let others = sensed.traffic.iter_mut().flatten();
+        others.for_each(|other| other.vs_fpm = -0.3);
+    };
+    crew.pass(0.5);
     let other = crew.flier.suite.hazards.traffic[0].traffic.clone();
     look_near(&mut crew, other.at);
     let other = crew.flier.suite.hazards.traffic[0].traffic.clone();
@@ -280,6 +285,8 @@ fn airspace_traffic_and_obstacles_open_what_is_known_of_them() {
     let told = more(&mut crew);
     assert_eq!(told.name, other.ident);
     assert!(fact(&told, "Ground Speed").ends_with("kt"));
+    // It sinks by nothing, so no sign says that it does.
+    assert_eq!(fact(&told, "Vertical Speed"), "0fpm");
     crew.key(Key::Back);
 
     let obstacle = crew.flier.world.obstacles[0];

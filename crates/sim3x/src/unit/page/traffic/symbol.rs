@@ -1,12 +1,15 @@
-//! The symbols of other aircraft and of vehicles.
+//! The symbols of other aircraft and of vehicles, as large on every page and map: page 237 of
+//! the pilot's guide has them at the scale of the display, page 241 has their outlines.
 
-use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Text, Theme, polar, pt};
+use std::f32::consts::PI;
+
+use sim_glass::{Canvas, PageCaps, Point, Rgba8, Text, Theme, polar, pt};
 
 use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
-use super::super::super::style::bold;
-use super::super::super::symbols;
+use super::super::super::{style::bold, symbols};
 use super::super::chart_frame::dashed;
+pub(super) const IN_SCENE: usize = 40;
 
 /// What stands on the ground.
 const GROUND: Rgba8 = Rgba8::rgb(190, 108, 40);
@@ -14,21 +17,67 @@ const GROUND: Rgba8 = Rgba8::rgb(190, 108, 40);
 pub(super) const RELATIVE: Rgba8 = Rgba8::rgb(64, 214, 92);
 /// The half of a symbol off the scale that is not lit.
 const UNLIT: Rgba8 = Rgba8::rgb(72, 76, 82);
-/// Aircraft that one scene has room for, each with its name, its trend and its vector.
-pub(super) const IN_SCENE: usize = 40;
-/// Half the size of a symbol, pixels: the same on the maps and on the page of the traffic.
-pub(super) const SIZE: f32 = 8.0;
-/// From the middle of a symbol of size one to where its absolute vector ends.
-const VECTOR_END: f32 = 5.3;
-/// The disc of an alert, and the one behind the aircraft that is picked out, by the size of
-/// the symbol. The first is as large with an arrowhead in it as without.
-const ALERT_DISC: f32 = 1.2;
-const CHOSEN_DISC: f32 = 2.6;
-/// How much larger the sign of a vehicle is than that of an aircraft.
-const VEHICLE: f32 = 1.25;
-/// The line round a symbol and those of its trend, pixels: as thin as in the guide's full size
-/// figure of a map, p. 248, where the dark inside and the edge carry the sign.
+/// Radius of the disc of an alert and of the white one behind what is picked out, and the dark
+/// edge round either, pixels.
+const ALERT_PX: f32 = 9.5;
+
+const EDGE_PX: f32 = 1.8;
+/// From the middle of a symbol to the letters above or beneath it, and between two lines.
+const WORDS_PX: f32 = 13.6;
+const LINES_PX: f32 = 3.0;
+/// Where the line along the track begins and ends, from the middle of a symbol.
+const AHEAD_PX: [f32; 2] = [10.5, 44.0];
+/// How much smaller what stands back is: page 246 has its arrowheads 12 to 13 pixels long and
+/// wide and its diamonds 13.5, with the same line.
+const BACK: f32 = 0.85;
+
+/// A closed line of a symbol that points up, from its middle.
+type Outline<const N: usize> = [[f32; 2]; N];
+
+/// The middle of the line round each symbol. Page 248 has the arrowhead on a chart, a pixel of
+/// the display to a pixel, page 237 the diamond.
+const DIAMOND: Outline<4> = [[0.0, -7.6], [7.6, 0.0], [0.0, 7.6], [-7.6, 0.0]];
+const HEAD: Outline<4> = [[0.0, -7.6], [6.0, 6.6], [0.0, 4.0], [-6.0, 6.6]];
+/// How wide that line and those of the trend are: the dark inside and the edge carry the sign.
 const LINE_PX: f32 = 1.3;
+/// The arrowhead on the disc of an alert.
+const ALERT_HEAD: [Outline<4>; 2] = [
+    [[0.0, -7.8], [6.8, 6.5], [0.0, 3.3], [-6.8, 6.5]],
+    [[0.0, -5.6], [4.8, 4.5], [0.0, 2.2], [-4.8, 4.5]],
+];
+const BOX: [Outline<5>; 2] = [
+    [
+        [-6.9, 8.0],
+        [-6.9, -8.0],
+        [0.0, -8.0],
+        [6.9, -8.0],
+        [6.9, 8.0],
+    ],
+    [
+        [-4.9, 6.0],
+        [-4.9, -6.0],
+        [0.0, -6.0],
+        [4.9, -6.0],
+        [4.9, 6.0],
+    ],
+];
+const POINTED_BOX: [Outline<5>; 2] = [
+    [
+        [-6.5, 10.3],
+        [-6.5, -4.1],
+        [0.0, -10.3],
+        [6.5, -4.1],
+        [6.5, 10.3],
+    ],
+    [
+        [-4.5, 8.3],
+        [-4.5, -3.3],
+        [0.0, -7.5],
+        [4.5, -3.3],
+        [4.5, 8.3],
+    ],
+];
+
 /// Rate from which on a climb or descent is told, feet per minute.
 const TREND_FPM: f64 = 500.0;
 
@@ -45,8 +94,8 @@ pub(crate) enum Vector {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Mark<'a> {
     pub(crate) track: &'a TrafficTrack,
-    /// Half the size of the symbol, pixels.
-    pub(crate) size: f32,
+    /// It stands back behind another that is picked out, and is drawn smaller.
+    pub(crate) back: bool,
     /// Where its track points on the screen, when it tells it.
     pub(crate) turned_rad: Option<f32>,
     pub(crate) vector: Option<Vector>,
@@ -56,13 +105,17 @@ pub(crate) struct Mark<'a> {
     pub(crate) ident: bool,
     /// The pilot has picked it out.
     pub(crate) chosen: bool,
-    /// It is farther away than what is shown: this is only its direction.
-    pub(crate) off_scale: bool,
+    /// It is farther away than what is shown: this is only its direction, on the screen.
+    pub(crate) off_scale: Option<f32>,
     /// It stands on a map or in a small window, whose letters are smaller.
     pub(crate) small: bool,
 }
 
 impl Mark<'_> {
+    const fn selection_radius(&self) -> f32 {
+        if self.small { 19.0 } else { 21.0 }
+    }
+
     /// The heights of the letters of its altitude and of its name.
     const fn caps(&self) -> [f32; 2] {
         if self.small {
@@ -73,11 +126,7 @@ impl Mark<'_> {
     }
 }
 
-/// Draws an aircraft at `place`. The sign, its letters and its vector go from one whole
-/// pixel to the next together: thin lines that lie between pixels in one place and on them
-/// in the next would change their look all the time while it moves. Names of points are not
-/// placed so: in the guide's full size figure of a map, p. 142, the feet of 25 of them lie at
-/// every fraction of a pixel, while the letters beside its traffic lie on whole ones, p. 237.
+/// Draws an aircraft at `at`.
 pub(crate) fn draw(c: &mut Canvas<'_>, place: Point, mark: &Mark<'_>) {
     let at = pt(place.x.floor() + 0.5, place.y.floor() + 0.5);
     let vector_to = |to: Point| pt(to.x + at.x - place.x, to.y + at.y - place.y);
@@ -89,35 +138,48 @@ pub(crate) fn draw(c: &mut Canvas<'_>, place: Point, mark: &Mark<'_>) {
         ..*mark
     };
     let colour = colour(mark);
-    if mark.chosen {
-        c.disc(at, mark.size * CHOSEN_DISC + 1.5, Theme::BLACK);
-        c.disc(at, mark.size * CHOSEN_DISC, Theme::WHITE);
-    }
     vector(c, at, mark, colour);
-    shape(c, at, mark);
+    if mark.chosen {
+        c.disc(at, mark.selection_radius() + EDGE_PX, Theme::BLACK);
+        c.disc(at, mark.selection_radius(), Theme::WHITE);
+    }
+    shape(c, at, mark, colour);
     words(c, at, mark, colour);
 }
 
+/// The points of an outline at a symbol, turned and as large as it is.
+fn placed<const N: usize>(at: Point, mark: &Mark<'_>, outline: &Outline<N>) -> [Point; N] {
+    let scale = if mark.back { BACK } else { 1.0 };
+    let (sin, cos) = mark.turned_rad.unwrap_or(0.0).sin_cos();
+    outline.map(|[x, y]| {
+        let [x, y] = [x * scale, y * scale];
+        pt(at.x + x * cos - y * sin, at.y + x * sin + y * cos)
+    })
+}
+
 /// The symbol itself.
-fn shape(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>) {
-    let threat = mark.track.threat;
-    let colour = colour(mark);
-    if threat == Threat::Alert {
+fn shape(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>, colour: Rgba8) {
+    if mark.track.threat == Threat::Alert {
         alert(c, at, mark);
     } else if mark.track.traffic.vehicle {
         vehicle(c, at, mark, colour);
     } else {
-        let body = body(at, mark.size, mark.turned_rad);
-        let edge = symbols::edge_colour(colour);
-        // One that is no concern is dark inside, so it shows over a chart full of lines.
-        let inside = if threat == Threat::Near { colour } else { edge };
-        c.outline(&body, LINE_PX + 2.0 * symbols::EDGE_PX, edge);
-        c.edged_polygon(&body, inside, LINE_PX, colour);
+        let sign = if mark.turned_rad.is_some() {
+            HEAD
+        } else {
+            DIAMOND
+        };
+        let sign = placed(at, mark, &sign);
+        // One that is no concern is dark inside, so that it shows over a chart full of lines.
+        let is_near = mark.track.threat == Threat::Near;
+        let inside = if is_near { colour } else { Theme::BLACK };
+        c.outline(&sign, LINE_PX + 2.0 * EDGE_PX, Theme::BLACK);
+        c.edged_polygon(&sign, inside, LINE_PX, colour);
     }
 }
 
-/// White with a dark edge on every ground, as the guide has it on a light chart, p. 248. It
-/// has its own aircraft so on a white one too, p. 151.
+/// White with a dark edge on every ground: page 248 has it so on a light chart, and page 151
+/// the aircraft itself on a white one.
 const fn colour(mark: &Mark<'_>) -> Rgba8 {
     match mark.track.threat {
         Threat::Alert => Theme::YELLOW,
@@ -126,75 +188,65 @@ const fn colour(mark: &Mark<'_>) -> Rgba8 {
     }
 }
 
-/// An arrowhead along the track, or a diamond when the track is not known.
-fn body(at: Point, size: f32, turned_rad: Option<f32>) -> [Point; 4] {
-    let Some(turned) = turned_rad else {
-        return [
-            pt(at.x, at.y - size),
-            pt(at.x + size, at.y),
-            pt(at.x, at.y + size),
-            pt(at.x - size, at.y),
-        ];
-    };
-    [
-        (0.95, 0.0),
-        (1.115, 2.404),
-        (0.5, std::f32::consts::PI),
-        (1.115, -2.404),
-    ]
-    .map(|(far, angle)| polar(at, size * far, turned + angle))
-}
-
-/// A yellow disc, with the arrowhead in it. Off the scale only its lower half is lit.
+/// A yellow disc, with the arrowhead in it. Off the scale only the half toward the middle is
+/// lit, as on page 230.
 fn alert(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>) {
-    let half = mark.size * ALERT_DISC;
-    c.disc(at, half + symbols::EDGE_PX, Theme::BLACK);
-    if mark.off_scale {
-        c.disc(at, half, UNLIT);
+    c.disc(at, ALERT_PX + EDGE_PX, Theme::BLACK);
+    if let Some(out) = mark.off_scale {
+        c.disc(at, ALERT_PX, UNLIT);
         let lit: Vec<Point> = (0..=16_u8)
             .map(|step| {
-                let angle =
-                    std::f32::consts::FRAC_PI_3 + f32::from(step) / 16.0 * std::f32::consts::PI;
-                polar(at, half, angle)
+                let turn = std::f32::consts::FRAC_PI_2 + f32::from(step) / 16.0 * PI;
+                polar(at, ALERT_PX, out + turn)
             })
             .collect();
         c.polygon(&lit, Theme::YELLOW);
     } else {
-        c.disc(at, half, Theme::YELLOW);
+        c.disc(at, ALERT_PX, Theme::YELLOW);
     }
-    if let Some(turned) = mark.turned_rad {
-        let body = body(at, mark.size * 0.85, Some(turned));
-        c.edged_polygon(&body, Theme::YELLOW, 1.6, Theme::BLACK);
+    if mark.turned_rad.is_some() {
+        let [outer, inner] = ALERT_HEAD;
+        c.polygon(&placed(at, mark, &outer), Theme::BLACK);
+        c.polygon(&placed(at, mark, &inner), Theme::YELLOW);
     }
 }
 
-/// A box on wheels, pointed toward where it goes when that is known.
+/// A box on two pairs of wheels, pointed toward where it goes when that is known.
 fn vehicle(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>, colour: Rgba8) {
-    let s = mark.size * VEHICLE;
-    let nose = if mark.turned_rad.is_some() { 1.25 } else { 0.8 };
-    c.placed(at, mark.turned_rad.unwrap_or(0.0), |c| {
-        let shell = [
-            pt(-0.7 * s, 0.9 * s),
-            pt(-0.7 * s, -0.7 * s),
-            pt(0.0, -nose * s),
-            pt(0.7 * s, -0.7 * s),
-            pt(0.7 * s, 0.9 * s),
-        ];
-        // The wheels stand against the shell, so its edge goes beneath them.
-        c.outline(&shell, 1.8 + 2.0 * symbols::EDGE_PX, Theme::BLACK);
-        for (x, y) in [(-0.95, -0.4), (0.95, -0.4), (-0.95, 0.6), (0.95, 0.6)] {
-            let wheel = Rect::centred(pt(x * s, y * s), s * 0.4, s * 0.5);
-            c.fill(wheel, colour);
+    /// How far the wheels reach to the side, and the side of what is open in each.
+    const REACH: f32 = 10.9;
+    const OPEN: f32 = 2.0;
+    let pointed = mark.turned_rad.is_some();
+    let [outer, inner] = if pointed { POINTED_BOX } else { BOX };
+    let (front, rear, open) = if pointed {
+        (-2.7, 8.3, [0.5, 5.0])
+    } else {
+        (-5.9, 5.9, [-3.0, 3.0])
+    };
+    let block = |[left, right]: [f32; 2], [top, foot]: [f32; 2]| {
+        let corners = [[left, top], [right, top], [right, foot], [left, foot]];
+        placed(at, mark, &corners)
+    };
+    let wheels = block([-REACH, REACH], [front, rear]);
+    let outer = placed(at, mark, &outer);
+    c.outline(&wheels, 2.0 * EDGE_PX, Theme::BLACK);
+    c.outline(&outer, 2.0 * EDGE_PX, Theme::BLACK);
+    c.polygon(&wheels, colour);
+    for x in [-7.9_f32, 7.9] {
+        for y in open {
+            let half = OPEN / 2.0;
+            let hole = block([x - half, x + half], [y - half, y + half]);
+            c.polygon(&hole, Theme::BLACK);
         }
-        c.edged_polygon(&shell, Theme::BLACK, 1.8, colour);
-    });
+    }
+    c.polygon(&outer, colour);
+    c.polygon(&placed(at, mark, &inner), Theme::BLACK);
 }
 
 fn vector(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>, colour: Rgba8) {
     match (mark.vector, mark.turned_rad) {
         (Some(Vector::Absolute), Some(turned)) => {
-            let from = polar(at, mark.size * 1.4, turned);
-            let to = polar(at, mark.size * VECTOR_END, turned);
+            let [from, to] = AHEAD_PX.map(|far| polar(at, far, turned));
             symbols::line(c, [from, to], 1.8, colour);
         }
         (Some(Vector::Relative(to)), _) => {
@@ -208,28 +260,29 @@ fn vector(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>, colour: Rgba8) {
 /// Relative altitude in hundreds of feet, above the symbol of what is above; the trend
 /// beside it; and the name beneath.
 fn words(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>, colour: Rgba8) {
-    // From the edge of the symbol to the letters, and from one line to the next.
-    const GAP: [f32; 2] = [5.0, 4.0];
-    let arrowhead = mark.turned_rad.is_some() && mark.track.threat != Threat::Alert;
-    let reach = if arrowhead { 1.08 } else { 1.25 };
     let [altitude, name] = mark.caps();
-    let out = mark.size * reach + GAP[0];
-    let mut under = at.y + out;
+    let mut under = at.y + WORDS_PX;
     let hundreds = mark.track.above_ft.map(|above| (above / 100.0).round());
     if let Some(hundreds) = hundreds.filter(|_| mark.label) {
         let y = if hundreds >= 0.0 {
-            at.y - out - altitude / 2.0
+            at.y - WORDS_PX - altitude / 2.0
         } else {
             let y = under + altitude / 2.0;
-            under += altitude + GAP[1];
+            under += altitude + LINES_PX;
             y
         };
         let told = format!("{hundreds:+03.0}");
         letters(c, pt(at.x, y), bold(altitude, colour), &told);
     }
     if mark.label && mark.track.traffic.vs_fpm.abs() >= TREND_FPM {
-        let beside = pt(at.x + mark.size * 2.0, at.y);
-        trend(c, beside, mark.track.traffic.vs_fpm > 0.0, colour);
+        // Clear of the white disc of what is picked out.
+        let aside = if mark.chosen {
+            mark.selection_radius() + 8.0
+        } else {
+            16.5
+        };
+        let climbs = mark.track.traffic.vs_fpm > 0.0;
+        trend(c, pt(at.x + aside, at.y), climbs, colour);
     }
     if mark.ident {
         let at = pt(at.x, under + name / 2.0);
@@ -238,19 +291,18 @@ fn words(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>, colour: Rgba8) {
     }
 }
 
-/// Letters round `middle`, beginning and standing on whole pixels, so that a sign looks the
-/// same beside every aircraft. The digits of a height are in the middle and its `+` or `-`
-/// stands out to the left. The edge keeps the vector that passes beneath off the letters.
+/// Letters round `middle`, beginning on a whole pixel. The digits of a height are in the middle
+/// and its `+` or `-` stands out to the left, as on pages 237 and 248. The edge hides the line
+/// along the track and the rings.
 fn letters(c: &mut Canvas<'_>, middle: Point, style: Text, text: &str) {
     let digits = text.trim_start_matches(['+', '-']);
     let right = middle.x + c.width(style, digits) / 2.0;
     let left = (right - c.width(style, text)).round();
     let foot = (middle.y + style.size / 2.0).round();
-    let at = pt(left, foot - style.size / 2.0);
-    symbols::letters(c, at, style.left(), text);
+    symbols::letters(c, pt(left, foot - style.size / 2.0), style.left(), text);
 }
 
-/// An arrow up or down.
+/// An arrow up or down: page 248.
 fn trend(c: &mut Canvas<'_>, at: Point, climbs: bool, colour: Rgba8) {
     let up = if climbs { -1.0 } else { 1.0 };
     let tip = pt(at.x, at.y + up * 5.5);
@@ -261,7 +313,7 @@ fn trend(c: &mut Canvas<'_>, at: Point, climbs: bool, colour: Rgba8) {
     ];
     let shaft = [pt(at.x, at.y - up * 5.5), tip];
     for part in [&shaft[..], &head] {
-        symbols::edge(c, part, LINE_PX, colour);
+        c.path(part, LINE_PX + 2.0 * EDGE_PX, Theme::BLACK);
     }
     c.path(&shaft, LINE_PX, colour);
     c.path(&head, LINE_PX, colour);

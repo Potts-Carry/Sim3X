@@ -202,7 +202,8 @@ fn the_scale_is_white_on_dark_ground_and_black_on_white() {
         assert!(units.iter().all(|unit| unit.colour == ink));
         // The bar that is as long as it says: up, along and down again.
         let bar = |line: &&Line| {
-            line.points.len() == 4 && line.points.iter().all(|at| at.y > units[1].at.y)
+            let there = |at: &Point| at.y > units[1].at.y && map.rect.contains(*at);
+            line.points.len() == 4 && line.points.iter().all(there)
         };
         assert_eq!(drawn.lines_of(ink).filter(bar).count(), 1, "{map_type:?}");
     }
@@ -216,9 +217,9 @@ fn rays(crew: &Crew, ground: Rgba8) -> Vec<f32> {
     let around = crew.unit.cache.around.obstacles.iter();
     let lit = around.filter(|obstacle| obstacle.lighted).map(|obstacle| {
         let high = if obstacle.height_ft > 1_000.0 {
-            21.0
+            29.8
         } else {
-            12.0
+            19.7
         };
         let foot = map.project(obstacle.at.lat_deg, obstacle.at.lon_deg);
         pt(foot.x, foot.y - high)
@@ -226,7 +227,7 @@ fn rays(crew: &Crew, ground: Rgba8) -> Vec<f32> {
     lit.filter(|top| map.rect.inset(20.0).contains(*top))
         .map(|top| {
             // The ray that points up, with its edge.
-            let middle = pt(top.x, top.y - 7.0);
+            let middle = pt(top.x, top.y - 3.175);
             let is_ray = |fill: &&Fill| {
                 let across = fill.over;
                 near(fill.at, middle, [0.5, 1.0]) && across.w < across.h && across.w < 7.0

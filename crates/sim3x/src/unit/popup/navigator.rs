@@ -8,7 +8,7 @@ use sim3x_avionics::command::{Command, NavCommand};
 use sim3x_avionics::navdata::ProcedureKind;
 use sim3x_avionics::suite::emergency_glide::GlideCommand;
 use sim3x_avionics::suite::fms::{
-    Answer, Navigation, NavigatorCommand, NavigatorMessage, NavigatorUnit, PlanCommand, PlanSource,
+    Navigation, NavigatorCommand, NavigatorMessage, NavigatorUnit, PlanCommand, PlanSource,
     WidestScale,
 };
 use sim3x_avionics::suite::nav::NavSource;
@@ -208,42 +208,6 @@ fn hold_key(view: &View<'_>, flown: &Navigation) -> Tile {
     let key = Tile::new("OBS", act).lamp(held);
     key.enabled(held || course.is_some())
 }
-
-/// A plan that has come in, and what to do with it.
-pub(super) fn received(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, worked: Worked) {
-    let inside = ui.window(window, "Flight Plan Received", Some(Act::Nothing));
-    let Some(plan) = worked.received(view.suite) else {
-        forms::nothing(ui, inside, "No flight plan is waiting");
-        return;
-    };
-    let answer = |answer| {
-        let answer = Act::Send(worked.command(PlanCommand::Answer(answer)));
-        Act::All(vec![Act::Close, answer])
-    };
-    let tiles = vec![
-        Tile::new("Ignore", answer(Answer::Ignore)),
-        Tile::new("Store", answer(Answer::Store)),
-        Tile::new("Activate", answer(Answer::Activate)),
-    ];
-    let body = super::footer(ui, inside, tiles);
-    let (head, rest) = body.split_top(40.0);
-    let title = bold(PageCaps::TITLE, Theme::CYAN);
-    ui.canvas
-        .text_fitted(head.centre(), title, head.w - 20.0, &plan.title());
-    let (count, route) = rest.split_top(26.0);
-    let small = bold(PageCaps::LABEL, Theme::WHITE);
-    let long = super::stored::summary(plan);
-    ui.canvas
-        .text_fitted(count.centre(), small, count.w - 20.0, &long);
-    let points = plan.points().map(|point| point.ident.as_str());
-    let points: Vec<_> = points.collect();
-    let lines = forms::wrapped(ui, small, route.w - 20.0, &points.join("  "));
-    let shown = lines.get(..3).unwrap_or(&lines);
-    ui.lines(route, &shown.join("\n"), small);
-}
-
-/// What the course needle follows: the plan of the external navigator, a receiver, or the
-/// display's own plan.
 pub(super) fn needle_source(suite: &Suite) -> Row {
     let plan = |source| Act::Send(Command::Plan(PlanCommand::Source(source)));
     let needle = |source| Act::SendClose(Command::Nav(NavCommand::Source(source)));

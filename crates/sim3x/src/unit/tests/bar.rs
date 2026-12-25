@@ -453,3 +453,20 @@ fn the_mode_button_goes_with_the_page_unless_it_is_told_to_stay() {
     choose(&mut crew, "Mode Button Screen Side", 2);
     assert!(!left(&crew));
 }
+
+#[test]
+fn two_fields_leave_room_for_the_full_radio_boxes_and_the_first_receiver() {
+    let mut crew = Crew::aboard();
+    set_bar(&mut crew, |bar| bar.most_fields = 2);
+    assert_eq!(shown_fields(&crew), 2);
+    let width = |act| on_bar(&crew, &act).unwrap().w;
+    for id in [COM, TunerId::Com(1), TunerId::Nav(0)] {
+        let active = width(send(RadioCommand::Swap(id)));
+        let standby = width(Act::Enter(Entry::Frequency(id)));
+        assert_eq!(active + standby, 240.0);
+    }
+    let code = width(Act::Enter(Entry::Code));
+    assert_eq!(code + width(send(RadioCommand::Ident)), 213.0);
+    // The hit target includes three pixels on either side of the split button.
+    assert_eq!(width(Act::ToggleSplit) - 6.0, 78.0);
+}

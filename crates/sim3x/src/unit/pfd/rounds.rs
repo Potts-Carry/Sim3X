@@ -1,361 +1,434 @@
-//! The flight instruments as round gauges: airspeed, altimeter, turn coordinator and
-//! vertical speed round the attitude indicator.
+//! The flight instruments as round gauges: airspeed, altimeter, turn rate and vertical speed
+//! round the attitude indicator, after the picture the maker shows of this presentation.
+//!
+//! A pointer passes over the figures and the names of its scale, as it does there: it is
+//! read at its tip, and what it hides is known from the figures beside it.
 
-use sim_glass::{Align, FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, Ui, polar, pt};
+use std::f32::consts::{FRAC_PI_2, PI};
 
-use sim3x_avionics::aircraft::SpeedUnit;
+use sim_glass::{
+    Align, Canvas, FlightCaps, GroupId, LayerId, PageCaps, Point, Rect, Rgba8, Theme, Ui, polar, pt,
+};
 
-use super::super::act::{Act, Entry};
-use super::super::style::flight;
-use super::Scene;
-use super::airspeed::{ALIVE_KT, held_kt, true_airspeed};
-use super::vertical::held_fpm;
+use sim3x_avionics::aircraft::SpeedMarks;
 
-/// Radius of the large dials.
-const LARGE: f32 = 128.0;
-/// Radius of the small ones.
-const SMALL: f32 = 104.0;
-/// Steps of the airspeed's scale.
-const SPEED_STEPS: u8 = 30;
+use super::super::act::Act;
+use super::super::drum::{self, Window};
+use super::super::style::{FACE, PLATE_EDGE, bold, flight};
+use super::airspeed::{self, ALIVE_KT, OVER_COLOUR, OVER_WHITE, RESTS_KT};
+use super::corners::{self, ROUND, SHARP};
+use super::{Scene, altitude, slip, vertical};
 
-/// A dial's scale: its ends, and the angles they lie at in degrees clockwise from up.
+/// How far the gauges stand left and right of the aircraft symbol.
+const ASIDE: f32 = 387.0;
+/// Radius of the upper gauges and of the lower ones.
+const LARGE: f32 = 133.0;
+const SMALL: f32 = 123.0;
+/// Half the way from the plate above a gauge to the one beneath it: they stand at its outer
+/// upper and lower corner.
+const ENDS: f32 = 142.0;
+/// Radii between which the coloured ranges of the airspeed lie, and inside them that of the
+/// flaps.
+const RANGE: [f32; 2] = [121.0, 130.0];
+const FLAPS: [f32; 2] = [113.0, 121.0];
+/// The first and the last airspeed of the scale, knots, and how many degrees a knot takes.
+const SPEEDS_KT: [f64; 2] = [30.0, 190.0];
+const DEG_PER_KT: f64 = 2.0;
+/// The airspeed the scale has at its top, where it has no marks.
+const TOP_KT: f64 = 20.0;
+/// How long and how wide the long marks are.
+const LONG: [f32; 2] = [20.0, 4.4];
+
+/// A gauge.
 #[derive(Clone, Copy)]
 struct Dial {
     centre: Point,
     radius: f32,
-    ends: [f64; 2],
-    sweep: [f32; 2],
 }
 
 impl Dial {
-    fn angle(&self, value: f64) -> f32 {
-        let [low, high] = self.ends;
-        let share = ((value - low) / (high - low)).clamp(0.0, 1.0) as f32;
-        (self.sweep[0] + (self.sweep[1] - self.sweep[0]) * share).to_radians()
-    }
-
-    fn at(&self, value: f64, inset: f32) -> Point {
-        polar(self.centre, self.radius - inset, self.angle(value))
-    }
-
     fn face(&self, ui: &mut Ui<'_, '_, Act>) {
+        ui.canvas.disc(self.centre, self.radius, FACE);
+    }
+
+    /// Letters `text` this far below the centre.
+    fn named(&self, ui: &mut Ui<'_, '_, Act>, down: f32, size: f32, text: &str) {
+        let at = pt(self.centre.x, self.centre.y + down);
+        ui.canvas.text(at, flight(size, Theme::WHITE), text);
+    }
+
+    /// Letters how much a figure of the scale stands for, this far below the centre.
+    fn times(&self, ui: &mut Ui<'_, '_, Act>, down: f32, text: &str) {
+        let at = pt(self.centre.x, self.centre.y + down);
+        // The face of the instruments lacks the sign.
+        let sign = bold(PageCaps::UNIT, Theme::WHITE);
+        let rest = flight(FlightCaps::UNIT, Theme::WHITE);
         ui.canvas
-            .disc(self.centre, self.radius, Rgba8::rgb(12, 13, 15));
-        ui.canvas.ring(self.centre, self.radius, 3.0, Theme::EDGE);
+            .runs(at, Align::Centre, &[(sign, "×"), (rest, text)]);
     }
 
-    fn band(&self, ui: &mut Ui<'_, '_, Act>, from: f64, to: f64, inset: f32, colour: Rgba8) {
-        let start = self.angle(from);
-        let arc = [start, self.angle(to) - start];
+    /// A mark at the rim, `long` and `wide`.
+    fn mark(&self, ui: &mut Ui<'_, '_, Act>, angle: f32, [long, wide]: [f32; 2]) {
+        let outer = self.radius - 1.0;
+        self.stroke(ui, angle, [outer - long, outer], wide);
+    }
+
+    /// The same between two radii.
+    fn stroke(&self, ui: &mut Ui<'_, '_, Act>, angle: f32, along: [f32; 2], wide: f32) {
+        let [from, to] = along.map(|radius| polar(self.centre, radius, angle));
+        ui.canvas.edged_line(from, to, wide, Theme::WHITE);
+    }
+
+    /// Letters a figure of the scale.
+    fn figure(&self, ui: &mut Ui<'_, '_, Act>, (angle, radius): (f32, f32), size: f32, text: &str) {
+        let style = flight(size, Theme::WHITE);
         ui.canvas
-            .arc(self.centre, self.radius - inset, arc, 6.0, colour);
+            .text(polar(self.centre, radius, angle), style, text);
     }
 
-    fn tick(&self, ui: &mut Ui<'_, '_, Act>, value: f64, long: f32) {
-        ui.canvas.line(
-            self.at(value, 5.0),
-            self.at(value, 5.0 + long),
-            2.0,
-            Theme::WHITE,
-        );
+    /// The pointer, from the hub almost to the rim.
+    fn hand(&self, ui: &mut Ui<'_, '_, Act>, angle: f32) {
+        ui.canvas.placed(self.centre, angle, |c| {
+            let bar = Rect::new(-5.5, 13.0 - self.radius, 11.0, self.radius - 13.0);
+            c.fill(bar.inset(-1.8), Theme::BLACK);
+            c.fill(bar, Theme::WHITE);
+        });
+        ui.canvas.disc(self.centre, 14.0, Theme::BLACK);
     }
 
-    fn hand(&self, ui: &mut Ui<'_, '_, Act>, angle: f32, length: f32, width: f32) {
-        let tip = polar(self.centre, length, angle);
-        let side = |s: f32| polar(self.centre, width, angle + s * std::f32::consts::FRAC_PI_2);
-        let tail = polar(self.centre, -length * 0.16, angle);
-        ui.canvas.edged_polygon(
-            &[tip, side(1.0), tail, side(-1.0)],
-            Theme::WHITE,
-            1.0,
-            Theme::BLACK,
-        );
-        ui.canvas.disc(self.centre, 6.0, Theme::LABEL);
+    /// Draws `mark` at the rim: its edge of the scale is at 0, and the scale to the right.
+    fn at_rim(&self, ui: &mut Ui<'_, '_, Act>, angle: f32, mark: impl FnOnce(&mut Canvas<'_>)) {
+        let rim = polar(self.centre, self.radius + 2.0, angle);
+        ui.canvas.placed(rim, angle + FRAC_PI_2, mark);
+    }
+
+    /// The square whose cross says that the gauge has no data.
+    fn square(&self) -> Rect {
+        Rect::centred(self.centre, 1.4 * self.radius, 1.4 * self.radius)
+    }
+
+    /// Crosses out the gauge, with `words` over the cross.
+    fn failed(&self, ui: &mut Ui<'_, '_, Act>, words: &str) {
+        airspeed::crossed(ui, self.square(), ("", FlightCaps::LABEL));
+        ui.canvas.layer(LayerId::Failure);
+        let plate = Rect::centred(self.centre, 92.0, 40.0);
+        ui.canvas.fill(plate, Theme::BLACK);
+        let style = flight(FlightCaps::LABEL, Theme::YELLOW);
+        ui.lines(plate.inset(3.0), words, style);
+        ui.canvas.layer(LayerId::Annunciation);
+    }
+
+    /// Where a tape would stand whose plates are those of this gauge: at its `side`.
+    fn between_plates(&self, side: f32) -> Rect {
+        let middle = pt(self.centre.x + side * 89.0, self.centre.y);
+        Rect::centred(middle, 98.0, 2.0 * ENDS)
     }
 }
 
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.layer(LayerId::Tapes);
-    let at = scene.at.centre;
-    let upper = at.y - 28.0;
-    let lower = scene.at.compass.y + 12.0;
-    airspeed(ui, scene, pt(at.x - 300.0, upper));
-    altimeter(ui, scene, pt(at.x + 300.0, upper));
-    turn(ui, scene, pt(at.x - 300.0, lower));
-    climb(ui, scene, pt(at.x + 300.0, lower));
+    let (upper, lower) = (scene.at.centre, scene.at.compass);
+    let dial = |x: f32, y: f32, radius: f32| Dial {
+        centre: pt(x, y),
+        radius,
+    };
+    airspeed(ui, scene, dial(upper.x - ASIDE, upper.y, LARGE));
+    altimeter(ui, scene, dial(upper.x + ASIDE, upper.y, LARGE));
+    turn(ui, scene, dial(lower.x - ASIDE, lower.y, SMALL));
+    climb(ui, scene, dial(lower.x + ASIDE, lower.y, SMALL));
+    let beside_the_altimeter = upper.x + ASIDE - LARGE - 12.0;
+    vertical::deviation(ui, scene, beside_the_altimeter, false);
     ui.canvas.layer(LayerId::Annunciation);
 }
 
-fn airspeed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
-    let speeds = &scene.suite.aircraft.speeds;
-    let unit = scene.suite.aircraft.speed_unit;
-    let (dial, [first, step]) = airspeed_dial(centre, unit);
-    dial.face(ui);
-    dial.band(
-        ui,
-        speeds.stall_clean_kt,
-        speeds.rough_air_kt,
-        9.0,
-        Theme::GREEN,
-    );
-    dial.band(
-        ui,
-        speeds.rough_air_kt,
-        speeds.never_exceed_kt,
-        9.0,
-        Theme::YELLOW,
-    );
-    let limit_kt = scene
-        .suite
-        .sensed
-        .air
-        .map(|air| speeds.never_exceed_in(&air));
-    if let Some(limit_kt) = limit_kt.filter(|kt| *kt < speeds.never_exceed_kt) {
-        dial.band(ui, limit_kt, speeds.never_exceed_kt, 9.0, Theme::RED);
-    }
-    dial.band(
-        ui,
-        speeds.stall_flaps_kt,
-        speeds.full_flaps_kt,
-        17.0,
-        Theme::WHITE,
-    );
-    for mark in 0..=SPEED_STEPS {
-        let value = first + f64::from(mark) * step;
-        let kt = unit.to_kt(value);
-        let whole = mark % 2 == 0;
-        dial.tick(ui, kt, if whole { 18.0 } else { 11.0 });
-        if value % (4.0 * step) == 0.0 {
-            let style = flight(FlightCaps::MARK, Theme::WHITE).of(GroupId::Air);
-            ui.canvas
-                .text(dial.at(kt, 39.0), style, &format!("{value:.0}"));
-        }
-    }
-    let red = speeds.never_exceed_kt;
-    ui.canvas
-        .line(dial.at(red, 3.0), dial.at(red, 24.0), 4.0, Theme::RED);
-    let Some(air) = scene.suite.sensed.air else {
-        super::airspeed::failed(ui, Rect::centred(centre, 150.0, 150.0), "AIRSPEED\nFAIL");
-        return;
-    };
-    value(
-        ui,
-        pt(centre.x, centre.y + 40.0),
-        &format!("{:.0}", unit.of_kt(air.ias_kt)),
-        unit.label(),
-        GroupId::Air,
-    );
-    true_speed(ui, scene, pt(centre.x, centre.y + 66.0));
-    if let Some(kt) = held_kt(scene.suite) {
-        let text = format!("{:.0}", unit.of_kt(kt));
-        held(ui, &dial, kt, &text, unit.label());
-    }
-    dial.hand(ui, dial.angle(air.ias_kt), LARGE - 20.0, 5.0);
-}
-
-/// The true airspeed, on the dial of the indicated one.
-fn true_speed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, at: Point) {
-    let Some(tas) = true_airspeed(scene.suite) else {
-        super::crossed(ui, Rect::centred(at, 74.0, 20.0), "TAS");
-        return;
-    };
-    let figures = flight(FlightCaps::LABEL, Theme::WHITE).of(GroupId::Air);
-    let name = (flight(FlightCaps::UNIT, Theme::LABEL), "TAS ");
-    ui.canvas
-        .runs(at, Align::Centre, &[name, (figures, tas.as_str())]);
-}
-
-/// The dial of the airspeed, whose marks are in knots, with the first value of its scale and
-/// the step between two in `unit`.
-fn airspeed_dial(centre: Point, unit: SpeedUnit) -> (Dial, [f64; 2]) {
-    let step = match unit {
-        SpeedUnit::Knots | SpeedUnit::MilesPerHour => 5.0,
-        SpeedUnit::KilometresPerHour => 10.0,
-    };
-    // The scale begins with a long mark, no slower than what is known of an airspeed.
-    let first = (unit.of_kt(ALIVE_KT) / step / 2.0).ceil() * 2.0 * step;
-    let last = first + f64::from(SPEED_STEPS) * step;
-    let dial = Dial {
-        centre,
-        radius: LARGE,
-        ends: [first, last].map(|value| unit.to_kt(value)),
-        sweep: [20.0, 335.0],
-    };
-    (dial, [first, step])
-}
-
-/// What the director holds: a mark at the rim, and the figure above the gauge.
-fn held(ui: &mut Ui<'_, '_, Act>, dial: &Dial, value: f64, text: &str, unit: &str) {
-    ui.canvas.disc(dial.at(value, 4.0), 6.0, Theme::CYAN);
-    let above = pt(dial.centre.x, dial.centre.y - dial.radius - 15.0);
-    let plate = Rect::centred(above, 84.0, 22.0);
-    ui.canvas.fill(plate, Theme::BLACK);
-    ui.canvas.frame(plate, 1.5, Theme::EDGE);
-    let cyan = flight(FlightCaps::MARK, Theme::CYAN);
-    let runs = [
-        (cyan.of(GroupId::ApTargets), text),
-        (cyan.sized(FlightCaps::FINE), unit),
-    ];
-    ui.canvas.runs(above, Align::Centre, &runs);
-}
-
-fn value(ui: &mut Ui<'_, '_, Act>, at: Point, text: &str, unit: &str, group: GroupId) {
-    let plate = Rect::centred(at, 74.0, 24.0);
-    ui.canvas.fill(plate, Theme::BLACK);
-    ui.canvas.frame(plate, 1.0, Theme::EDGE);
-    ui.canvas.runs(
-        at,
-        Align::Centre,
-        &[
-            (flight(FlightCaps::MARK, Theme::WHITE).of(group), text),
-            (flight(FlightCaps::FINE, Theme::WHITE), unit),
-        ],
-    );
-}
-
-fn altimeter(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
-    let dial = Dial {
-        centre,
-        radius: LARGE,
-        ends: [0.0, 10.0],
-        sweep: [0.0, 360.0],
-    };
-    dial.face(ui);
-    for step in 0..50_u8 {
-        let hundreds = f64::from(step) / 5.0;
-        let whole = step % 5 == 0;
-        dial.tick(ui, hundreds, if whole { 18.0 } else { 10.0 });
-        if whole {
-            let style = flight(FlightCaps::VALUE, Theme::WHITE).of(GroupId::Altitude);
-            ui.canvas
-                .text(dial.at(hundreds, 36.0), style, &format!("{hundreds:.0}"));
-        }
-    }
+fn airspeed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, dial: Dial) {
     let suite = scene.suite;
-    let setting = Rect::centred(pt(centre.x, centre.y - 38.0), 84.0, 22.0);
-    ui.canvas.fill(setting, Theme::BLACK);
-    ui.canvas.frame(setting, 1.0, Theme::EDGE);
-    ui.hit(setting.inset(-8.0), Act::Enter(Entry::Baro));
-    super::altitude::setting_figures(ui, scene, setting, FlightCaps::MARK, |colour| {
-        flight(FlightCaps::FINE, colour)
-    });
-    let cyan = flight(FlightCaps::MARK, Theme::CYAN);
-    if let Some(selected) = suite.selections.altitude_ft {
-        let marker = dial.at(selected.rem_euclid(1_000.0) / 100.0, 4.0);
-        ui.canvas.disc(marker, 6.0, Theme::CYAN);
-    }
-    let Some(altitude) = suite.flight.altitude_ft else {
-        super::airspeed::failed(ui, Rect::centred(centre, 150.0, 150.0), "ALTITUDE\nFAIL");
-        return;
+    let speeds = &suite.aircraft.speeds;
+    let unit = suite.aircraft.speed_unit;
+    let factor = if unit == sim3x_avionics::aircraft::SpeedUnit::KilometresPerHour {
+        2.0
+    } else {
+        1.0
     };
-    let text = format!("{:.0}", (altitude / 10.0).round() * 10.0);
-    value(
-        ui,
-        pt(centre.x, centre.y + 42.0),
-        &text,
-        "FT",
-        GroupId::Altitude,
-    );
-    let turn = |per: f64| dial.angle((altitude / per).rem_euclid(1.0) * 10.0);
-    dial.hand(ui, turn(10_000.0), LARGE * 0.5, 7.0);
-    dial.hand(ui, turn(1_000.0), LARGE - 20.0, 4.5);
-    let selected = Rect::centred(pt(centre.x, centre.y - LARGE - 15.0), 96.0, 24.0);
-    ui.canvas.fill(selected, Theme::BLACK);
-    ui.canvas.frame(selected, 1.5, Theme::EDGE);
-    ui.hit(selected, Act::Enter(Entry::Altitude));
-    let selection = suite.selections.altitude_ft;
-    let text = selection.map_or_else(
-        || super::altitude::NONE_YET.to_owned(),
-        |ft| format!("{ft:.0}"),
-    );
-    ui.canvas.runs(
-        selected.centre(),
-        Align::Centre,
-        &[
-            (cyan.of(GroupId::Selections), &text),
-            (cyan.sized(FlightCaps::FINE), "FT"),
-        ],
-    );
-}
-
-fn turn(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
-    let dial = Dial {
-        centre,
-        radius: SMALL,
-        ends: [-1.0, 1.0],
-        sweep: [-90.0, 90.0],
-    };
+    let angle = |kt: f64| ((unit.of_kt(kt) / factor - TOP_KT) * DEG_PER_KT).to_radians() as f32;
     dial.face(ui);
-    let Some(attitude) = scene.suite.sensed.attitude else {
-        return;
-    };
-    // A standard rate, three degrees a second, tips the aeroplane to its marks.
-    let tip = (attitude.turn_rate_dps / 3.0 * 20.0).clamp(-40.0, 40.0) as f32;
-    for side in [-90.0_f32, 90.0] {
-        for deg in [0.0_f32, 20.0] {
-            let angle = (side + deg * side.signum()).to_radians();
-            ui.canvas.line(
-                polar(centre, SMALL - 5.0, angle),
-                polar(centre, SMALL - 19.0, angle),
-                4.0,
-                Theme::WHITE,
+    ranges(ui, &dial, speeds, &angle);
+    let [first, last] = SPEEDS_KT;
+    let steps = ((last - first) / 5.0) as u8;
+    for step in 0..=steps {
+        let value = first + f64::from(step) * 5.0;
+        let kt = unit.to_kt(value * factor);
+        speed_mark(ui, &dial, speeds, (kt, angle(kt)), step % 2 == 0);
+        if value % 20.0 == 0.0 {
+            let place = (angle(kt), 92.0);
+            dial.figure(
+                ui,
+                place,
+                FlightCaps::MARK,
+                &format!("{:.0}", value * factor),
             );
         }
     }
-    for (x, letter) in [(-52.0, "L"), (52.0, "R")] {
-        ui.canvas.text(
-            pt(centre.x + x, centre.y + 40.0),
-            flight(FlightCaps::MARK, Theme::WHITE),
-            letter,
-        );
+    let [first, last] = [first, last].map(|n| unit.to_kt(n * factor));
+    let red = angle(speeds.never_exceed_kt);
+    let [inner, outer] = [103.0, 132.0].map(|radius| polar(dial.centre, radius, red));
+    ui.canvas.line(inner, outer, 5.0, Theme::RED);
+    dial.named(ui, -57.5, FlightCaps::UNIT, unit.label());
+    dial.named(ui, -33.0, FlightCaps::LABEL, "AIRSPEED");
+    for flag in &suite.aircraft.flags {
+        let tip = polar(dial.centre, dial.radius + 0.5, angle(flag.kt));
+        airspeed::lettered(ui, tip, angle(flag.kt), flag.letter);
     }
-    ui.canvas.placed(centre, tip.to_radians(), |c| {
-        c.line(pt(-74.0, 0.0), pt(74.0, 0.0), 6.0, Theme::WHITE);
-        c.line(pt(-18.0, -12.0), pt(18.0, -12.0), 4.0, Theme::WHITE);
-        c.disc(pt(0.0, 0.0), 9.0, Theme::WHITE);
-    });
-    ui.canvas.text(
-        pt(centre.x, centre.y + 82.0),
-        flight(FlightCaps::UNIT, Theme::LABEL),
-        "2 MIN",
+    let plates = dial.between_plates(-1.0);
+    airspeed::ends(ui, scene, plates, false);
+    let Some(air) = suite.sensed.air else {
+        return dial.failed(ui, "AIRSPEED\nFAIL");
+    };
+    if let Some(kt) = airspeed::held_kt(suite) {
+        let shown = kt.clamp(first, last);
+        dial.at_rim(ui, angle(shown), altitude::bug_mark);
+        airspeed::held_figure(ui, scene, plates, kt);
+    }
+    // Slower than the scale begins, the airspeed is not known.
+    let shown = if air.ias_kt < ALIVE_KT {
+        RESTS_KT
+    } else {
+        air.ias_kt.min(last + 5.0)
+    };
+    dial.hand(ui, angle(shown));
+}
+
+/// The coloured ranges of the airspeed. Where the flaps alone keep the aircraft flying,
+/// white has the whole width.
+fn ranges(ui: &mut Ui<'_, '_, Act>, dial: &Dial, speeds: &SpeedMarks, angle: &impl Fn(f64) -> f32) {
+    let mut band = |[from, to]: [f64; 2], [inner, outer]: [f32; 2], colour| {
+        let sweep = [angle(from), angle(to) - angle(from)];
+        let middle = (inner + outer) / 2.0;
+        ui.canvas
+            .arc(dial.centre, middle, sweep, outer - inner, colour);
+    };
+    let [slow, clean] = [speeds.stall_flaps_kt, speeds.stall_clean_kt];
+    let [rough, never] = [speeds.rough_air_kt, speeds.never_exceed_kt];
+    band([clean, rough], RANGE, Theme::DARK_GREEN);
+    band([rough, never], RANGE, Theme::YELLOW);
+    band([slow, clean], RANGE, Theme::WHITE);
+    band([slow, speeds.full_flaps_kt], FLAPS, Theme::WHITE);
+}
+
+/// A mark of the airspeed's scale: across a coloured range it lightens the colour, and
+/// darkens the white, as on the tape.
+fn speed_mark(
+    ui: &mut Ui<'_, '_, Act>,
+    dial: &Dial,
+    speeds: &SpeedMarks,
+    (kt, angle): (f64, f32),
+    long: bool,
+) {
+    let wide = if long { LONG[1] } else { 3.4 };
+    let flaps = (speeds.stall_flaps_kt..=speeds.full_flaps_kt).contains(&kt);
+    let coloured = (speeds.stall_flaps_kt..=speeds.never_exceed_kt).contains(&kt);
+    let slow = coloured && kt < speeds.stall_clean_kt;
+    let [inside, rim] = [FLAPS[0], RANGE[1]];
+    let mut across = |along: [f32; 2], on: Option<Rgba8>| match on {
+        None => dial.stroke(ui, angle, along, wide),
+        Some(colour) => {
+            let [from, to] = along.map(|radius| polar(dial.centre, radius, angle));
+            ui.canvas.line(from, to, wide, colour);
+        }
+    };
+    if long {
+        across([inside - 4.5, inside], None);
+        across(FLAPS, flaps.then_some(OVER_WHITE));
+    }
+    let over = if slow { OVER_WHITE } else { OVER_COLOUR };
+    across([RANGE[0], rim], coloured.then_some(over));
+}
+
+fn altimeter(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, dial: Dial) {
+    let suite = scene.suite;
+    let angle = |ft: f64| (ft.rem_euclid(1_000.0) * 0.36).to_radians() as f32;
+    dial.face(ui);
+    for step in 0..50_u8 {
+        let at = angle(f64::from(step) * 20.0);
+        let long = step % 5 == 0;
+        dial.mark(ui, at, if long { LONG } else { [10.0, 3.4] });
+        // The readout stands where 4 and 6 would.
+        let hundreds = step / 5;
+        if long && ![4, 6].contains(&hundreds) {
+            let text = hundreds.to_string();
+            dial.figure(ui, (at, 92.5), FlightCaps::TAPE, &text);
+        }
+    }
+    dial.times(ui, -57.5, "100 FEET");
+    dial.named(ui, -33.0, FlightCaps::LABEL, "ALTITUDE");
+    if let Some(ft) = suite.selections.minimums_ft {
+        let colour = altitude::minimums_colour(suite);
+        let near = suite
+            .flight
+            .altitude_ft
+            .is_some_and(|now| (now - ft).abs() < 500.0);
+        if near {
+            dial.at_rim(ui, angle(ft), |c| altitude::minimums_mark(c, colour));
+        }
+    }
+    let plates = dial.between_plates(1.0);
+    vertical::target(ui, scene, plates);
+    altitude::ends(ui, scene, plates, false);
+    let Some(ft) = suite.flight.altitude_ft else {
+        return dial.failed(ui, "ALTITUDE\nFAIL");
+    };
+    if let Some(selected) = suite.selections.altitude_ft {
+        dial.at_rim(ui, angle(selected), altitude::bug_mark);
+    }
+    dial.hand(ui, angle(ft));
+    readout(ui, dial.centre, ft);
+}
+
+/// The altitude in figures beneath the hub.
+fn readout(ui: &mut Ui<'_, '_, Act>, centre: Point, ft: f64) {
+    let place = |right: f32, down: f32| pt(centre.x + right, centre.y + 50.0 + down);
+    let ([left, split, right], [head, tail]) = ([-43.0, 28.5, 67.5], [26.0, 42.5]);
+    let body = corners::outline(&[
+        (place(left, -head), ROUND),
+        (place(split, -head), SHARP),
+        (place(split, -tail), ROUND),
+        (place(right, -tail), ROUND),
+        (place(right, tail), ROUND),
+        (place(split, tail), ROUND),
+        (place(split, head), SHARP),
+        (place(left, head), ROUND),
+    ]);
+    ui.canvas
+        .edged_polygon(&body, Theme::BLACK, 1.5, PLATE_EDGE);
+    let style = flight(FlightCaps::DIAL, Theme::WHITE).of(GroupId::Altitude);
+    let from = place(left, 1.0 - head);
+    let last = place(split + 0.5, 1.0 - tail);
+    drum::altitude(
+        ui.canvas,
+        Rect::new(from.x, from.y, split - left, 2.0 * head - 2.0),
+        &Window {
+            at: Rect::new(last.x, last.y, right - split - 1.5, 2.0 * tail - 2.0),
+            ground: Theme::BLACK,
+            shade_px: 12.0,
+        },
+        [style, style.sized(FlightCaps::READOUT)],
+        ft,
     );
 }
 
-fn climb(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
-    let dial = Dial {
-        centre,
-        radius: SMALL,
-        ends: [-2_000.0, 2_000.0],
-        sweep: [-260.0, 80.0],
-    };
+fn turn(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, dial: Dial) {
     dial.face(ui);
-    for step in -20..=20_i8 {
-        let fpm = f64::from(step) * 100.0;
-        let whole = step % 5 == 0;
-        dial.tick(ui, fpm, if whole { 15.0 } else { 8.0 });
-        if whole {
-            let style = flight(FlightCaps::LABEL, Theme::WHITE).of(GroupId::Air);
-            let text = format!("{:.0}", fpm.abs() / 100.0);
-            ui.canvas.text(dial.at(fpm, 31.0), style, &text);
+    let Some(attitude) = scene.suite.sensed.attitude else {
+        return airspeed::crossed(ui, dial.square(), ("", FlightCaps::MARK));
+    };
+    // At the standard rate, three degrees a second, the wing is at the lower long mark.
+    for (deg, size) in [
+        (0.0_f32, [21.0, 6.0]),
+        (15.0, [12.0, 4.0]),
+        (30.0, [21.0, 6.0]),
+    ] {
+        for side in [-1.0, 1.0] {
+            dial.mark(ui, side * (90.0 + deg).to_radians(), size);
         }
     }
-    ui.canvas.text(
-        pt(centre.x + 18.0, centre.y - 24.0),
-        flight(FlightCaps::UNIT, Theme::LABEL),
-        "100 FPM",
-    );
-    if let Some(air) = scene.suite.sensed.air {
-        if let Some(fpm) = held_fpm(scene.suite) {
-            held(ui, &dial, fpm, &format!("{fpm:+.0}"), "FPM");
-        }
-        dial.hand(ui, dial.angle(air.vs_fpm), SMALL - 16.0, 4.5);
-        let text = format!("{:.0}", (air.vs_fpm / 50.0).round() * 50.0);
-        value(
-            ui,
-            pt(centre.x, centre.y + 42.0),
-            &text,
-            "FPM",
-            GroupId::Air,
-        );
+    dial.named(ui, -53.0, FlightCaps::LABEL, "TURN RATE");
+    dial.named(ui, 38.0, FlightCaps::UNIT, "NO PITCH");
+    dial.named(ui, 52.0, FlightCaps::UNIT, "INFORMATION");
+    dial.named(ui, 112.0, FlightCaps::UNIT, "2 MIN");
+    let tube = Rect::centred(pt(dial.centre.x, dial.centre.y + 78.0), 122.0, 26.0);
+    slip::ball(ui, &attitude, tube);
+    let tip = (attitude.turn_rate_dps * 10.0).clamp(-45.0, 45.0) as f32;
+    ui.canvas.placed(dial.centre, tip.to_radians(), aeroplane);
+}
+
+/// The aeroplane of the turn rate, seen from behind.
+fn aeroplane(c: &mut Canvas<'_>) {
+    c.edged_line(pt(0.0, -44.0), pt(0.0, -14.0), 4.5, Theme::WHITE);
+    let mut shape = vec![pt(-97.0, 2.0), pt(-17.0, 5.0)];
+    let round = (0..=8_u8).map(|step| (f32::from(step) / 8.0 - 0.5) * PI);
+    shape.extend(round.map(|angle| polar(pt(0.0, 1.0), 16.5, angle)));
+    shape.extend([
+        pt(17.0, 5.0),
+        pt(97.0, 2.0),
+        pt(97.0, 4.5),
+        pt(14.0, 14.0),
+        pt(0.0, 17.5),
+        pt(-14.0, 14.0),
+        pt(-97.0, 4.5),
+    ]);
+    c.edged_polygon(&shape, Theme::WHITE, 1.4, Theme::BLACK);
+}
+
+/// Where a vertical speed lies on its scale, radians clockwise from up: it begins at the
+/// left and is closer beyond a thousand feet per minute.
+fn climb_angle(fpm: f64) -> f32 {
+    let size = fpm.abs().min(2_000.0);
+    let deg = size.min(1_000.0) * 0.09 + (size - 1_000.0).max(0.0) * 0.072;
+    (deg.copysign(fpm) - 90.0).to_radians() as f32
+}
+
+fn climb(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, dial: Dial) {
+    let suite = scene.suite;
+    dial.face(ui);
+    for hundreds in -20..=20_i8 {
+        let size = match hundreds.unsigned_abs() {
+            10 | 20 => LONG,
+            5 | 15 => [12.0, 4.0],
+            0..=9 => [6.0, 2.8],
+            _ => continue,
+        };
+        dial.mark(ui, climb_angle(f64::from(hundreds) * 100.0), size);
     }
+    let ends = [-2_000.0, 2_000.0].map(climb_angle);
+    let [down, up] = ends;
+    let between = [up, down + 2.0 * PI - up];
+    ui.canvas
+        .arc(dial.centre, 112.0, between, 3.0, Theme::WHITE);
+    for (fpm, text) in [(1_000.0, "1"), (2_000.0, "2")] {
+        for sign in [-1.0, 1.0] {
+            let place = (climb_angle(sign * fpm), 84.0);
+            dial.figure(ui, place, FlightCaps::VALUE, text);
+        }
+    }
+    for (sign, text) in [(-1.0_f32, "UP"), (1.0, "DN")] {
+        way(ui, &dial, sign);
+        let at = pt(dial.centre.x - 66.0, dial.centre.y + sign * 22.0);
+        ui.canvas
+            .text(at, flight(FlightCaps::UNIT, Theme::WHITE), text);
+    }
+    dial.times(ui, -55.5, "1000 FPM");
+    dial.named(ui, -32.0, FlightCaps::LABEL, "VERTICAL");
+    dial.named(ui, 31.0, FlightCaps::LABEL, "SPEED");
+    let Some(air) = suite.sensed.air else {
+        return airspeed::crossed(ui, dial.square(), ("", FlightCaps::MARK));
+    };
+    if let Some(fpm) = vertical::held_fpm(suite) {
+        dial.at_rim(ui, climb_angle(fpm), altitude::bug_mark);
+        let top = dial.centre.y - dial.radius - vertical::HELD_H - 3.0;
+        let left = dial.centre.x - vertical::HELD_W / 2.0;
+        let plate = Rect::new(left, top, vertical::HELD_W, vertical::HELD_H);
+        vertical::held_on(ui, plate, true, fpm);
+    }
+    dial.hand(ui, climb_angle(air.vs_fpm));
+    if let Some(fpm) = vertical::required_fpm(suite) {
+        let rim = polar(dial.centre, dial.radius - 2.0, climb_angle(fpm));
+        let inward = climb_angle(fpm) + FRAC_PI_2;
+        ui.canvas.placed(rim, inward, |c| {
+            vertical::chevron(c, pt(0.0, 0.0), [7.0, 7.0]);
+        });
+    }
+}
+
+/// The arrow from rest toward up or down.
+fn way(ui: &mut Ui<'_, '_, Act>, dial: &Dial, sign: f32) {
+    let along = |deg: f32, radius: f32| {
+        let angle = -FRAC_PI_2 - sign * deg.to_radians();
+        polar(dial.centre, radius, angle)
+    };
+    let stem: Vec<_> = (0..=4_u8)
+        .map(|step| along(12.0 + 2.0 * f32::from(step), 88.0))
+        .collect();
+    ui.canvas.path(&stem, 3.0, Theme::WHITE);
+    let head = [along(27.0, 88.0), along(19.5, 93.0), along(19.5, 83.0)];
+    ui.canvas.polygon(&head, Theme::WHITE);
 }

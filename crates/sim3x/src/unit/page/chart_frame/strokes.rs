@@ -25,6 +25,26 @@ impl Pattern {
         mark: 9.0,
         step: 16.2,
     };
+    /// The dashes between the two points of a measured distance.
+    pub(crate) const MEASURED: Self = Self {
+        mark: 4.0,
+        step: 8.0,
+    };
+    /// Those of the ring round where the reserve of fuel is left.
+    pub(crate) const RESERVE: Self = Self {
+        mark: 4.0,
+        step: 9.0,
+    };
+    /// Those of the sides of the synthetic view, page 262.
+    pub(crate) const VIEW_AHEAD: Self = Self {
+        mark: 6.5,
+        step: 8.7,
+    };
+    /// Those round areas of weather, pages 206 and 207.
+    pub(crate) const WEATHER: Self = Self {
+        mark: 6.4,
+        step: 11.7,
+    };
     /// Dots.
     const DOTS: Self = Self {
         mark: 3.6,
@@ -80,6 +100,14 @@ fn sides(points: &[Point]) -> impl Iterator<Item = Side> + '_ {
 /// Draws a chain of lines in dashes.
 pub(crate) fn dashed(c: &mut Canvas<'_>, points: &[Point], width: f32, colour: Rgba8) {
     patterned(c, SCREEN, points, Pattern::DASHES, width, colour);
+}
+
+/// Distance inside the viewport, so distant endpoints cannot exhaust the mark budget.
+pub(crate) fn visible_length(window: Rect, points: &[Point]) -> f32 {
+    sides(points)
+        .filter_map(|side| side.seen(window))
+        .map(|[start, end]| end - start)
+        .sum()
 }
 
 /// Draws a chain of lines in dots.
@@ -204,3 +232,6 @@ fn seen(a: Point, along: [f32; 2], rect: Rect) -> Option<[f32; 2]> {
     }
     (enters < leaves).then_some([enters, leaves])
 }
+
+#[cfg(test)]
+mod tests;

@@ -140,7 +140,7 @@ fn a_second_touch_ends_lean_assist() {
     let lit = |crew: &Crew| {
         let button = crew.words("Lean Assist")[0].middle();
         let lamp = Rect::centred(pt(button.x, button.y + 20.0), 110.0, 24.0);
-        !crew.painted_in(lamp, Theme::GREEN).is_empty()
+        !crew.painted_in(lamp, Theme::LAMP[1]).is_empty()
     };
     assert!(lit(&crew));
     let button = crew.words("Lean Assist")[0].middle();

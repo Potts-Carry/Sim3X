@@ -154,7 +154,7 @@ fn the_bar_of_the_page_frames_the_names_and_lights_the_present_one() {
     let mut crew = Crew::aboard();
     let bar = Rect::new(720.0, 712.0, 560.0, 34.0);
     let frames = |crew: &Crew| {
-        let marks = crew.painted_in(bar, Theme::CYAN).into_iter();
+        let marks = crew.painted_in(bar, Theme::FOCUS).into_iter();
         let frames = marks.filter(|mark| mark.shape == Shape::Outline);
         let edges = frames.map(|mark| [mark.at[0].x, mark.at[0].y, mark.at[2].x, mark.at[2].y]);
         edges.collect::<Vec<_>>()
@@ -166,15 +166,23 @@ fn the_bar_of_the_page_frames_the_names_and_lights_the_present_one() {
     let named = |page: Page| page_names(page)[1];
     let place = |crew: &Crew, name: &str| {
         let mut words = crew.words(name).into_iter();
-        words.find(|word| bar.contains(word.at[0])).unwrap()
+        words.find(|word| bar.contains(word.at[0]) && word.at[0].x > left)
     };
     let pages = main_pages(&crew.flier.suite);
-    let mut last = left;
-    for page in &pages {
-        let word = place(&crew, named(*page));
-        assert!(word.at[0].x > last && word.at[0].x < right, "{page:?}");
-        assert_eq!(word.colour == Theme::WHITE, *page != Page::Map, "{page:?}");
-        last = word.at[0].x;
+    for present in &pages {
+        crew.unit.state.show(*present);
+        crew.look();
+        let mut last = left;
+        // The list moves: those at its ends may be out of sight.
+        for page in &pages {
+            let Some(word) = place(&crew, named(*page)) else {
+                assert_ne!(page, present);
+                continue;
+            };
+            assert!(word.at[0].x > last && word.at[0].x < right, "{page:?}");
+            assert_eq!(word.colour == Theme::WHITE, page != present, "{page:?}");
+            last = word.at[0].x;
+        }
     }
     crew.open(Popup::SelectPage);
     assert!(frames(&crew).is_empty());

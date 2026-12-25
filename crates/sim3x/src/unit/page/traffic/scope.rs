@@ -13,7 +13,7 @@ use super::super::super::state::look_ahead_s;
 use super::super::super::style::bold;
 use super::super::super::symbols;
 use super::super::chart_frame::scale_text;
-use super::symbol::{self, IN_SCENE, Mark, SIZE, Vector};
+use super::symbol::{self, IN_SCENE, Mark, Vector};
 
 /// Up to this outer ring a scope stands in a small window, pixels.
 const SMALL_PX: f32 = 90.0;
@@ -34,6 +34,7 @@ pub(crate) struct Scope<'a> {
     pub(crate) radius: f32,
     /// The rings, nautical miles, the outer one last.
     pub(crate) rings_nm: &'a [f64],
+    pub(crate) ringed: bool,
     /// Every aircraft is named.
     pub(crate) idents: bool,
     /// The vectors show how traffic moves seen from the aircraft.
@@ -54,7 +55,7 @@ pub(in super::super) fn dashed_ring(c: &mut Canvas<'_>, centre: Point, radius: f
 }
 
 /// Where the nose points, true degrees, and whether that is the heading and not the track.
-pub(super) fn nose(suite: &Suite) -> Option<(f64, bool)> {
+pub(in super::super) fn nose(suite: &Suite) -> Option<(f64, bool)> {
     let fix = suite.sensed.gps?;
     let heading = suite.sensed.attitude.and_then(|a| a.heading_deg);
     Some(heading.map_or((fix.track_deg, false), |deg| {
@@ -100,7 +101,7 @@ impl Scope<'_> {
         };
         p.scene(|ui| {
             ui.clip(area, |ui| {
-                for ring in self.rings_nm {
+                for ring in self.rings_nm.iter().filter(|_| self.ringed) {
                     self.ring(ui, *ring);
                 }
                 let size = self.radius.min(210.0) * 0.1;
@@ -159,13 +160,13 @@ impl Scope<'_> {
         let turned = track.traffic.track_deg;
         Mark {
             track,
-            size: if told { SIZE } else { SIZE * 0.75 },
+            back: !told,
             turned_rad: turned.map(|deg| (deg - nose_deg).to_radians() as f32),
             vector: vector.filter(|_| !off_scale),
             label: told,
             ident: chosen || (self.idents && told),
             chosen,
-            off_scale,
+            off_scale: off_scale.then_some((track.bearing_deg - nose_deg).to_radians() as f32),
             small: self.radius <= SMALL_PX,
         }
     }

@@ -12,15 +12,21 @@ use sim3x_avionics::suite::load::{Balance, LoadCommand};
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, ListId, NumberFor, Popup};
 use super::super::super::forms::{self, Row};
-use super::super::super::style::{LB_PER_KG, bold};
+use super::super::super::style::{LB_PER_KG, bold, signed};
 
 /// Height of a line about a station, and of what is above and beneath them all.
 const LINE: f32 = 22.0;
 const AROUND: f32 = 25.0;
-/// The most lines of the grid up the graph.
-const GRID: f64 = 9.0;
+/// The most lines of the grid along either side of the graph, and the least room between two
+/// of them up it.
+const GRID: f64 = 12.0;
+const LINES_APART: f32 = 22.0;
 /// Room between two figures along the graph.
 const FIGURES_APART: f32 = 12.0;
+/// How far the lines of the grid reach past the first of those that cross them.
+const TAIL: f32 = 9.5;
+/// From the middle of the category's name to the right side of the graph.
+const NAMED: f32 = 117.0;
 /// A window this wide has the stations beside the graph.
 const WIDE: f32 = 800.0;
 /// The ground of a category within the widest one, the strokes over it, and how far apart
@@ -224,24 +230,28 @@ struct Axis {
 }
 
 impl Axis {
-    /// An axis that holds all of `values`, with at most `lines` of the grid between them.
+    /// An axis that reaches past all of `values` on both sides, in at most `lines` steps.
     fn over(values: impl Iterator<Item = f64>, lines: f64) -> Self {
         let [low, high] = values.fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], v| {
             [low.min(v), high.max(v)]
         });
         let span = (high - low).max(1e-3);
         let ten = 10_f64.powf((span / lines).log10().floor());
-        let steps = [1.0, 2.0, 5.0, 10.0].map(|part| part * ten);
-        let step = steps.into_iter().find(|step| span / step <= lines);
-        let step = step.unwrap_or(ten * 10.0);
-        Self {
-            low: (low / step).floor() * step,
-            high: (high / step).ceil() * step,
-            step,
-        }
+        let past = |part: f64| {
+            let step = part * ten;
+            Self {
+                low: ((low / step).ceil() - 1.0) * step,
+                high: ((high / step).floor() + 1.0) * step,
+                step,
+            }
+        };
+        let fits = |axis: &Self| (axis.high - axis.low) / axis.step <= lines + 0.5;
+        let steps = [1.0, 2.0, 5.0, 10.0, 20.0].map(past);
+        steps.into_iter().find(fits).unwrap_or_else(|| past(50.0))
     }
 
-    fn marks(self) -> impl Iterator<Item = f64> {
+    /// Where the lines of the grid cross it, both ends included.
+    fn marks(self) -> impl DoubleEndedIterator<Item = f64> {
         let count = ((self.high - self.low) / self.step).round() as u32;
         (0..=count).map(move |index| self.low + f64::from(index) * self.step)
     }
@@ -274,14 +284,15 @@ fn graph(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Option<Ba
         .collect();
     let corners: Vec<[f64; 2]> = shapes.iter().flatten().copied().collect();
     told(ui, suite, area, balance);
-    let plot = Rect::new(area.x + 51.0, area.y + 67.0, area.w - 67.0, area.h - 86.0);
+    let plot = Rect::new(area.x + 62.0, area.y + 68.0, area.w - 76.5, area.h - 85.5);
     let most = corners.iter().map(|[x, _]| *x).fold(0.0, f64::max);
     let figure = ui
         .canvas
         .width(bold(PageCaps::LABEL, Theme::LABEL), &format!("{most:.0}"));
     let fits = f64::from(plot.w / (figure + FIGURES_APART)).floor();
     let xs = Axis::over(corners.iter().map(|[x, _]| *x), fits.clamp(2.0, GRID));
-    let ys = Axis::over(corners.iter().map(|[_, y]| *y), GRID);
+    let lines = f64::from(plot.h / LINES_APART).floor();
+    let ys = Axis::over(corners.iter().map(|[_, y]| *y), lines.clamp(2.0, GRID));
     let place = |[x, y]: [f64; 2]| {
         pt(
             plot.x + plot.w * xs.share(x).clamp(0.0, 1.0),
@@ -339,9 +350,8 @@ fn told(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Option<Bal
     let (named, colour) = category.map_or(("Out Of Range", Theme::RED), |category| {
         (category.name.as_str(), Theme::WHITE)
     });
-    let at = pt(words.right() - 14.0, words.y + 28.0);
-    ui.canvas
-        .text(at, bold(PageCaps::LABEL, colour).right(), named);
+    let at = pt(words.right() - NAMED, words.y + 28.0);
+    ui.canvas.text(at, bold(PageCaps::LABEL, colour), named);
 }
 
 /// What is left of `balance` once the fuel is burnt, while it is known how much there is.
@@ -389,25 +399,27 @@ fn strokes(ui: &mut Ui<'_, '_, Act>, outline: &[Point]) {
     }
 }
 
+/// The lines of the grid with their figures. The graph is open at its right side and its foot,
+/// where a figure would be cut by the window or run into those beneath.
 fn grid(ui: &mut Ui<'_, '_, Act>, plot: Rect, [xs, ys]: [Axis; 2]) {
     let style = bold(PageCaps::LABEL, Theme::LABEL);
     let written = |step: f64, value: f64| {
         let figures = usize::from(step < 1.0);
-        format!("{value:.figures$}")
+        signed(format!("{value:.figures$}"))
     };
-    for value in xs.marks() {
+    for value in xs.marks().rev().skip(1) {
         let x = plot.x + plot.w * xs.share(value);
         let ends = [pt(x, plot.y), pt(x, plot.bottom())];
         ui.canvas.line(ends[0], ends[1], 1.0, Theme::RULE);
-        let at = pt(x, plot.bottom() + 15.0);
+        let at = pt(x, plot.bottom() + 16.0);
         ui.canvas.text(at, style, &written(xs.step, value));
     }
-    for value in ys.marks() {
+    for value in ys.marks().skip(1) {
         let y = plot.bottom() - plot.h * ys.share(value);
-        let (left, right) = (pt(plot.x, y), pt(plot.right(), y));
+        let (left, right) = (pt(plot.x - TAIL, y), pt(plot.right(), y));
         ui.canvas.line(left, right, 1.0, Theme::RULE);
         let value = written(ys.step, value);
-        let at = pt(plot.x - 9.0, y);
+        let at = pt(plot.x - TAIL - 10.0, y);
         ui.canvas.runs(at, Align::Right, &[(style, &value)]);
     }
 }

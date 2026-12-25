@@ -1,18 +1,25 @@
 //! The fuel computer.
 
-use sim_glass::{Align, ButtonLook, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{Align, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::command::Command;
 use sim3x_avionics::suite::engine::EngineCommand;
 
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, NumberFor};
-use super::super::super::forms::{self, Tile};
+use super::super::super::forms::{self, Face, Part};
 use super::super::super::style::bold;
 use super::column;
 
 /// What an amount changes by at each touch, gallons.
 const STEP_GAL: f64 = 1.0;
+/// Height of the buttons of the amounts, pixels.
+const BUTTON_H: f32 = 78.0;
+/// Width of the parts that take away and add, of an amount to begin with, and of the one that
+/// makes the amount used zero, pixels.
+const STEP_W: f32 = 42.0;
+const PRESET_W: f32 = 83.0;
+const RESET_W: f32 = 58.0;
 /// Fuel flow below which the distance flown on a gallon says nothing, gallons per hour.
 const LEAST_FLOW_GPH: f64 = 0.5;
 
@@ -95,73 +102,90 @@ fn good_for(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     }
 }
 
-/// The amounts the pilot sets.
+/// The amounts the pilot sets: what remains, two amounts to begin with, and beneath a line
+/// what was used.
 fn calculator(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let aircraft = &view.suite.aircraft;
     let engine = &view.suite.engine;
     let send = |command| Act::Send(Command::Engine(command));
-    let row = |y: f32, tall: f32| Rect::new(area.x, area.y + y, area.w, tall);
-    let written =
-        |gal: Option<f64>| gal.map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
+    let row = |y: f32| Rect::new(area.x, area.y + y, area.w, BUTTON_H);
     let remaining = engine.fuel_remaining();
-    amount(
+    let shown = remaining.map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
+    let nudged = [-STEP_GAL, STEP_GAL].map(|by| {
+        let changed = remaining.unwrap_or(0.0) + by;
+        send(EngineCommand::FuelRemaining(changed))
+    });
+    let some = remaining.is_some_and(|gal| gal > 0.0);
+    let set = (NumberFor::FuelRemaining, shown.as_str());
+    let place = row(12.0);
+    forms::joined(
         ui,
-        row(12.0, 62.0),
-        ("Fuel Remaining", &written(remaining)),
-        [-STEP_GAL, STEP_GAL].map(|by| {
-            let changed = remaining.unwrap_or(0.0) + by;
-            send(EngineCommand::FuelRemaining(changed))
-        }),
-        NumberFor::FuelRemaining,
-        remaining.is_some_and(|gal| gal > 0.0),
+        place,
+        amount(place.w, "Fuel Remaining", set, nudged, some),
     );
-    let preset = |gal: f64| {
-        let pad = Act::Enter(Entry::Number(NumberFor::FuelRemaining));
-        let act = Act::All(vec![pad, Act::Fill(format!("{gal:.1}"))]);
-        Tile::new(&format!("{gal:.0} gal"), act)
-    };
-    let presets = [aircraft.fuel_capacity_gal, aircraft.fuel_tabs_gal].map(preset);
-    let middle = row(82.0, 50.0);
-    let middle = Rect::new(middle.x + middle.w * 0.15, middle.y, middle.w * 0.7, 50.0);
-    forms::grid(ui, middle, 2, 50.0, presets.to_vec());
-    let rule = area.y + 154.0;
+
+    let [full, tabs] = [aircraft.fuel_capacity_gal, aircraft.fuel_tabs_gal];
+    let place = Rect::centred(row(100.0).centre(), 2.0 * PRESET_W, BUTTON_H);
+    let [all, some] = [full, tabs].map(|gal| format!("{gal:.0}"));
+    forms::joined(ui, place, [preset(full, &all), preset(tabs, &some)]);
+
+    let rule = area.y + 230.0;
     let ends = [pt(area.x + 12.0, rule), pt(area.right() - 12.0, rule)];
     ui.canvas.path(&ends, 1.5, Theme::RULE);
+
     let used = engine.fuel_used();
-    let (used_place, reset) = row(176.0, 62.0).split_left(area.w - 62.0);
-    amount(
-        ui,
-        used_place,
-        ("Fuel Used", &written(used)),
-        [-STEP_GAL, STEP_GAL].map(|by| {
-            let changed = used.unwrap_or(0.0) + by;
-            send(EngineCommand::FuelUsed(changed.max(0.0)))
-        }),
-        NumberFor::FuelUsed,
+    let shown = used.map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
+    let nudged = [-STEP_GAL, STEP_GAL]
+        .map(|by| send(EngineCommand::FuelUsed((used.unwrap_or(0.0) + by).max(0.0))));
+    let place = row(260.0);
+    let set = (NumberFor::FuelUsed, shown.as_str());
+    let [less, value, more] = amount(
+        place.w - RESET_W,
+        "Fuel Used",
+        set,
+        nudged,
         used.is_some_and(|gal| gal > 0.0),
     );
-    let look = ButtonLook::default();
-    let reset = Rect::new(reset.x + 2.0, reset.y, reset.w - 2.0, reset.h);
-    ui.button(reset, "Reset", look, send(EngineCommand::ResetUsed));
+    let reset = Part {
+        wide: RESET_W,
+        face: Face::Named("Reset"),
+        enabled: true,
+        act: send(EngineCommand::ResetUsed),
+    };
+    forms::joined(ui, place, [less, value, more, reset]);
 }
 
-/// An amount that is typed when it is pressed, between a button that takes some away and one
-/// that adds some.
-fn amount(
-    ui: &mut Ui<'_, '_, Act>,
-    place: Rect,
-    (name, gallons): (&str, &str),
+/// The part that fills in an amount to begin with, to be taken with ENTER.
+fn preset(gal: f64, shown: &str) -> Part<'_> {
+    let pad = Act::Enter(Entry::Number(NumberFor::FuelRemaining));
+    Part {
+        wide: PRESET_W,
+        face: Face::Figure(shown, "gal"),
+        enabled: true,
+        act: Act::All(vec![pad, Act::Fill(format!("{gal:.1}"))]),
+    }
+}
+
+/// The parts of a button `wide` for an amount that is typed when it is pressed, between one
+/// that takes some away and one that adds some.
+fn amount<'a>(
+    wide: f32,
+    name: &'a str,
+    (typed, gallons): (NumberFor, &'a str),
     [less, more]: [Act; 2],
-    typed: NumberFor,
     some: bool,
-) {
-    let look = ButtonLook::default().sized(PageCaps::TITLE);
-    let (minus, rest) = place.split_left(44.0);
-    let (middle, plus) = rest.split_left(rest.w - 44.0);
-    ui.button(minus, "-", look.enabled(some), less);
-    ui.button(plus, "+", look, more);
-    let middle = Rect::new(middle.x + 2.0, middle.y, middle.w - 4.0, middle.h);
-    let shown = format!("{gallons} gal");
-    let act = Act::Enter(Entry::Number(typed));
-    ui.setting(middle, name, &shown, look, act);
+) -> [Part<'a>; 3] {
+    let step = |face, enabled, act| Part {
+        wide: STEP_W,
+        face: Face::Named(face),
+        enabled,
+        act,
+    };
+    let value = Part {
+        wide: wide - 2.0 * STEP_W,
+        face: Face::Set(name, (gallons, "gal")),
+        enabled: true,
+        act: Act::Enter(Entry::Number(typed)),
+    };
+    [step("-", some, less), value, step("+", true, more)]
 }

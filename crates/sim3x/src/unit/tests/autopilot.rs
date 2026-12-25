@@ -107,7 +107,9 @@ fn the_window_is_reached_from_the_main_menu_and_looks_like_its_figure() {
     for (row, next) in [("AP", "HDG"), ("HDG", "IAS")] {
         let (from, to) = (at(&crew, row).y, at(&crew, next).y);
         let mut rules = crew.painted();
-        rules.retain(|mark| mark.shape == Shape::Stroke && mark.colour == Theme::RULE);
+        rules.retain(|mark| {
+            mark.shape == Shape::Stroke && mark.colour == sim_glass::Rgba8::rgb(171, 171, 171)
+        });
         rules.retain(|mark| {
             let [left, right] = [mark.at[0], mark.at[1]];
             let across = right.x - middle > 150.0 && middle - left.x > 150.0;
@@ -123,7 +125,7 @@ fn lit(crew: &Crew) -> Vec<&'static str> {
     let lit = names.filter(|name| {
         let place = at(crew, name);
         let under = Rect::new(place.x - 35.0, place.y, 70.0, 45.0);
-        let mut bars = crew.painted_in(under, Theme::GREEN);
+        let mut bars = crew.painted_in(under, Theme::LAMP[0]);
         bars.retain(|mark| mark.shape == Shape::Filled);
         !bars.is_empty()
     });

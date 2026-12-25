@@ -154,6 +154,12 @@ fn the_sign_between_two_words_has_an_arm_to_each_and_none_where_both_rings_do_th
     assert_eq!(knobs(&crew)[1], ["Move Selector"]);
     assert_eq!(arms(&crew), 2, "the sign of the other knob");
     crew.key(Key::Back);
+    // The maker's picture of the main menu, and the manual's of the setup.
+    for menu in [Popup::MainMenu, Popup::SetupMenu] {
+        crew.open(menu);
+        assert_eq!(knobs(&crew)[1], ["Scroll List"]);
+        crew.key(Key::Back);
+    }
     crew.hold(Key::Back);
     assert_eq!(knobs(&crew), [vec!["Heading", "Altitude"], vec!["Baro"]]);
     assert_eq!(arms(&crew), 3);

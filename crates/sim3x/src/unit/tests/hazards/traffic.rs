@@ -451,8 +451,7 @@ fn the_maps_menu_switches_the_traffic_and_the_terrain() {
     assert!(crew.flier.suite.settings.map.layers.terrain);
 }
 
-/// Pages 237 and 246, and 248 for the map. On p. 237 the vectors and the ring that pass
-/// beneath the letters stop short of them.
+/// Pages 237 and 246, and 248 for the map. The edge breaks the lines and rings beneath.
 #[test]
 fn the_letters_beside_traffic_have_an_edge_and_are_a_step_smaller_on_a_map() {
     let told = |crew: &Crew| {

@@ -62,7 +62,7 @@ const PRODUCTS: [Product; 7] = [
         altitude: None,
         // Turbulence, ice, low clouds and a gale on the ground.
         colours: &[
-            Rgba8::rgb(255, 150, 40),
+            Rgba8::rgb(248, 128, 0),
             Rgba8::rgb(40, 190, 190),
             Rgba8::rgb(236, 64, 236),
             Rgba8::rgb(222, 40, 84),

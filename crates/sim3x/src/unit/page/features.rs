@@ -1,6 +1,7 @@
 //! The pointer on the map, and what is known of the thing it points at.
 
 mod found;
+mod lit;
 mod strip;
 mod surface;
 
@@ -15,8 +16,10 @@ use super::super::act::{Act, MapAct};
 use super::super::detail::Shows;
 use super::super::forms;
 use super::super::pad::place::unnamed;
+use super::super::painter::SCREEN;
 use super::super::style::bold;
-use super::super::symbols::{self, Ground};
+use super::super::symbols::Ground;
+use super::chart_frame::{Pattern, patterned};
 use super::picking;
 
 use found::Feature;
@@ -63,13 +66,10 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjectio
     let place = |at: LatLon| map.project(at.lat_deg, at.lon_deg);
     let pointer = place(on);
     let ground = Shows::on(view, map).ground();
-    if let Some(feature) = feature {
-        light(ui.canvas, view, map, feature, ground);
-    }
     if let Some(from) = look.measured_from {
         measured(ui.canvas, [place(from), pointer], ground);
     }
-    arrow(ui, pointer);
+    let clear = lit::draw(ui.canvas, view, map, (feature, pointer));
     let (_, foot) = map.rect.split_bottom(strip::height(map.rect.w));
     let start = look.measured_from.or(here);
     strip::draw(ui, view, foot, (feature, features.len() > 1), (start, on));
@@ -81,7 +81,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjectio
     // Zooming can leave the pointer beside the map.
     let shown = feature.filter(|_| map.rect.contains(pointer));
     if let Some(feature) = shown {
-        balloon(ui, map.rect, pointer, &feature.lines());
+        balloon(ui, map.rect, (pointer, clear), &feature.lines());
     }
 }
 
@@ -124,46 +124,10 @@ fn chosen(view: &View<'_>, count: usize) -> usize {
     usize::try_from(view.state.map.feature.rem_euclid(count)).unwrap_or(0)
 }
 
-/// Sets a feature off from what lies round it.
-fn light(
-    c: &mut Canvas<'_>,
-    view: &View<'_>,
-    map: &MapProjection,
-    feature: &Feature<'_>,
-    ground: Ground,
-) {
-    let place = |at: LatLon| map.project(at.lat_deg, at.lon_deg);
-    match feature {
-        Feature::Airway(leg) => {
-            let ends = leg.ends.each_ref().map(|end| place(end.at));
-            symbols::line(c, ends, 3.0, ground.ink());
-        }
-        Feature::Sky(part) if part.area.is_some() => {
-            if let Some(area) = part.area {
-                super::layers::chosen_advisory(c, map, area);
-            }
-        }
-        Feature::Point(point) => {
-            let at = place(point.at);
-            c.disc(at, 18.0, Theme::BLACK);
-            c.disc(at, 16.5, Theme::WHITE);
-            symbols::known(c, view.db, (at, 11.0), point, Ground::Coloured);
-        }
-        // It stands on a white ground where the traffic is drawn.
-        Feature::Traffic(_) => {}
-        _ => {
-            if let Some(at) = feature.at() {
-                c.ring(place(at), 16.5, 5.0, Theme::BLACK);
-                c.ring(place(at), 16.5, 2.6, Theme::WHITE);
-            }
-        }
-    }
-}
-
-/// The dotted line between the two points a distance is measured between.
+/// The dashed line between the two points a distance is measured between.
 fn measured(c: &mut Canvas<'_>, ends: [Point; 2], ground: Ground) {
-    c.path(&ends, 3.4, ground.edge());
-    super::chart_frame::dotted(c, &ends, 2.4, ground.ink());
+    c.path(&ends, 4.0, ground.edge());
+    patterned(c, SCREEN, &ends, Pattern::MEASURED, 2.0, ground.ink());
 }
 
 /// The button that measures from the place of the pointer.
@@ -183,45 +147,39 @@ fn reference(ui: &mut Ui<'_, '_, Act>, button: Rect, on: LatLon) {
     ui.hit(button, Act::Map(MapAct::Reference(on)));
 }
 
-/// The white box with what is known of the feature, clear of the pointer.
-fn balloon(ui: &mut Ui<'_, '_, Act>, rect: Rect, pointer: Point, lines: &[String]) {
-    const LINE: f32 = 19.0;
+/// The white box with what is known of the feature, `clear` pixels over the pointer.
+fn balloon(ui: &mut Ui<'_, '_, Act>, rect: Rect, (pointer, clear): (Point, f32), lines: &[String]) {
+    /// From one line to the next, and what the first and the last have besides.
+    const LINE: f32 = 20.0;
+    const ROUND: f32 = 1.0;
+    /// Left and right of the longest line.
+    const ASIDE: f32 = 5.5;
+    /// The longest line, and what the keys of the map take at its side.
+    const LONGEST: f32 = 275.0;
+    const KEYS: f32 = 52.0;
     let style = bold(PageCaps::LABEL, Theme::BLACK);
-    let widest = (rect.w * 0.55).min(320.0);
+    let longest = LONGEST.min(rect.w - 2.0 * (KEYS + ASIDE));
     let mut text = Vec::new();
     for line in lines {
-        text.extend(forms::wrapped(ui, style, widest, line));
+        text.extend(forms::wrapped(ui, style, longest, line));
     }
     text.truncate(8);
     let widths = text.iter().map(|line| ui.canvas.width(style, line));
-    let wide = widths.fold(60.0, f32::max).min(widest) + 18.0;
-    let tall = text.len() as f32 * LINE + 8.0;
-    let x = (pointer.x - wide / 2.0).clamp(rect.x + 52.0, rect.right() - wide - 52.0);
-    let above = pointer.y - tall - 26.0;
+    let wide = widths.fold(0.0, f32::max).min(longest) + 2.0 * ASIDE;
+    let tall = text.len() as f32 * LINE + 2.0 * ROUND;
+    let x = (pointer.x - wide / 2.0).clamp(rect.x + KEYS, rect.right() - wide - KEYS);
+    let above = pointer.y - tall - clear;
     let y = if above > rect.y + 4.0 {
         above
     } else {
-        pointer.y + 30.0
+        pointer.y + clear
     };
     let plate = Rect::new(x, y, wide, tall);
     ui.canvas.fill(plate, Theme::WHITE);
-    ui.canvas.frame(plate, 1.5, Theme::BLACK);
+    ui.canvas.frame(plate, 1.0, Theme::BLACK);
     for (index, line) in text.iter().enumerate() {
-        let at = pt(
-            plate.centre().x,
-            plate.y + 4.0 + (index as f32 + 0.5) * LINE,
-        );
-        ui.canvas.text_fitted(at, style, widest, line);
+        let down = ROUND + (index as f32 + 0.5) * LINE;
+        let at = pt(plate.centre().x, plate.y + down);
+        ui.canvas.text_fitted(at, style, longest, line);
     }
-}
-
-fn arrow(ui: &mut Ui<'_, '_, Act>, tip: Point) {
-    let shape = [
-        tip,
-        pt(tip.x + 5.0, tip.y + 17.0),
-        pt(tip.x + 9.0, tip.y + 10.0),
-        pt(tip.x + 17.0, tip.y + 9.0),
-    ];
-    ui.canvas
-        .edged_polygon(&shape, Theme::WHITE, 1.5, Theme::BLACK);
 }

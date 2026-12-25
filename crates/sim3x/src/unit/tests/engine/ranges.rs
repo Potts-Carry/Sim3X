@@ -37,7 +37,7 @@ fn each_range_has_its_colour() {
     crew.pass(0.3);
     let bars: [Bar; 4] = [
         (
-            383.5,
+            380.5,
             [0.0, 120.0],
             &[
                 (17.0, Theme::RED),
@@ -49,7 +49,7 @@ fn each_range_has_its_colour() {
             ],
         ),
         (
-            435.5,
+            432.5,
             [75.0, 250.0],
             &[
                 (102.0, Theme::GREEN),
@@ -58,7 +58,7 @@ fn each_range_has_its_colour() {
             ],
         ),
         (
-            487.5,
+            484.5,
             [100.0, 500.0],
             &[
                 (205.0, Theme::GREEN),
@@ -69,7 +69,7 @@ fn each_range_has_its_colour() {
             ],
         ),
         (
-            648.5,
+            645.5,
             [20.0, 33.0],
             &[
                 (24.2, Theme::RED),
@@ -95,7 +95,7 @@ fn each_range_has_its_colour() {
         (2_950.0, Theme::RED),
     ] {
         let angle = (-145.0 + 243.0 * rpm / 3_000.0_f32).to_radians();
-        let middle = pt(81.0, 60.0 + 234.5);
+        let middle = pt(81.0, 60.0 + 231.0);
         // The bands are nine pixels wide within the ring, whose radius is 69.5.
         let at = polar(middle, 63.5, angle);
         assert_eq!(seen(&crew, at), Some(colour), "{rpm}");

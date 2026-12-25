@@ -1,6 +1,6 @@
 //! The lines that show on the map what the synthetic view shows of the ground.
 
-use sim_glass::{MapContent, MapProjection};
+use sim_glass::{MapContent, MapProjection, Point, Theme};
 
 use super::super::album::set_map;
 use super::super::crew::Crew;
@@ -15,15 +15,20 @@ use sim3x_avionics::suite::settings::MapOrientation;
 /// The place of the tab with the switch.
 const MISC: usize = 8;
 
-/// The true directions the thin white dashes from the aircraft run in, from left to right.
+/// The true directions the white dashes from the aircraft run in, from left to right. Each
+/// is 6.5 pixels long and starts 8.7 after the one before, as in the figure of page 262.
 fn drawn(crew: &Crew, map: &MapProjection) -> Vec<f64> {
     let from = on_screen(map, crew.flier.suite.sensed.gps.unwrap().at);
     let ink = Ink::of(crew.frame());
     let mut found: Vec<f64> = Vec::new();
-    for line in ink.lines.iter().filter(|line| line.width == 1.8) {
-        let [a, b] = [line.points[0], line.points[1]];
+    let white = ink.lines_of(Theme::WHITE).filter(|line| line.width == 2.0);
+    let dashes: Vec<[Point; 2]> = white.map(|line| [line.points[0], line.points[1]]).collect();
+    for (dash, [a, b]) in dashes.iter().enumerate() {
         // The first dash of each line starts at the aircraft.
-        if (a.x - from.x).hypot(a.y - from.y) < 1.0 {
+        if (a.x - from.x).hypot(a.y - from.y) < 1.5 {
+            let next = dashes[dash + 1][0];
+            let step = (next.x - a.x).hypot(next.y - a.y);
+            assert!((step - 8.7).abs() < 0.05, "{step}");
             let on_screen = f64::from((b.x - a.x).atan2(a.y - b.y)).to_degrees();
             found.push(on_screen + map.up_true_deg);
         }

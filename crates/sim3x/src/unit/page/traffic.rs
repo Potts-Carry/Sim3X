@@ -19,9 +19,9 @@ use super::super::style::bold;
 use super::alerting::{ALERTS, choice, switch};
 use super::chart_frame::zoom_buttons;
 
-pub(crate) use on_map::{draw as on_map, is_drawn, status};
+pub(crate) use on_map::{draw as on_map, is_drawn, status, status_in_corner};
 pub(crate) use scope::Scope;
-pub(super) use scope::dashed_ring;
+pub(super) use scope::{dashed_ring, nose};
 
 /// Beyond the rings.
 const OUTSIDE: Rgba8 = Rgba8::rgb(26, 26, 28);
@@ -55,6 +55,7 @@ pub(super) fn draw(p: &mut Painter<'_>, view: &View<'_>, area: Rect) -> Result<(
     let chosen = look.chosen.as_deref();
     let chosen = chosen.filter(|ident| heard.any(|track| track.traffic.ident == **ident));
     let shown = Scope {
+        ringed: true,
         centre,
         radius,
         rings_nm: &look.rings_nm(),

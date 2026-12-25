@@ -1,6 +1,6 @@
 //! What the compass says of the navigator that steers.
 
-use sim_glass::{Rgba8, Theme};
+use sim_glass::{Rect, Rgba8, Theme, pt};
 
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{NavCommand, RadioCommand, TunerId};
@@ -11,6 +11,7 @@ use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanSource};
 use sim3x_avionics::suite::nav::{BearingSource, NavSource};
 
 use super::super::album::instruments::approaching;
+use super::super::ink::Ink;
 use super::{Crew, card, follow_localizer, full, layout};
 use crate::unit::act::{Act, Entry, Popup};
 use crate::unit::planning::Worked;
@@ -126,8 +127,20 @@ fn a_glidepath_nobody_vouches_for_is_gone_past_the_final_fix() {
     assert_eq!(told(&crew).0, Some(("LOI", Theme::YELLOW)));
 }
 
+/// The word on the button within the frame `name` of the options, and its colour.
+fn source(crew: &Crew, name: &str) -> (String, Rgba8) {
+    let ink = Ink::of(crew.frame());
+    let frame = ink.words.iter().find(|word| word.text == name).unwrap().at;
+    let button = Rect::centred(pt(frame.x, frame.y + 52.0), 130.0, 60.0);
+    // The window lies over the instruments: its word is the uppermost.
+    let word = ink.words_in(button).last().unwrap();
+    (word.text.clone(), word.colour)
+}
+
+/// Page 13: the button turns from one source to the next, and that of the plan beside it is
+/// the one of the page of the plan.
 #[test]
-fn the_source_of_the_needle_is_any_of_the_four() {
+fn the_sources_of_the_needle_and_of_the_plan_are_chosen_in_the_options() {
     let mut crew = full();
     let gps = NavSource::Gps;
     let table = [
@@ -148,6 +161,13 @@ fn the_source_of_the_needle_is_any_of_the_four() {
         );
         crew.unit.state.popups.clear();
     }
+    crew.open(Popup::PfdOptions);
+    let external = ("External".to_owned(), Theme::WHITE);
+    assert_eq!(source(&crew, "FPL Source"), external);
+    let internal = PlanCommand::Source(PlanSource::Internal);
+    crew.tap(&Act::Send(Command::Plan(internal)));
+    assert_eq!(crew.flier.suite.fms.source, PlanSource::Internal);
+    assert_eq!(source(&crew, "FPL Source").0, "Internal");
 }
 
 #[test]

@@ -11,7 +11,7 @@ use super::super::super::View;
 use super::super::super::painter::Painter;
 use super::super::super::state::look_ahead_s;
 use super::super::{features, scale_nm};
-use super::symbol::{self, IN_SCENE, Mark, SIZE, Vector};
+use super::symbol::{self, IN_SCENE, Mark, Vector};
 
 /// The symbols, their labels and their names can be told apart up to these ranges,
 /// nautical miles.
@@ -75,13 +75,13 @@ pub(crate) fn draw(
         };
         let mark = Mark {
             track,
-            size: SIZE,
+            back: false,
             turned_rad: track.traffic.track_deg.map(|deg| map.screen_angle(deg)),
             vector,
             label,
             ident: !chosen && setup.idents.at(range_nm, idents),
             chosen,
-            off_scale: false,
+            off_scale: None,
             small: true,
         };
         symbol::draw(c, *place, &mark);
@@ -182,4 +182,12 @@ fn dish(c: &mut Canvas<'_>, at: Point, ink: Rgba8) {
         2.0,
         ink,
     );
+}
+
+/// Inset maps have their range controls on the opposite side.
+pub(crate) fn status_in_corner(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
+    if is_drawn(suite, scale_nm(map)) {
+        let at = pt(map.rect.right() - 27.0, map.rect.y + 3.5);
+        service(c, [at, pt(at.x, at.y + SIGN_PX + 1.0)], suite);
+    }
 }

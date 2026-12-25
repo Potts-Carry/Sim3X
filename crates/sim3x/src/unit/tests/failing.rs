@@ -78,10 +78,10 @@ fn a_page_that_cannot_be_drawn_is_crossed_out_and_the_rest_goes_on() {
     crew.unit.state.page = Page::Waypoint;
     let frame = next(&mut crew);
     let refused = crew.unit.refused().unwrap();
-    assert!(crossed(&frame, body), "{refused}");
+    assert!(crossed(&frame, body.inset(12.6)), "{refused}");
     let ink = Ink::of(&frame);
     assert!(!ink.words.is_empty(), "the instruments go on");
-    assert!(!crossed(&frame, SCREEN));
+    assert!(!crossed(&frame, SCREEN.inset(12.6)));
     let in_page = |hit: &HitRegion<Act>| body.contains(hit.rect.centre());
     let pressed = crew.unit.hits.iter().any(in_page);
     assert!(!pressed, "nothing unseen can be pressed");
@@ -92,7 +92,7 @@ fn a_page_that_cannot_be_drawn_is_crossed_out_and_the_rest_goes_on() {
 fn a_display_that_is_out_of_order_takes_only_its_keys() {
     let mut crew = Crew::aboard();
     let frame = crew.unit.out_of_order().unwrap();
-    assert!(crossed(&frame, SCREEN));
+    assert!(crossed(&frame, SCREEN.inset(12.6)));
     let Crew {
         unit, flier, now, ..
     } = &mut crew;
@@ -109,7 +109,7 @@ fn a_display_that_is_out_of_order_takes_only_its_keys() {
     unit.handle(&nearest, &flier.suite, &flier.world, *now);
     assert!(matches!(unit.state.page, Page::Nearest(_)), "a way out");
     let frame = next(&mut crew);
-    assert!(!crossed(&frame, SCREEN));
+    assert!(!crossed(&frame, SCREEN.inset(12.6)));
     let Crew {
         unit, flier, now, ..
     } = &mut crew;

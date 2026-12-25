@@ -1,11 +1,12 @@
-//! The signs in the titles of the tools and of the setup.
+//! The signs of the pages that the main menu leads to: in their titles and on its buttons.
 
 use std::f32::consts::TAU;
 
 use sim_glass::{Canvas, Point, Rgba8, Theme};
 
-use super::setup;
+use super::super::act::Setup;
 use super::spot::Spot;
+use super::{menu, setup};
 
 const BRASS: Rgba8 = Rgba8::rgb(226, 162, 44);
 const POST: Rgba8 = Rgba8::rgb(168, 122, 102);
@@ -17,7 +18,7 @@ const LAND: Rgba8 = Rgba8::rgb(128, 182, 112);
 const DISCS: [Rgba8; 2] = [Rgba8::rgb(52, 176, 218), Rgba8::rgb(108, 106, 188)];
 const TOP_DISC: Rgba8 = Rgba8::rgb(0, 128, 170);
 
-/// What stands before the title of a tool.
+/// What stands before the title of a page and on the button that leads to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Sign {
     /// A pair of scales.
@@ -28,36 +29,124 @@ pub(crate) enum Sign {
     Track,
     /// A stack of discs.
     Discs,
-    /// A compass rose with a wrench.
-    Compass,
-    /// The radio link to the crew's devices with a wrench.
-    Link,
+    /// A list of three rows.
+    List,
+    /// Callipers and a wheel with teeth.
+    Callipers,
+    Toolbox,
+    /// A radio by its number.
+    Com(u8),
+    /// A navigation receiver by its number.
+    Nav(u8),
+    Headset,
+    /// The sweep of a radar.
+    Sweep,
+    /// The autopilot's letters.
+    Autopilot,
+    /// The navigator in the panel.
+    Navigator,
+    /// A pad with waypoints.
+    Plans,
+    /// A flight from the side.
+    Profile,
+    Watch,
+    Flag,
+    /// A list with its ticks.
+    Checks,
+    /// A mast that sends.
+    Tower,
+    Warning,
+    Envelope,
+    /// The crew alerts.
+    Lamps,
+    /// A cloth on a screen.
+    Cloth,
+    /// A wrench before what a page of the setup is about.
+    Setup(Setup),
 }
 
+/// Height of a sign before a title, pixels.
+const BEFORE_TITLE: f32 = 30.0;
+
 impl Sign {
-    /// Its width, pixels.
+    /// Its width before a title and how much larger or smaller than drawn it is there, and
+    /// the same of it on a button.
+    const fn look(self) -> [[f32; 2]; 2] {
+        // These are drawn as they stand before a title, the others as on a button.
+        let [wide, high] = match self {
+            Self::Scales => return [[40.0, 1.0], [71.0, 1.78]],
+            Self::Book => return [[36.0, 1.0], [67.0, 1.86]],
+            Self::Track => return [[30.0, 1.0], [67.0, 2.2]],
+            Self::Discs => return [[28.0, 1.0], [56.0, 2.0]],
+            Self::List => return [[41.0, 1.0], [70.0, 1.7]],
+            Self::Setup(page) => setup::size(page),
+            Self::Callipers => [69.0, 58.0],
+            Self::Toolbox => [63.0, 47.0],
+            Self::Com(_) | Self::Nav(_) => [49.0, 49.0],
+            Self::Headset => [54.0, 54.0],
+            Self::Sweep => [87.0, 50.0],
+            Self::Autopilot => [74.0, 35.0],
+            Self::Navigator => [68.0, 42.0],
+            Self::Plans => [44.0, 46.0],
+            Self::Profile => [77.0, 38.0],
+            Self::Watch => [48.0, 50.0],
+            Self::Flag => [65.0, 65.0],
+            Self::Checks => [36.0, 48.0],
+            Self::Tower => [41.0, 70.0],
+            Self::Warning => [64.0, 55.0],
+            Self::Envelope => [56.0, 36.0],
+            Self::Lamps => [52.0, 41.0],
+            Self::Cloth => [66.0, 44.0],
+        };
+        let share = BEFORE_TITLE / high;
+        [[wide * share, share], [wide, 1.0]]
+    }
+
+    /// Its width before a title, pixels.
     pub(crate) const fn wide(self) -> f32 {
-        match self {
-            Self::Scales => 40.0,
-            Self::Book => 36.0,
-            Self::Track => 30.0,
-            Self::Discs => 28.0,
-            Self::Compass => 40.0,
-            Self::Link => 38.0,
-        }
+        let [[wide, _], _] = self.look();
+        wide
     }
 }
 
-/// Draws `sign` round `at`.
+/// Draws `sign` round `at` as it stands before a title.
 pub(crate) fn sign(c: &mut Canvas<'_>, at: Point, sign: Sign) {
-    let spot = Spot { at, scale: 1.0 };
+    let [[_, scale], _] = sign.look();
+    draw(c, Spot { at, scale }, sign);
+}
+
+/// Draws `sign` round `at` as it stands on a button.
+pub(crate) fn picture(c: &mut Canvas<'_>, at: Point, sign: Sign) {
+    let [_, [_, scale]] = sign.look();
+    draw(c, Spot { at, scale }, sign);
+}
+
+fn draw(c: &mut Canvas<'_>, spot: Spot, sign: Sign) {
     match sign {
         Sign::Scales => scales(c, spot),
         Sign::Book => book(c, spot),
         Sign::Track => earth(c, spot),
         Sign::Discs => discs(c, spot),
-        Sign::Compass => setup::compass(c, spot),
-        Sign::Link => setup::link(c, spot),
+        Sign::List => menu::list(c, spot),
+        Sign::Callipers => menu::callipers(c, spot),
+        Sign::Toolbox => menu::toolbox(c, spot),
+        Sign::Com(number) => menu::com(c, spot, number),
+        Sign::Nav(number) => menu::nav(c, spot, number),
+        Sign::Headset => menu::headset(c, spot),
+        Sign::Sweep => menu::sweep(c, spot),
+        Sign::Autopilot => menu::letters(c, spot, [0.0, 0.0]),
+        Sign::Navigator => menu::navigator(c, spot),
+        Sign::Plans => menu::plans(c, spot),
+        Sign::Profile => menu::profile(c, spot),
+        Sign::Watch => menu::watch(c, spot),
+        Sign::Flag => menu::flag(c, spot),
+        Sign::Checks => menu::checks(c, spot),
+        Sign::Tower => menu::tower(c, spot),
+        Sign::Warning => menu::warning(c, spot),
+        Sign::Envelope => menu::envelope(c, spot),
+        Sign::Lamps => menu::lamps(c, spot),
+        Sign::Cloth => menu::cloth(c, spot),
+        Sign::Setup(page) => setup::draw(c, spot, page),
     }
 }
 

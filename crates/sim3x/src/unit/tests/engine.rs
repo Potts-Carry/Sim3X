@@ -5,7 +5,7 @@ mod pointers;
 mod ranges;
 mod shapes;
 
-use sim_glass::{Rect, Theme};
+use sim_glass::{Lost, Rect, Theme};
 
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::sensed::{EngineSensors, Sensed};
@@ -18,7 +18,6 @@ use super::painted::{Mark, Shape};
 use super::setup::choose;
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, KeyCap, NumberFor, Page, Popup, Setup, Tabs, Tool};
-use crate::unit::eis::FAILED;
 use crate::unit::fields::value;
 
 fn on_page(tab: usize) -> Crew {
@@ -73,18 +72,33 @@ fn the_fuel_is_set_by_the_gallon_and_typed() {
 #[test]
 fn counts_that_miss_what_was_burnt_have_dashes_until_the_crew_sets_them() {
     let mut crew = on_page(1);
-    assert_eq!(crew.lettered("___ gal"), 0);
+    let missing = |crew: &Crew| {
+        let words = crew.words("___");
+        crew.unit
+            .hits
+            .iter()
+            .filter(|hit| {
+                matches!(
+                    hit.action,
+                    Act::Enter(Entry::Number(
+                        NumberFor::FuelRemaining | NumberFor::FuelUsed
+                    ))
+                ) && words.iter().any(|word| hit.rect.contains(word.middle()))
+            })
+            .count()
+    };
+    assert_eq!(missing(&crew), 0);
     assert!(crew.flier.failures.switch("probe-fuel-flow", true));
     crew.pass(3.0);
-    assert_eq!(crew.lettered("___ gal"), 2, "remaining and used");
+    assert_eq!(missing(&crew), 2, "remaining and used");
     assert!(crew.flier.failures.switch("probe-fuel-flow", false));
     crew.pass(3.0);
-    assert_eq!(crew.lettered("___ gal"), 2);
+    assert_eq!(missing(&crew), 2);
     crew.tap(&Act::Enter(Entry::Number(NumberFor::FuelRemaining)));
     crew.enter("30");
-    assert_eq!(crew.lettered("___ gal"), 1);
+    assert_eq!(missing(&crew), 1);
     crew.tap(&Act::Send(Command::Engine(EngineCommand::ResetUsed)));
-    assert_eq!(crew.lettered("___ gal"), 0);
+    assert_eq!(missing(&crew), 0);
 }
 
 #[test]
@@ -117,7 +131,9 @@ fn a_preset_amount_of_fuel_is_taken_with_enter() {
 /// The plates that hide what lost its sensor.
 fn lost(crew: &Crew) -> Vec<Mark> {
     let marks = crew.painted().into_iter();
-    marks.filter(|mark| mark.colour == FAILED).collect()
+    marks
+        .filter(|mark| mark.colour == Lost::GAUGE.over(Theme::BLACK))
+        .collect()
 }
 
 #[test]
@@ -237,6 +253,11 @@ fn the_flow_is_calibrated_from_the_menu_by_percent() {
     crew.enter("10");
     assert!((flow(&crew) / before - 1.1).abs() < 0.02);
     assert!(crew.lettered("+10.0%") > 0);
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FlowAdjustment)));
+    crew.enter("0");
+    assert_eq!((crew.lettered("0.0%"), crew.lettered("+0.0%")), (1, 0));
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FlowAdjustment)));
+    crew.enter("10");
     // More than the sensor can be wrong by is refused, and says what is not.
     crew.tap(&Act::Enter(Entry::Number(NumberFor::FlowAdjustment)));
     crew.enter("300");

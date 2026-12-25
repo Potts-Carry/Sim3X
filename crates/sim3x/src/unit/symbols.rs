@@ -1,6 +1,8 @@
 //! Map symbols.
 
+mod answers;
 mod chart;
+mod menu;
 mod pages;
 mod setup;
 mod spot;
@@ -9,11 +11,12 @@ mod tools;
 
 use sim_glass::{Canvas, Point, Rgba8, Text, Theme, polar, pt};
 
+pub(crate) use answers::answer;
 pub(crate) use chart::{Ground, airport, known, navaid, place};
-pub(crate) use pages::{map_setup, page};
+pub(crate) use pages::page;
 pub(crate) use spot::Spot;
 pub(crate) use tabs::tab;
-pub(crate) use tools::{Sign, sign};
+pub(crate) use tools::{Sign, picture, sign};
 
 /// How wide the edge is that sets what is flown by off from the ground, on a map as in the
 /// view ahead, pixels: the route, the gates and the flight path marker have to stand out from

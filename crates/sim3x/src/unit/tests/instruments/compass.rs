@@ -316,13 +316,9 @@ fn the_course_of_a_receiver_shows_before_it_is_followed() {
 fn the_source_of_the_needle_is_chosen_in_the_options() {
     let mut crew = full();
     crew.open(Popup::PfdOptions);
-    assert!(crew.lettered("CDI Source") > 0);
-    let source = Command::Nav(NavCommand::Source(NavSource::Vloc(1)));
-    crew.tap_on(|act| match act {
-        Act::Open(Popup::Choices(choices)) => choices.title == "CDI Source",
-        _ => false,
-    });
-    crew.tap_on(|act| sends(act, &source));
+    let next = Act::Send(Command::Nav(NavCommand::NextSource));
+    crew.tap(&next);
+    crew.tap(&next);
     assert_eq!(crew.flier.suite.nav.source, NavSource::Vloc(1));
 }
 

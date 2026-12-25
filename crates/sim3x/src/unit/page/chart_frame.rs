@@ -18,10 +18,11 @@ use super::super::forms::rimmed_measured;
 use super::super::state::{BAR_PX, MapLook, nearest_range, north_is_set};
 use super::super::style::bold;
 use super::super::symbols::Ground;
+use super::traffic;
 
 pub(crate) use arc::compass_arc;
-pub(crate) use keys::{frame as frame_keys, zoom_buttons};
-pub(crate) use strokes::{Pattern, blocks, dashed, dotted, patterned, toothed};
+pub(crate) use keys::{INSET_KEYS_W, frame as frame_keys, inset_keys, zoom_buttons};
+pub(crate) use strokes::{Pattern, blocks, dashed, dotted, patterned, toothed, visible_length};
 
 /// How far down the map the aircraft stands when the way ahead is up, as a part of its
 /// height.
@@ -177,6 +178,16 @@ pub(crate) fn cross_failed(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect
     if view.state.host.lacks_page() {
         super::layers::crossed_map(ui.canvas, rect);
     }
+}
+
+/// What stands round the small map of a window, beside its keys.
+pub(crate) fn inset_chrome(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection) {
+    let ground = Shows::on(view, map).ground();
+    if is_turned(map) {
+        north_arrow(ui, map, ground);
+    }
+    scale(ui, map, ground, 6.0);
+    traffic::status_in_corner(ui.canvas, view.suite, map);
 }
 
 /// Whether north is not up.

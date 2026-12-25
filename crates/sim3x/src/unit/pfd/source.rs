@@ -13,7 +13,7 @@ use super::super::style::outside;
 use super::Scene;
 
 /// Colour of the needle of `suite`'s source, and of all that belongs to it.
-pub(super) fn colour(suite: &Suite) -> Rgba8 {
+pub(in crate::unit) fn colour(suite: &Suite) -> Rgba8 {
     if suite.nav.source == NavSource::Gps {
         Theme::MAGENTA
     } else {
@@ -51,7 +51,7 @@ pub(super) fn course_button(suite: &Suite) -> (&'static str, Act) {
 }
 
 /// What the needle follows is called.
-fn name(suite: &Suite) -> String {
+pub(crate) fn name(suite: &Suite) -> String {
     match suite.nav.source {
         NavSource::Gps => "GPS".to_owned(),
         NavSource::Vloc(receiver) => suite.receiver_name(receiver),

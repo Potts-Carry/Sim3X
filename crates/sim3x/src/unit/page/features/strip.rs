@@ -9,7 +9,7 @@ use super::super::super::act::{Act, MapAct, PointFor, Popup};
 use super::super::super::forms;
 use super::super::super::popup::mark_here;
 use super::super::super::position;
-use super::super::super::style::{bold, compass, distance, plain};
+use super::super::super::style::{bold, compass, distance, plain, signed};
 use super::found::Feature;
 
 /// A map this wide has room for the way there between the two boxes; on others it stands
@@ -171,7 +171,13 @@ fn way(
 fn whereabouts(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, button: Rect, on: LatLon) {
     ui.button_body(button, ButtonLook::default());
     let lines = position::written(on, view.suite.settings.position);
-    let row = bold(PageCaps::ROW, Theme::CYAN);
+    // The guide has it white where it is one end of a measured distance.
+    let colour = if view.state.map.measuring {
+        Theme::WHITE
+    } else {
+        Theme::CYAN
+    };
+    let row = bold(PageCaps::ROW, colour);
     let widest = |ui: &mut Ui<'_, '_, Act>, style| {
         let widths = lines.iter().map(|line| ui.canvas.width(style, line));
         widths.fold(0.0, f32::max)
@@ -184,7 +190,7 @@ fn whereabouts(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, button: Rect, on: LatL
         .into_iter()
         .skip(largest)
         .find(|style| widest(ui, *style) <= button.w - 20.0);
-    let style = fits.unwrap_or_else(|| plain(PageCaps::LABEL, Theme::CYAN));
+    let style = fits.unwrap_or_else(|| plain(PageCaps::LABEL, colour));
     let x = button.centre().x;
     let is_low = button.h <= NAME[0];
     let (middle, apart, under) = if is_low {
@@ -194,7 +200,7 @@ fn whereabouts(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, button: Rect, on: LatL
     };
     position::letter(ui.canvas, pt(x, button.y + middle), style, apart, &lines);
     let elevation = view.db.terrain_ft(on);
-    let height = elevation.map_or_else(|| "___".to_owned(), |ft| format!("{ft:.0}"));
+    let height = elevation.map_or_else(|| "___".to_owned(), |ft| signed(format!("{ft:.0}")));
     let after = ui.canvas.width(row, " MSL") / 2.0;
     let figure = ui.canvas.width(row, &height) / 2.0 + 4.0;
     let at = pt(x - after + figure, button.y + under);

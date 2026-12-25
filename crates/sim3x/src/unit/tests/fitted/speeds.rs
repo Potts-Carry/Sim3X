@@ -85,11 +85,7 @@ fn the_tape_the_flags_and_the_bug_are_in_the_unit_of_the_aircraft() {
 #[test]
 fn a_round_gauge_has_a_scale_for_each_unit() {
     let middle = layout().centre;
-    let place = Rect::centred(
-        sim_glass::pt(middle.x - 300.0, middle.y - 28.0),
-        230.0,
-        230.0,
-    );
+    let place = Rect::centred(sim_glass::pt(middle.x - 387.0, middle.y), 230.0, 230.0);
     let ends = [
         (SpeedUnit::Knots, [40.0, 180.0]),
         (SpeedUnit::MilesPerHour, [40.0, 180.0]),

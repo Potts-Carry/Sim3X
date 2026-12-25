@@ -196,7 +196,6 @@ fn over(
         ui.clip(map.rect, |ui| {
             let c = &mut *ui.canvas;
             layers::flown::proximity(c, view, map);
-            layers::rings(c, suite, map);
             // A plan that is being changed is drawn as it will be.
             if view.state.draft.is_none() {
                 layers::plan(c, view, map, room);
@@ -208,6 +207,7 @@ fn over(
 
 /// The traffic, and the aircraft itself over it.
 fn moving(p: &mut Painter<'_>, view: &View<'_>, map: &MapProjection) -> Result<(), GlassError> {
+    p.scene(|ui| ui.clip(map.rect, |ui| layers::rings(ui.canvas, view.suite, map)))?;
     traffic::on_map(p, view, map)?;
     p.scene(|ui| ui.clip(map.rect, |ui| layers::ownship(ui.canvas, view.suite, map)))
 }

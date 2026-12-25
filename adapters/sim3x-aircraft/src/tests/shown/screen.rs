@@ -247,5 +247,8 @@ pub(crate) const ALL: Rect = Rect::new(0.0, 0.0, 1_280.0, 768.0);
 /// The page, right of the flight display, without the bars above and beneath it.
 #[allow(dead_code)]
 pub(crate) const PAGE: Rect = Rect::new(720.0, 60.0, 560.0, 650.0);
+/// Strokes of a finger that bring the last of the tabs in sight.
+#[allow(dead_code)] // Not every adapter turns to a tab.
+const TAB_STROKES: usize = 5;
 /// The column of tabs at the right of a page.
 pub(crate) const TABS: Rect = Rect::new(1_200.0, 60.0, 80.0, 650.0);

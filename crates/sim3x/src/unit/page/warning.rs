@@ -1,10 +1,9 @@
 //! The window that comes up when terrain or traffic threatens.
 
-use sim_glass::{GlassError, MapProjection, PageCaps, Point, Rect, Theme, Ui};
+use sim_glass::{GlassError, PageCaps, Point, Rect, Theme, Ui, polar, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{AlertCommand, Command};
-use sim3x_avionics::earth::METRES_PER_NM;
 use sim3x_avionics::suite::alerts::AlertLevel;
 use sim3x_avionics::suite::hazards::{HazardAlert, Threat};
 
@@ -15,14 +14,27 @@ use super::super::style::bold;
 use super::chart_frame::{self, Framing};
 use super::{layers, terrain, traffic};
 
-/// Edge of the window.
-const SIDE: f32 = 178.0;
-/// What half of the terrain window spans, nautical miles.
-const TERRAIN_NM: f64 = 3.0;
-/// The middle of it lies this far ahead of the aircraft, nautical miles.
-const AHEAD_NM: f64 = 1.3;
-/// The farthest and nearest the outer ring of the traffic window stands, nautical miles.
-const TRAFFIC_NM: [f64; 2] = [2.0, 6.0];
+/// Size of the window, and how far it stands from the left side and the foot of the page.
+const SIZE: [f32; 2] = [155.0, 177.0];
+const APART: f32 = 1.0;
+/// Room for the title at the top, and how far down its letters stand.
+const HEAD: f32 = 24.0;
+const TITLE_DOWN: f32 = 14.0;
+/// Width of the line round the window, and how round its corners are.
+const EDGE: f32 = 2.5;
+const CORNER: f32 = 4.5;
+/// What a mile takes in the terrain window, pixels.
+const TERRAIN_MILE: f32 = 20.0;
+/// How far beneath the middle of it the aircraft stands, pixels.
+const AHEAD: f32 = 39.0;
+/// What a mile may take in the traffic window, pixels: the first at which every alert is in
+/// sight with its altitude.
+const TRAFFIC_MILE: [f32; 4] = [30.0, 20.0, 15.0, 12.0];
+/// What an alert needs of the window on each side, and above and beneath it, pixels.
+const ALERT: [f32; 2] = [14.0, 31.0];
+/// How far from the aircraft what is farther still stands, pixels, and what that is,
+/// nautical miles.
+const FARTHEST: (f32, f64) = (44.0, 6.0);
 /// The traffic window stays away at a ground speed below this, knots.
 const SLOW_KT: f64 = 30.0;
 
@@ -55,27 +67,36 @@ fn leaves_room(suite: &Suite) -> bool {
     moves && suite.fms.approach_guidance().is_none()
 }
 
-/// Draws the window in the lower left of `body` while there is an alert to show. Touching
-/// it puts the window and the voice away.
-pub(crate) fn draw(p: &mut Painter<'_>, view: &View<'_>, body: Rect) -> Result<(), GlassError> {
-    let window = Rect::new(body.x + 4.0, body.bottom() - SIDE - 4.0, SIDE, SIDE);
-    let (head, inside) = window.split_top(22.0);
-    let (title, silence) = match about(view) {
-        None => return Ok(()),
-        Some(About::Terrain(alert)) => {
+/// Draws the window in the lower left of `page` while there is an alert to show, over the
+/// name in the bar. Touching it puts the window and the voice away.
+pub(crate) fn draw(p: &mut Painter<'_>, view: &View<'_>, page: Rect) -> Result<(), GlassError> {
+    let Some(about) = about(view) else {
+        return Ok(());
+    };
+    let [w, h] = SIZE;
+    let window = Rect::new(page.x + APART, page.bottom() - APART - h, w, h);
+    let (head, inside) = window.inset(EDGE / 2.0).split_top(HEAD - EDGE / 2.0);
+    p.pane(window);
+    p.scene(|ui| {
+        ui.canvas.rounded(window, CORNER, Some(Theme::WINDOW), None);
+    })?;
+    let (title, silence) = match about {
+        About::Terrain(alert) => {
             ground(p, view, inside, alert)?;
             ("Terrain", AlertCommand::SilenceTerrain)
         }
-        Some(About::Traffic) => {
+        About::Traffic => {
             others(p, view.suite, inside)?;
             ("Traffic", AlertCommand::SilenceTraffic)
         }
     };
     p.scene(|ui| {
-        ui.canvas.fill(head, Theme::WINDOW);
+        ui.canvas.gloss(head, Theme::BUTTON_TOP, Theme::WINDOW);
+        let at = pt(window.centre().x, window.y + TITLE_DOWN);
         ui.canvas
-            .text(head.centre(), bold(PageCaps::LABEL, Theme::WHITE), title);
-        ui.canvas.frame(window, 2.5, Theme::EDGE);
+            .text(at, bold(PageCaps::LABEL, Theme::WHITE), title);
+        ui.canvas
+            .rounded(window, CORNER, None, Some((EDGE, Theme::EDGE)));
         ui.hit(window, Act::Send(Command::Alert(silence)));
     })
 }
@@ -95,62 +116,86 @@ fn ground(
     inside: Rect,
     alert: HazardAlert,
 ) -> Result<(), GlassError> {
-    p.scene(|ui| ui.canvas.fill(inside, Theme::BLACK))?;
     let Some(fix) = view.suite.sensed.gps else {
         return Ok(());
     };
     let framing = Framing {
         rect: inside,
-        range_nm: TERRAIN_NM,
+        range_nm: f64::from(inside.w / 2.0 / TERRAIN_MILE),
         ahead: false,
     };
-    let middle = fix.at.moved(fix.track_deg, AHEAD_NM);
+    let middle = fix.at.moved(fix.track_deg, f64::from(AHEAD / TERRAIN_MILE));
     let map = chart_frame::looking_at(middle, fix.track_deg, framing);
     p.shade(
         inside,
-        &layers::relief(view.suite, &map, &view.cache.warned),
+        &layers::relief(view.suite, &map, &view.cache.window),
     )?;
     p.scene(|ui| {
         ui.clip(inside, |ui| {
-            rings(ui, &map, map.project(fix.at.lat_deg, fix.at.lon_deg));
+            let own = map.project(fix.at.lat_deg, fix.at.lon_deg);
+            rings(ui, inside, own, TERRAIN_MILE);
             if let Some(at) = alert.at {
                 let place = map.project(at.lat_deg, at.lon_deg);
-                terrain::cross(ui.canvas, place, 7.0, level_colour(alert.level));
+                terrain::cross(ui.canvas, place, level_colour(alert.level));
             }
             layers::ownship(ui.canvas, view.suite, &map);
         });
     })
 }
 
-/// A ring at each whole mile round `centre`.
-fn rings(ui: &mut Ui<'_, '_, Act>, map: &MapProjection, centre: Point) {
-    let mile = (METRES_PER_NM / map.metres_per_pixel()) as f32;
-    let reach = (map.rect.w * 0.5).hypot(centre.y - map.rect.y);
+/// A ring at each whole mile round `centre`, as far as `inside` goes.
+fn rings(ui: &mut Ui<'_, '_, Act>, inside: Rect, centre: Point, mile: f32) {
+    let across = (centre.x - inside.x).max(inside.right() - centre.x);
+    let along = (centre.y - inside.y).max(inside.bottom() - centre.y);
     let mut radius = mile;
-    while radius < reach {
+    while radius < across.hypot(along) {
         traffic::dashed_ring(ui.canvas, centre, radius);
         radius += mile;
     }
 }
 
-/// The traffic round the aircraft, as far out as the farthest that threatens.
-fn others(p: &mut Painter<'_>, suite: &Suite, inside: Rect) -> Result<(), GlassError> {
-    p.scene(|ui| ui.canvas.fill(inside, Theme::BLACK))?;
-    let threats = suite.hazards.traffic.iter();
-    let farthest = threats
+/// How far from the middle of `inside` the traffic is shown, pixels, and what that is,
+/// nautical miles.
+fn reach(suite: &Suite, inside: Rect) -> (f32, f64) {
+    let Some((nose_deg, _)) = traffic::nose(suite) else {
+        return FARTHEST;
+    };
+    let [beside, above] = ALERT;
+    let (half_w, half_h) = (inside.w / 2.0 - beside, inside.h / 2.0 - above);
+    let tracks = suite.hazards.traffic.iter();
+    let alerts: Vec<_> = tracks
         .filter(|track| track.threat == Threat::Alert)
-        .fold(0.0, |far, track| track.distance_nm.max(far));
-    let [least, most] = TRAFFIC_NM;
-    let miles = farthest.ceil().clamp(least, most) as u8;
-    let rings: Vec<f64> = (1..=miles).map(f64::from).collect();
+        .collect();
+    let in_sight = |mile: &f32| {
+        alerts.iter().all(|track| {
+            let angle = (track.bearing_deg - nose_deg).to_radians() as f32;
+            let at = polar(pt(0.0, 0.0), track.distance_nm as f32 * mile, angle);
+            at.x.abs() <= half_w && at.y.abs() <= half_h
+        })
+    };
+    let mile = TRAFFIC_MILE.into_iter().find(in_sight);
+    let corner = half_w.hypot(half_h);
+    mile.map_or(FARTHEST, |mile| (corner, f64::from(corner / mile)))
+}
+
+/// The traffic round the aircraft, as far out as every one that threatens.
+fn others(p: &mut Painter<'_>, suite: &Suite, inside: Rect) -> Result<(), GlassError> {
+    let (radius, miles) = reach(suite, inside);
     let scope = traffic::Scope {
         centre: inside.centre(),
-        // Room for what is lettered above one on the outer ring.
-        radius: inside.h / 2.0 - 22.0,
-        rings_nm: &rings,
+        radius,
+        rings_nm: &[miles],
         idents: false,
         relative: false,
         chosen: None,
+        ringed: false,
     };
+    p.scene(|ui| {
+        ui.clip(inside, |ui| {
+            if suite.sensed.gps.is_some() {
+                rings(ui, inside, scope.centre, radius / miles as f32);
+            }
+        })
+    })?;
     scope.draw(p, suite, inside).map(|_| ())
 }

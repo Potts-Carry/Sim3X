@@ -8,7 +8,6 @@ use sim3x_avionics::sensed::units::TransponderFault;
 use sim3x_avionics::suite::radios::Operation;
 
 use super::super::act::{Act, Entry};
-use super::super::pfd::crossed;
 use super::super::style::bold;
 use super::{halves, two_lines};
 
@@ -22,7 +21,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
     let transponder = &suite.radios.transponder;
     let sensed = &suite.sensed;
     if sensed.units.transponder == Some(TransponderFault::Silent) {
-        crossed(ui, area.inset(2.0), TransponderFault::Silent.message());
+        super::super::pfd::crossed(ui, area.inset(2.0), TransponderFault::Silent.message());
         return;
     }
     let [code, ident] = halves(ui, area, area.w - IDENT_W);
@@ -80,8 +79,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
     );
     let lamp = Rect::centred(pt(middle, area.y + 47.0), 44.0, 6.5);
     let identing = transponder.ident_s > 0.0 && !silent;
-    let lit = if identing { Theme::GREEN } else { Theme::RULE };
-    ui.canvas.fill(lamp, lit);
+    ui.lamp(lamp, identing);
     if !silent {
         ui.hit(ident, Act::Send(Command::Radio(RadioCommand::Ident)));
     }

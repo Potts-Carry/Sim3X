@@ -94,10 +94,12 @@ fn impact(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection) {
         return;
     };
     let place = map.project(at.lat_deg, at.lon_deg);
-    cross(ui.canvas, place, 9.0, level_colour(alert.level));
+    cross(ui.canvas, place, level_colour(alert.level));
 }
 
-pub(super) fn cross(c: &mut Canvas<'_>, at: Point, half: f32, colour: Rgba8) {
+/// A cross as large as those of page 222: 17 pixels with its edge.
+pub(super) fn cross(c: &mut Canvas<'_>, at: Point, colour: Rgba8) {
+    let half = 6.4;
     for (width, colour) in [(6.0, Theme::BLACK), (3.0, colour)] {
         for side in [-1.0_f32, 1.0] {
             let from = pt(at.x - side * half, at.y - half);

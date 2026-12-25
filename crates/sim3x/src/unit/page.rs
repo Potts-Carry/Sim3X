@@ -32,8 +32,8 @@ use super::painter::Painter;
 pub(crate) use alerting::sensitivity;
 pub(crate) use beside::draw as beside;
 pub(crate) use chart_frame::{
-    Framing, cross_failed, frame, frame_keys, ground, looking_at, night, scale, scale_nm,
-    zoom_buttons,
+    Framing, INSET_KEYS_W, cross_failed, frame, frame_keys, ground, inset_chrome, inset_keys,
+    looking_at, night, scale, scale_nm, zoom_buttons,
 };
 pub(crate) use checklists::{emergency as emergency_checklists, outlined};
 pub(crate) use engine::temperatures;

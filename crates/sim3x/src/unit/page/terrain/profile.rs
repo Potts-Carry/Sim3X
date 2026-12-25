@@ -5,7 +5,7 @@ use sim_glass::{PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 use super::super::super::View;
 use super::super::super::act::Act;
 use super::super::super::forms;
-use super::super::super::style::bold;
+use super::super::super::style::{bold, signed};
 use super::super::layers::{Bands, NOT_COVERED};
 
 /// Places the ground is sampled at.
@@ -291,7 +291,7 @@ fn heights_named(ui: &mut Ui<'_, '_, Act>, scale: &Scale) {
         if (plot.y + 6.0..plot.bottom() - 4.0).contains(&y) {
             let style = bold(PageCaps::SMALL, Theme::WHITE).right();
             let at = pt(plot.x - 9.0, y);
-            ui.canvas.text(at, style, &format!("{height:.0}"));
+            ui.canvas.text(at, style, &signed(format!("{height:.0}")));
         }
     }
 }

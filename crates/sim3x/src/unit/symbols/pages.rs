@@ -264,15 +264,3 @@ fn vor(c: &mut Canvas<'_>, spot: Spot) {
     c.outline(&corners, 2.0, BEACON);
     c.disc(spot.at, spot.half * 0.25, BEACON);
 }
-
-/// A globe with a wrench before it: how the map is set up.
-pub(crate) fn map_setup(c: &mut Canvas<'_>, at: Point, half: f32) {
-    let spot = Spot { at, half };
-    globe(c, spot.part(spot.to(0.35, 0.0), 1.0));
-    let shaft = spot.all([(-1.5, 0.75), (-0.2, 0.05)]);
-    c.path(&shaft, half * 0.55, Theme::BLACK);
-    c.path(&shaft, half * 0.34, Theme::EDGE);
-    // The jaws, open to the upper right.
-    let jaws = spot.to(0.05, -0.1);
-    c.arc(jaws, half * 0.38, [1.4, 4.4], half * 0.3, Theme::EDGE);
-}
