@@ -70,14 +70,14 @@ pub(super) fn draw(p: &mut Painter<'_>, view: &View<'_>, area: Rect) -> Result<(
             let act = Act::Hazard(HazardAct::Choose(ident));
             ui.hit(Rect::centred(*at, 44.0, 44.0), act);
         }
-        boxes::source(ui, suite, area);
+        let source = boxes::source(ui, suite, area);
+        let sign = pt(source.x, source.bottom() + 7.0);
+        let beside = pt(sign.x + on_map::SIGN_PX + 4.0, sign.y);
+        on_map::service(ui.canvas, [sign, beside], suite);
         states(ui, suite, area, centre);
         let is_picked =
             |(track, _): &&(&TrafficTrack, Point)| Some(track.traffic.ident.as_str()) == chosen;
         let picked = placed.iter().find(is_picked);
-        let corner = pt(area.x + 6.0, area.bottom() - 56.0);
-        let above = if picked.is_some() { FOOT } else { 0.0 };
-        on_map::service(ui.canvas, pt(corner.x, corner.y - above), suite);
         if let Some((track, at)) = picked {
             boxes::details(ui, suite, foot, track, next(&placed, track, *at));
         }
