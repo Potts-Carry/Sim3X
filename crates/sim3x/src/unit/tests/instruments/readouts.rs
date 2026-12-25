@@ -13,6 +13,8 @@ use sim3x_avionics::suite::timers::TimerCommand;
 
 use super::super::painted::{Mark, Shape};
 use super::{Crew, faulty, full, layout, set_up};
+use crate::unit::Key;
+use crate::unit::act::{Act, Popup, Setup};
 
 fn words_in(crew: &Crew, area: Rect, colour: sim_glass::Rgba8) -> Vec<String> {
     let marks = crew.painted_in(area, colour).into_iter();
@@ -252,4 +254,48 @@ fn the_airspeed_is_yellow_while_its_trend_crosses_the_limit_and_red_beyond_it() 
     crew.flier.fault = |sensed| sensed.air.as_mut().unwrap().ias_kt = 164.0;
     crew.pass(20.0);
     assert_eq!(pointer(&crew), (false, true));
+}
+
+/// Pages 77 and 78: the temperature stands in the bar in the unit that was chosen for it.
+#[test]
+fn the_temperature_is_told_in_the_unit_that_was_chosen() {
+    let mut crew = full();
+    crew.flier.fault = |sensed| {
+        if let Some(air) = &mut sensed.air {
+            air.oat_c = Some(-10.0);
+        }
+    };
+    for (name, told) in [("Fahrenheit (°F)", "14°F"), ("Celsius (°C)", "-10°C")] {
+        crew.open(Popup::Setup(Setup::Units));
+        crew.set("Air Temperature", name);
+        crew.unit.state.popups.clear();
+        crew.pass(0.1);
+        let words = crew.words(told).into_iter();
+        let below = words.filter(|word| layout_bar().contains(word.at[0]));
+        assert_eq!(below.count(), 1, "{told}");
+    }
+}
+
+/// Page 78: the timer is a button of the main menu, and to reset it stops it as well.
+#[test]
+fn the_timer_is_in_the_main_menu_and_a_reset_stops_it() {
+    let mut crew = full();
+    crew.key(Key::Menu);
+    crew.key(Key::Menu);
+    crew.finger(&[crew.words("Timer")[0].middle()]);
+    assert_eq!(crew.top(), Some(&Popup::Timer));
+    let sends = |act: &Act, wanted| *act == Act::Send(Command::Timer(wanted));
+    assert!(crew.is_called(|act| sends(act, TimerCommand::Start), "Start"));
+    crew.tap_on(|act| sends(act, TimerCommand::Start));
+    crew.pass(4.0);
+    assert!(crew.is_called(|act| sends(act, TimerCommand::Stop), "Stop"));
+    crew.key(Key::Back);
+    crew.pass(1.0);
+    let timer = |crew: &Crew| crew.flier.suite.timers.user;
+    assert!((timer(&crew).elapsed_s - 5.0).abs() < 0.2, "it runs on");
+    crew.open(Popup::Timer);
+    assert!(crew.is_called(|act| sends(act, TimerCommand::Reset), "Reset"));
+    crew.tap_on(|act| sends(act, TimerCommand::Reset));
+    crew.pass(2.0);
+    assert!(!timer(&crew).running && timer(&crew).elapsed_s == 0.0);
 }

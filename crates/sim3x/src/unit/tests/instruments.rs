@@ -15,6 +15,7 @@ mod loads;
 mod measures;
 mod outside;
 mod readouts;
+mod rose;
 mod scales;
 mod source;
 mod speeds;
@@ -23,6 +24,7 @@ mod tapes;
 mod trends;
 mod warnings;
 mod which_way;
+mod wind;
 
 use sim_glass::Rect;
 
