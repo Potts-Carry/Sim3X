@@ -94,7 +94,8 @@ autopilot disconnects.
 X-Plane does not tell of the buttons on the yoke, so the disconnect button and the trim switch are those of the
 display.
 
-The avionics live on the first bus of the aircraft and lose their power with it, as beside FlightGear.
+The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
+those of the higher one. Without both they lose their power, as beside FlightGear.
 
 ## Licence
 

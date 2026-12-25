@@ -159,14 +159,34 @@ fn started_in_a_pause_it_shows_where_the_aircraft_is() {
 #[test]
 fn the_servos_are_off_in_the_frame_in_which_the_power_goes() {
     let mut together = Together::engaged();
-    together.xplane.volts = 0.0;
+    together.xplane.volts = [0.0; 2];
     together.fly(FRAME_S);
     assert_eq!(together.servos(), [0.0; 3]);
     together.fly(1.0);
     assert!(!together.suite().status.display.is_on());
-    together.xplane.volts = 24.0;
+    together.xplane.volts = [24.0; 2];
     together.fly(1.0);
     assert!(together.suite().status.display.is_on());
     assert!(!together.suite().afcs.engaged);
     assert_eq!(together.servos(), [0.0; 3]);
+}
+
+/// Either bus feeds the screen in X-Plane's cockpit too.
+#[test]
+fn a_bus_that_fails_alone_costs_nothing() {
+    for (volts, shown) in [([0.0, 24.5], 24.5), ([28.0, 0.0], 28.0)] {
+        let mut together = Together::engaged();
+        together.xplane.volts = volts;
+        together.fly(2.0);
+        let suite = together.suite();
+        assert!(
+            suite.status.display.is_on() && suite.afcs.engaged,
+            "{volts:?}"
+        );
+        assert_eq!(suite.sensed.engine.volts, Some(shown));
+        assert_eq!(together.servos()[0], 1.0, "{volts:?}");
+        together.xplane.volts = [0.0; 2];
+        together.fly(FRAME_S);
+        assert_eq!(together.servos(), [0.0; 3], "{volts:?}");
+    }
 }

@@ -42,8 +42,8 @@ pub(crate) struct StandIn {
     pub(crate) heading_deg: f64,
     pub(crate) roll_deg: f64,
     pitch_deg: f64,
-    /// What its battery bus has.
-    pub(crate) volts: f64,
+    /// What its two buses have.
+    pub(crate) volts: [f64; 2],
     /// Rates of roll, pitch and turn, degrees per second.
     rates: [f64; 3],
 }
@@ -67,7 +67,7 @@ impl StandIn {
             heading_deg: 45.0,
             roll_deg: 0.0,
             pitch_deg: LEVEL_DEG,
-            volts: 28.0,
+            volts: [28.0; 2],
             rates: [0.0; 3],
         };
         // A fifth of the elevator's travel in trim holds it level.
@@ -229,7 +229,11 @@ impl StandIn {
             ),
             (
                 "sim/cockpit2/electrical/bus_volts[0]".to_owned(),
-                self.volts,
+                self.volts[0],
+            ),
+            (
+                "sim/cockpit2/electrical/bus_volts[1]".to_owned(),
+                self.volts[1],
             ),
             ("sim/cockpit2/fuel/fuel_quantity[0]".to_owned(), 49.0),
             ("sim/cockpit2/fuel/fuel_quantity[1]".to_owned(), 53.0),

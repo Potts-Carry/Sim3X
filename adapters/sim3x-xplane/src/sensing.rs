@@ -10,10 +10,10 @@ use sim3x_avionics::sensed::{
 };
 
 use crate::datarefs::{
-    AIRCRAFT, AIRSPEED, ALTITUDE, ALTITUDE_SETTING, AMPS, CLIMB, ELEVATION, EXHAUSTS, FLAPS,
+    AIRCRAFT, AIRSPEED, ALTITUDE, ALTITUDE_SETTING, AMPS, BUSES, CLIMB, ELEVATION, EXHAUSTS, FLAPS,
     FUEL_FLOW, FUEL_PRESSURE, GROUND_SPEED, HEADING, HEADS, MANIFOLD, MARKERS, NORMAL_G,
     OIL_IN_CELSIUS, OIL_PRESSURE, OIL_TEMPERATURE, ON_GROUND, OUTSIDE_AIR, PITCH, PITCH_RATE, ROLL,
-    RPM, SIDE_G, TANKS, TRACK, TRAFFIC, TRIM, VOLTS, YAW_RATE, target,
+    RPM, SIDE_G, TANKS, TRACK, TRAFFIC, TRIM, YAW_RATE, target,
 };
 use crate::record::Record;
 use nav::Receiver;
@@ -184,7 +184,8 @@ fn engine(record: &Record) -> EngineSensors {
         egt_f: EXHAUSTS.map(hot),
         fuel_left_gal: gallons(left),
         fuel_right_gal: gallons(right),
-        volts: number(VOLTS),
+        // Of the bus that the avionics live on.
+        volts: BUSES.into_iter().filter_map(number).reduce(f64::max),
         amps: number(AMPS),
         flaps_deg: number(FLAPS).map(|share| share * FULL_FLAPS_DEG),
         pitch_trim: number(TRIM),

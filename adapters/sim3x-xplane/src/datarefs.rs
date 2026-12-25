@@ -70,7 +70,11 @@ pub(crate) const TANKS: [&str; 2] = [
     "sim/cockpit2/fuel/fuel_quantity[0]",
     "sim/cockpit2/fuel/fuel_quantity[1]",
 ];
-pub(crate) const VOLTS: &str = "sim/cockpit2/electrical/bus_volts[0]";
+/// Either bus feeds the screen in X-Plane's cockpit. In an aircraft with one, the other has 0.
+pub(crate) const BUSES: [&str; 2] = [
+    "sim/cockpit2/electrical/bus_volts[0]",
+    "sim/cockpit2/electrical/bus_volts[1]",
+];
 pub(crate) const AMPS: &str = "sim/cockpit2/electrical/generator_amps[0]";
 
 /// What the servos hold, for right and nose up. X-Plane adds it to the yoke while the flag for
@@ -84,7 +88,7 @@ pub(crate) const AIRCRAFT: &str = "sim/cockpit2/tcas/indicators/tcas_num_acf";
 /// Aircraft around whose reports are read.
 pub(crate) const TRAFFIC: usize = 8;
 
-const SINGLE: [&str; 40] = [
+const SINGLE: [&str; 41] = [
     CLOCK,
     PAUSED,
     REPLAY,
@@ -117,7 +121,8 @@ const SINGLE: [&str; 40] = [
     OIL_PRESSURE,
     OIL_TEMPERATURE,
     OIL_IN_CELSIUS,
-    VOLTS,
+    BUSES[0],
+    BUSES[1],
     AMPS,
     SERVO_ROLL,
     SERVO_PITCH,
