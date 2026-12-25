@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "adapters/sim-glass-link",
     "adapters/sim-glass-maps",
+    "adapters/sim-glass-shared",
     "adapters/sim-glass-view",
     "adapters/sim3x-aircraft",
     "adapters/sim3x-beside",

@@ -32,9 +32,11 @@ check sim-glass "$scenes"
 check sim3x "sim3x-avionics|sim-glass|$scenes"
 check sim-glass-link none
 
-# Unsafe code is for one crate alone, the plugin that X-Plane loads: every other takes the lints
-# of the workspace, which forbid it, and none depends on the plugin.
+# Unsafe code is for two crates alone: the plugin that X-Plane loads, and the textures that the
+# display shares with it. Every other takes the lints of the workspace, which forbid it. None
+# depends on the plugin, and the display alone on the textures.
 plugin=sim3x-xplane-plugin
+textures=sim-glass-shared
 if ! grep -qx 'unsafe_code = "forbid"' Cargo.toml; then
     echo "check-boundaries: the workspace does not forbid unsafe code" >&2
     failures=$((failures + 1))
@@ -43,13 +45,19 @@ manifests=0
 for manifest in crates/*/Cargo.toml adapters/*/Cargo.toml apps/*/Cargo.toml; do
     [ -f "$manifest" ] || continue
     manifests=$((manifests + 1))
-    [ "$manifest" != "apps/$plugin/Cargo.toml" ] || continue
-    if ! awk '/^\[/ { lints = ($0 == "[lints]") } lints && /^workspace = true$/ { found = 1 } END { exit !found }' "$manifest"; then
+    if [ "$manifest" != "apps/$plugin/Cargo.toml" ] &&
+        [ "$manifest" != "adapters/$textures/Cargo.toml" ] &&
+        ! awk '/^\[/ { lints = ($0 == "[lints]") } lints && /^workspace = true$/ { found = 1 } END { exit !found }' "$manifest"; then
         echo "check-boundaries: $manifest does not take the lints of the workspace" >&2
         failures=$((failures + 1))
     fi
-    if grep -q "$plugin" "$manifest"; then
+    if [ "$manifest" != "apps/$plugin/Cargo.toml" ] && grep -q "$plugin" "$manifest"; then
         echo "check-boundaries: $manifest depends on $plugin" >&2
+        failures=$((failures + 1))
+    fi
+    if [ "$manifest" != "adapters/$textures/Cargo.toml" ] &&
+        [ "$manifest" != "apps/sim3x-display/Cargo.toml" ] && grep -q "$textures" "$manifest"; then
+        echo "check-boundaries: $manifest depends on $textures" >&2
         failures=$((failures + 1))
     fi
 done
@@ -57,10 +65,12 @@ if [ "$manifests" -eq 0 ]; then
     echo "check-boundaries: there are no crates to read" >&2
     failures=$((failures + 1))
 fi
-if grep -q "^$plugin\b" Cargo.toml; then
-    echo "check-boundaries: $plugin is offered to the other crates" >&2
-    failures=$((failures + 1))
-fi
+for crate in "$plugin" "$textures"; do
+    if grep -q "^$crate\b" Cargo.toml; then
+        echo "check-boundaries: $crate is offered to the other crates" >&2
+        failures=$((failures + 1))
+    fi
+done
 
 [ "$failures" -eq 0 ] || exit 1
 echo "check-boundaries: ok"

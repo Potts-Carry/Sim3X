@@ -16,6 +16,8 @@ gate cargo fmt --check
 gate cargo clippy --locked --workspace --all-targets -- -D warnings
 # X-Plane's plugin is empty without its feature, and is only for Windows.
 gate cargo check --locked -p sim3x-xplane-plugin --features plugin --target x86_64-pc-windows-msvc
+# The textures that are shared with it are for Windows too, and empty elsewhere.
+gate cargo check --locked -p sim-glass-shared --target x86_64-pc-windows-msvc
 gate cargo test --locked --workspace --all-targets
 # The avionics and their sound must stay fit for a computer without an operating system.
 gate cargo check --locked -p sim3x-avionics -p sim3x-sound --target thumbv7em-none-eabihf

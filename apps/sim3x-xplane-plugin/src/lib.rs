@@ -6,10 +6,10 @@
 //! cockpit has the device `G1000_PFD1` shows the panel. While there is no picture, X-Plane draws
 //! its own instrument there and has all of its knobs.
 //!
-//! This is the only crate of the repository in which unsafe code is allowed, and nothing
-//! depends on it. `raw` declares what is used of X-Plane's SDK, `sim` and `gl` make safe calls
-//! of it, `entry` is what X-Plane calls, and `plugin` is the rest, without unsafe code. A panic
-//! ends in `entry` and leaves the plugin idle.
+//! This and `sim-glass-shared` are the only crates of the repository in which unsafe code is
+//! allowed, and nothing depends on this one. `raw` declares what is used of X-Plane's SDK, `sim`
+//! and `gl` make safe calls of it, `entry` is what X-Plane calls, and `plugin` is the rest,
+//! without unsafe code. A panic ends in `entry` and leaves the plugin idle.
 //!
 //! It is built for Windows, with
 //! `cargo build --release -p sim3x-xplane-plugin --features plugin`, and goes to

@@ -6259,6 +6259,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-glass-shared"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "pollster 0.4.0",
+ "thiserror 2.0.21",
+ "tracing",
+ "wgpu",
+]
+
+[[package]]
 name = "sim-glass-view"
 version = "0.1.0"
 dependencies = [
