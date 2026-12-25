@@ -4,12 +4,11 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_beside::Equipment;
-use sim3x_msfs::{Controls, Record, Sensing, Servos};
+use sim3x_msfs::{Controls, Record, Servos, sense};
 
 /// What the avionics have of it, by the simulator's frames.
 #[derive(Debug, Default)]
 pub struct Aircraft {
-    sensing: Sensing,
     servos: Servos,
 }
 
@@ -31,9 +30,8 @@ impl Equipment for Aircraft {
         Yoke::default()
     }
 
-    fn sense(&mut self, record: &Box<Record>, yoke: Yoke, uptime_s: f64, dt_s: f64) -> Sensed {
-        let report = self.servos.report(yoke);
-        self.sensing.sense(record, report, uptime_s, dt_s)
+    fn sense(&mut self, record: &Box<Record>, yoke: Yoke, uptime_s: f64, _: f64) -> Sensed {
+        sense(record, self.servos.report(yoke), uptime_s)
     }
 
     fn drive(

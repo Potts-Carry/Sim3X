@@ -3,7 +3,7 @@
 //! The simulator is spoken to in the bytes of SimConnect, its own protocol, without its
 //! library: an [`Order`] is what goes to it, a [`Message`] what comes. A [`Session`] asks for
 //! the simulation variables and tells the frames that are flown from those that are not;
-//! [`Sensing`] turns such a [`Record`] into what the avionics' own sensors would give. Back go
+//! [`sense`] turns such a [`Record`] into what the avionics' own sensors would give. Back go
 //! the radios, the transponder and the altimeter setting ([`Settings`]), and the positions of
 //! the controls while the autopilot has them ([`Servos`]).
 //!
@@ -20,7 +20,7 @@ mod variables;
 mod wire;
 
 pub use error::WireError;
-pub use sensing::Sensing;
+pub use sensing::sense;
 pub use servos::{Controls, Servos};
 pub use session::{News, Session};
 pub use settings::Settings;
