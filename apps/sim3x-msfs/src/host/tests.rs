@@ -54,12 +54,15 @@ impl Together {
         together
     }
 
-    /// Flies until the autopilot is engaged.
+    /// Flies until the autopilot is engaged and moves the controls. The press may come after
+    /// the last frame of a second, and then nothing has moved yet.
     fn with_the_autopilot() -> Self {
         let mut together = Self::new();
         together.fly(10.0);
         together.press(Command::Afcs(AfcsKey::Autopilot));
         together.until(5, |suite| suite.afcs.engaged);
+        let moved = (0..5).any(|_| together.frame() == Stepped::Moved);
+        assert!(moved, "the servos never moved");
         together
     }
 

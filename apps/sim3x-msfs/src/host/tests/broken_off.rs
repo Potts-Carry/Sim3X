@@ -44,17 +44,20 @@ fn a_pause_of_any_length_changes_nothing() {
     assert!(together.host.suite().afcs.engaged);
 }
 
-/// In the menus the frames go on, of an aircraft that nobody flies.
+/// In the menus the frames go on, of an aircraft that nobody flies. The simulator tells that
+/// it runs, with a pause of its own kind and the clock standing still.
 #[test]
 fn the_menus_have_no_aircraft() {
     let mut together = Together::with_the_autopilot();
-    together.msfs.system_event("Sim", 0);
+    together.msfs.aircraft.camera = 32.0;
+    together.msfs.system_event("Pause_EX1", 8);
     for _ in 0..12 {
-        together.msfs.fly(FRAME_S);
+        together.msfs.fly(0.0);
         together.wait(0.25);
     }
     assert!(together.shown().sensed.attitude.is_none());
-    together.msfs.system_event("Sim", 1);
+    together.msfs.aircraft.camera = 2.0;
+    together.msfs.system_event("Pause_EX1", 0);
     together.msfs.aircraft.clock_s = 1.0;
     together.fly(0.2);
     let shown = together.shown();

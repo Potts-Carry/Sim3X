@@ -22,8 +22,14 @@ fn the_menus_are_no_flight() {
     session.take(event(101, 1));
     assert_eq!(clock(&session.take(aircraft.frame())), Some(0.0));
     let mut menu = aircraft.clone();
-    menu.set("CAMERA STATE", 12.0);
-    assert_eq!(session.take(menu.frame()), News::Nothing);
+    // The first menu, and the one of the aircraft. The simulation runs in both.
+    for camera in [32.0, 12.0] {
+        menu.set("CAMERA STATE", camera);
+        session.take(event(102, 8));
+        assert_eq!(session.take(menu.frame()), News::Nothing);
+    }
+    assert!(!session.is_paused(), "there is no flight to go on with");
+    session.take(event(102, 0));
     session.take(event(101, 0));
     assert_eq!(session.take(aircraft.frame()), News::Nothing, "ended");
 }
@@ -69,8 +75,13 @@ fn a_frame_without_a_clock_is_none() {
 #[test]
 fn the_aircraft_around_are_heard_once_all_are_told_of() {
     let mut session = begun();
+    // Which one is the user's is known from the first frame on.
+    session.take(Aircraft::flying().frame());
     let other = |ident: &str| {
-        let mut other = Aircraft::default();
+        let mut other = Aircraft {
+            object: Some(541_000),
+            ..Aircraft::default()
+        };
         for (name, value) in [
             ("PLANE LATITUDE", 39.2),
             ("PLANE LONGITUDE", -75.4),
@@ -98,6 +109,22 @@ fn the_aircraft_around_are_heard_once_all_are_told_of() {
     assert_eq!((all[0].altitude_ft, all[0].vs_fpm), (Some(4_100.0), -600.0));
     let after = heard("N78", [1, 1]);
     assert_eq!(after.len(), 1, "the other is gone");
+}
+
+/// The user's aircraft has a number of its own in what is told, and not the one it is asked
+/// for with. If it is told of among those around, it is left out.
+#[test]
+fn the_users_aircraft_is_no_traffic() {
+    let mut own = Aircraft::flying();
+    own.set("PLANE LATITUDE", 39.13);
+    own.set("PLANE LONGITUDE", -75.47);
+    let mut session = begun();
+    session.take(own.frame());
+    session.take(own.message(3, &List::around(), [1, 1]));
+    let News::Record(record) = session.take(own.frame()) else {
+        panic!("no record");
+    };
+    assert_eq!(record.traffic, []);
 }
 
 /// What is sent, by what it is about.

@@ -10,11 +10,16 @@ use crate::variables::{List, Record};
 use crate::wire::{Data, Kind, Message};
 use crate::{News, Session};
 
+/// The number the simulator gave the user's aircraft when it was asked.
+const OWN: u32 = 540_672;
+
 /// The variables of an aircraft; those not named are ones it does not have.
 #[derive(Debug, Clone, Default)]
 struct Aircraft {
     numbers: BTreeMap<String, f64>,
     words: BTreeMap<String, String>,
+    /// Its number, if it is not the user's.
+    object: Option<u32>,
 }
 
 impl Aircraft {
@@ -79,7 +84,7 @@ impl Aircraft {
         }
         Message::Data(Data {
             request,
-            object: 77,
+            object: self.object.unwrap_or(OWN),
             entry,
             count,
             values,

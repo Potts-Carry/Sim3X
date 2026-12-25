@@ -145,7 +145,7 @@ fn engine(record: &Record) -> EngineSensors {
         egt_f: [number("ENG EXHAUST GAS TEMPERATURE:1"); 4],
         fuel_left_gal: number("FUEL LEFT QUANTITY"),
         fuel_right_gal: number("FUEL RIGHT QUANTITY"),
-        volts: number("ELECTRICAL MAIN BUS VOLTAGE"),
+        volts: number("ELECTRICAL BUS VOLTAGE:1"),
         amps: number("ELECTRICAL BATTERY LOAD"),
         flaps_deg: number("TRAILING EDGE FLAPS LEFT ANGLE"),
         pitch_trim: trim(record),

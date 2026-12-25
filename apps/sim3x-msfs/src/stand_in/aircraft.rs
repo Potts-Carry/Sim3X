@@ -20,6 +20,8 @@ const NOON_S: f64 = 63_913_492_800.0;
 /// country at sea level's pressure.
 #[derive(Debug, Clone)]
 pub(crate) struct Aircraft {
+    /// The camera it is seen with: 2 in the cockpit, and from 11 on those of the menus.
+    pub(crate) camera: f64,
     /// How long the simulation has run, seconds.
     pub(crate) clock_s: f64,
     pub(crate) latitude_deg: f64,
@@ -37,6 +39,7 @@ pub(crate) struct Aircraft {
 impl Default for Aircraft {
     fn default() -> Self {
         Self {
+            camera: 2.0,
             clock_s: 40.0,
             latitude_deg: 39.13,
             longitude_deg: -75.47,
@@ -93,7 +96,7 @@ impl Aircraft {
         for (name, value) in [
             ("SIMULATION TIME", self.clock_s),
             ("ABSOLUTE TIME", NOON_S + self.clock_s),
-            ("CAMERA STATE", 2.0),
+            ("CAMERA STATE", self.camera),
             ("IS SLEW ACTIVE", 0.0),
             ("PLANE PITCH DEGREES", -self.pitch_deg),
             ("PLANE BANK DEGREES", -self.roll_deg),

@@ -10,7 +10,7 @@ use sim3x_avionics::sensed::Traffic;
 use crate::servos::{self, Controls};
 use crate::settings;
 use crate::variables::{CLOCK, List, Record, Values};
-use crate::wire::{Data, Kind, Message, Order, Period, USER};
+use crate::wire::{Data, Kind, Message, Order, Period};
 
 /// The name the simulator is given for this program.
 const PROGRAM: &str = "Sim3X";
@@ -47,6 +47,7 @@ pub struct Session {
     orders: Vec<Order>,
     running: bool,
     paused: bool,
+    in_menu: bool,
     /// Its own autopilot has the controls.
     rival: bool,
     /// Where the servos have put the controls, while they have them.
@@ -55,6 +56,8 @@ pub struct Session {
     clock_s: Option<f64>,
     flown_s: f64,
     named: Values,
+    /// The number of the user's aircraft, which it has in what is told of it.
+    own: Option<u32>,
     /// The aircraft around, as they were told of last, and those told of since.
     traffic: [Vec<Traffic>; 2],
 }
@@ -68,11 +71,13 @@ impl Default for Session {
             orders: Vec::new(),
             running: false,
             paused: false,
+            in_menu: false,
             rival: false,
             moved: None,
             clock_s: None,
             flown_s: 0.0,
             named: Values::default(),
+            own: None,
             traffic: [Vec::new(), Vec::new()],
         };
         session.greet();
@@ -113,10 +118,11 @@ impl Session {
         std::mem::take(&mut self.orders)
     }
 
-    /// Whether the flight stands still, as the simulator has said.
+    /// Whether the flight stands still, as the simulator has said. The menus are paused too,
+    /// but have no flight to go on with.
     #[must_use]
     pub const fn is_paused(&self) -> bool {
-        self.running && self.paused
+        self.running && self.paused && !self.in_menu
     }
 
     /// Puts the controls where the servos have them. The simulator's own autopilot is turned
@@ -172,14 +178,15 @@ impl Session {
     }
 
     fn frame(&mut self, data: &Data) -> News {
+        self.own = Some(data.object);
         let flight = self.flight.read(data.count, &data.values);
         let Some(clock_s) = flight.number(CLOCK) else {
             return News::Nothing;
         };
         self.rival = flight.flag("AUTOPILOT MASTER");
         let before_s = self.clock_s.replace(clock_s);
-        let in_menu = flight.number("CAMERA STATE").is_none_or(|at| at >= MENUS);
-        if !self.running || in_menu {
+        self.in_menu = flight.number("CAMERA STATE").is_none_or(|at| at >= MENUS);
+        if !self.running || self.in_menu {
             return News::Nothing;
         }
         if self.paused || flight.flag("IS SLEW ACTIVE") {
@@ -206,7 +213,7 @@ impl Session {
         if entry <= 1 {
             coming.clear();
         }
-        if data.object != USER {
+        if self.own.is_some_and(|own| own != data.object) {
             coming.extend(aircraft(&self.around.read(data.count, &data.values)));
         }
         if entry >= of {

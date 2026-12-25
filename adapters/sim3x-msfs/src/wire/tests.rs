@@ -108,3 +108,34 @@ fn a_message_that_cannot_be_is_an_error() {
     );
     assert_eq!(read(&message(33, &[1, 2, 3])), Ok(Some(Message::Other(33))));
 }
+
+/// The first bytes that version 1.9.37 of the simulator answered with: it lets the program in,
+/// refuses a variable that does not exist, and tells that the simulation runs.
+#[test]
+fn the_simulators_own_answers_are_understood() {
+    let mut bytes = words(&[308, 6, 2]);
+    bytes.extend(b"SunRise");
+    bytes.resize(12 + 256, 0);
+    bytes.extend(words(&[12, 2, 282_174, 999, 12, 2, 0, 0, 64, 0]));
+    bytes.extend(words(&[24, 6, 1, 7, 92, 2]));
+    bytes.extend(words(&[24, 6, 4, u32::MAX, 101, 1]));
+    let mut inbox = Inbox::default();
+    inbox.receive(&bytes);
+    let mut next = || inbox.next_message().unwrap();
+    let open = Message::Open {
+        name: "SunRise".to_owned(),
+        version: [12, 2, 282_174, 999],
+    };
+    assert_eq!(next(), Some(open));
+    let refused = Message::Refused {
+        reason: 7,
+        sequence: 92,
+    };
+    assert_eq!(next(), Some(refused));
+    let runs = Message::Event {
+        event: 101,
+        value: 1,
+    };
+    assert_eq!(next(), Some(runs));
+    assert_eq!(next(), None);
+}

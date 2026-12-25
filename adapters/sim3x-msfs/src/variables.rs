@@ -52,7 +52,7 @@ pub(crate) const FLIGHT: [Variable; 41] = [
     ("ENG EXHAUST GAS TEMPERATURE:1", "fahrenheit"),
     ("FUEL LEFT QUANTITY", "gallons"),
     ("FUEL RIGHT QUANTITY", "gallons"),
-    ("ELECTRICAL MAIN BUS VOLTAGE", "volts"),
+    ("ELECTRICAL BUS VOLTAGE:1", "volts"),
     ("ELECTRICAL BATTERY LOAD", "amperes"),
     ("AILERON POSITION", "position"),
     ("ELEVATOR POSITION", "position"),

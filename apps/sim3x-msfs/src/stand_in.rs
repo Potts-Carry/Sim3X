@@ -146,7 +146,10 @@ impl StandIn {
                 assert_eq!(order.len(), 296);
                 assert_eq!(&order[277..280], b"RS\0");
                 let mut body = vec![0; 256 + 40];
-                body[..8].copy_from_slice(b"Stand-in");
+                // As the simulator answers.
+                body[..7].copy_from_slice(b"SunRise");
+                let numbers = words(&[12, 2, 282_174, 999, 12, 2, 0, 0, 64, 0]);
+                body[256..].copy_from_slice(&numbers);
                 self.tell(2, &body);
             }
             0xF000_0004 => {
@@ -244,7 +247,7 @@ impl StandIn {
                     count = count.wrapping_add(1);
                 }
             }
-            let mut body = words(&[*request, 1, *list, 2, 1, 1, count]);
+            let mut body = words(&[*request, 540_672, *list, 2, 1, 1, count]);
             body.extend(values);
             bodies.push(body);
         }
