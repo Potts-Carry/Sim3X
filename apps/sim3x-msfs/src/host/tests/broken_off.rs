@@ -13,6 +13,7 @@ fn frames_that_stop_flag_the_instruments_and_those_that_come_back_clear_them() {
     let late = together.shown();
     let has_attitude = late.sensed.attitude.is_some();
     assert!(has_attitude && late.afcs.engaged, "a hitch");
+    together.keep_silent_until(|suite| suite.sensed.attitude.is_none());
     together.wait(2.0);
     let failed = together.shown();
     assert!(failed.sensed.attitude.is_none() && failed.sensed.gps.is_none());
@@ -41,7 +42,31 @@ fn a_pause_of_any_length_changes_nothing() {
     }
     together.msfs.pause(false);
     assert_eq!(together.frame(), Stepped::Moved, "it goes on where it was");
+    together.fly(2.0);
     assert!(together.host.suite().afcs.engaged);
+    assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
+}
+
+/// Another simulator drew no frame for 2.3 seconds on a busy computer, and its clock stood
+/// still. Nothing has failed then.
+#[test]
+fn a_simulator_that_stutters_does_not_cost_the_autopilot() {
+    let mut together = Together::with_the_autopilot();
+    let began = Instant::now();
+    together.keep_silent_until(|_| began.elapsed() >= Duration::from_millis(2_300));
+    assert!(together.host.suite().sensed.attitude.is_some());
+    together.fly(2.0);
+    assert!(together.host.suite().afcs.engaged);
+    assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
+}
+
+#[test]
+fn a_simulator_that_hangs_is_told_from_one_that_stutters() {
+    let mut together = Together::with_the_autopilot();
+    let began = Instant::now();
+    together.keep_silent_until(|suite| suite.sensed.attitude.is_none());
+    assert!(began.elapsed() > Duration::from_secs(5));
+    assert!(!together.host.suite().afcs.engaged);
 }
 
 /// In the menus the frames go on, of an aircraft that nobody flies. The simulator tells that

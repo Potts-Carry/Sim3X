@@ -86,6 +86,18 @@ impl Together {
         }
     }
 
+    /// Sends nothing until the avionics are `as_wanted`, on the clock on the wall: by it the
+    /// host tells a simulator that stands still from one that is gone.
+    fn keep_silent_until(&mut self, as_wanted: impl Fn(&Suite) -> bool) {
+        let (began, now) = (Instant::now(), self.now);
+        while !as_wanted(self.host.suite()) {
+            assert!(began.elapsed() < PATIENCE, "nobody was told");
+            self.now = now + began.elapsed();
+            assert_eq!(self.host.step_blocking(self.now).unwrap(), Stepped::Alone);
+            self.msfs.attend();
+        }
+    }
+
     /// Has the host take the frame that is on its way.
     fn step(&mut self) -> Stepped {
         self.now += Duration::from_secs_f64(FRAME_S);

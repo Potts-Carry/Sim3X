@@ -11,6 +11,12 @@ use tracing::{debug, info, warn};
 
 /// A simulator that does not take an order for so long is gone.
 const STUCK: Duration = Duration::from_secs(1);
+/// The simulator's time goes on with its frames alone. While it draws none, as when it loads
+/// scenery or the computer is busy, the flight stands still, and no sensor has failed. This
+/// is how long after a frame of a flight a silence is taken for that.
+const STANDS_STILL: Duration = Duration::from_secs(5);
+/// A silence as short as this is only a late frame.
+const LATE: Duration = Duration::from_millis(300);
 /// As the program ends, the simulator has this long to take the last orders.
 const FAREWELL: Duration = Duration::from_millis(300);
 /// The orders remembered, to tell which one the simulator could not follow.
@@ -39,6 +45,10 @@ pub(crate) struct Line {
     sent: VecDeque<(u32, String)>,
     /// What the simulator has refused, which the log tells once.
     refused: BTreeSet<String>,
+    /// When anything came last.
+    received: Instant,
+    /// When the last frame of a flight came.
+    flown: Option<Instant>,
     /// The aircraft in the last frame.
     pub(crate) last: Option<Box<Record>>,
 }
@@ -57,6 +67,8 @@ pub(crate) fn call_blocking(address: SocketAddr) -> Result<Line, Broken> {
         sequence: 0,
         sent: VecDeque::new(),
         refused: BTreeSet::new(),
+        received: Instant::now(),
+        flown: None,
         last: None,
     };
     line.flush_blocking()?;
@@ -73,6 +85,7 @@ impl Line {
                 self.flush_blocking()?;
                 if let News::Record(record) = &news {
                     self.last = Some(record.clone());
+                    self.flown = Some(Instant::now());
                 }
                 if news != News::Nothing {
                     return Ok(news);
@@ -80,10 +93,19 @@ impl Line {
             }
             if Instant::now() >= until || !self.receive_blocking()? {
                 // It sends no frames in a pause, or few.
-                let paused = self.session.is_paused();
+                let paused = self.session.is_paused() || self.stands_still();
                 return Ok(if paused { News::Paused } else { News::Nothing });
             }
         }
+    }
+
+    /// Whether a flight went on a moment ago, and now nothing comes at all. In the menus the
+    /// frames go on.
+    fn stands_still(&self) -> bool {
+        let flown = self
+            .flown
+            .is_some_and(|flown| flown.elapsed() < STANDS_STILL);
+        flown && self.received.elapsed() > LATE
     }
 
     /// Whether anything came.
@@ -93,6 +115,7 @@ impl Line {
             Ok(length) => {
                 let bytes = self.buffer.get(..length).unwrap_or_default();
                 self.inbox.receive(bytes);
+                self.received = Instant::now();
                 Ok(true)
             }
             Err(error) if waits(error.kind()) => Ok(false),
