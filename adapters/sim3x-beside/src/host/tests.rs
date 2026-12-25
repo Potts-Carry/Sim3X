@@ -1,6 +1,8 @@
 //! What a simulator that needs to be told so is told: that the controls are the pilot's
 //! again, and settings only as long as it has others.
 
+mod unpowered;
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;

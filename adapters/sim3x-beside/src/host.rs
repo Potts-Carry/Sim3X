@@ -146,7 +146,7 @@ impl<S: Simulator> Host<S> {
         let heard = self.simulator.next_blocking(self.deck.is_deaf(now))?;
         self.link.hear(|action| self.deck.work(action));
         let stepped = self.go_on(heard, now);
-        if !self.deck.is_deaf(now) {
+        if !self.deck.is_deaf(now) && self.deck.has_power() {
             self.set(now);
         }
         if let Some(command) = self.storage.step_blocking(self.deck.suite()) {

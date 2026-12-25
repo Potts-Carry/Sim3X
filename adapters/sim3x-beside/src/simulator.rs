@@ -36,7 +36,9 @@ pub trait Equipment: Default {
 
     /// What the sensors read, and the servos report, in the moment `record` tells of, `dt_s`
     /// after the one before. `yoke` has the hands at the panels on it too; `uptime_s` is how
-    /// long the avionics have been on.
+    /// long the avionics have been on. The volts of the engine's gauges are those of the bus
+    /// the avionics live on, zero when it is dead: by them the deck takes the power away. A
+    /// simulator that does not tell them gives none.
     fn sense(&mut self, record: &Self::Record, yoke: Yoke, uptime_s: f64, dt_s: f64) -> Sensed;
 
     /// Moves the controls for `dt_s`, which is more than none, as the avionics that read

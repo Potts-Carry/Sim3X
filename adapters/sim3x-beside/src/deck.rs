@@ -4,8 +4,13 @@
 //! simulation, which the records carry: it stands still in a pause and hurries when the
 //! user has it hurry. When none comes any more they live by the clock on the wall, and
 //! their readings grow old by it until every instrument is flagged.
+//!
+//! They live on the power of the simulator's aircraft. Without it the servos let go at once,
+//! and soon after the avionics are off: dark, deaf to the crew, and started anew once the
+//! power is back. The readings of a simulator may stand still then and look sound.
 
 mod course;
+mod power;
 
 use std::time::{Duration, Instant};
 
@@ -22,6 +27,7 @@ use tracing::{debug, info, warn};
 
 use crate::Equipment;
 use course::{Course, Moment};
+use power::{Power, Supply};
 
 const REGISTRATION: &str = "N642SP";
 /// A simulator may take this long over a frame, as when it loads scenery, without its sensors
@@ -42,6 +48,8 @@ pub struct Deck<E> {
     equipment: E,
     /// The servos have the controls.
     has_controls: bool,
+    /// What the aircraft gives the avionics.
+    power: Power,
     course: Course,
     uptime_s: f64,
     /// They have been told the time since their power came on, and go by it.
@@ -95,6 +103,7 @@ impl<E: Equipment> Deck<E> {
             database,
             equipment: E::default(),
             has_controls: false,
+            power: Power::default(),
             course: Course::default(),
             uptime_s: 0.0,
             knows_time: false,
@@ -132,9 +141,17 @@ impl<E: Equipment> Deck<E> {
         self.has_controls
     }
 
-    /// Does what a hand on the panel asks. What the avionics refuse they tell the crew.
+    /// Whether the aircraft has power for the avionics, as far as it has told.
+    #[must_use]
+    pub const fn has_power(&self) -> bool {
+        self.power.is_on()
+    }
+
+    /// Does what a hand on the panel asks. What the avionics refuse they tell the crew; those
+    /// without power say nothing.
     pub fn work(&mut self, action: CrewAction) {
         match action {
+            CrewAction::Command(_) if !self.has_power() => {}
             CrewAction::Command(command) => self.command(command),
             CrewAction::Hold(yoke) => self.held = yoke,
         }
@@ -165,6 +182,7 @@ impl<E: Equipment> Deck<E> {
             }
             Moment::Elsewhere => {
                 info!("another flight begins: the avionics are switched off and on");
+                self.power = Power::default();
                 self.restart();
                 0.0
             }
@@ -195,12 +213,15 @@ impl<E: Equipment> Deck<E> {
     }
 
     /// Goes on at `now`, when no record has come. The avionics wait for one that is only
-    /// late, and then find their sensors silent.
+    /// late, and then find their sensors silent. Those without power find nothing.
     pub fn go_on(&mut self, now: Instant) {
         if !self.is_deaf(now) {
             return;
         }
         self.has_controls = false;
+        if !self.has_power() {
+            return;
+        }
         let silence = self.heard.map(|heard| now.saturating_duration_since(heard));
         if self.alone_s == 0.0 {
             self.alone_until = self.heard.unwrap_or(self.alone_until);
@@ -240,9 +261,11 @@ impl<E: Equipment> Deck<E> {
     }
 
     /// That time, until the plans that were kept have been [looked up](Self::look_up_plans).
+    /// Avionics without power are told it when they come on.
     #[must_use]
     pub fn first_utc_s(&self) -> Option<i64> {
-        self.utc_s().filter(|_| !self.knows_time)
+        self.utc_s()
+            .filter(|_| !self.knows_time && self.has_power())
     }
 
     /// Looks the plans that were kept up, now that the database is known to be in force.
@@ -272,15 +295,50 @@ impl<E: Equipment> Deck<E> {
         let yoke = both(self.held, E::yoke(record));
         let mut sensed = self.equipment.sense(record, yoke, self.uptime_s, dt_s);
         self.sensed.clone_from(&sensed);
+        // By what the bus has, whatever becomes of the voltmeter.
+        let supply = self.power.follow(sensed.engine.volts, dt_s);
+        let dt_s = match supply {
+            Supply::Works => dt_s,
+            Supply::Dips => {
+                sensed.servos.available = false;
+                dt_s
+            }
+            Supply::Fails => {
+                self.darken();
+                return None;
+            }
+            Supply::Returns => {
+                info!("the avionics have power again and start");
+                self.restart();
+                sensed = self.equipment.sense(record, yoke, self.uptime_s, 0.0);
+                0.0
+            }
+        };
         self.failures.apply(&mut sensed);
         self.fuelled(&sensed);
         self.suite.step(sensed, dt_s, self.database.as_ref());
-        if dt_s == 0.0 {
+        if dt_s == 0.0 || supply == Supply::Dips {
             return None;
         }
         let asked = self.suite.afcs.servo_commands();
         self.equipment
             .drive(record, &asked, yoke, &self.suite.sensed, dt_s)
+    }
+
+    /// The avionics without power: the panel is dark, and time stands still for them. What
+    /// they had in mind is gone when they [start again](Self::restart).
+    fn darken(&mut self) {
+        if !self.suite.status.display.is_on() {
+            return;
+        }
+        info!("the avionics have no power: the panel is dark until it comes back");
+        let sensed = Sensed {
+            uptime_s: self.uptime_s,
+            on_ground: self.sensed.on_ground,
+            display_unpowered: true,
+            ..Sensed::default()
+        };
+        self.suite.step(sensed, 0.0, self.database.as_ref());
     }
 
     /// Tells a fuel computer that was never set what is in the tanks, as whoever filled them
