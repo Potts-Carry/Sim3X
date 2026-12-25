@@ -124,7 +124,7 @@ impl Transponder {
         }
     }
 
-    pub(super) fn step(&mut self, sensed: &Sensed, dt_s: f64) {
+    pub(in crate::suite) fn step(&mut self, sensed: &Sensed, dt_s: f64) {
         self.ident_s = (self.ident_s - dt_s).max(0.0);
         self.reply_s = (self.reply_s - dt_s).max(0.0);
         if self.mode == TransponderMode::Standby {

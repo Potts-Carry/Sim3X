@@ -8,6 +8,10 @@ use super::painted::Shape;
 use crate::unit::act::{Act, Entry, Popup};
 use crate::unit::data_bar::HEIGHT;
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
+use sim3x_avionics::demo::STEP_S;
+use sim3x_avionics::sensed::Sensed;
+use sim3x_avionics::suite::beside::Beside;
+use sim3x_avionics::suite::radios::Transponder;
 
 /// The box of the bar that `name` stands in, when it is crossed out: a yellow name, and two
 /// red strokes through it.
@@ -109,4 +113,25 @@ fn a_transponder_in_trouble_says_so_in_the_place_of_its_name() {
         assert_eq!([crew.marked(&id), crew.marked("ALT")], [0, 1], "{told}");
         assert!(crew.offers(|act| *act == Act::Enter(Entry::Code)));
     }
+}
+
+/// A transponder that is not the suite's own, with a code dialled at its own keys.
+struct Dialled(u16);
+
+impl Beside for Dialled {
+    fn listen(&mut self, heard: &mut Transponder, _: &Sensed, _: f64) {
+        heard.code = self.0;
+    }
+}
+
+#[test]
+fn a_code_dialled_beside_the_display_is_on_the_bar_of_the_same_step() {
+    let mut crew = Crew::aboard();
+    assert_eq!(crew.marked("4271"), 0);
+    let sensed = crew.flier.suite.sensed.clone();
+    let mut unit = Dialled(0o4271);
+    let world = &crew.flier.world;
+    crew.flier.suite.step_with(sensed, STEP_S, world, &mut unit);
+    crew.look();
+    assert_eq!(crew.marked("4271"), 1);
 }
