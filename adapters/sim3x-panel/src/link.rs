@@ -1,6 +1,7 @@
 //! Another device of the network that shows the panel, such as a tablet beside the
 //! simulator, and whose crew works it.
 
+mod frames;
 #[cfg(test)]
 mod tests;
 
@@ -8,6 +9,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use frames::Frames;
 use sim_glass_link::{Heard, Host, LinkError};
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::NavDb;
@@ -18,7 +20,8 @@ use crate::{CrewAction, PROTOCOL, Published, Survey};
 
 /// The least time between two states of the avionics while nobody does anything. Of 60 frames
 /// a second it lets every second one through, also one that comes a little early: the pictures
-/// would not follow each other evenly if that one waited for the third.
+/// would not follow each other evenly if that one waited for the third. Of slower frames it is
+/// the mean time.
 const PERIOD: Duration = Duration::from_millis(25);
 
 /// Shows the avionics of whoever hosts them to every device that asks.
@@ -26,7 +29,10 @@ const PERIOD: Duration = Duration::from_millis(25);
 pub struct PanelLink {
     host: Host<CrewAction>,
     survey: Survey,
+    /// The time that the next state counts its own from: when the last one was shown, or was
+    /// due.
     shown: Option<Instant>,
+    frames: Frames,
     /// Devices whose crew holds a button on the yoke.
     holding: Vec<u32>,
 }
@@ -45,6 +51,7 @@ impl PanelLink {
             host,
             survey: Survey::default(),
             shown: None,
+            frames: Frames::default(),
             holding: Vec::new(),
         })
     }
@@ -82,15 +89,33 @@ impl PanelLink {
         }
     }
 
+    /// Another frame of the simulator came `at` this time. The host tells of every one, and of
+    /// nothing else: how they follow each other says when they are shown.
+    pub fn frame(&mut self, at: Instant) {
+        self.frames.came(at);
+    }
+
+    /// The simulator pauses, and no frame is missed until the next.
+    pub const fn pause(&mut self) {
+        self.frames.pause();
+    }
+
+    /// Whether the simulator has fewer than 60 frames a second. The states are then shown when
+    /// they are due, 40 a second, and else with every second frame, evenly.
+    #[must_use]
+    pub const fn has_slow_frames(&self) -> bool {
+        self.frames.are_slow()
+    }
+
     /// Shows the devices the avionics as they are, and the ground around the aircraft as
     /// `database` knows it. This may be called as often as the host likes: while nobody does
     /// anything they are sent no more than a display can show.
     pub fn show(&mut self, suite: &Suite, database: &dyn NavDb) {
-        let recent = self.shown.is_some_and(|at| at.elapsed() < PERIOD);
-        if recent || !self.has_stations() {
+        let now = Instant::now();
+        if !is_due(self.shown, now) || !self.has_stations() {
             return;
         }
-        self.shown = Some(Instant::now());
+        self.shown = Some(following(self.shown, now, self.frames.are_slow()));
         if let Some(fix) = suite.sensed.gps {
             self.survey.go_on(fix.at, |at| database.terrain_ft(at));
         }
@@ -99,6 +124,21 @@ impl PanelLink {
             warn!(%error, "the panel is not shown to other devices");
         }
     }
+}
+
+/// Whether a state is to be shown `now`, where the last one `shown` counts from then.
+fn is_due(shown: Option<Instant>, now: Instant) -> bool {
+    shown.is_none_or(|at| now.saturating_duration_since(at) >= PERIOD)
+}
+
+/// What the state after the one that is shown `now` counts its time from. That is now, so that
+/// of 60 frames a second every second one is shown. With `slow` frames it is when this one was
+/// due: of frames 20 ms apart every second one would else be lost, and with it the rest of
+/// each period. What was missed for a period or longer is not made up for.
+fn following(shown: Option<Instant>, now: Instant, slow: bool) -> Instant {
+    let due = shown.filter(|_| slow).map(|at| at + PERIOD);
+    due.filter(|due| now.saturating_duration_since(*due) < PERIOD)
+        .unwrap_or(now)
 }
 
 /// What the crew at a device asks with `heard`, where `holding` are the devices with a hand

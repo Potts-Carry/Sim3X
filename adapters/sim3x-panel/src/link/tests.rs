@@ -187,3 +187,63 @@ fn every_second_frame_of_sixty_is_shown_also_when_it_is_early() {
         assert_eq!(beside.link.shown != before, sent, "{after:?}");
     }
 }
+
+/// How long after the last state each one is shown, ms, with frames as far apart as `gaps` has
+/// them in turn, µs, for ten seconds. The second before that is left out: the frames have to
+/// be known first.
+fn between_states(gaps: &[u64]) -> Vec<f64> {
+    let began = Instant::now();
+    let (mut frames, mut at, mut shown) = (Frames::default(), began, None);
+    let mut states = Vec::new();
+    for gap in gaps.iter().cycle() {
+        frames.came(at);
+        if is_due(shown, at) {
+            shown = Some(following(shown, at, frames.are_slow()));
+            states.push(at);
+        }
+        at += Duration::from_micros(*gap);
+        if at > began + Duration::from_secs(11) {
+            break;
+        }
+    }
+    states.retain(|at| *at >= began + Duration::from_secs(1));
+    let pairs = states.iter().zip(states.iter().skip(1));
+    pairs
+        .map(|(one, next)| (*next - *one).as_secs_f64() * 1e3)
+        .collect()
+}
+
+#[test]
+fn every_second_frame_of_sixty_is_shown_when_they_come_early_and_late() {
+    let steady = between_states(&[16_667]);
+    assert!(steady.iter().all(|ms| (ms - 33.334).abs() < 0.001));
+    // Each of them up to 3 ms early or late, so that two are 27 to 40 ms apart.
+    let unsteady = between_states(&[19_667, 10_667, 22_667, 13_667, 13_667, 19_667]);
+    assert!((299..=300).contains(&unsteady.len()), "{}", unsteady.len());
+    assert!(unsteady.iter().all(|ms| (27.0..=40.0).contains(ms)));
+}
+
+#[test]
+fn forty_states_a_second_are_shown_of_frames_like_those_of_x_plane() {
+    for gaps in [
+        &[19_000][..],
+        &[20_000],
+        &[21_000],
+        &[19_000, 21_000, 20_000],
+    ] {
+        let states = between_states(gaps);
+        assert!((398..=401).contains(&states.len()), "{}", states.len());
+        assert!(states.iter().all(|ms| (18.9..=42.1).contains(ms)));
+    }
+    // As many as there are frames.
+    assert_eq!(between_states(&[40_000]).len(), 250);
+}
+
+#[test]
+fn what_a_standstill_missed_is_not_made_up_for() {
+    let shown = Instant::now();
+    for missed in [PERIOD * 2, PATIENCE] {
+        let now = shown + missed;
+        assert_eq!(following(Some(shown), now, true), now);
+    }
+}

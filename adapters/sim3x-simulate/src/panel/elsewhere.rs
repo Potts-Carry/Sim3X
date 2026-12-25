@@ -3,6 +3,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 
 use sim3x_navdata::{Parts, Sim3xNavDb};
 use sim3x_panel::PanelLink;
@@ -58,6 +59,8 @@ impl Elsewhere {
                 link.restart(&files(&data(), deck.shared_database()));
             }
             link.hear(|action| deck.work(action));
+            // The avionics go on once a frame.
+            link.frame(Instant::now());
             link.show(deck.suite(), deck.database());
         }
     }

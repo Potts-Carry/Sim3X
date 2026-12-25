@@ -310,3 +310,32 @@ fn settings_are_sent_until_the_simulator_has_them() {
     bench.fly(3.0);
     assert_eq!(bench.fake.0.borrow().baro_inhg.len(), 3);
 }
+
+#[test]
+fn only_records_tell_how_fast_the_simulators_frames_come() {
+    let mut bench = Bench::new();
+    let after = |bench: &mut Bench, millis, heard| {
+        bench.fake.0.borrow_mut().next.push_back(heard);
+        bench.now += Duration::from_millis(millis);
+        bench.host.step_blocking(bench.now).unwrap();
+    };
+    // A record every 21 ms, with turns between them that have none.
+    for _ in 0..100 {
+        after(&mut bench, 7, Heard::Nothing);
+        after(&mut bench, 7, Heard::Nothing);
+        bench.clock_s += 0.021;
+        let record = bench.record(false);
+        after(&mut bench, 7, record);
+    }
+    assert!(bench.host.link.has_slow_frames());
+    // One every 16 ms, and pauses that are too short for a standstill.
+    for frame in 0..200 {
+        if frame % 5 == 4 {
+            after(&mut bench, 70, Heard::Paused);
+        }
+        bench.clock_s += 0.016;
+        let record = bench.record(false);
+        after(&mut bench, 16, record);
+    }
+    assert!(!bench.host.link.has_slow_frames());
+}
