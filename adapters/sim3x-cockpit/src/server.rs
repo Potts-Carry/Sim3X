@@ -1,0 +1,209 @@
+//! The panel's end: sends the pictures, and hears what the crew does.
+
+#[cfg(test)]
+mod tests;
+mod viewer;
+
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use crate::{CockpitError, Said};
+use viewer::{Next, Viewer};
+
+/// How often it is looked whether a cockpit calls.
+const LOOK: Duration = Duration::from_millis(50);
+/// The longest time for which an unchanged picture goes without a word.
+const VOUCH: Duration = Duration::from_millis(250);
+/// The most things heard that are kept for the panel.
+const MOST_HEARD: usize = 1_024;
+
+/// What came from a cockpit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Heard {
+    /// The crew did this.
+    Said(Said),
+    /// The screen is gone, and any finger on it.
+    Left,
+}
+
+#[derive(Debug, Default)]
+struct Shared {
+    stop: AtomicBool,
+    /// The cockpit shown to, and how many there have been.
+    viewer: Mutex<(Option<Arc<Viewer>>, u32)>,
+    heard: Mutex<Vec<Heard>>,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Shared {
+    fn hear(&self, heard: Heard) {
+        let mut all = locked(&self.heard);
+        if all.len() < MOST_HEARD {
+            all.push(heard);
+        }
+    }
+}
+
+/// Shows pictures to the screen in a cockpit on this computer. The newest screen that calls is
+/// the one shown to.
+#[derive(Debug)]
+pub struct Server {
+    shared: Arc<Shared>,
+    address: SocketAddr,
+    accepting: Option<JoinHandle<()>>,
+    /// The picture sent last, to which screen, and when it was last spoken of.
+    last: Vec<u8>,
+    last_to: Option<u32>,
+    spoke: Option<Instant>,
+}
+
+impl Server {
+    /// Waits for a cockpit at `address`, which must be this computer's alone: whoever reaches
+    /// it can work the panel.
+    ///
+    /// # Errors
+    ///
+    /// When the address can be reached from outside or cannot be listened on.
+    pub fn listen(address: SocketAddr) -> Result<Self, CockpitError> {
+        if !address.ip().is_loopback() {
+            return Err(CockpitError::NotLocal(address));
+        }
+        let failed = |source| CockpitError::Listen { address, source };
+        let listener = TcpListener::bind(address).map_err(failed)?;
+        listener.set_nonblocking(true).map_err(failed)?;
+        let address = listener.local_addr().map_err(failed)?;
+        let shared = Arc::<Shared>::default();
+        let theirs = Arc::clone(&shared);
+        let accepting = std::thread::Builder::new()
+            .name("sim3x cockpit".to_owned())
+            .spawn(move || accept(&listener, &theirs))
+            .map_err(CockpitError::Thread)?;
+        Ok(Self {
+            shared,
+            address,
+            accepting: Some(accepting),
+            last: Vec::new(),
+            last_to: None,
+            spoke: None,
+        })
+    }
+
+    /// Where it waits.
+    #[must_use]
+    pub const fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    /// The size of the picture that a cockpit asks for, while there is one.
+    #[must_use]
+    pub fn wanted(&self) -> Option<[u32; 2]> {
+        let viewer = locked(&self.shared.viewer);
+        viewer.0.as_ref().map(|viewer| viewer.wants())
+    }
+
+    /// What was heard since this was last called.
+    #[must_use]
+    pub fn heard(&self) -> Vec<Heard> {
+        std::mem::take(&mut locked(&self.shared.heard))
+    }
+
+    /// Shows the picture with these rows of pixels, the top one first, or with `None` nothing.
+    /// It must be of the size that is [`wanted`](Self::wanted), or it is not sent. This is to be
+    /// called at least once a second: it also says that the picture is the present one.
+    pub fn show(&mut self, rgba: Option<&[u8]>) {
+        let (viewer, number) = locked(&self.shared.viewer).clone();
+        let Some(viewer) = viewer else {
+            self.last_to = None;
+            return;
+        };
+        let Some(rgba) = rgba else {
+            self.last_to = None;
+            if self.is_due() {
+                viewer.send(Next::Dark);
+            }
+            return;
+        };
+        let [width, height] = viewer.wants().map(|side| side as usize);
+        if rgba.len() != width * height * 4 {
+            return;
+        }
+        if self.last_to != Some(number) || self.last != rgba {
+            self.last.clear();
+            self.last.extend_from_slice(rgba);
+            self.last_to = Some(number);
+            self.spoke = Some(Instant::now());
+            viewer.send(Next::Picture(rgba.to_vec()));
+        } else if self.is_due() {
+            viewer.send(Next::Same);
+        }
+    }
+
+    fn is_due(&mut self) -> bool {
+        let due = self.spoke.is_none_or(|spoke| spoke.elapsed() >= VOUCH);
+        if due {
+            self.spoke = Some(Instant::now());
+        }
+        due
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.shared.stop.store(true, Ordering::Relaxed);
+        if let Some(viewer) = locked(&self.shared.viewer).0.take() {
+            viewer.close();
+        }
+        if let Some(accepting) = self.accepting.take() {
+            accepting.join().ok();
+        }
+    }
+}
+
+/// Lets in whoever calls, until the server ends.
+fn accept(listener: &TcpListener, shared: &Arc<Shared>) {
+    while !shared.stop.load(Ordering::Relaxed) {
+        let Ok((stream, _)) = listener.accept() else {
+            std::thread::sleep(LOOK);
+            continue;
+        };
+        let theirs = Arc::clone(shared);
+        // Without a thread the cockpit is not let in, and calls again.
+        std::thread::Builder::new()
+            .name("sim3x cockpit hands".to_owned())
+            .spawn(move || attend(stream, &theirs))
+            .ok();
+    }
+}
+
+/// Greets the cockpit on `stream`, shows it the pictures and hears it until it leaves.
+fn attend(stream: TcpStream, shared: &Shared) {
+    let Ok(viewer) = Viewer::greet(stream).map(Arc::new) else {
+        return;
+    };
+    {
+        let mut shown_to = locked(&shared.viewer);
+        if shared.stop.load(Ordering::Relaxed) {
+            return;
+        }
+        if let Some(before) = shown_to.0.replace(Arc::clone(&viewer)) {
+            before.close();
+        }
+        shown_to.1 = shown_to.1.wrapping_add(1);
+    }
+    viewer.serve(|said| shared.hear(Heard::Said(said)));
+    shared.hear(Heard::Left);
+    let mut shown_to = locked(&shared.viewer);
+    if shown_to
+        .0
+        .as_ref()
+        .is_some_and(|now| Arc::ptr_eq(now, &viewer))
+    {
+        shown_to.0 = None;
+    }
+}

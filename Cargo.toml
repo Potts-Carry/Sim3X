@@ -6,6 +6,7 @@ members = [
     "adapters/sim-glass-view",
     "adapters/sim3x-aircraft",
     "adapters/sim3x-beside",
+    "adapters/sim3x-cockpit",
     "adapters/sim3x-flightgear",
     "adapters/sim3x-msfs",
     "adapters/sim3x-navdata",
@@ -18,6 +19,7 @@ members = [
     "apps/sim3x-flightgear",
     "apps/sim3x-msfs",
     "apps/sim3x-xplane",
+    "apps/sim3x-xplane-plugin",
     "apps/simulate-sim3x",
     "crates/sim-glass",
     "crates/sim3x",
@@ -41,6 +43,7 @@ sim3x = { path = "crates/sim3x" }
 sim3x-aircraft = { path = "adapters/sim3x-aircraft" }
 sim3x-avionics = { path = "crates/sim3x-avionics" }
 sim3x-beside = { path = "adapters/sim3x-beside" }
+sim3x-cockpit = { path = "adapters/sim3x-cockpit" }
 sim3x-flightgear = { path = "adapters/sim3x-flightgear" }
 sim3x-msfs = { path = "adapters/sim3x-msfs" }
 sim3x-navdata = { path = "adapters/sim3x-navdata" }

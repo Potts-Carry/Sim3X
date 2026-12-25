@@ -6812,6 +6812,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-cockpit"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sim3x-display"
 version = "0.1.0"
 dependencies = [
@@ -6830,6 +6837,7 @@ dependencies = [
  "sim-render",
  "sim3x",
  "sim3x-avionics",
+ "sim3x-cockpit",
  "sim3x-navdata",
  "sim3x-panel",
  "sim3x-speaker",
@@ -7036,6 +7044,15 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "sim3x-xplane-plugin"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "sim3x-cockpit",
+ "tempfile",
 ]
 
 [[package]]

@@ -117,14 +117,14 @@ impl Stage {
         let Some(renderer) = &self.renderer else {
             return;
         };
-        let maps = maps(renderer, &self.tiles, charts);
-        if let Err(error) = &maps {
-            warn!(
-                error = error as &dyn std::error::Error,
-                "the panel has no maps"
-            );
-        }
-        self.panel.use_maps(maps.ok());
+        let gpu = HostGpu {
+            instance: renderer.instance().clone(),
+            adapter: renderer.adapter().clone(),
+            device: renderer.device().clone(),
+            queue: renderer.queue().clone(),
+        };
+        let sources = MapSources::real_world().with_charts(charts);
+        self.panel.use_maps(maps_or_none(gpu, &self.tiles, sources));
     }
 
     /// Asks the system for the next frame.
@@ -234,17 +234,23 @@ fn renderer(window: &Arc<Window>) -> Result<Renderer, DisplayError> {
     Ok(renderer)
 }
 
-fn maps(renderer: &Renderer, tiles: &Path, charts: Charts) -> Result<GlassMaps, DisplayError> {
-    let gpu = HostGpu {
-        instance: renderer.instance().clone(),
-        adapter: renderer.adapter().clone(),
-        device: renderer.device().clone(),
-        queue: renderer.queue().clone(),
-    };
+/// The maps of a panel from `sources`, with tiles kept in the folder `tiles`; without them it
+/// crosses every map out.
+pub(crate) fn maps_or_none(gpu: HostGpu, tiles: &Path, sources: MapSources) -> Option<GlassMaps> {
+    maps(gpu, tiles, sources)
+        .inspect_err(|error| {
+            warn!(
+                error = error as &dyn std::error::Error,
+                "the panel has no maps"
+            );
+        })
+        .ok()
+}
+
+fn maps(gpu: HostGpu, tiles: &Path, sources: MapSources) -> Result<GlassMaps, DisplayError> {
     let loader = HybridTileLoader::new(None, Some(tiles.to_owned())).into_shared_loader();
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let runtime = SharedMapRuntime::new(gpu, TIER, format, Some(loader))?;
-    let sources = MapSources::real_world().with_charts(charts);
     Ok(GlassMaps::new(runtime, sources)?)
 }
 

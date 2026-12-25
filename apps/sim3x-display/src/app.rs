@@ -31,8 +31,12 @@ const ROW_PX: f64 = 24.0;
 ///
 /// # Errors
 ///
-/// When there is no window, no graphics processor or no lettering to show it with.
+/// When there is no window, no graphics processor or no lettering to show it with, or no cockpit
+/// can be waited for.
 pub fn run(arguments: &Arguments) -> Result<(), DisplayError> {
+    if let Some(address) = arguments.cockpit {
+        return crate::cockpit::run_blocking(arguments, address);
+    }
     let places = Places::of_user();
     if let Err(error) = std::fs::create_dir_all(&places.memory) {
         tracing::warn!(%error, "nothing will be kept for the next time");
