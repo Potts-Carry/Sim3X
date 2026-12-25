@@ -5,9 +5,12 @@
 //! the external navigator, which flies them: those lines keep its proportions among each
 //! other.
 
+#[cfg(test)]
+mod tests;
+
 use sim_glass::{Canvas, MapProjection, Point, Rgba8, Theme, polar, pt};
 
-use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::earth::{LatLon, METRES_PER_NM};
 use sim3x_avionics::legs::Segment;
 use sim3x_avionics::suite::fms::{Mark, Phase, Stroke};
 
@@ -58,6 +61,49 @@ fn way(map: &MapProjection, pieces: &[Segment]) -> Vec<Point> {
     begins.into_iter().chain(ends).collect()
 }
 
+/// Across the narrowest turn with room for arrows: one that lies across its end does not touch
+/// those on its two sides.
+const fn turn_px() -> f32 {
+    let [length, base] = ARROW_PX;
+    length + base + 4.0 * MARK_EDGE_PX
+}
+
+/// A stroke as it lies on the map.
+struct Laid {
+    mark: Mark,
+    phase: Phase,
+    way: Vec<Point>,
+}
+
+/// The `strokes` of a leg on `map`. Arrows that have no room there become a line: those of a
+/// leg that turns too tightly, and those of a part shorter than one of them, which would
+/// reach into the parts beside it. No guide shows a hold that is flown round so small.
+fn laid<'a>(map: &'a MapProjection, strokes: &'a [Stroke]) -> impl Iterator<Item = Laid> + 'a {
+    let is_arrows = |mark: Mark| matches!(mark, Mark::Arrows | Mark::Inbound);
+    let arrowed = strokes.iter().filter(move |stroke| is_arrows(stroke.mark));
+    let pieces = arrowed.flat_map(|stroke| &stroke.pieces);
+    let bends = pieces.filter_map(Segment::radius_nm).map(f64::abs);
+    // Without a bend the arrows have only each other before and behind them.
+    let tightest_nm = bends.fold(f64::INFINITY, f64::min);
+    let across_px = 2.0 * tightest_nm * METRES_PER_NM / map.metres_per_pixel();
+    let is_tight = across_px < f64::from(turn_px());
+    let [step, _] = ARROW_STEP_PX;
+    strokes.iter().map(move |stroke| {
+        let way = way(map, &stroke.pieces);
+        let has_room = !is_tight && lengths(&way).sum::<f32>() >= step;
+        let mark = if is_arrows(stroke.mark) && !has_room {
+            Mark::Line
+        } else {
+            stroke.mark
+        };
+        Laid {
+            mark,
+            phase: stroke.phase,
+            way,
+        }
+    })
+}
+
 /// The places on a chain of points where the marks of a stroke stand, with the direction
 /// there, radians clockwise from straight up.
 struct Along<'a> {
@@ -68,11 +114,12 @@ struct Along<'a> {
 }
 
 impl<'a> Along<'a> {
-    /// About `step` apart, with as much room at both ends as between them: a chain that comes
-    /// back to its beginning has no gap there.
+    /// At least `step` apart, where the chain is as long as that, with as much room at both
+    /// ends together as between them: a chain that comes back to its beginning has no gap
+    /// there, and none of the marks reaches over an end.
     fn even(way: &'a [Point], step: f32) -> Self {
         let whole: f32 = lengths(way).sum();
-        let step = whole / (whole / step).round().max(1.0);
+        let step = whole / (whole / step).floor().max(1.0);
         let first = step / 2.0;
         Self { way, step, first }
     }
@@ -138,24 +185,23 @@ impl Strokes<'_, '_> {
     }
 
     /// The dark edge of a line, by which it shows on every ground.
-    fn edge(&mut self, stroke: &Stroke) {
+    fn edge(&mut self, stroke: &Laid) {
         if stroke.mark == Mark::Line {
-            let way = way(&self.map, &stroke.pieces);
             let (width, colour) = (Self::width(stroke.phase), Self::colour(stroke.phase));
-            symbols::edge(self.c, &way, width, colour);
+            symbols::edge(self.c, &stroke.way, width, colour);
         }
     }
 
-    fn put(&mut self, stroke: &Stroke) {
-        let way = way(&self.map, &stroke.pieces);
+    fn put(&mut self, stroke: &Laid) {
+        let way = &stroke.way;
         let colour = Self::colour(stroke.phase);
         let [step, wide_step] = ARROW_STEP_PX;
         match stroke.mark {
-            Mark::Line => self.line(&way, stroke.phase),
+            Mark::Line => self.line(way, stroke.phase),
             Mark::Dots => {
                 let is_flown = stroke.phase == Phase::Flown;
                 let [across, step] = if is_flown { FLOWN_DOTS_PX } else { DOTS_PX };
-                self.dots(&Along::even(&way, step), across / 2.0, colour);
+                self.dots(&Along::even(way, step), across / 2.0, colour);
             }
             Mark::Arrows | Mark::Inbound => {
                 let is_line = stroke.mark == Mark::Inbound;
@@ -164,10 +210,10 @@ impl Strokes<'_, '_> {
                 } else {
                     Theme::BLACK
                 };
-                self.c.path(&way, SPINE_PX, beneath);
-                self.arrows(&Along::even(&way, step), colour);
+                self.c.path(way, SPINE_PX, beneath);
+                self.arrows(&Along::even(way, step), colour);
             }
-            Mark::Heading => self.arrows(&Along::from_begin(&way, wide_step), colour),
+            Mark::Heading => self.arrows(&Along::from_begin(way, wide_step), colour),
         }
     }
 
@@ -226,7 +272,8 @@ pub(super) fn route(
     map: &MapProjection,
 ) -> Vec<(Point, &'static str, bool)> {
     let lines = view.suite.plan_lines();
-    let strokes: Vec<&Stroke> = lines.iter().flat_map(|line| &line.strokes).collect();
+    let strokes = lines.iter().flat_map(|line| laid(map, &line.strokes));
+    let strokes: Vec<Laid> = strokes.collect();
     let mut on = Strokes { c, map: *map };
     for phase in [Phase::Flown, Phase::Missed, Phase::Ahead, Phase::Active] {
         let of_phase = || strokes.iter().filter(|stroke| stroke.phase == phase);
