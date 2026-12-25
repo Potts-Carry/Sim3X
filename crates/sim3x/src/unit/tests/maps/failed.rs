@@ -2,12 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use sim_glass::{MapContent, MapView, Rect};
+use sim_glass::{MapContent, MapView, Rect, Theme};
 
 use super::super::album::{SHOTS, show, show_page};
 use super::super::crew::Crew;
-use super::super::failing::{cross, crossed, keys_lie_over};
-use super::super::ink::Ink;
+use super::super::failing::{cross, crossed, ends, keys_lie_over};
+use super::super::ink::{Fill, Ink};
 use crate::unit::act::{Act, MapAct, Page};
 use crate::unit::pfd::TERRAIN_AHEAD;
 
@@ -25,34 +25,71 @@ fn lettered(crew: &Crew) -> Vec<(String, [f32; 2])> {
         .collect()
 }
 
+/// Whether the sign of the aircraft lies on the map at `rect`: its outline has 24 corners.
+fn is_flown_on(ink: &Ink, rect: Rect) -> bool {
+    let outline = |fill: &&Fill| fill.corners == 24 && fill.colour == Theme::WHITE;
+    let mut signs = ink.fills.iter().filter(outline);
+    signs.any(|sign| rect.contains(sign.at))
+}
+
+/// Whether nothing but the crosses over `maps` came to what is drawn in `shot`: the aircraft,
+/// the plan and all other signs stay.
+fn assert_only_crossed(shot: &str, [before, after]: [&Ink; 2], maps: &[(String, Rect)]) {
+    let crosses = maps
+        .iter()
+        .filter_map(|(_, rect)| cross(after, ends(*rect)));
+    let crosses: Vec<usize> = crosses.flatten().collect();
+    let others = after.lines.iter().enumerate();
+    let others = others.filter(|(index, _)| !crosses.contains(index));
+    assert!(others.map(|(_, line)| line).eq(&before.lines), "{shot}");
+    let filled = |ink: &Ink| -> Vec<_> {
+        let fills = ink.fills.iter();
+        fills
+            .map(|fill| (fill.over, fill.colour, fill.first))
+            .collect()
+    };
+    assert!(filled(after) == filled(before), "{shot}");
+    assert!(after.rings == before.rings, "{shot}");
+}
+
 /// Black ground beneath symbols looks like the open sea, so every page and window with a map
 /// must tell that it failed. The rest of the screen, its alerts among it, and what is drawn on
 /// the map stay, and the next good drawing brings back the picture as it was.
 #[test]
 fn every_map_that_failed_is_crossed_out_and_nothing_else_changes() {
     let mut seen = BTreeSet::new();
+    let mut flown = BTreeSet::new();
     let mut alerts = 0;
     for (shot, act) in SHOTS.concat() {
         let mut crew = Crew::aboard();
         act(&mut crew);
         crew.look();
+        if crew.unit.set_failed_maps(Vec::new()) {
+            // One of the pictures that show a failed map.
+            crew.look();
+        }
         let asked = crew.frame().maps().filter(|map| is_crossed_out(map));
         let maps: Vec<(String, Rect)> = asked.map(|map| (map.id.clone(), map.rect)).collect();
         if maps.is_empty() {
             continue;
         }
         let (whole, words) = (crew.frame().clone(), lettered(&crew));
+        let before = Ink::of(&whole);
         for (id, rect) in &maps {
-            assert!(!crossed(&whole, *rect), "{shot}: {id}");
+            assert!(!crossed(&whole, ends(*rect)), "{shot}: {id}");
         }
         let ids: Vec<String> = maps.iter().map(|(id, _)| id.clone()).collect();
         assert!(crew.unit.set_failed_maps(ids.clone()), "{shot}");
         assert!(!crew.unit.set_failed_maps(ids.clone()), "{shot}: no news");
         crew.look();
         for (id, rect) in &maps {
-            assert!(crossed(crew.frame(), *rect), "{shot}: {id}");
+            assert!(crossed(crew.frame(), ends(*rect)), "{shot}: {id}");
         }
         assert_eq!(lettered(&crew), words, "{shot}");
+        let after = Ink::of(crew.frame());
+        assert_only_crossed(shot, [&before, &after], &maps);
+        let flown_on = maps.iter().filter(|(_, rect)| is_flown_on(&after, *rect));
+        flown.extend(flown_on.map(|(id, _)| id.clone()));
         alerts += usize::from(words.iter().any(|(word, _)| word == "TERRAIN"));
         let again: Vec<_> = crew.frame().maps().map(|map| &map.id).collect();
         assert!(
@@ -70,6 +107,7 @@ fn every_map_that_failed_is_crossed_out_and_nothing_else_changes() {
             seen.contains(id),
             "no picture of the album has the map {id}"
         );
+        assert!(flown.contains(id), "no aircraft on the failed map {id}");
     }
 }
 
@@ -82,7 +120,7 @@ fn failing(id: &str, act: fn(&mut Crew)) -> (Crew, [usize; 2], [f32; 2]) {
     crew.look();
     let ink = Ink::of(crew.frame());
     let map = crew.frame().maps().find(|map| map.id == id).unwrap();
-    let lines = cross(&ink, map.rect).unwrap();
+    let lines = cross(&ink, ends(map.rect)).unwrap();
     (crew, lines, lines.map(|line| ink.lines[line].width))
 }
 
@@ -115,5 +153,5 @@ fn a_view_ahead_that_failed_crosses_nothing_out() {
     let rect = asked.unwrap().rect;
     assert!(crew.unit.set_failed_maps(vec![TERRAIN_AHEAD.to_owned()]));
     crew.look();
-    assert!(!crossed(crew.frame(), rect));
+    assert!(!crossed(crew.frame(), ends(rect)));
 }

@@ -8,6 +8,7 @@ use sim_glass::{
     Canvas, GlassError, Keep, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt,
 };
 
+use sim3x_avionics::suite::Suite;
 use sim3x_avionics::suite::settings::{CautionElevation, LookAhead};
 
 use super::super::View;
@@ -24,9 +25,12 @@ use super::warning::level_colour;
 pub(crate) use obstacle::{draw as obstacles, plate as obstacle_plate};
 pub(super) use profile::draw as profile;
 
-/// The part of `area` for the map, and the one beneath it for the profile while it is shown.
-pub(super) fn with_profile(area: Rect, shown: bool) -> (Rect, Option<Rect>) {
-    if !shown {
+/// The part of `area` for the map, and the one beneath it for the profile while it is wanted.
+/// Without a height there is nothing to draw in it, and the map has the whole of `area`, as in
+/// the guide's picture of the page crossed out. That it is so too while the terrain aboard
+/// cannot be read is our own reading.
+pub(super) fn with_profile(suite: &Suite, area: Rect, wanted: bool) -> (Rect, Option<Rect>) {
+    if !wanted || layers::Bands::of(suite).is_none() {
         return (area, None);
     }
     let (map, side) = area.split_top(area.h * 0.503);
@@ -40,7 +44,7 @@ pub(super) fn draw(
     area: Rect,
 ) -> Result<Option<MapProjection>, GlassError> {
     let suite = view.suite;
-    let (rect, side) = with_profile(area, suite.settings.hazards.terrain.profile);
+    let (rect, side) = with_profile(suite, area, suite.settings.hazards.terrain.profile);
     let framing = Framing {
         ahead: true,
         ..Framing::of_scale(rect, view.state.map.scale_nm())

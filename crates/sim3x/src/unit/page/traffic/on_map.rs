@@ -99,14 +99,20 @@ pub(crate) fn draw(
 /// What is received of the traffic, beside the zoom buttons of a map that shows it.
 pub(crate) fn status(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     if is_drawn(suite, scale_nm(map)) {
-        service(c, pt(map.rect.right() - 90.0, map.rect.y + 8.0), suite);
+        let corner = pt(map.rect.right() - 90.0, map.rect.y + 8.0);
+        let beneath = pt(corner.x, corner.y + SIGN_PX + 1.0);
+        service(c, [corner, beneath], suite);
     }
 }
 
-/// Two signs, one beneath the other from `corner` on: aircraft that send their own position
-/// are heard, and a ground station is.
-pub(super) fn service(c: &mut Canvas<'_>, corner: Point, suite: &Suite) {
-    const SIDE: f32 = 24.0;
+/// How long the sides of the signs of what is received are, pixels.
+pub(super) const SIGN_PX: f32 = 24.0;
+/// The dish of a ground station that is not heard.
+const UNHEARD: Rgba8 = Rgba8::rgb(144, 149, 153);
+
+/// Two signs at `corners`: aircraft that send their own position are heard, and a ground
+/// station is.
+pub(super) fn service(c: &mut Canvas<'_>, corners: [Point; 2], suite: &Suite) {
     let given = suite.sensed.traffic_service();
     let full = given == TrafficService::Full;
     let grounds = if full {
@@ -115,13 +121,17 @@ pub(super) fn service(c: &mut Canvas<'_>, corner: Point, suite: &Suite) {
         Rgba8::rgb(38, 41, 46)
     };
     let heard = [given != TrafficService::None, full];
-    for (row, heard) in (0_u8..).zip(heard) {
-        let y = corner.y + f32::from(row) * (SIDE + 1.0);
-        let plate = Rect::new(corner.x, y, SIDE, SIDE);
+    for (station, (corner, heard)) in [false, true]
+        .into_iter()
+        .zip(corners.into_iter().zip(heard))
+    {
+        let plate = Rect::new(corner.x, corner.y, SIGN_PX, SIGN_PX);
         c.fill(plate, grounds);
         c.frame(plate, 1.0, Theme::BLACK);
         let at = plate.centre();
-        if row == 0 {
+        if station {
+            dish(c, at, if heard { Theme::WHITE } else { UNHEARD });
+        } else {
             c.disc(pt(at.x - 3.0, at.y), 6.5, Theme::YELLOW);
             c.path(
                 &[
@@ -138,8 +148,6 @@ pub(super) fn service(c: &mut Canvas<'_>, corner: Point, suite: &Suite) {
                 1.6,
                 Theme::YELLOW,
             );
-        } else {
-            dish(c, at);
         }
         if !heard {
             for side in [-1.0_f32, 1.0] {
@@ -153,25 +161,25 @@ pub(super) fn service(c: &mut Canvas<'_>, corner: Point, suite: &Suite) {
 }
 
 /// The dish of a ground station.
-fn dish(c: &mut Canvas<'_>, at: Point) {
+fn dish(c: &mut Canvas<'_>, at: Point, ink: Rgba8) {
     let bowl: Vec<Point> = (0..=10_u8)
         .map(|step| {
             let angle = 2.3 + f32::from(step) / 10.0 * std::f32::consts::PI;
             sim_glass::polar(pt(at.x - 1.0, at.y - 1.0), 7.5, angle)
         })
         .collect();
-    c.polygon(&bowl, Theme::WHITE);
+    c.polygon(&bowl, ink);
     c.line(
         pt(at.x - 1.0, at.y - 1.0),
         pt(at.x + 6.0, at.y - 6.0),
         1.6,
-        Theme::WHITE,
+        ink,
     );
-    c.disc(pt(at.x + 6.0, at.y - 6.0), 1.8, Theme::WHITE);
+    c.disc(pt(at.x + 6.0, at.y - 6.0), 1.8, ink);
     c.line(
         pt(at.x - 2.0, at.y + 3.0),
         pt(at.x + 3.0, at.y + 9.0),
         2.0,
-        Theme::WHITE,
+        ink,
     );
 }

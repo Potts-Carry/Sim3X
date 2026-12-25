@@ -94,6 +94,40 @@ fn a_symbol_is_called_what_it_is_and_its_box_says_more() {
     }
 }
 
+/// The middle of the flag drawn beside `airport`, which hangs in a triangle.
+pub(in crate::unit::tests) fn flag_beside(crew: &Crew, airport: LatLon) -> Point {
+    let at = on_screen(&projection(crew), airport);
+    let ink = Ink::of(crew.frame());
+    let mut hanging = ink.fills.iter().filter(|fill| {
+        fill.corners == 3
+            && (at.x - 40.0..at.x).contains(&fill.at.x)
+            && (fill.at.y - at.y).abs() < 12.0
+    });
+    let flag = hanging.next().unwrap().over.centre();
+    assert!(hanging.next().is_none(), "one flag beside the airport");
+    flag
+}
+
+#[test]
+fn a_flag_is_touched_where_it_hangs_and_the_airport_where_it_is() {
+    let mut crew = Crew::aboard();
+    look_near(&mut crew, FIELD);
+    let flag = flag_beside(&crew, FIELD);
+    crew.finger(&[flag]);
+    assert_eq!(feature(&crew), ["Weather Info", "KTST METAR"]);
+    let mut crew = Crew::aboard();
+    look_near(&mut crew, FIELD);
+    touch(&mut crew, FIELD);
+    assert_eq!(feature(&crew), ["", "KTST"]);
+    let turn = Act::Map(MapAct::TurnFeature(1));
+    let mut more = Vec::new();
+    while crew.offers(|act| *act == turn) && more.len() < 8 {
+        crew.tap(&turn);
+        more.push(feature(&crew)[1].clone());
+    }
+    assert!(more.contains(&"KTST METAR".to_owned()), "{more:?}");
+}
+
 #[test]
 fn the_arrows_turn_through_what_lies_there_both_ways() {
     let mut crew = Crew::aboard();

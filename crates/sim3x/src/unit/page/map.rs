@@ -27,7 +27,7 @@ pub(super) fn draw(
     area: Rect,
 ) -> Result<Option<MapProjection>, GlassError> {
     let suite = view.suite;
-    let (area, side) = terrain::with_profile(area, suite.settings.map.profile_view);
+    let (area, side) = terrain::with_profile(suite, area, suite.settings.map.profile_view);
     let framing = Framing {
         ahead: true,
         ..Framing::of_scale(area, view.state.map.scale_nm())

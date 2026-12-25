@@ -76,10 +76,11 @@ pub(crate) fn draw(
     let (coloured, others) = masts.split_at(coloured);
     let told = heights.partition_point(|(mast, ..)| mast.colour.is_some());
     let (told, others_told) = heights.split_at(told);
-    // While the aircraft's altitude is not known any of them can be as high.
-    let is_known = Bands::of(view.suite).is_some();
-    let plain = if is_known { Keep::Least } else { Keep::Long };
-    for (keep, masts, heights) in [(plain, others, others_told), (Keep::Always, coloured, told)] {
+    let both = [
+        (Keep::Least, others, others_told),
+        (Keep::Always, coloured, told),
+    ];
+    for (keep, masts, heights) in both {
         let masts: Vec<_> = masts.iter().rev().copied().collect();
         p.keeping(keep, |p| {
             p.in_parts(map.rect, (&masts, IN_SCENE), |c, mast| {

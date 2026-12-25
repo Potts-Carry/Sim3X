@@ -15,6 +15,9 @@ const VEIL: Rgba8 = Theme::with_alpha(Rgba8::rgb(150, 24, 20), 130);
 
 /// Width of the cross over the map of a page, pixels.
 const ON_PAGE: f32 = 11.0;
+/// Where that cross ends: so far from the edges of the map beside and above it, and so far from
+/// its foot, where the scales stand, pixels. After the guide's picture of the terrain page.
+const ENDS: [f32; 2] = [17.0, 37.0];
 /// The same over a small map, and how wide one is at most.
 const ON_SMALL: f32 = 6.0;
 const SMALL: f32 = 400.0;
@@ -30,8 +33,12 @@ pub(crate) fn crossed(c: &mut Canvas<'_>, r: Rect, width: f32) {
 /// A whole map crossed out. What is drawn on it stays to be read: only the ground beneath it
 /// failed.
 pub(crate) fn map(c: &mut Canvas<'_>, rect: Rect) {
-    let width = if rect.w < SMALL { ON_SMALL } else { ON_PAGE };
-    crossed(c, rect.inset(width), width);
+    if rect.w < SMALL {
+        return crossed(c, rect.inset(ON_SMALL), ON_SMALL);
+    }
+    let [edge, foot] = ENDS;
+    let (above, _) = rect.split_bottom(foot - edge);
+    crossed(c, above.inset(edge), ON_PAGE);
 }
 
 /// The aircraft where it was last known to be, crossed out, with the name of what is

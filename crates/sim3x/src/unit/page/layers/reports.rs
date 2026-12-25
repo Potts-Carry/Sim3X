@@ -18,7 +18,9 @@ pub(crate) fn conditions(metar: &Metar) -> Rgba8 {
 /// statute miles.
 pub(crate) fn flight_conditions(ceiling_ft: Option<f64>, visibility_sm: Option<f64>) -> Rgba8 {
     let ceiling = ceiling_ft.unwrap_or(f64::INFINITY);
-    let Some(visibility) = visibility_sm else {
+    // For the worst conditions either of the two is enough. Better ones cannot be told
+    // without the visibility, which can be worse than the ceiling.
+    let Some(visibility) = visibility_sm.or((ceiling < 500.0).then_some(0.0)) else {
         return Rgba8::rgb(150, 154, 158);
     };
     if ceiling < 500.0 || visibility < 1.0 {
@@ -53,6 +55,17 @@ const FLASHES: usize = 400;
 /// The region one flash stands for, degrees of latitude: two kilometres.
 const REGION_DEG: f64 = 0.018;
 
+/// Where the line of the flag beside an airport at `airport` ends.
+fn beside(airport: Point) -> Point {
+    pt(airport.x - 9.0, airport.y - 5.0)
+}
+
+/// The middle of the triangle of the flag beside an airport at `airport`.
+pub(crate) fn flag_beside(airport: Point) -> Point {
+    let end = beside(airport);
+    pt(end.x - 13.5, end.y + 5.5)
+}
+
 /// A flag beside every airport that reports its weather.
 pub(crate) fn metars(c: &mut Canvas<'_>, map: &MapProjection, reports: &[Metar]) {
     let shown = map.rect.inset(12.0);
@@ -60,7 +73,7 @@ pub(crate) fn metars(c: &mut Canvas<'_>, map: &MapProjection, reports: &[Metar])
         .iter()
         .map(|metar| (map.project(metar.at.lat_deg, metar.at.lon_deg), metar));
     for (at, metar) in placed.filter(|(at, _)| shown.contains(*at)).take(REPORTS) {
-        flag(c, pt(at.x - 9.0, at.y - 5.0), conditions(metar));
+        flag(c, beside(at), conditions(metar));
     }
 }
 

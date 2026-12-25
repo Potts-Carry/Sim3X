@@ -4,10 +4,11 @@ use sim3x_avionics::Command;
 use sim3x_avionics::command::Setting;
 use sim3x_avionics::demo::FIELD;
 use sim3x_avionics::sensed::{ReceiverState, Sensed, Traffic};
-use sim3x_avionics::suite::settings::{AltitudeMode, CautionElevation, HazardSetup};
+use sim3x_avionics::suite::settings::{AltitudeMode, CautionElevation, HazardSetup, Inset};
 
 use super::super::crew::Crew;
-use super::{Shot, set_map, settings};
+use super::{Shot, set_map, set_pfd, settings};
+use crate::unit::Key;
 use crate::unit::act::{HazardAct, HazardWindow, MapAct, Page, Popup};
 
 fn page(crew: &mut Crew, page: Page) {
@@ -140,6 +141,16 @@ pub(super) const SHOTS: &[Shot] = &[
     ("25-map-obstacles-3nm", |crew| {
         crew.unit.state.map.act(MapAct::Zoom(3));
         page(crew, Page::Map);
+    }),
+    ("25-map-failed", |crew| {
+        page(crew, Page::Map);
+        assert!(crew.unit.set_failed_maps(vec!["page".to_owned()]));
+    }),
+    ("25-map-failed-small", |crew| {
+        crew.hold(Key::Back);
+        set_pfd(crew, |pfd| pfd.insets = [Inset::Map, Inset::Off]);
+        crew.pass(1.0);
+        assert!(crew.unit.set_failed_maps(vec!["inset-0".to_owned()]));
     }),
     ("26-traffic-every-symbol", |crew| {
         crew.flier.fault = every_symbol;
