@@ -12,11 +12,14 @@ fn nobody_there_is_no_reason_to_stop() {
         ..Arguments::default()
     })
     .unwrap();
-    lines.send_controls("nobody has asked yet\n");
+    lines.send_controls(&Controls::default());
     lines.from = Some(SocketAddr::new(lines.address().ip(), 9));
     for _ in 0..3 {
-        lines.send_controls("0\t0\t0\n");
-        assert!(lines.next_blocking(false).unwrap().is_none());
+        lines.send_controls(&Controls::default());
+        assert!(matches!(
+            lines.next_blocking(false).unwrap(),
+            Heard::Nothing
+        ));
     }
 }
 
