@@ -1,0 +1,4 @@
+/target
+/apps/sim3x-display/ios/*.xcodeproj
+__pycache__/
+/.cargo/config.toml

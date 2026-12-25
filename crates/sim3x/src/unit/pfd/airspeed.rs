@@ -1,0 +1,411 @@
+//! The airspeed tape.
+
+use sim_glass::{Align, Canvas, FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, Ui, pt};
+
+use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::SpeedMarks;
+use sim3x_avionics::suite::afcs::Vertical;
+
+use super::super::act::Act;
+use super::super::drum::{self, Window};
+use super::super::style::{PLATE, PLATE_EDGE, TAPE, flash, flight, unit};
+use super::corners::{self, ROUND, SHARP};
+use super::{Scene, framed};
+
+/// Pixels a knot takes.
+const PX_PER_KT: f32 = 4.0;
+/// Below this the airspeed is not known, knots; the scale begins with it.
+const ALIVE_KT: f64 = 30.0;
+/// Where the scale rests while there is no airspeed, knots.
+const RESTS_KT: f64 = 23.0;
+/// Height of the readouts at the ends of the tape.
+pub(super) const END_PX: f32 = 30.0;
+/// Width of the coloured ranges.
+const BAND_PX: f32 = 10.0;
+/// How wide the marks of the scale are.
+pub(super) const MARK_PX: f32 = 1.4;
+/// What the marks are drawn with across the coloured ranges: they lighten a colour and darken
+/// the white.
+const OVER_COLOUR: Rgba8 = Rgba8::rgba(255, 255, 255, 105);
+const OVER_WHITE: Rgba8 = Rgba8::rgba(0, 0, 0, 46);
+/// Height of a line of the reference speeds listed on the scale.
+const LISTED_PX: f32 = 17.0;
+
+/// The true airspeed: dashes while it is too low to say anything, none without what it is
+/// worked out from.
+pub(super) fn true_airspeed(suite: &Suite) -> Option<String> {
+    suite.flight.tas_kt?;
+    let telling = suite.flight.telling_tas_kt();
+    Some(telling.map_or_else(|| "___".to_owned(), |kt| format!("{kt:.0}")))
+}
+
+pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+    let tape = scene.at.airspeed;
+    let suite = scene.suite;
+    ui.canvas.layer(LayerId::Tapes);
+    ui.canvas.fill(tape, TAPE);
+    readout(
+        ui,
+        Rect::new(tape.x, tape.y - END_PX, tape.w, END_PX),
+        "TAS",
+        true_airspeed(suite),
+        Theme::WHITE,
+    );
+    let ground = suite
+        .sensed
+        .gps
+        .map(|fix| format!("{:.0}", fix.ground_speed_kt));
+    let below = Rect::new(tape.x, tape.bottom(), tape.w, END_PX);
+    readout(ui, below, "GS", ground, Theme::MAGENTA);
+    let middle = scene.at.centre.y;
+    let Some(air) = suite.sensed.air else {
+        failed(ui, tape, "AIRSPEED\nFAIL");
+        return;
+    };
+    let ias = air.ias_kt;
+    let shown = ias.max(RESTS_KT);
+    let y = |kt: f64| middle - (kt - shown) as f32 * PX_PER_KT;
+    let speeds = &suite.aircraft.speeds;
+    let edge = tape.right();
+    ui.canvas.clipped(tape, |c| {
+        for (from, to, colour, half) in bands(speeds) {
+            let strip = Rect::new(
+                if half { edge - 5.0 } else { edge - BAND_PX },
+                y(to),
+                if half { 5.0 } else { BAND_PX },
+                y(from) - y(to),
+            );
+            c.fill(strip, colour);
+        }
+        let first = (((shown - 40.0) / 5.0).floor() * 5.0).max(ALIVE_KT) as i32;
+        for step in 0..18 {
+            let kt = first + step * 5;
+            let at = y(f64::from(kt));
+            let long = if kt % 10 == 0 { 16.0 } else { 13.0 };
+            mark(c, pt(edge, at), long - BAND_PX, speeds, f64::from(kt));
+            if kt % 10 == 0 {
+                let style = flight(FlightCaps::TAPE, Theme::WHITE)
+                    .right()
+                    .of(GroupId::Air);
+                c.text(pt(edge - 30.5, at), style, &kt.to_string());
+            }
+        }
+    });
+    barber(ui, scene, y(speeds.never_exceed_kt));
+    trend(ui, scene, ias);
+    if ias < ALIVE_KT {
+        listed(ui, scene);
+    } else {
+        flags(ui, scene, &y);
+    }
+    reference(ui, scene, &y);
+    pointer(ui, scene, ias);
+}
+
+/// A mark of the scale at `kt`, which reaches `beyond` the coloured ranges.
+fn mark(c: &mut Canvas<'_>, end: Point, beyond: f32, speeds: &SpeedMarks, kt: f64) {
+    let part = |from: f32, wide: f32| Rect::new(from, end.y - MARK_PX / 2.0, wide, MARK_PX);
+    let ranges = end.x - BAND_PX;
+    c.fill(part(ranges - beyond, beyond), Theme::WHITE);
+    let half = BAND_PX / 2.0;
+    let flaps = (speeds.stall_flaps_kt..=speeds.full_flaps_kt).contains(&kt);
+    for (from, white) in [
+        (ranges, flaps),
+        (ranges + half, flaps && kt < speeds.stall_clean_kt),
+    ] {
+        let across = if white { OVER_WHITE } else { OVER_COLOUR };
+        c.fill(part(from, half), across);
+    }
+}
+
+/// The coloured ranges: from, to, colour, and whether it is only half as wide.
+fn bands(speeds: &SpeedMarks) -> [(f64, f64, Rgba8, bool); 5] {
+    let red = (0.0, speeds.stall_flaps_kt, Theme::RED, false);
+    let white = (
+        speeds.stall_flaps_kt,
+        speeds.full_flaps_kt,
+        Theme::WHITE,
+        false,
+    );
+    let green = (
+        speeds.stall_clean_kt,
+        speeds.full_flaps_kt,
+        Theme::GREEN,
+        true,
+    );
+    let clean = (
+        speeds.full_flaps_kt,
+        speeds.rough_air_kt,
+        Theme::GREEN,
+        false,
+    );
+    let yellow = (
+        speeds.rough_air_kt,
+        speeds.never_exceed_kt,
+        Theme::YELLOW,
+        false,
+    );
+    [red, white, green, clean, yellow]
+}
+
+/// The striped range above the never-exceed speed.
+fn barber(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, limit_y: f32) {
+    let tape = scene.at.airspeed;
+    if limit_y <= tape.y {
+        return;
+    }
+    let strip = Rect::new(
+        tape.right() - BAND_PX,
+        tape.y,
+        BAND_PX,
+        limit_y.min(tape.bottom()) - tape.y,
+    );
+    ui.canvas.clipped(strip, |c| {
+        c.fill(strip, Theme::RED);
+        let mut y = limit_y;
+        while y > strip.y - 10.0 {
+            let stripe = [
+                pt(strip.x, y),
+                pt(strip.right(), y - 9.0),
+                pt(strip.right(), y - 16.0),
+                pt(strip.x, y - 7.0),
+            ];
+            c.polygon(&stripe, Theme::WHITE);
+            y -= 16.0;
+        }
+    });
+}
+
+fn trend(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, ias: f64) {
+    let ahead = scene.suite.flight.airspeed_trend_kt() as f32;
+    if ias < ALIVE_KT || ahead.abs() < 1.0 {
+        return;
+    }
+    let tape = scene.at.airspeed;
+    let middle = scene.at.centre.y;
+    let reach = (ahead * PX_PER_KT).clamp(-(tape.bottom() - middle), middle - tape.y);
+    let bar = Rect::new(tape.right(), middle - reach.max(0.0), 5.0, reach.abs());
+    ui.canvas.fill(bar, Theme::MAGENTA);
+    // Its edge is open toward the scale.
+    let edge = [
+        pt(bar.x, bar.y),
+        pt(bar.right(), bar.y),
+        pt(bar.right(), bar.bottom()),
+        pt(bar.x, bar.bottom()),
+    ];
+    ui.canvas.path(&edge, 1.0, Theme::WHITE);
+}
+
+/// The lettered flags of the reference speeds, each at its place on the scale.
+fn flags(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, y: &impl Fn(f64) -> f32) {
+    let tape = scene.at.airspeed;
+    let suite = scene.suite;
+    for flag in &suite.aircraft.flags {
+        let at = y(flag.kt);
+        if at < tape.y || at > tape.bottom() {
+            continue;
+        }
+        lettered(ui, pt(tape.right() + 4.5, at), flag.letter);
+    }
+}
+
+fn lettered(ui: &mut Ui<'_, '_, Act>, tip: Point, letter: char) {
+    let body = [
+        tip,
+        pt(tip.x + 6.0, tip.y - 6.0),
+        pt(tip.x + 18.0, tip.y - 6.0),
+        pt(tip.x + 18.0, tip.y + 6.0),
+        pt(tip.x + 6.0, tip.y + 6.0),
+    ];
+    ui.canvas.polygon(&body, Theme::BLACK);
+    let style = flight(FlightCaps::UNIT, Theme::CYAN);
+    ui.canvas
+        .text(pt(tip.x + 11.0, tip.y), style, &letter.to_string());
+}
+
+/// The reference speeds with their values, the fastest first, while there is no airspeed
+/// to show them beside.
+fn listed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+    let tape = scene.at.airspeed;
+    let mut flags: Vec<_> = scene.suite.aircraft.flags.iter().collect();
+    flags.sort_by(|a, b| b.kt.total_cmp(&a.kt));
+    let first = tape.bottom() - (flags.len() as f32 - 0.5) * LISTED_PX - 3.0;
+    for (index, flag) in flags.into_iter().enumerate() {
+        let y = first + index as f32 * LISTED_PX;
+        let style = flight(FlightCaps::LABEL, Theme::CYAN).right();
+        let right = tape.right() - 34.0;
+        ui.canvas
+            .text(pt(right, y), style, &format!("{:.0}", flag.kt));
+        lettered(ui, pt(right + 3.0, y), flag.letter);
+    }
+}
+
+/// The airspeed the director holds, knots.
+pub(super) fn held_kt(suite: &Suite) -> Option<f64> {
+    let afcs = &suite.afcs;
+    let holds = afcs.director && matches!(afcs.vertical, Vertical::Airspeed | Vertical::Glide);
+    holds.then_some(afcs.reference.ias_kt)
+}
+
+/// The airspeed the director holds: a bug on the scale, and its figure above.
+fn reference(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, y: &impl Fn(f64) -> f32) {
+    let tape = scene.at.airspeed;
+    if let Some(held) = held_kt(scene.suite) {
+        let at = y(held).clamp(tape.y, tape.bottom());
+        let edge = tape.right();
+        let bug = [
+            pt(edge - 8.0, at),
+            pt(edge, at - 7.0),
+            pt(edge, at - 14.0),
+            pt(edge + 6.0, at - 14.0),
+            pt(edge + 6.0, at + 14.0),
+            pt(edge, at + 14.0),
+            pt(edge, at + 7.0),
+        ];
+        ui.canvas.polygon(&bug, Theme::CYAN);
+        let above = Rect::new(tape.x, tape.y - 50.0, 84.0, 18.0);
+        ui.canvas.rounded(above, 4.0, Some(PLATE), None);
+        let text = format!("{held:.0}");
+        let style = flight(FlightCaps::MARK, Theme::CYAN).of(GroupId::ApTargets);
+        let runs = [
+            (style, text.as_str()),
+            (flight(FlightCaps::FINE, Theme::CYAN), "KT"),
+        ];
+        ui.canvas.runs(
+            pt(above.right() - 5.0, above.centre().y),
+            Align::Right,
+            &runs,
+        );
+    }
+}
+
+fn pointer(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, ias: f64) {
+    let tape = scene.at.airspeed;
+    let middle = scene.at.centre.y;
+    let (left, right) = (tape.x + 8.5, tape.right() - 16.0);
+    let split = right - 20.0;
+    let limit = scene.suite.aircraft.speeds.never_exceed_kt;
+    let ahead = ias + scene.suite.flight.airspeed_trend_kt();
+    let (ground, colour) = if ias >= limit {
+        (Theme::RED, Theme::WHITE)
+    } else if ahead > limit {
+        (Theme::BLACK, Theme::YELLOW)
+    } else {
+        (Theme::BLACK, Theme::WHITE)
+    };
+    let body = corners::outline(&[
+        (pt(left, middle - 17.5), ROUND),
+        (pt(split, middle - 17.5), SHARP),
+        (pt(split, middle - 35.0), ROUND),
+        (pt(right, middle - 35.0), ROUND),
+        (pt(right, middle - 7.0), SHARP),
+        (pt(tape.right() - 7.5, middle), SHARP),
+        (pt(right, middle + 7.0), SHARP),
+        (pt(right, middle + 35.0), ROUND),
+        (pt(split, middle + 35.0), ROUND),
+        (pt(split, middle + 17.5), SHARP),
+        (pt(left, middle + 17.5), ROUND),
+    ]);
+    ui.canvas.edged_polygon(&body, ground, 1.0, PLATE_EDGE);
+    let style = flight(FlightCaps::READOUT, colour).of(GroupId::Air);
+    let tail = Window {
+        at: Rect::new(split + 1.5, middle - 34.5, right - split - 1.5, 69.0),
+        ground,
+        shade_px: 14.0,
+    };
+    if ias < ALIVE_KT {
+        let dashes = flight(FlightCaps::READOUT, colour);
+        ui.canvas.text(pt(tape.x + 46.0, middle), dashes, "--");
+        return;
+    }
+    let head = Rect::new(left, middle - 17.0, split + 1.0 - left, 34.0);
+    drum::units(ui.canvas, head, &tail, style, ias);
+}
+
+/// A small readout with its unit, above or below a tape.
+fn readout(
+    ui: &mut Ui<'_, '_, Act>,
+    plate: Rect,
+    name: &str,
+    value: Option<String>,
+    colour: Rgba8,
+) {
+    let Some(value) = value else {
+        crossed(ui, plate, name);
+        return;
+    };
+    end_plate(ui, plate, name == "TAS");
+    let y = plate.centre().y;
+    ui.canvas.text(
+        pt(plate.x + 3.0, y),
+        flight(FlightCaps::LABEL, Theme::LABEL).left(),
+        name,
+    );
+    let style = flight(FlightCaps::VALUE, colour).of(GroupId::Air);
+    ui.canvas.runs(
+        pt(plate.right() - 4.0, y),
+        Align::Right,
+        &[(style, &value), (unit(colour), "KT")],
+    );
+}
+
+/// The flat plate at the end of a tape, `above` it or below: rounded where it ends and square
+/// where the tape begins.
+fn end_plate(ui: &mut Ui<'_, '_, Act>, plate: Rect, above: bool) {
+    let corner = framed::CORNER;
+    let top = if above { plate.y } else { plate.y - corner };
+    let whole = Rect::new(plate.x, top, plate.w, plate.h + corner);
+    ui.canvas
+        .clipped(plate, |c| c.rounded(whole, corner, Some(PLATE), None));
+}
+
+/// The cross over an instrument that has no data, with its name.
+pub(super) fn failed(ui: &mut Ui<'_, '_, Act>, area: Rect, words: &str) {
+    crossed(ui, area, "");
+    ui.canvas.layer(LayerId::Failure);
+    let centre = area.centre();
+    if area.h > 2.0 * area.w {
+        // Down a tape each word is a column.
+        for (word, x) in words.lines().zip([-16.0_f32, 16.0]) {
+            for (index, letter) in (0_u8..).zip(word.chars()) {
+                let at = pt(centre.x + x, area.y + 62.0 + f32::from(index) * 20.0);
+                let style = flight(FlightCaps::VALUE, Theme::YELLOW);
+                ui.canvas.text(at, style, letter.encode_utf8(&mut [0; 4]));
+            }
+        }
+    } else {
+        let plate = Rect::centred(centre, area.w.min(92.0), 40.0);
+        ui.canvas.fill(plate, Theme::BLACK);
+        ui.lines(
+            plate.inset(3.0),
+            words,
+            flight(FlightCaps::LABEL, Theme::YELLOW),
+        );
+    }
+    ui.canvas.layer(LayerId::Annunciation);
+}
+
+/// A red cross on dark red, with the name of what is lost across it.
+pub(in crate::unit) fn crossed(ui: &mut Ui<'_, '_, Act>, area: Rect, name: &str) {
+    ui.canvas.layer(LayerId::Failure);
+    ui.canvas.fill(area, super::FAILED);
+    let wide = if area.w.min(area.h) < 40.0 { 2.5 } else { 4.0 };
+    cross(ui, area, wide);
+    let style = flight(FlightCaps::MARK, Theme::YELLOW);
+    ui.canvas.text(area.centre(), style, name);
+    ui.canvas.layer(LayerId::Annunciation);
+}
+
+/// A red cross from corner to corner of `area`.
+pub(super) fn cross(ui: &mut Ui<'_, '_, Act>, area: Rect, wide: f32) {
+    let (left, right) = (area.x + 2.0, area.right() - 2.0);
+    let (top, bottom) = (area.y + 2.0, area.bottom() - 2.0);
+    for (a, b) in [(left, right), (right, left)] {
+        ui.canvas.line(pt(a, top), pt(b, bottom), wide, Theme::RED);
+    }
+}
+
+/// Whether a caution that flashes until something changes is lit.
+pub(super) fn lit(now_s: f64, left_s: f64) -> bool {
+    left_s <= 0.0 || flash(now_s * 2.0)
+}

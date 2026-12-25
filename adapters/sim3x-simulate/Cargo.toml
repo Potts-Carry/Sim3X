@@ -1,0 +1,46 @@
+[package]
+name = "sim3x-simulate"
+description = "The Sim3X flight deck as avionics that Simulate installs in its aircraft, with its panel, its memory, its sound and its link to other devices"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Is heard on Linux too, which needs the headers of the ALSA library to build.
+linux-sound = ["sim3x-speaker/linux-sound"]
+
+[dependencies]
+sim-avionics-bay = { workspace = true }
+sim-core = { workspace = true }
+sim-geo = { workspace = true }
+sim-glass = { workspace = true }
+sim-glass-maps = { workspace = true }
+sim-render = { workspace = true }
+sim3x-aircraft = { workspace = true }
+sim3x-avionics = { workspace = true }
+sim3x-navdata = { workspace = true }
+sim3x-panel = { workspace = true }
+sim3x-speaker = { workspace = true }
+simulate-app = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+wgpu = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = { workspace = true }
+sim-glass-link = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+glam = { workspace = true }
+indicate-instrument-scene = { workspace = true }
+sim-scenery = { workspace = true }
+sim3x = { workspace = true }
+sim3x-navdata = { workspace = true, features = ["demo"] }
+tempfile = { workspace = true }

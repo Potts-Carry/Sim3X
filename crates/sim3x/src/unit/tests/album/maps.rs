@@ -1,0 +1,334 @@
+//! The map, set up and pointed at in every way.
+
+use sim3x_avionics::Command;
+use sim3x_avionics::command::{NavCommand, Setting};
+use sim3x_avionics::demo::FIELD;
+use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::navdata::{Airspace, NavDb};
+use sim3x_avionics::suite::fms::PlanCommand;
+use sim3x_avionics::suite::nav::BearingSource;
+use sim3x_avionics::suite::settings::{
+    Airways, ColourMode, DetailLevel, DisplaySetup, MapOrientation, MapType, Shown, Side,
+};
+
+use super::super::crew::Crew;
+use super::super::drawn::{on_screen, projection};
+use super::{Shot, set_map, settings, show_page as page};
+use crate::unit::Key;
+use crate::unit::act::waypoint_tab::WEATHER;
+use crate::unit::act::{Act, MapAct, Page, Popup, Tabs};
+
+fn zoom(crew: &mut Crew, steps: i32) {
+    crew.unit.state.map.act(MapAct::Zoom(steps));
+    crew.pass(0.5);
+}
+
+fn show(crew: &mut Crew, change: impl FnOnce(&mut DisplaySetup)) {
+    let mut display = settings(crew).display;
+    change(&mut display);
+    crew.flier.send(Command::Set(Setting::Display(display)));
+    crew.pass(0.5);
+}
+
+/// Moves the map to `at` without pointing at anything.
+fn look_at(crew: &mut Crew, at: LatLon) {
+    crew.unit.state.map.act(MapAct::Go(at));
+    crew.unit.state.map.cursor = None;
+    crew.pass(0.5);
+}
+
+/// Touches `at`, turns to the thing there of the kind `kind` and opens what is known of it.
+fn open(crew: &mut Crew, at: LatLon, kind: &str) {
+    look_at(crew, at);
+    crew.finger(&[on_screen(&projection(crew), at)]);
+    for _ in 0..9 {
+        let of_kind = |act: &Act| match act {
+            Act::Open(Popup::Feature(told)) => told.kind.contains(kind),
+            _ => false,
+        };
+        if crew.offers(of_kind) {
+            crew.tap_on(of_kind);
+            return;
+        }
+        crew.tap(&Act::Map(MapAct::TurnFeature(1)));
+    }
+    panic!("no {kind} there");
+}
+
+/// Points at a place beside the runway on a map that shows the taxiways.
+fn close_to_the_runway(crew: &mut Crew, course_deg: f64, nm: f64) {
+    zoom(crew, 8);
+    let at = FIELD.moved(180.0, 0.07).moved(course_deg, nm);
+    crew.unit.state.map.act(MapAct::Go(at));
+    crew.pass(0.5);
+}
+
+fn on_airway(crew: &Crew, ends: [&str; 2]) -> LatLon {
+    let [from, to] = ends.map(|ident| crew.flier.world.named(ident, FIELD).remove(0).at);
+    from.moved(from.course_deg(to), from.distance_nm(to) * 0.4)
+}
+
+fn ifr(crew: &mut Crew) {
+    set_map(crew, |map| {
+        map.map_type = MapType::Ifr;
+        map.navaids.airways = Airways::Low;
+    });
+    crew.pass(0.5);
+}
+
+/// Puts one airspace of each class on the map, in rows, and no other.
+fn every_line(crew: &mut Crew) {
+    use sim3x_avionics::navdata::AirspaceClass as Class;
+    const ALL: [Class; 18] = [
+        Class::A,
+        Class::B,
+        Class::C,
+        Class::D,
+        Class::E,
+        Class::RadarService,
+        Class::ModeCVeil,
+        Class::Restricted,
+        Class::Prohibited,
+        Class::Warning,
+        Class::Military,
+        Class::Alert,
+        Class::Radar,
+        Class::TrafficZone,
+        Class::MilitaryZone,
+        Class::Identification,
+        Class::Other,
+        Class::EuroAirway,
+    ];
+    let place = |index: usize| {
+        let (row, column) = ((index / 4) as f64, (index % 4) as f64);
+        let left = FIELD.moved(270.0, 11.0 - column * 7.2);
+        left.moved(0.0, 14.0 - row * 7.2)
+    };
+    let areas = ALL.iter().enumerate().map(|(index, class)| Airspace {
+        name: class.name().to_owned(),
+        class: *class,
+        floor_ft: 1_000.0,
+        ceiling_ft: 4_000.0,
+        agency: None,
+        outline: (0..40)
+            .map(|side| place(index).moved(f64::from(side) * 9.0, 3.0))
+            .collect(),
+    });
+    crew.flier.world.airspaces = areas.collect();
+    look_at(crew, FIELD);
+    zoom(crew, -1);
+}
+
+pub(super) const SHOTS: &[Shot] = &[
+    ("20-map", |crew| page(crew, Page::Map)),
+    ("20-map-near", |crew| zoom(crew, 3)),
+    ("20-map-far", |crew| zoom(crew, -3)),
+    ("20-map-without-topography", |crew| {
+        set_map(crew, |map| map.layers.topography = false);
+    }),
+    ("20-map-without-topography-far", |crew| {
+        set_map(crew, |map| map.layers.topography = false);
+        zoom(crew, -5);
+    }),
+    ("20-map-every-airspace", |crew| {
+        look_at(crew, FIELD.moved(0.0, 14.0));
+        zoom(crew, -3);
+    }),
+    ("20-map-profile-view", |crew| {
+        set_map(crew, |map| map.profile_view = true);
+        zoom(crew, -1);
+    }),
+    ("20-map-airspace-lines", every_line),
+    ("20-map-airspace-lines-ifr", |crew| {
+        ifr(crew);
+        every_line(crew);
+    }),
+    ("20-map-high-airways", |crew| {
+        set_map(crew, |map| map.navaids.airways = Airways::High);
+        zoom(crew, -2);
+    }),
+    ("20-map-track-up-heading-just-shown", |crew| {
+        set_map(crew, |map| map.orientation = MapOrientation::TrackUp);
+        crew.pass(0.5);
+    }),
+    ("20-map-track-up", |crew| {
+        set_map(crew, |map| map.orientation = MapOrientation::TrackUp);
+        crew.pass(15.0);
+    }),
+    ("20-map-course-up", |crew| {
+        set_map(crew, |map| map.orientation = MapOrientation::CourseUp);
+        crew.pass(0.5);
+    }),
+    ("20-map-held-course", |crew| {
+        crew.flier
+            .send(Command::Plan(PlanCommand::Obs(Some(140.0))));
+        zoom(crew, -1);
+    }),
+    ("20-map-airport-still-a-symbol", |crew| {
+        look_at(crew, FIELD);
+        zoom(crew, 2);
+    }),
+    ("20-map-airport-close", |crew| {
+        look_at(crew, FIELD);
+        zoom(crew, 7);
+    }),
+    ("20-map-hot-spot", |crew| {
+        close_to_the_runway(crew, 180.0, 0.01);
+    }),
+    ("20-map-hold-line-ifr", |crew| {
+        ifr(crew);
+        close_to_the_runway(crew, 0.0, 0.029);
+    }),
+    ("20-map-taxiway", |crew| {
+        close_to_the_runway(crew, 94.0, 0.165)
+    }),
+    ("20-map-pointer", |crew| {
+        crew.unit.state.map.act(MapAct::Go(FIELD));
+        crew.pass(0.5);
+    }),
+    ("20-map-pointer-in-airspace", |crew| {
+        crew.unit
+            .state
+            .map
+            .act(MapAct::Go(FIELD.moved(275.0, 13.0)));
+        crew.pass(0.5);
+    }),
+    ("20-map-pointer-on-an-airway", |crew| {
+        set_map(crew, |map| map.navaids.airways = Airways::Low);
+        let at = on_airway(crew, ["TSV", "GAMMA"]);
+        crew.unit.state.map.act(MapAct::Go(at));
+        crew.pass(0.5);
+    }),
+    ("20-map-measuring-begun", |crew| {
+        crew.unit.state.map.act(MapAct::Measure);
+        crew.pass(0.5);
+    }),
+    ("20-map-measuring", |crew| {
+        crew.unit.state.map.act(MapAct::Go(FIELD));
+        crew.unit.state.map.act(MapAct::Measure);
+        crew.unit.state.map.act(MapAct::Reference(FIELD));
+        let airport = crew.flier.world.named("KABL", FIELD).remove(0);
+        crew.unit.state.map.cursor = Some(airport.at);
+        crew.pass(0.5);
+    }),
+    ("20-map-field-of-view", |crew| {
+        *crew = Crew::aboard().over_ground();
+        set_map(crew, |map| {
+            map.field_of_view = true;
+            map.orientation = MapOrientation::TrackUp;
+        });
+        page(crew, Page::Map);
+    }),
+    ("20-map-ifr-no-satellites", |crew| {
+        ifr(crew);
+        crew.flier.gps = false;
+        crew.pass(8.0);
+    }),
+    ("20-map-ifr-measuring", |crew| {
+        set_map(crew, |map| {
+            map.map_type = MapType::Ifr;
+            map.navaids.airways = Airways::Low;
+        });
+        crew.unit.state.map.act(MapAct::Go(FIELD));
+        crew.unit.state.map.act(MapAct::Measure);
+        crew.unit.state.map.act(MapAct::Reference(FIELD));
+        // Between the ends of an airway.
+        crew.unit.state.map.cursor = Some(FIELD.moved(115.0, 9.0));
+        crew.pass(0.5);
+    }),
+    ("20-map-everything-on", |crew| {
+        set_map(crew, |map| {
+            map.glide_ring = true;
+            map.fuel_range = true;
+            map.best_airport_line = true;
+            map.plan_info = true;
+            map.navaids.fixes = Shown::On;
+            map.navaids.airways = Airways::Both;
+            map.layers.terrain = true;
+        });
+        crew.pass(0.5);
+    }),
+    ("20-map-detail-minus-1", |crew| declutter(crew, 1)),
+    ("20-map-detail-minus-2", |crew| declutter(crew, 2)),
+    ("20-map-detail-minus-3", |crew| declutter(crew, 3)),
+    ("20-map-most-detail-far", |crew| {
+        set_map(crew, |map| map.detail = DetailLevel::Most);
+        zoom(crew, -3);
+    }),
+    ("20-map-airways-low-and-high", |crew| {
+        set_map(crew, |map| map.navaids.airways = Airways::Both);
+        zoom(crew, -2);
+    }),
+    ("20-map-relative-motion", |crew| {
+        set_map(crew, |map| map.traffic.relative_vectors = true);
+        crew.pass(0.5);
+    }),
+    ("20-map-ifr", ifr),
+    ("20-map-ifr-near", |crew| {
+        ifr(crew);
+        look_at(crew, FIELD.moved(180.0, 5.0));
+        zoom(crew, 1);
+    }),
+    ("20-map-ifr-track-up-far", |crew| {
+        ifr(crew);
+        set_map(crew, |map| map.orientation = MapOrientation::TrackUp);
+        zoom(crew, -3);
+    }),
+    ("20-map-night-colours-right-side", |crew| {
+        show(crew, |display| {
+            display.map_colours = ColourMode::Night;
+            display.split_side = Side::Right;
+        });
+    }),
+    ("21-charts", |crew| page(crew, Page::Charts)),
+    ("21-charts-with-plan-info", |crew| {
+        crew.flier.send(Command::Plan(PlanCommand::ActivateLeg(1)));
+        set_map(crew, |map| map.plan_info = true);
+        page(crew, Page::Charts);
+    }),
+    ("03-hsi-bearing-to-the-best-airport", |crew| {
+        crew.hold(Key::Back);
+        for (pointer, source) in [
+            (0, BearingSource::BestAirport),
+            (1, BearingSource::NearestAirport),
+        ] {
+            let bearing = NavCommand::Bearing(pointer, source);
+            crew.flier.send(Command::Nav(bearing));
+        }
+        crew.pass(6.0);
+    }),
+    ("46-feature-airway-low", |crew| {
+        set_map(crew, |map| map.navaids.airways = Airways::Both);
+        let at = on_airway(crew, ["TSV", "GAMMA"]);
+        open(crew, at, "Low");
+    }),
+    ("46-feature-airway-high", |crew| {
+        set_map(crew, |map| map.navaids.airways = Airways::Both);
+        let at = on_airway(crew, ["TSV", "COL"]);
+        open(crew, at, "High");
+    }),
+    ("46-feature-airspace", |crew| {
+        open(crew, FIELD.moved(275.0, 13.0), "Airspace");
+    }),
+    ("46-feature-weather", |crew| {
+        crew.pass(0.5);
+        let weather = crew.flier.suite.sensed.weather.as_ref();
+        let at = weather.unwrap().metars[0].at;
+        look_at(crew, at);
+        crew.finger(&[on_screen(&projection(crew), at)]);
+        let report = |act: &Act| matches!(act, Act::All(acts) if acts.contains(&Act::Tab(Tabs::Waypoint, WEATHER)));
+        while !crew.offers(report) {
+            crew.tap(&Act::Map(MapAct::TurnFeature(1)));
+        }
+    }),
+    ("46-feature-traffic", |crew| {
+        crew.pass(0.5);
+        let at = crew.flier.suite.hazards.traffic[0].traffic.at;
+        open(crew, at, "Traffic");
+    }),
+];
+
+fn declutter(crew: &mut Crew, step: u8) {
+    crew.unit.state.map.act(MapAct::Declutter(step));
+    crew.pass(0.5);
+}

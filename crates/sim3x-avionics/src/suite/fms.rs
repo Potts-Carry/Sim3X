@@ -1,0 +1,215 @@
+//! The flight plan, the leg being flown and its satellite guidance.
+
+use alloc::boxed::Box;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+mod approach;
+mod card;
+mod command;
+mod direct;
+mod edit;
+mod file;
+mod flying;
+mod guidance;
+mod leg;
+mod lines;
+mod memory;
+mod navigation;
+mod navigator;
+mod plan;
+mod procedure;
+mod replaced;
+mod scale;
+mod sequence;
+mod sharing;
+mod steering;
+mod stored;
+mod strokes;
+#[cfg(test)]
+pub(in crate::suite) mod tests;
+mod user;
+
+pub use approach::{FinalPath, GlidepathSignal};
+pub use card::{Card, CardCommand, CardFile, CardJob, CardOutcome};
+pub(super) use command::Here;
+pub use command::{Answer, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand};
+pub use file::FileFault;
+pub(super) use flying::Aboard;
+pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition};
+pub use leg::{LegFigures, PlanLeg, PointOrigin};
+pub use lines::{LegLine, OnLine};
+pub use memory::PlanMemory;
+pub use navigation::Navigation;
+pub use navigator::{NavigatorMessage, NavigatorUnit};
+pub use plan::{FlightPlan, LoadedProcedure};
+pub use replaced::Replaced;
+pub use scale::WidestScale;
+pub use sequence::Sequence;
+pub use steering::{Health, Steering};
+pub use stored::MAX_STORED;
+pub use strokes::{Mark, Phase, Stroke};
+pub use user::MAX_USER;
+
+use core::ops::Deref;
+
+use serde::{Deserialize, Serialize};
+
+use crate::aircraft::Navigators;
+use crate::earth::LatLon;
+use crate::navdata::NavPoint;
+use crate::sensed::Sensed;
+
+use guidance::Habits;
+use scale::Scaling;
+use sharing::Apart;
+
+/// What defines the leg being flown.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum LegKind {
+    /// The plan's leg at this index.
+    Plan(usize),
+    /// A course direct to a point of the plan, after which the plan goes on.
+    DirectToPlan(usize),
+    /// A course direct to a point outside the plan.
+    DirectTo,
+    /// The final course of the approach, flown to from vectors, to the final approach fix
+    /// at this index.
+    Vectors(usize),
+}
+
+/// The leg being flown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActiveLeg {
+    /// What defines it.
+    pub kind: LegKind,
+    /// Where it starts; none where that follows from where the aircraft is.
+    pub from: Option<LatLon>,
+    /// Identifier of the point it starts at, empty for a course from where the pilot
+    /// was.
+    pub from_ident: String,
+    /// The leg itself, as it is flown.
+    pub to: PlanLeg,
+}
+
+/// Which navigator's plan steers the aircraft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum PlanSource {
+    /// The panel's instrument navigator.
+    #[default]
+    Navigator,
+    /// The display's own visual-flight receiver.
+    Internal,
+}
+
+/// The flight management state: the two navigators, and what the pilot keeps in memory.
+///
+/// It reads as the [`Navigation`] of the one that steers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Fms {
+    fitted: Navigators,
+    /// The display's own plan and receiver.
+    pub own: Navigation,
+    /// The external navigator.
+    pub navigator: NavigatorUnit,
+    /// Which of them steers.
+    pub steering: Steering,
+    /// The display sends its plan to the navigator when the pilot changes it.
+    pub crossfill: bool,
+    /// How far the navigator is behind the display's own plan.
+    apart: Apart,
+    /// A plan that has come in from outside and waits for the pilot's answer.
+    pub received: Option<Box<FlightPlan>>,
+    /// Stored plans.
+    pub stored: Vec<FlightPlan>,
+    /// Waypoints the pilot stored.
+    pub user_points: Vec<NavPoint>,
+    /// Points used lately, latest first.
+    pub recent: Vec<NavPoint>,
+    /// The pilot's choice of deviation scale for the display's own receiver.
+    pub scale: CdiScale,
+    /// When a leg gives way to the next under the display's own receiver.
+    pub transition: Transition,
+    /// The memory card.
+    pub card: Card,
+}
+
+impl Fms {
+    /// With nothing planned, where these navigators are `fitted`.
+    pub(super) fn fitted(fitted: Navigators) -> Self {
+        Self {
+            fitted,
+            own: Navigation::of(PlanSource::Internal, fitted),
+            navigator: NavigatorUnit::with(
+                Navigation::of(PlanSource::Navigator, fitted),
+                WidestScale::default(),
+            ),
+            steering: Steering::first(PlanSource::Navigator, fitted),
+            crossfill: true,
+            apart: Apart::default(),
+            received: None,
+            stored: Vec::new(),
+            user_points: Vec::new(),
+            recent: Vec::new(),
+            scale: CdiScale::default(),
+            transition: Transition::default(),
+            card: Card::default(),
+        }
+    }
+}
+
+impl Deref for Fms {
+    type Target = Navigation;
+
+    fn deref(&self) -> &Navigation {
+        self.unit(self.steering.source())
+    }
+}
+
+/// Points the recent list holds.
+const RECENT: usize = 20;
+
+impl Fms {
+    /// The navigation of one of the two.
+    #[must_use]
+    pub const fn unit(&self, source: PlanSource) -> &Navigation {
+        match source {
+            PlanSource::Navigator => &self.navigator.flown,
+            PlanSource::Internal => &self.own,
+        }
+    }
+
+    const fn unit_mut(&mut self, source: PlanSource) -> &mut Navigation {
+        match source {
+            PlanSource::Navigator => &mut self.navigator.flown,
+            PlanSource::Internal => &mut self.own,
+        }
+    }
+
+    /// Follows the aircraft along both plans, and lets the one steer that can.
+    pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>) {
+        self.navigator.step(sensed, aboard);
+        let here = Here {
+            at: sensed.gps.map(|fix| fix.at),
+            variation_deg: aboard.flight.variation_deg,
+        };
+        self.follow(here);
+        let habits = Habits {
+            scaling: Scaling::Steps(self.scale),
+            transition: self.transition,
+        };
+        self.own.step(sensed.gps.as_ref(), aboard, habits);
+        // A scale set by hand gives way to the automatic one once the two agree.
+        let phase = self.own.guidance.map(|guidance| guidance.phase);
+        if phase.is_some_and(|phase| self.scale == CdiScale::Fixed(phase)) {
+            self.scale = CdiScale::Auto;
+        }
+    }
+
+    pub(super) fn remember(&mut self, point: &NavPoint) {
+        self.recent
+            .retain(|kept| kept.ident != point.ident || kept.kind != point.kind);
+        self.recent.insert(0, point.clone());
+        self.recent.truncate(RECENT);
+    }
+}

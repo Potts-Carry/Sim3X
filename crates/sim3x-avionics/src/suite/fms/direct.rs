@@ -1,0 +1,170 @@
+//! Flying direct to a point, and going back to the plan.
+
+use alloc::string::String;
+
+use crate::earth::{LatLon, wrap_360};
+use crate::navdata::NavPoint;
+use crate::refusal::Refusal;
+
+use super::command::Here;
+use super::sequence::SequenceEvent;
+use super::{LegKind, Navigation, PlanLeg, Sequence};
+
+impl Navigation {
+    pub(super) fn direct_to(
+        &mut self,
+        point: NavPoint,
+        course: Option<f64>,
+        here: Here,
+    ) -> Result<(), Refusal> {
+        let at = here.at.ok_or(Refusal::NoPosition)?;
+        let ends_there = |leg: &PlanLeg| {
+            leg.ends_at()
+                .is_some_and(|end| end.ident == point.ident && end.kind == point.kind)
+        };
+        let in_plan = self.plan.legs.iter().position(ends_there);
+        let to = in_plan.and_then(|index| self.plan.legs.get(index)?.straight());
+        let to = to.unwrap_or_else(|| PlanLeg::to(point));
+        // A course chosen by the pilot starts far enough back to be intercepted.
+        let back = to.place().zip(course);
+        let from = back.map_or(at, |(fix, magnetic)| start_of(fix, magnetic, here));
+        self.fly_direct(to, in_plan, from);
+        Ok(())
+    }
+
+    /// Flies direct to the first place at which the plan's leg `index` or one behind it ends.
+    /// None where there is none.
+    pub(super) fn fly_direct_to_leg(&mut self, index: usize, here: LatLon) -> Option<()> {
+        let mut legs = self.plan.legs.iter().enumerate().skip(index);
+        let (index, to) = legs.find(|(_, leg)| leg.place().is_some())?;
+        let to = to.straight()?;
+        self.fly_direct(to, Some(index), here);
+        Some(())
+    }
+
+    pub(super) fn cancel_direct(&mut self, here: Here) {
+        let resume = match self.leg.as_ref().map(|leg| leg.kind) {
+            Some(LegKind::DirectToPlan(index) | LegKind::Vectors(index)) => Some(index),
+            Some(LegKind::DirectTo | LegKind::Plan(_)) => self.nearest_leg(here.at, 0),
+            None => return,
+        };
+        match resume {
+            Some(index) => self.fly_leg(index, here.at),
+            None => self.stop(),
+        }
+    }
+
+    /// Goes on after a time in which nothing followed the aircraft: along the leg of the
+    /// plan it is closest to, but along none that lay behind already.
+    pub(super) fn resume(&mut self, here: Option<LatLon>) {
+        self.sequence = Sequence::Running;
+        if let Some(LegKind::Plan(index)) = self.leg.as_ref().map(|leg| leg.kind)
+            && let Some(nearest) = self.nearest_leg(here, index.saturating_sub(1))
+            && nearest != index
+        {
+            self.fly_leg(nearest, here);
+        }
+    }
+
+    /// The leg of the plan the aircraft is closest to, of those from the point at `first`
+    /// on.
+    fn nearest_leg(&self, here: Option<LatLon>, first: usize) -> Option<usize> {
+        let here = here?;
+        let ends = self.plan.legs.iter().zip(self.plan.legs.iter().skip(1));
+        ends.enumerate()
+            .skip(first)
+            .filter(|(_, (_, leg))| !leg.is_hold())
+            .filter_map(|(index, (a, b))| Some((index, a.place()?, b.place()?)))
+            .map(|(index, from, to)| {
+                let place = here.about(from, from.course_deg(to));
+                let length = from.distance_nm(to);
+                let beyond = (place.along_nm - length).max(-place.along_nm).max(0.0);
+                (index + 1, place.across_nm.abs() + beyond)
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(index, _)| index)
+    }
+
+    /// Holds the magnetic `course` through the active point.
+    pub(super) fn hold_course(&mut self, course: f64) -> Result<(), Refusal> {
+        if !self.takes_a_course() {
+            return Err(Refusal::NoReference);
+        }
+        let hold = SequenceEvent::Hold(wrap_360(course));
+        self.sequence = self.sequence.after(hold);
+        Ok(())
+    }
+
+    /// Lets the pilot stop the plan or let it go on, and with it the turn onto the next leg.
+    fn change_sequence(&mut self, event: SequenceEvent) {
+        self.sequence = self.sequence.after(event);
+        if let Some(flown) = &mut self.flown {
+            flown.plan_again();
+        }
+    }
+
+    /// Stops the plan on the active leg. A hold is flown round and round.
+    pub(super) fn suspend(&mut self) -> Result<(), Refusal> {
+        self.leg.as_ref().ok_or(Refusal::NoReference)?;
+        if !self.is_suspended() {
+            self.change_sequence(SequenceEvent::Suspend);
+        }
+        Ok(())
+    }
+
+    /// Lets a plan go on that waits: out of a hold at its fix, on from the missed approach
+    /// point or from a leg that ends at no place, or on along the leg it was stopped on.
+    pub(super) fn fly_on(&mut self, here: Here) -> Result<(), Refusal> {
+        if !self.is_suspended() {
+            return Ok(());
+        }
+        let is_holding = self.is_holding();
+        if self.sequence == Sequence::Stopped && !is_holding {
+            self.change_sequence(SequenceEvent::Resume);
+            return Ok(());
+        }
+        let nothing = if self.waits_at_end() {
+            Refusal::NoMissedApproach
+        } else {
+            Refusal::NoNextLeg
+        };
+        let next = self.next_index().ok_or(nothing)?;
+        if is_holding {
+            self.change_sequence(SequenceEvent::Resume);
+            self.leaves_hold = true;
+        } else {
+            self.fly_leg(next, here.at);
+        }
+        Ok(())
+    }
+
+    /// Lets the plan go on. The leg goes on along the course that was held, and the plan
+    /// with the next one where the point already lies behind.
+    pub(super) fn release_course(&mut self, here: Here) {
+        let Some(held) = self.obs_deg() else {
+            return;
+        };
+        self.sequence = self.sequence.after(SequenceEvent::Release);
+        let past = self.guidance.is_some_and(|guidance| !guidance.to);
+        if let Some(next) = self.next_index().filter(|_| past) {
+            return self.fly_leg(next, here.at);
+        }
+        if let Some(leg) = &mut self.leg
+            && let Some(to) = leg.to.straight()
+            && let Some(fix) = to.place()
+        {
+            leg.from = Some(start_of(fix, held, here));
+            leg.from_ident = String::new();
+            leg.to = to;
+        }
+        self.flown = None;
+    }
+}
+
+/// Where a leg to `to` along the magnetic `course` starts: far enough back to be
+/// intercepted from `here`.
+fn start_of(to: LatLon, course: f64, here: Here) -> LatLon {
+    let back = wrap_360(course + here.variation_deg + 180.0);
+    let out = here.at.map_or(0.0, |at| at.distance_nm(to));
+    to.moved(back, out.max(5.0) + 5.0)
+}

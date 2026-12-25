@@ -1,0 +1,165 @@
+//! What the modes hold, and how the wheel and the knob change it.
+
+use super::table::{cruise, on_localizer, press, until_vertical};
+use super::*;
+use crate::refusal::{DirectorRefusal, Refusal};
+use crate::sensed::Sensed;
+
+type Held = fn(&Flier) -> f64;
+
+#[test]
+fn a_click_of_the_wheel_is_a_step_of_the_mode() {
+    let cases: [(AfcsKey, Held, f64); 3] = [
+        (
+            AfcsKey::Altitude,
+            |f| f.suite.afcs.reference.altitude_ft,
+            10.0,
+        ),
+        (
+            AfcsKey::VerticalSpeed,
+            |f| f.suite.afcs.reference.vs_fpm,
+            100.0,
+        ),
+        // The nose up is slower.
+        (AfcsKey::Airspeed, |f| f.suite.afcs.reference.ias_kt, -1.0),
+    ];
+    for (mode, held, step) in cases {
+        let mut flier = cruise();
+        press(&mut flier, &[AfcsKey::Autopilot, mode]);
+        let begun = held(&flier);
+        press(&mut flier, &[AfcsKey::Wheel(1)]);
+        assert_eq!(held(&flier), begun + step, "p. 305, {mode:?} up");
+        press(&mut flier, &[AfcsKey::Wheel(-3)]);
+        assert_eq!(held(&flier), begun - 2.0 * step, "p. 305, {mode:?} down");
+    }
+    let mut flier = cruise();
+    press(&mut flier, &[AfcsKey::Autopilot]);
+    let begun = flier.suite.afcs.reference.pitch_deg;
+    press(&mut flier, &[AfcsKey::Wheel(3)]);
+    assert_eq!(flier.suite.afcs.reference.pitch_deg, begun + 1.5, "p. 305");
+}
+
+#[test]
+fn the_wheel_moves_nothing_where_the_mode_holds_nothing() {
+    let mut flier = on_localizer();
+    let keys = [AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Approach];
+    press(&mut flier, &keys);
+    until_vertical(&mut flier, 300.0, Vertical::Glideslope);
+    let before = flier.suite.afcs.clone();
+    let refused = Err(Refusal::Director(DirectorRefusal::NothingToAdjust));
+    assert_eq!(
+        flier.ask(Command::Afcs(AfcsKey::Wheel(4))),
+        refused,
+        "p. 296"
+    );
+    assert_eq!(flier.suite.afcs, before);
+    press(&mut flier, &[AfcsKey::Level]);
+    assert_eq!(flier.ask(Command::Afcs(AfcsKey::Wheel(4))), refused);
+}
+
+#[test]
+fn pitch_hold_begins_with_the_pitch_of_the_moment_within_its_limits() {
+    for (pitch, held) in [(8.2, 8.0), (-6.0, -6.0), (27.0, 20.0), (-24.0, -15.0)] {
+        let mut flier = cruise();
+        flier.pitch_deg = pitch;
+        flier.fly(0.05);
+        press(&mut flier, &[AfcsKey::Director]);
+        flier.fly(0.05);
+        // The bars show it from there, no faster than the servos may move.
+        flier.hands = Some([0.0, held]);
+        flier.tas_kt = 105.0;
+        flier.fly(5.0);
+        let bars = flier.suite.afcs.commands.unwrap().pitch_deg;
+        assert!((bars - held).abs() < 0.6, "p. 307, {pitch} held {bars}");
+    }
+}
+
+/// On the runway at `ground_kt`.
+fn on_the_ground(ground_kt: f64) -> Flier {
+    let mut flier = cruise();
+    flier.fault = if ground_kt > 0.0 { rolls } else { stands };
+    flier.fly(0.1);
+    flier
+}
+
+fn stands(sensed: &mut Sensed) {
+    ground(sensed, 0.0);
+}
+
+fn rolls(sensed: &mut Sensed) {
+    ground(sensed, 40.0);
+}
+
+fn ground(sensed: &mut Sensed, kt: f64) {
+    sensed.on_ground = true;
+    if let Some(fix) = &mut sensed.gps {
+        fix.ground_speed_kt = kt;
+    }
+    if let Some(air) = &mut sensed.air {
+        air.ias_kt = kt;
+    }
+}
+
+#[test]
+fn airspeed_chosen_while_standing_is_the_one_to_climb_at() {
+    let chosen = |flier: &mut Flier| {
+        press(flier, &[AfcsKey::Airspeed]);
+        flier.suite.afcs.reference.ias_kt
+    };
+    let climb_kt = cruise().suite.aircraft.autopilot.climb_kt;
+    assert_eq!(chosen(&mut on_the_ground(0.0)), climb_kt, "p. 311");
+    assert_eq!(chosen(&mut on_the_ground(40.0)), 40.0, "rolling");
+    let mut flying = cruise();
+    let ias = flying.suite.sensed.air.unwrap().ias_kt;
+    assert!((chosen(&mut flying) - ias).abs() <= 0.5);
+}
+
+#[test]
+fn the_knob_to_the_right_takes_bank_off() {
+    let cases = [
+        (15.0, 3, Ok(()), 12.0),
+        (-15.0, 3, Ok(()), -12.0),
+        (15.0, -3, Ok(()), 18.0),
+        (15.0, -9, Ok(()), 20.0),
+        (-15.0, -9, Ok(()), -20.0),
+        (15.0, 10, Ok(()), 0.0),
+        (-8.0, 3, Ok(()), 0.0),
+        (-8.0, 30, Ok(()), 0.0),
+        (
+            3.0,
+            -2,
+            Err(Refusal::Director(DirectorRefusal::NothingToAdjust)),
+            0.0,
+        ),
+    ];
+    for (bank, clicks, answer, held) in cases {
+        let mut flier = cruise();
+        flier.roll_deg = bank;
+        flier.fly(0.05);
+        press(&mut flier, &[AfcsKey::Director]);
+        // Between the step and the key the wings hardly moved.
+        flier.suite.afcs.reference.roll_deg = libm::round(flier.suite.afcs.reference.roll_deg);
+        assert_eq!(flier.ask(Command::Afcs(AfcsKey::Bank(clicks))), answer);
+        let now = flier.suite.afcs.reference.roll_deg;
+        assert_eq!(now, held, "p. 319, {clicks} clicks at {bank}");
+    }
+}
+
+#[test]
+fn a_descent_is_rejoined_at_no_more_than_500_feet_a_minute_beside_its_own() {
+    let mut flier = table::descent(1_500.0);
+    until_vertical(&mut flier, 1_200.0, Vertical::Profile);
+    flier.thrust -= 0.8;
+    flier.fly(30.0);
+    // A lower setting puts the aircraft five hundred feet above the path.
+    flier.send(Command::Select(Select::Baro(30.42)));
+    // The aircraft swings a little past the rate before it settles on it.
+    flier.fly(9.0);
+    for _ in 0..16 {
+        flier.fly(0.5);
+        let path = flier.suite.vnav.path.unwrap();
+        assert!(path.above_ft.unwrap() > 150.0, "still far above the path");
+        let steeper = path.path_fpm - flier.vs_fpm;
+        assert!((400.0..=500.0).contains(&steeper), "p. 313, {steeper}");
+    }
+}

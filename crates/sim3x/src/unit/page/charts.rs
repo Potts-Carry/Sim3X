@@ -1,0 +1,89 @@
+//! Published charts with the aircraft on them.
+
+use sim_glass::{Chart, ChartView, GlassError, MapContent, MapProjection, MapView, Rect};
+
+use super::super::View;
+use super::super::act::{Act, MapAct, Popup, Setup, Tabs};
+use super::super::forms::Row;
+use super::super::painter::Painter;
+use super::super::popup::procedures_airport;
+use super::chart_frame::{self, Framing};
+use super::{features, layers, traffic};
+use sim3x_avionics::navdata::ProcedureKind;
+
+const CHARTS: [(&str, Chart); 3] = [
+    ("VFR", Chart::Visual),
+    ("IFR Low", Chart::LowEnroute),
+    ("IFR High", Chart::HighEnroute),
+];
+
+/// The page.
+pub(super) fn draw(
+    p: &mut Painter<'_>,
+    view: &View<'_>,
+    area: Rect,
+) -> Result<Option<MapProjection>, GlassError> {
+    let names = CHARTS.map(|(name, _)| name);
+    let mut body = area;
+    p.scene(|ui| {
+        let (bar, _) = area.split_top(40.0);
+        ui.canvas.fill(bar, sim_glass::Theme::BENEATH);
+        body = super::super::forms::tabs_round(ui, view.state, area, Tabs::Chart, &names);
+    })?;
+    let suite = view.suite;
+    let framing = Framing::of_scale(body, view.state.map.scale_nm());
+    let Some(last) = suite.flight.last_fix.map(|fix| fix.at) else {
+        p.scene(|ui| layers::no_position(ui.canvas, body))?;
+        return Ok(None);
+    };
+    // A chart is read with its lettering upright.
+    let centre = view.state.map.centre.unwrap_or(last);
+    let map = chart_frame::looking_at(centre, 0.0, framing);
+    let chosen = view.state.tab(Tabs::Chart).min(CHARTS.len() - 1);
+    let chart = CHARTS
+        .get(chosen)
+        .map_or(Chart::Visual, |(_, chart)| *chart);
+    let content = MapContent::Chart(ChartView {
+        projection: map,
+        chart,
+        night: chart_frame::night(suite, suite.settings.display.chart_colours),
+    });
+    p.map(MapView {
+        id: "chart".to_owned(),
+        rect: body,
+        content,
+    });
+    p.scene(|ui| {
+        ui.hit(body, Act::Map(MapAct::Look));
+        let alone = layers::Room::default();
+        ui.clip(body, |ui| layers::plan(ui.canvas, view, &map, &alone));
+    })?;
+    traffic::on_map(p, view, &map)?;
+    p.scene(|ui| {
+        ui.clip(body, |ui| {
+            layers::ownship(ui.canvas, suite, &map);
+            chart_frame::chrome(ui, view, &map);
+            features::draw(ui, view, &map);
+            super::map::plan_info(ui, view, body);
+        });
+    })?;
+    Ok(Some(map))
+}
+
+/// The page's menu.
+pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
+    let mut rows = vec![Row::Button(
+        "Chart Colors...".to_owned(),
+        Act::Instead(Popup::Setup(Setup::Display)),
+    )];
+    if let Some(airport) = procedures_airport(view) {
+        rows.push(Row::Button(
+            format!("Procedures at {airport}..."),
+            Act::Instead(Popup::Procedures {
+                airport,
+                kind: ProcedureKind::Approach,
+            }),
+        ));
+    }
+    rows
+}

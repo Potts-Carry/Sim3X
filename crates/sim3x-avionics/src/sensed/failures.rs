@@ -1,0 +1,367 @@
+//! What can fail aboard, and what the avionics are then no longer given.
+//!
+//! A host keeps the failures that are switched on beside its sensors, and takes away from
+//! what they give what the failed unit would have given. The avionics are never told: they
+//! have to find out by themselves, as with real units.
+
+mod effects;
+mod list;
+mod plan;
+#[cfg(test)]
+mod tests;
+
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
+
+use super::Sensed;
+use super::units::{ComFault, NavFault, TransponderFault};
+use crate::suite::alerts::AlertLevel;
+
+pub use plan::{PlannedFailure, UnreadFailure};
+
+/// Something aboard that can fail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Failure {
+    /// The air data, attitude and heading unit, all of it.
+    Adahrs,
+    /// Its attitude.
+    Attitude(AttitudeFailure),
+    /// Its air data and the probes that belong to them.
+    AirData(AirDataFailure),
+    /// The magnetometer.
+    Heading(HeadingFailure),
+    /// The display's satellite receiver.
+    Satellites(SatelliteFailure),
+    /// The external navigator.
+    Navigator(NavigatorFailure),
+    /// The standby instrument.
+    Standby(StandbyFailure),
+    /// The transponder.
+    Transponder(TransponderFault),
+    /// The line from the transponder to the display.
+    TransponderLine,
+    /// The data link receiver, which hears the traffic and the weather.
+    DataLink(DataLinkFailure),
+    /// The interface of the engine's probes.
+    EngineInterface,
+    /// One probe of the engine or the airframe.
+    Probe(Probe),
+    /// The roll servo of the autopilot.
+    RollServo,
+    /// The pitch servo of the autopilot.
+    PitchServo,
+    /// The motor of the pitch trim.
+    PitchTrim,
+    /// The function that watches the ground ahead.
+    Terrain,
+    /// The display itself.
+    Display(DisplayFailure),
+    /// The network between the units.
+    Network(NetworkFailure),
+    /// A communication radio, counted from one.
+    Com(u8, ComFault),
+    /// A navigation receiver, counted from one.
+    Nav(u8, NavFault),
+    /// The line from a radio, counted from one, to the display.
+    RadioLine(u8),
+    /// A radio, counted from one, answers with another course than it was given.
+    RadioCourse(u8),
+    /// The audio panel.
+    AudioPanel,
+}
+
+/// How the attitude fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AttitudeFailure {
+    /// There is none.
+    Lost,
+    /// There is none until the reference has found its level again.
+    Aligning,
+    /// The reference looks for its level, with an attitude that is still usable.
+    Upset,
+    /// It is wrong.
+    Wrong,
+    /// The reference was never calibrated.
+    NotCalibrated,
+}
+
+/// How the air data fail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AirDataFailure {
+    /// There are none.
+    Lost,
+    /// Airspeed and altitude are wrong.
+    Wrong,
+    /// The temperature probe gives nothing.
+    Temperature,
+    /// The probe for the angle of attack gives nothing.
+    AngleOfAttack,
+}
+
+/// How the heading fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HeadingFailure {
+    /// Nothing comes from the magnetometer.
+    Lost,
+    /// Iron or a current is near the magnetometer: the heading may be wrong.
+    Doubtful,
+    /// It is wrong, and nothing says so.
+    Wrong,
+    /// The magnetometer was never calibrated.
+    NotCalibrated,
+    /// The model of the Earth's field cannot be used.
+    FieldModelInvalid,
+    /// The model of the Earth's field is too old.
+    FieldModelOutOfDate,
+}
+
+/// How satellite navigation fails. The external navigator has an antenna and a receiver of
+/// its own: it loses with the display what no receiver hears, and keeps the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SatelliteFailure {
+    /// No signal comes through.
+    Lost,
+    /// Three satellites are left: enough for a place, not for an altitude.
+    ThreeLeft,
+    /// Nobody vouches for the position.
+    Integrity,
+    /// There are no corrections.
+    Corrections,
+    /// The antenna of the display is not connected.
+    AntennaOpen,
+    /// The antenna of the display is short-circuited.
+    AntennaShorted,
+    /// The receiver of the display does not answer.
+    Receiver,
+}
+
+/// How the external navigator fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NavigatorFailure {
+    /// Nothing comes from it.
+    Lost,
+    /// Its flight plan does not come.
+    PlanLine,
+    /// Its own receiver has no position.
+    Position,
+    /// It has a message for its crew.
+    Message,
+}
+
+/// How the standby instrument fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StandbyFailure {
+    /// It is dead.
+    Lost,
+    /// It has no attitude and no heading.
+    Attitude,
+    /// It has no air data.
+    AirData,
+}
+
+/// How the data link receiver fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DataLinkFailure {
+    /// It is dead.
+    Lost,
+    /// It has gone to standby.
+    Standby,
+    /// It works and can give nothing.
+    Unavailable,
+    /// No ground station is heard.
+    NoStation,
+}
+
+/// A probe of the engine or the airframe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Probe {
+    /// Crankshaft speed.
+    Rpm,
+    /// Manifold pressure.
+    Manifold,
+    /// Fuel flow.
+    FuelFlow,
+    /// Fuel pressure.
+    FuelPressure,
+    /// Oil pressure.
+    OilPressure,
+    /// Oil temperature.
+    OilTemperature,
+    /// The head of a cylinder, counted from one.
+    CylinderHead(u8),
+    /// The exhaust of a cylinder, counted from one.
+    Exhaust(u8),
+    /// Fuel in the left tank.
+    FuelLeft,
+    /// Fuel in the right tank.
+    FuelRight,
+    /// Bus voltage.
+    Volts,
+    /// Alternator load.
+    Amps,
+    /// Flap position.
+    Flaps,
+    /// Position of the elevator trim.
+    Trim,
+}
+
+/// How the display itself fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DisplayFailure {
+    /// Nothing cools it.
+    Cooling,
+    /// Its supply or its backup battery is out of limits.
+    Supply,
+    /// Its configuration module cannot be read.
+    ConfigurationError,
+    /// Its configuration module is not connected.
+    ConfigurationMissing,
+    /// It has no sounds.
+    SoundsMissing,
+    /// Its sounds are of another version.
+    SoundsIncompatible,
+    /// Its databases were not renewed.
+    DatabasesExpired,
+}
+
+/// How the network between the units fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NetworkFailure {
+    /// Two units have one address.
+    Conflict,
+    /// The address of a unit is not certain.
+    Address,
+    /// The attitude reference is heard over its second line only.
+    Backup,
+}
+
+/// What an instructor reads of a failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Listed {
+    /// The failure.
+    pub failure: Failure,
+    /// Its name in commands: small letters, digits and hyphens.
+    pub name: &'static str,
+    /// What fails.
+    pub title: &'static str,
+    /// How urgent what the crew is told of it is.
+    pub level: AlertLevel,
+    /// What it takes away.
+    pub loses: &'static str,
+}
+
+impl Failure {
+    /// Every failure there is, those of one unit together.
+    #[must_use]
+    pub const fn all() -> &'static [Listed] {
+        &list::ALL
+    }
+
+    /// The failure called `name`.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        let mut listed = Self::all().iter();
+        listed
+            .find(|listed| listed.name == name)
+            .map(|listed| listed.failure)
+    }
+
+    /// The list as the help of a program prints it: a line for each, with its name, what
+    /// fails and what that takes away.
+    #[must_use]
+    pub fn manual() -> String {
+        let lines = Self::all().iter().map(|listed| {
+            let Listed {
+                name, title, loses, ..
+            } = listed;
+            format!("  {name:28}{title}; takes away {loses}\n")
+        });
+        lines.collect()
+    }
+
+    /// Its name in commands.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        let mut listed = Self::all().iter();
+        listed
+            .find(|listed| listed.failure == self)
+            .map_or("", |listed| listed.name)
+    }
+}
+
+/// The failures that are switched on, each from its own moment on.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Failures {
+    /// With the uptime each begins at, seconds; none for one that is there already.
+    on: Vec<(Failure, Option<f64>)>,
+}
+
+impl Failures {
+    /// Fails `failure` now.
+    pub fn fail(&mut self, failure: Failure) {
+        self.set(failure, None);
+    }
+
+    /// Fails `failure` once the avionics have been on for `uptime_s` seconds.
+    pub fn fail_at(&mut self, failure: Failure, uptime_s: f64) {
+        self.set(failure, Some(uptime_s));
+    }
+
+    fn set(&mut self, failure: Failure, from_s: Option<f64>) {
+        self.repair(failure);
+        self.on.push((failure, from_s));
+    }
+
+    /// Repairs `failure`, whether it has begun or not.
+    pub fn repair(&mut self, failure: Failure) {
+        self.on.retain(|(on, _)| *on != failure);
+    }
+
+    /// Fails the failure called `name` now, or repairs it. False where nothing is called so.
+    pub fn switch(&mut self, name: &str, on: bool) -> bool {
+        let Some(failure) = Failure::named(name) else {
+            return false;
+        };
+        if on {
+            self.fail(failure);
+        } else {
+            self.repair(failure);
+        }
+        true
+    }
+
+    /// Every failure there is, each with whether it is switched on: the list an instructor
+    /// chooses from.
+    pub fn switches(&self) -> impl Iterator<Item = (&'static Listed, bool)> + '_ {
+        let listed = Failure::all().iter();
+        listed.map(|listed| (listed, self.is_on(listed.failure)))
+    }
+
+    /// Repairs everything.
+    pub fn repair_all(&mut self) {
+        self.on.clear();
+    }
+
+    /// What has failed once the avionics have been on for `uptime_s` seconds.
+    pub fn failed(&self, uptime_s: f64) -> impl Iterator<Item = Failure> + '_ {
+        let begun = move |from_s: Option<f64>| from_s.is_none_or(|from_s| from_s <= uptime_s);
+        let on = self.on.iter().filter(move |(_, from_s)| begun(*from_s));
+        on.map(|(failure, _)| *failure)
+    }
+
+    /// Whether `failure` is switched on, now or for later.
+    #[must_use]
+    pub fn is_on(&self, failure: Failure) -> bool {
+        self.on.iter().any(|(on, _)| *on == failure)
+    }
+
+    /// Takes away from what the sensors gave what the failed units do not give, and adds
+    /// what the units report of themselves.
+    pub fn apply(&self, sensed: &mut Sensed) {
+        for failure in self.failed(sensed.uptime_s) {
+            failure.apply(sensed);
+        }
+    }
+}

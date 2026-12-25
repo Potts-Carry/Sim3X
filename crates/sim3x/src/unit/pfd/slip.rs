@@ -1,0 +1,69 @@
+//! The slip ball and the lateral deviation beneath it.
+
+use sim_glass::{LayerId, Rect, Rgba8, Theme, Ui, pt};
+
+use sim3x_avionics::suite::nav::{SourceKind, ToFrom};
+
+use super::super::act::Act;
+use super::super::style::PLATE;
+use super::Scene;
+
+/// Pixels the ball moves for a tenth of a g.
+const BALL_PX: f32 = 38.0;
+/// From one dot of the lateral deviation to the next, pixels.
+const DOT_PX: f32 = 40.0;
+
+/// Draws them.
+pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+    ui.canvas.layer(LayerId::Tapes);
+    let centre = scene.at.centre;
+    if let Some(attitude) = scene.suite.sensed.attitude {
+        let plate = Rect::centred(pt(centre.x, centre.y + 113.0), 160.0, 30.0);
+        ui.canvas.rounded(plate, 5.0, Some(PLATE), None);
+        // The ball swings away from the acceleration it feels.
+        let swing = (-attitude.lateral_g as f32 * 10.0 * BALL_PX).clamp(-64.0, 64.0);
+        let ball = pt(centre.x + swing, plate.centre().y);
+        for side in [-15.0, 15.0] {
+            let post = Rect::centred(pt(centre.x + side, plate.centre().y), 5.5, plate.h);
+            ui.canvas.fill(post, Theme::BLACK);
+            ui.canvas.fill(post.inset(1.75), Theme::WHITE);
+        }
+        // Lighter toward its middle, as a ball is.
+        for (radius, grey) in [(12.0, 196), (10.5, 210), (8.5, 224), (5.5, 238)] {
+            ui.canvas.disc(ball, radius, Rgba8::rgb(grey, grey, grey));
+        }
+    }
+    if scene.suite.settings.pfd.lateral_deviation && !super::unusual(scene.suite) {
+        lateral(ui, scene);
+    }
+}
+
+/// The course deviation again, where the eyes are.
+fn lateral(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+    let cdi = &scene.suite.nav.cdi;
+    let Some(right) = cdi.right else { return };
+    let centre = pt(scene.at.centre.x, scene.at.centre.y + 144.6);
+    let plate = Rect::centred(centre, 200.0, 20.0);
+    ui.canvas.rounded(plate, 5.0, Some(PLATE), None);
+    for dot in [-2.0_f32, -1.0, 1.0, 2.0] {
+        let at = pt(centre.x + dot * DOT_PX, centre.y);
+        ui.canvas.ring(at, 4.8, 1.2, Theme::WHITE);
+    }
+    let x = centre.x + (right as f32).clamp(-1.1, 1.1) * 2.0 * DOT_PX;
+    let colour = if cdi.kind == SourceKind::Gps {
+        Theme::MAGENTA
+    } else {
+        Theme::GREEN
+    };
+    let up = if cdi.flag == Some(ToFrom::From) {
+        -8.0
+    } else {
+        8.0
+    };
+    let tip = [
+        pt(x, centre.y - up),
+        pt(x + 8.0, centre.y + up),
+        pt(x - 8.0, centre.y + up),
+    ];
+    ui.canvas.edged_polygon(&tip, colour, 1.0, Theme::BLACK);
+}

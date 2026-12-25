@@ -1,0 +1,147 @@
+//! Avionics in flight, and a device beside them.
+
+use std::net::Ipv4Addr;
+
+use sim_glass_link::Station;
+use sim3x_avionics::command::{Command, Select};
+use sim3x_avionics::demo::Flier;
+
+use super::*;
+use crate::Received;
+
+const PATIENCE: Duration = Duration::from_secs(20);
+
+struct Beside {
+    flier: Flier,
+    link: PanelLink,
+    station: Station<Received, CrewAction>,
+    held: Yoke,
+}
+
+impl Beside {
+    fn new(files: &[PathBuf]) -> Self {
+        let own = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0);
+        let link = PanelLink::listen(own, "Test", files).unwrap();
+        let station = Station::connect_blocking(link.address(), PROTOCOL, PATIENCE).unwrap();
+        Self {
+            flier: Flier::at(262.0, 24.0, 70.0),
+            link,
+            station,
+            held: Yoke::default(),
+        }
+    }
+
+    /// Does the next thing a device says, or notes that it came or went.
+    fn next(&mut self) {
+        let heard = self.link.host.next_blocking(PATIENCE).unwrap();
+        if let Some(action) = asked(&mut self.link.holding, heard) {
+            work(&mut self.flier, &mut self.held, action);
+        }
+    }
+
+    /// Flies until the device shows avionics that are `as_wanted`.
+    fn until(&mut self, as_wanted: impl Fn(&Received) -> bool) -> Received {
+        let began = Instant::now();
+        while began.elapsed() < PATIENCE {
+            self.flier.fly(0.05);
+            let (flier, held) = (&mut self.flier, &mut self.held);
+            self.link.hear(|action| work(flier, held, action));
+            self.link.show(&self.flier.suite, &self.flier.world);
+            let shown = self.station.latest_blocking(PERIOD);
+            if let Some(shown) = shown.filter(&as_wanted) {
+                return shown;
+            }
+            assert!(self.station.ended().is_none());
+        }
+        panic!("the device never showed that");
+    }
+}
+
+fn work(flier: &mut Flier, held: &mut Yoke, action: CrewAction) {
+    match action {
+        CrewAction::Command(command) => flier.suite.command(command, &flier.world).unwrap(),
+        CrewAction::Hold(yoke) => *held = yoke,
+    }
+}
+
+#[test]
+fn it_shows_the_avionics_and_its_crew_works_them() {
+    let mut beside = Beside::new(&[]);
+    let shown = beside.until(|shown| shown.suite.sensed.gps.is_some());
+    assert_eq!(shown.suite.aircraft.registration, "N12345");
+    let before = shown.suite.selections.heading_deg;
+    let turn = Command::Select(Select::TurnHeading(10));
+    beside.station.send(&CrewAction::Command(turn)).unwrap();
+    let after = beside.until(|shown| shown.suite.selections.heading_deg != before);
+    let heading = after.suite.selections.heading_deg;
+    assert!(((heading - before).rem_euclid(360.0) - 10.0).abs() < 1e-6);
+    assert_eq!(beside.flier.suite.selections.heading_deg, heading);
+}
+
+#[test]
+fn it_shows_the_ground_the_database_knows() {
+    let mut beside = Beside::new(&[]);
+    let here = beside.flier.at;
+    let ground = beside.flier.world.terrain_ft(here).unwrap();
+    let shown = beside.until(|shown| shown.ground.height_ft(here).is_some());
+    assert_eq!(shown.ground.height_ft(here), Some(ground.round()));
+}
+
+#[test]
+fn a_disconnect_button_held_there_is_let_go_of_when_it_leaves() {
+    let mut beside = Beside::new(&[]);
+    let held = Yoke {
+        disconnect: true,
+        trim: 0,
+    };
+    beside.station.send(&CrewAction::Hold(held)).unwrap();
+    beside.next();
+    beside.next();
+    assert_eq!(beside.held, held, "it came, and its crew held the button");
+    let Beside {
+        mut link,
+        station,
+        mut held,
+        mut flier,
+    } = beside;
+    drop(station);
+    let left = link.host.next_blocking(PATIENCE).unwrap();
+    let action = asked(&mut link.holding, left).unwrap();
+    work(&mut flier, &mut held, action);
+    assert_eq!(held, Yoke::default());
+}
+
+#[test]
+fn a_device_that_held_nothing_leaves_the_yoke_to_the_one_that_does() {
+    let mut beside = Beside::new(&[]);
+    let held = Yoke {
+        disconnect: false,
+        trim: 1,
+    };
+    beside.station.send(&CrewAction::Hold(held)).unwrap();
+    beside.next();
+    beside.next();
+    let address = beside.link.address();
+    let other: Station<Received, CrewAction> =
+        Station::connect_blocking(address, PROTOCOL, PATIENCE).unwrap();
+    beside.next();
+    drop(other);
+    beside.next();
+    assert_eq!(beside.held, held);
+}
+
+#[test]
+fn a_device_gets_the_files_it_is_offered() {
+    let (from, to) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let pack = from.path().join("nasr_waypoints.bin");
+    std::fs::write(&pack, b"a pack").unwrap();
+    let mut beside = Beside::new(&[pack]);
+    let wanted = vec!["nasr_waypoints.bin".to_owned()];
+    beside.station.fetch(to.path().to_owned(), wanted).unwrap();
+    let station = &beside.station;
+    let there = |_: &Received| to.path().join("nasr_waypoints.bin").is_file();
+    assert!(station.ended().is_none());
+    beside.until(there);
+    let copied = std::fs::read(to.path().join("nasr_waypoints.bin")).unwrap();
+    assert_eq!(copied, b"a pack");
+}

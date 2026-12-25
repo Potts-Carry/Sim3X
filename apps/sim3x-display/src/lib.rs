@@ -1,0 +1,26 @@
+//! The Sim3X panel on a screen of its own: a tablet beside the simulator, or a second
+//! monitor.
+//!
+//! It finds the simulator on the network, shows the avionics it sends with the same
+//! [`Panel`](sim3x_panel::Panel) the simulator has, and sends back what is done on it. With
+//! no simulator it flies a demonstration, in which units can fail.
+//!
+//! A web page can neither search the network nor keep files, so there is no build for one.
+
+#![cfg(not(target_arch = "wasm32"))]
+
+mod app;
+mod arguments;
+mod error;
+mod notice;
+mod session;
+mod sound;
+mod stage;
+#[cfg(test)]
+mod tests;
+
+pub use app::run;
+pub use arguments::Arguments;
+#[cfg(not(target_os = "ios"))]
+pub use arguments::command;
+pub use error::DisplayError;

@@ -1,0 +1,40 @@
+[package]
+name = "sim3x-navdata"
+description = "The navigation database of the Sim3X flight deck: airports, navaids, procedures, airways, airspace and obstacles from the compiled FAA packs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Data for the tests of the hosts.
+demo = []
+
+[dependencies]
+flate2 = { workspace = true }
+flightbag-core = { workspace = true }
+flightdeck-map = { workspace = true }
+i_overlay = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sim-geo = { workspace = true }
+sim-scenery = { workspace = true }
+sim3x-avionics = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tzf-dist = { workspace = true }
+tzf-rs = { workspace = true }
+world-core = { workspace = true }
+world-geomag = { workspace = true }
+
+[dev-dependencies]
+indicate-instrument-scene = { workspace = true }
+sim-glass = { workspace = true }
+sim3x = { workspace = true }
+sim3x-avionics = { workspace = true, features = ["demo"] }
+tracing-subscriber = { workspace = true }
+tempfile = { workspace = true }

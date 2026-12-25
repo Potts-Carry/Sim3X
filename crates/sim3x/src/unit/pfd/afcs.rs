@@ -1,0 +1,416 @@
+//! The autopilot's status box at the top of the flight instruments: what the autopilot
+//! does, the lateral mode with the armed one at its left, the vertical mode with the armed
+//! ones at its right.
+
+use sim_glass::{
+    Align, FaceId, FlightCaps, GroupId, LayerId, PageCaps, Point, Rect, Rgba8, Text, Theme, Ui, pt,
+};
+
+use sim3x_avionics::command::Command;
+use sim3x_avionics::suite::afcs::{
+    Afcs, AfcsKey, AutopilotStatus, Lateral, Vertical, YawDamperStatus,
+};
+
+use super::super::act::{Act, Popup};
+use super::super::style::{MODE_BOTTOM, MODE_TOP, flash, flight};
+use super::{Layout, Scene};
+
+#[cfg(test)]
+mod tests;
+
+/// Cap heights of a reference and of its unit. A figure keeps them, and its face, however
+/// little room there is.
+const DIGITS: f32 = FlightCaps::LABEL;
+const UNIT: f32 = FlightCaps::FINE;
+
+/// The letters of the words of a row, and the least room between two of them.
+#[derive(Debug, Clone, Copy)]
+struct Letters {
+    face: FaceId,
+    cap: f32,
+    least_gap: f32,
+}
+
+/// The letters of the box, and those for a row that is too long in the ones before. The
+/// narrow face comes before letters too low to be read at a glance.
+const LETTERS: [Letters; 5] = [
+    Letters {
+        face: FaceId::Flight,
+        cap: FlightCaps::VALUE,
+        least_gap: GAP,
+    },
+    Letters {
+        face: FaceId::Flight,
+        cap: FlightCaps::MARK,
+        least_gap: GAP,
+    },
+    Letters {
+        face: FaceId::Flight,
+        cap: FlightCaps::LABEL,
+        least_gap: GAP,
+    },
+    Letters {
+        face: FaceId::Condensed,
+        cap: PageCaps::LABEL,
+        least_gap: GAP,
+    },
+    Letters {
+        face: FaceId::Condensed,
+        cap: PageCaps::SMALL,
+        least_gap: GAP / 2.0,
+    },
+];
+/// Room between two words, and between the words and the ends of their part.
+const GAP: f32 = 7.0;
+const EDGE: f32 = 4.0;
+/// Room between the box and the tape at each side.
+const BESIDE: f32 = 9.5;
+/// Height of the box and the radius of its lower corners.
+const TALL: f32 = 31.0;
+const CORNER: f32 = 7.0;
+/// Where the lateral and the vertical modes begin, as parts of the box: with an autopilot
+/// alone, beside a page and on the full screen, and where a yaw damper stands beside it.
+/// Beside a page each part has just the room that its longest row needs.
+const PARTS: [[f32; 2]; 3] = [[0.129, 0.507], [0.156, 0.50], [0.25, 0.60]];
+/// Where the active and the armed mode stand in a part that has room for a place of each.
+const PLACES: [f32; 2] = [0.27, 0.71];
+
+/// A word of the box, on a plate of its own while it asks for attention.
+struct Word<'a> {
+    text: &'a str,
+    letters: Rgba8,
+    plate: Option<Rgba8>,
+}
+
+/// What stands in a part of the box.
+enum Piece<'a> {
+    Word(Word<'a>),
+    /// What the vertical mode holds: the way it goes, the number and its unit.
+    Held {
+        up: Option<bool>,
+        value: String,
+        unit: &'static str,
+    },
+}
+
+impl<'a> Word<'a> {
+    const fn plain(text: &'a str, letters: Rgba8) -> Self {
+        Self {
+            text,
+            letters,
+            plate: None,
+        }
+    }
+
+    /// Black or white letters on a plate that comes and goes; between, the letters stand in
+    /// the plate's colour, so that the word can always be read.
+    fn flashing(text: &'a str, letters: Rgba8, plate: Rgba8, now_s: f64) -> Self {
+        if flash(now_s) {
+            Self {
+                text,
+                letters,
+                plate: Some(plate),
+            }
+        } else {
+            Self::plain(text, plate)
+        }
+    }
+}
+
+/// Draws it: it hangs from the upper edge between the two tapes.
+pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+    let bar = place(&scene.at);
+    ui.canvas.layer(LayerId::Annunciation);
+    ground(ui, bar);
+    ui.hit(bar, Act::Open(Popup::ModeController));
+    let afcs = &scene.suite.afcs;
+    let damped = scene.suite.aircraft.autopilot.fit.yaw_damper;
+    let parts = parts(bar, damped, scene.at.wide);
+    let [left, middle, right] = parts;
+    if afcs.disconnect.is_some() || afcs.yaw_disconnect.is_some() {
+        ui.hit(left, Act::Send(Command::Afcs(AfcsKey::Acknowledge)));
+    }
+    status(ui, afcs, left, scene.now_s);
+    for x in [middle.x, right.x] {
+        let (top, bottom) = (pt(x, bar.y + 5.0), pt(x, bar.bottom() - 5.0));
+        ui.canvas.line(top, bottom, 1.5, Theme::WHITE);
+    }
+    if afcs.director {
+        fit(ui, middle, &lateral(afcs, scene.now_s));
+        fit(ui, right, &vertical(afcs, scene.now_s));
+    }
+}
+
+/// Where the box is.
+fn place(at: &Layout) -> Rect {
+    let gap = at.between_tapes();
+    Rect::new(gap.x + BESIDE, at.area.y, gap.w - 2.0 * BESIDE, TALL)
+}
+
+/// The box itself: only its lower corners are round.
+fn ground(ui: &mut Ui<'_, '_, Act>, bar: Rect) {
+    let window = Rect::new(bar.x - 1.0, bar.y, bar.w + 2.0, bar.h + 1.0);
+    ui.canvas.clipped(window, |canvas| {
+        let from_above = Rect::new(bar.x, bar.y - 2.0 * CORNER, bar.w, bar.h + 2.0 * CORNER);
+        canvas.rounded(from_above, CORNER, Some(MODE_BOTTOM), None);
+        let above_corners = Rect::new(bar.x, bar.y, bar.w, bar.h - CORNER);
+        canvas.shade(above_corners, MODE_TOP, MODE_BOTTOM);
+        canvas.rounded(from_above, CORNER, None, Some((1.5, Theme::EDGE)));
+    });
+}
+
+/// The parts of the autopilot, of the lateral and of the vertical modes.
+fn parts(bar: Rect, yaw_damper: bool, wide: bool) -> [Rect; 3] {
+    let [beside_a_page, full, damped] = PARTS;
+    let [lateral, vertical] = match (yaw_damper, wide) {
+        (true, _) => damped,
+        (false, true) => full,
+        (false, false) => beside_a_page,
+    };
+    let part =
+        |from: f32, to: f32| Rect::new(bar.x + from * bar.w, bar.y, (to - from) * bar.w, bar.h);
+    [
+        part(0.0, lateral),
+        part(lateral, vertical),
+        part(vertical, 1.0),
+    ]
+}
+
+/// What the autopilot itself does, at the left.
+fn status(ui: &mut Ui<'_, '_, Act>, afcs: &Afcs, place: Rect, now_s: f64) {
+    let (white, black) = (Theme::WHITE, Theme::BLACK);
+    let autopilot = match afcs.status() {
+        AutopilotStatus::Testing => Some(Word {
+            text: "PFT",
+            letters: black,
+            plate: Some(white),
+        }),
+        AutopilotStatus::Failed => Some(Word::flashing("AP", white, Theme::RED, now_s)),
+        AutopilotStatus::NoDirector => Some(Word::flashing("AFCS", white, Theme::RED, now_s)),
+        AutopilotStatus::Disengaged => Some(Word::flashing("AP", black, Theme::YELLOW, now_s)),
+        AutopilotStatus::NoAutopilot => {
+            crossed(ui, place.centre());
+            return;
+        }
+        AutopilotStatus::Engaged => Some(Word::plain("AP", Theme::GREEN)),
+        AutopilotStatus::Off => None,
+    };
+    let yaw_damper = match afcs.yaw_status() {
+        YawDamperStatus::Failed => Some(Word::flashing("YD", white, Theme::RED, now_s)),
+        YawDamperStatus::Disengaged => Some(Word::flashing("YD", black, Theme::YELLOW, now_s)),
+        YawDamperStatus::Engaged => Some(Word::plain("YD", Theme::GREEN)),
+        YawDamperStatus::Off => None,
+    };
+    let words = [autopilot, yaw_damper].into_iter().flatten();
+    let words: Vec<_> = words.map(Piece::Word).collect();
+    fit(ui, place, &words);
+}
+
+/// The director works without an autopilot to follow it.
+fn crossed(ui: &mut Ui<'_, '_, Act>, at: Point) {
+    ui.canvas
+        .text(at, flight(FlightCaps::VALUE, Theme::YELLOW), "AP");
+    let (half_w, half_h) = (16.0, 10.0);
+    for slope in [-1.0, 1.0] {
+        ui.canvas.line(
+            pt(at.x - half_w, at.y - slope * half_h),
+            pt(at.x + half_w, at.y + slope * half_h),
+            2.5,
+            Theme::RED,
+        );
+    }
+}
+
+/// The lateral modes, the armed one at the left.
+fn lateral(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
+    let armed = afcs.lateral_armed;
+    let armed = armed.map(|mode| Word::plain(mode.label(), Theme::WHITE));
+    let lost = afcs.flashing.lost_lateral;
+    let lost = lost.map(|(mode, _)| lost_word(mode.label(), now_s));
+    let came_by_itself = afcs.flashing.lateral_s > 0.0;
+    let active = active(Lateral::label(afcs.lateral), came_by_itself, now_s);
+    let words = [armed, lost, Some(active)].into_iter().flatten();
+    words.map(Piece::Word).collect()
+}
+
+/// The vertical modes, the armed ones at the right.
+fn vertical(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
+    let lost = afcs.flashing.lost_vertical;
+    let lost = lost.map(|(mode, _)| lost_word(mode.label(), now_s));
+    let came_by_itself = afcs.flashing.vertical_s > 0.0;
+    let active = active(Vertical::label(afcs.vertical), came_by_itself, now_s);
+    let words = [lost, Some(active)].into_iter().flatten();
+    let mut pieces: Vec<_> = words.map(Piece::Word).collect();
+    let nothing_armed = afcs.vertical_armed().next().is_none();
+    // The vertical speed gives way to what is armed ten seconds after it was changed. The
+    // altitude has the place while nothing is armed, and the airspeed always.
+    let shown = match afcs.vertical {
+        Vertical::VerticalSpeed => afcs.flashing.reference_s > 0.0,
+        Vertical::Altitude => nothing_armed,
+        Vertical::Airspeed | Vertical::Glide => true,
+        _ => false,
+    };
+    if shown {
+        pieces.push(held(afcs));
+    }
+    if !shown || afcs.vertical == Vertical::Airspeed {
+        let armed = afcs.vertical_armed();
+        pieces.extend(armed.map(|mode| Piece::Word(Word::plain(mode.label(), Theme::WHITE))));
+    }
+    pieces
+}
+
+/// What the vertical mode holds.
+fn held(afcs: &Afcs) -> Piece<'static> {
+    let held = &afcs.reference;
+    let (value, unit) = match afcs.vertical {
+        Vertical::VerticalSpeed => (format!("{:.0}", held.vs_fpm.abs()), "FPM"),
+        Vertical::Airspeed | Vertical::Glide => (format!("{:.0}", held.ias_kt), "KT"),
+        _ => (format!("{:.0}", held.altitude_ft), "FT"),
+    };
+    let moves = afcs.vertical == Vertical::VerticalSpeed && held.vs_fpm != 0.0;
+    Piece::Held {
+        up: moves.then_some(held.vs_fpm > 0.0),
+        value,
+        unit,
+    }
+}
+
+fn arrow(ui: &mut Ui<'_, '_, Act>, at: Point, up: bool) {
+    let toward = if up { -1.0 } else { 1.0 };
+    let tip = pt(at.x, at.y + toward * 5.5);
+    let neck = at.y + toward * 1.0;
+    ui.canvas.line(
+        pt(at.x, at.y - toward * 5.5),
+        pt(at.x, neck),
+        2.0,
+        Theme::GREEN,
+    );
+    let head = [tip, pt(at.x - 3.5, neck), pt(at.x + 3.5, neck)];
+    ui.canvas.polygon(&head, Theme::GREEN);
+}
+
+/// A mode that flies; its plate flashes after it came by itself.
+fn active(label: &str, came_by_itself: bool, now_s: f64) -> Word<'_> {
+    if came_by_itself {
+        Word::flashing(label, Theme::BLACK, Theme::GREEN, now_s)
+    } else {
+        Word::plain(label, Theme::GREEN)
+    }
+}
+
+/// A mode that lost what it followed.
+fn lost_word(label: &str, now_s: f64) -> Word<'_> {
+    Word::flashing(label, Theme::BLACK, Theme::YELLOW, now_s)
+}
+
+/// Letters `pieces` in their part of the box. Two of them have a place each; more, or longer
+/// ones, stand side by side about the middle, in smaller or narrower letters where the part
+/// is too narrow. Returns the height of the letters and where they begin and end.
+fn fit(ui: &mut Ui<'_, '_, Act>, part: Rect, pieces: &[Piece<'_>]) -> (f32, [f32; 2]) {
+    let [mut letters, narrower @ ..] = LETTERS;
+    let mut row = letters.row(ui, part, pieces);
+    for next in narrower {
+        let [from, to] = row.1;
+        if from >= part.x + EDGE && to <= part.right() - EDGE {
+            break;
+        }
+        letters = next;
+        row = letters.row(ui, part, pieces);
+    }
+    let (starts, ends) = row;
+    for (piece, x) in pieces.iter().zip(starts) {
+        letters.letter(ui, pt(x, part.centre().y), piece);
+    }
+    (letters.cap, ends)
+}
+
+/// Where words of these `widths`, at least `least_gap` apart, begin, and where the row
+/// begins and ends.
+fn spread(part: Rect, widths: &[f32], least_gap: f32) -> (Vec<f32>, [f32; 2]) {
+    if let [one, other] = widths {
+        let [x, other_x] = PLACES.map(|place| part.x + place * part.w);
+        let [from, other_from] = [x - one / 2.0, other_x - other / 2.0];
+        let end = other_from + other;
+        let apart = other_from - (from + one) >= GAP;
+        if apart && from >= part.x + EDGE && end <= part.right() - EDGE {
+            return (vec![from, other_from], [from, end]);
+        }
+    }
+    let lettered = widths.iter().sum::<f32>();
+    let gaps = widths.len().saturating_sub(1) as f32;
+    let spare = part.w - 2.0 * EDGE - lettered;
+    let gap = (spare / gaps.max(1.0)).min(GAP).max(least_gap);
+    let whole = lettered + gap * gaps;
+    let from = part.centre().x - whole / 2.0;
+    let mut x = from;
+    let starts = widths.iter().map(|wide| {
+        let start = x;
+        x += wide + gap;
+        start
+    });
+    (starts.collect(), [from, from + whole])
+}
+
+/// The styles of a reference and of its unit.
+fn figures() -> [Text; 2] {
+    let digits = flight(DIGITS, Theme::GREEN).of(GroupId::ApTargets);
+    [digits, flight(UNIT, Theme::GREEN)]
+}
+
+/// Width of the arrow before a vertical speed.
+const ARROW_W: f32 = 9.0;
+
+impl Letters {
+    /// Where each of `pieces` begins, and where the row of them begins and ends.
+    fn row(
+        self,
+        ui: &mut Ui<'_, '_, Act>,
+        part: Rect,
+        pieces: &[Piece<'_>],
+    ) -> (Vec<f32>, [f32; 2]) {
+        let widths = pieces.iter().map(|piece| self.width(ui, piece));
+        let widths: Vec<f32> = widths.collect();
+        spread(part, &widths, self.least_gap)
+    }
+
+    /// How wide `piece` is.
+    fn width(self, ui: &mut Ui<'_, '_, Act>, piece: &Piece<'_>) -> f32 {
+        match piece {
+            Piece::Word(word) => {
+                let style = Text::new(self.face, self.cap, word.letters);
+                ui.canvas.width(style, word.text)
+            }
+            Piece::Held { up, value, unit } => {
+                let [digits, small] = figures();
+                let arrow = if up.is_some() { ARROW_W } else { 0.0 };
+                arrow + ui.canvas.width(digits, value) + ui.canvas.width(small, unit)
+            }
+        }
+    }
+
+    /// Letters `piece` from `at` on.
+    fn letter(self, ui: &mut Ui<'_, '_, Act>, at: Point, piece: &Piece<'_>) {
+        match piece {
+            Piece::Word(word) => {
+                let style = Text::new(self.face, self.cap, word.letters).left();
+                if let Some(plate) = word.plate {
+                    let wide = ui.canvas.width(style, word.text);
+                    let ground = Rect::new(at.x - 2.5, at.y - 11.5, wide + 5.0, 23.0);
+                    ui.canvas.fill(ground, plate);
+                }
+                ui.canvas.text(at, style, word.text);
+            }
+            Piece::Held { up, value, unit } => {
+                let mut x = at.x;
+                if let Some(up) = *up {
+                    arrow(ui, pt(x + 3.5, at.y), up);
+                    x += ARROW_W;
+                }
+                let [digits, small] = figures();
+                let runs: [(Text, &str); 2] = [(digits, value), (small, unit)];
+                ui.canvas.runs(pt(x, at.y), Align::Left, &runs);
+            }
+        }
+    }
+}

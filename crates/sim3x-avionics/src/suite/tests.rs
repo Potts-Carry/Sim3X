@@ -1,0 +1,345 @@
+mod engine;
+mod health;
+mod instruments;
+mod load;
+mod messages;
+mod needles;
+mod outcomes;
+mod proximity;
+mod unmeasured;
+mod validity;
+
+use super::Suite;
+use super::alerts::{AlertLevel, MinimumsStage, Sound};
+use super::fms::PlanCommand;
+use super::hazards::{HazardKind, Threat};
+use super::load::Balance;
+use super::status::Reversion;
+use crate::aircraft::{BandKind, c172s};
+use crate::command::{AlertCommand, Command, NavCommand, RadioCommand, Select, TunerId};
+use crate::demo::{FIELD, Flier, STEP_S, VOR_KHZ, point};
+use crate::navdata::{Airspace, AirspaceClass, EmptyNavDb, Obstacle, PointKind};
+use crate::sensed::{AirData, Attitude, GpsFix, Sensed, Standby, Traffic};
+use crate::suite::nav::{BearingSource, NavSource, ToFrom};
+use alloc::borrow::ToOwned;
+use alloc::vec;
+use alloc::vec::Vec;
+
+fn heard(suite: &Suite, sound: Sound) -> usize {
+    let sounds = suite.alerts.sounds.iter();
+    sounds.filter(|(_, played)| *played == sound).count()
+}
+
+fn told(suite: &Suite, text: &str) -> bool {
+    suite.alerts.messages.iter().any(|m| m.text.contains(text))
+}
+
+#[test]
+fn a_copy_crosses_a_wire_unchanged() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    flier.send(Command::Plan(PlanCommand::Load {
+        airport: "KTST".to_owned(),
+        key: "I09".to_owned(),
+        transition: None,
+        activate: false,
+    }));
+    flier.fly(2.0);
+    let bytes = postcard::to_allocvec(&flier.suite).unwrap();
+    let copy: Suite = postcard::from_bytes(&bytes).unwrap();
+    assert_eq!(copy, flier.suite);
+    assert!(bytes.len() < 16 * 1024, "{} bytes", bytes.len());
+}
+
+#[test]
+fn nothing_is_shown_without_sensors() {
+    let mut suite = Suite::new(c172s("N12345"));
+    for _ in 0..100 {
+        suite.step(Sensed::default(), STEP_S, &EmptyNavDb);
+    }
+    assert_eq!(suite.flight.altitude_ft, None);
+    assert_eq!(suite.status.air, Reversion::Failed);
+    let texts: Vec<_> = suite.alerts.crew.iter().map(|a| a.text.as_str()).collect();
+    assert_eq!(texts, ["AHRS FAIL", "ADC FAIL", "EIS FAIL"]);
+}
+
+#[test]
+fn the_standby_stands_in_and_is_compared() {
+    let mut suite = Suite::new(c172s("N12345"));
+    let air = |ias_kt| AirData {
+        ias_kt,
+        ..AirData::default()
+    };
+    // The magnetometer and air data keep the attitude without satellites.
+    let level = Attitude {
+        heading_deg: Some(90.0),
+        ..Attitude::default()
+    };
+    let banked = Attitude {
+        roll_deg: 12.0,
+        ..level
+    };
+    let sensed = |primary: Option<Attitude>| Sensed {
+        attitude: primary,
+        air: Some(air(100.0)),
+        gps: Some(GpsFix::default()),
+        standby: Some(Standby {
+            air: Some(air(85.0)),
+            attitude: Some(banked),
+            baro_inhg: None,
+        }),
+        ..Sensed::default()
+    };
+    suite.step(sensed(Some(level)), STEP_S, &EmptyNavDb);
+    assert_eq!(suite.status.miscompares, ["ATT", "IAS"]);
+    suite.step(sensed(None), STEP_S, &EmptyNavDb);
+    assert_eq!(suite.status.attitude, Reversion::Standby);
+    assert_eq!(suite.sensed.attitude, Some(banked));
+    assert!(suite.status.uncompared.iter().any(|name| name == "ATT"));
+    let texts: Vec<_> = suite.alerts.crew.iter().map(|a| a.text.as_str()).collect();
+    assert_eq!(texts, ["EIS FAIL", "AHRS FAIL", "AHRS REVERT"]);
+}
+
+#[test]
+fn a_radial_is_flown_from_and_to() {
+    let mut flier = Flier::at(180.0, 25.0, 0.0);
+    flier.send(Command::Radio(RadioCommand::Active(
+        TunerId::Nav(1),
+        VOR_KHZ,
+    )));
+    flier.send(Command::Nav(NavCommand::Source(NavSource::Vloc(1))));
+    flier.send(Command::Nav(NavCommand::Bearing(0, BearingSource::Vloc(1))));
+    flier.send(Command::Nav(NavCommand::Bearing(
+        1,
+        BearingSource::NearestAirport,
+    )));
+    flier.fly(0.1);
+    flier.send(Command::Select(Select::CentreCourse));
+    flier.fly(0.1);
+    assert!((flier.suite.selections.course_deg[1] - 11.0).abs() < 1.1);
+    let cdi = flier.suite.nav.cdi;
+    assert_eq!(cdi.flag, Some(ToFrom::To));
+    assert!(cdi.right.unwrap().abs() < 0.1);
+    let [station, airport] = &flier.suite.nav.bearings;
+    assert!((station.bearing_deg.unwrap() - 11.0).abs() < 1.0);
+    // The station stands ten miles south of the field the aircraft is 25 miles south of.
+    assert!((station.distance_nm.unwrap() - 15.0).abs() < 0.1);
+    assert_eq!(airport.ident, "KTST");
+    flier.send(Command::Select(Select::TurnCourse(180)));
+    flier.fly(0.1);
+    assert_eq!(flier.suite.nav.cdi.flag, Some(ToFrom::From));
+}
+
+#[test]
+fn the_distance_to_a_station_is_that_of_the_satellite_receiver() {
+    let mut flier = Flier::at(180.0, 25.0, 0.0);
+    let station = TunerId::Nav(0);
+    flier.send(Command::Radio(RadioCommand::Active(station, VOR_KHZ)));
+    flier.send(Command::Nav(NavCommand::Bearing(0, BearingSource::Vloc(0))));
+    let told = |flier: &mut Flier| {
+        flier.fly(0.1);
+        let to = &flier.suite.nav.bearings[0];
+        (to.bearing_deg.is_some(), to.distance_nm.is_some())
+    };
+    assert_eq!(told(&mut flier), (true, true));
+    flier.send(Command::Nav(NavCommand::Source(NavSource::Vloc(0))));
+    assert!(flier.suite.nav.bearings[0].distance_nm.is_some());
+    // Distance measuring equipment is not what the window shows.
+    flier.fault = |sensed| {
+        let heard = sensed.nav[0].as_mut().unwrap();
+        heard.dme_nm = Some(99.0);
+    };
+    assert_eq!(told(&mut flier), (true, true));
+    assert!(flier.suite.nav.bearings[0].distance_nm.unwrap() < 16.0);
+    // Another station of the same name is not the one that is heard.
+    flier.fault = |sensed| sensed.nav[0].as_mut().unwrap().khz = 109_000;
+    assert_eq!(told(&mut flier), (true, false));
+    flier.fault = |_| {};
+    flier.gps = false;
+    assert_eq!(told(&mut flier), (true, false));
+}
+
+#[test]
+fn the_altitude_alerter_sounds_on_the_way_and_on_leaving() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    flier.send(Command::Select(Select::Altitude(4_500.0)));
+    flier.fly(0.1);
+    assert_eq!(heard(&flier.suite, Sound::Altitude), 0);
+    for (altitude, tones) in [(3_600.0, 1), (4_350.0, 2), (4_500.0, 2), (4_750.0, 3)] {
+        flier.altitude_ft = altitude;
+        flier.fly(0.1);
+        assert_eq!(heard(&flier.suite, Sound::Altitude), tones, "{altitude}");
+    }
+    assert!(flier.suite.alerts.altitude.deviated());
+}
+
+#[test]
+fn minimums_are_called_once_going_down() {
+    let mut flier = Flier::at(270.0, 5.0, 90.0);
+    flier.send(Command::Select(Select::Minimums(Some(2_900.0))));
+    flier.hands = Some([0.0, -4.0]);
+    flier.fly(30.0);
+    assert_eq!(flier.suite.alerts.minimums, MinimumsStage::Reached);
+    assert_eq!(heard(&flier.suite, Sound::Minimums), 1);
+}
+
+#[test]
+fn rising_ground_ahead_is_called() {
+    let mut flier = Flier::at(90.0, 6.0, 90.0);
+    flier.world.ridge_ft = 2_800.0;
+    let warned = |f: &Flier| f.suite.hazards.terrain.is_some();
+    assert!(flier.fly_until(200.0, warned));
+    let alert = flier.suite.hazards.terrain.unwrap();
+    assert_eq!(
+        (alert.kind, alert.level),
+        (HazardKind::Terrain, AlertLevel::Caution)
+    );
+    assert!(heard(&flier.suite, Sound::CautionTerrain) > 0);
+    flier.altitude_ft = 2_850.0;
+    flier.fly(60.0);
+    let alert = flier.suite.hazards.terrain.unwrap();
+    assert_eq!(alert.level, AlertLevel::Warning);
+}
+
+#[test]
+fn an_obstacle_on_the_path_is_called() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    flier.world.obstacles.push(Obstacle {
+        at: FIELD.moved(270.0, 18.9),
+        top_msl_ft: 2_950.0,
+        height_ft: 1_000.0,
+        lighted: true,
+    });
+    flier.fly(2.0);
+    let alert = flier.suite.hazards.terrain.unwrap();
+    assert_eq!(
+        (alert.word(), alert.level),
+        ("OBSTACLE", AlertLevel::Caution)
+    );
+}
+
+#[test]
+fn closing_traffic_is_an_alert_and_passing_traffic_is_not() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    let ahead = Traffic {
+        ident: "N1".to_owned(),
+        at: flier.at.moved(90.0, 1.4),
+        altitude_ft: Some(3_300.0),
+        track_deg: Some(270.0),
+        ground_speed_kt: 120.0,
+        ..Traffic::default()
+    };
+    let passing = Traffic {
+        ident: "N2".to_owned(),
+        at: flier.at.moved(0.0, 3.0),
+        track_deg: Some(0.0),
+        ..ahead.clone()
+    };
+    let far = Traffic {
+        ident: "N3".to_owned(),
+        at: flier.at.moved(180.0, 15.0),
+        ..ahead.clone()
+    };
+    flier.fly(0.05);
+    let mut sensed = flier.suite.sensed.clone();
+    sensed.traffic = Some(vec![far, passing, ahead]);
+    flier.suite.step(sensed, STEP_S, &flier.world);
+    let threats: Vec<_> = flier
+        .suite
+        .hazards
+        .traffic
+        .iter()
+        .map(|t| (t.traffic.ident.as_str(), t.threat))
+        .collect();
+    assert_eq!(
+        threats,
+        [
+            ("N1", Threat::Alert),
+            ("N2", Threat::Near),
+            ("N3", Threat::Other)
+        ]
+    );
+    assert_eq!(flier.suite.hazards.traffic[0].clock(90.0), 12);
+    assert_eq!(heard(&flier.suite, Sound::Traffic), 1);
+}
+
+#[test]
+fn an_airspace_ahead_is_told_once_until_it_is_entered() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    let corner = |course, nm| FIELD.moved(course, nm);
+    flier.world.airspaces.push(Airspace {
+        agency: None,
+        name: "TEST CLASS D".to_owned(),
+        class: AirspaceClass::D,
+        floor_ft: 0.0,
+        ceiling_ft: 3_500.0,
+        outline: vec![
+            corner(225.0, 7.0),
+            corner(315.0, 7.0),
+            corner(45.0, 7.0),
+            corner(135.0, 7.0),
+        ],
+    });
+    flier.fly(60.0);
+    assert!(told(&flier.suite, "Airspace Ahead, Within 10 Minutes"));
+    let count = flier.suite.alerts.messages.len();
+    flier.fly(60.0);
+    assert_eq!(flier.suite.alerts.messages.len(), count);
+    flier.at = FIELD.moved(270.0, 2.0);
+    flier.fly(10.0);
+    assert!(told(&flier.suite, "Inside Airspace: TEST CLASS D"));
+}
+
+#[test]
+fn gauges_and_the_envelope_judge() {
+    let aircraft = c172s("N12345");
+    let oil = &aircraft.engine.oil_pressure;
+    assert_eq!(oil.judge(10.0), BandKind::Warning);
+    assert_eq!(oil.judge(70.0), BandKind::Normal);
+    assert_eq!(oil.judge(140.0), BandKind::Warning);
+    let at = |weight_lb, arm_in| Balance { weight_lb, arm_in };
+    let category = |weight_lb, arm_in| {
+        let category = aircraft.mass.category(at(weight_lb, arm_in));
+        category.map(|category| category.name.as_str())
+    };
+    for (weight_lb, arm_in, wanted) in [
+        (2_300.0, 42.0, Some("Normal Category")),
+        (2_550.0, 44.0, Some("Normal Category")),
+        (2_560.0, 44.0, None),
+        (2_400.0, 36.0, None),
+        (2_200.0, 39.0, Some("Utility Category")),
+        (2_210.0, 39.0, Some("Normal Category")),
+        (2_000.0, 40.6, Some("Normal Category")),
+        (2_100.0, 36.0, None),
+    ] {
+        assert_eq!(category(weight_lb, arm_in), wanted, "{weight_lb} {arm_in}");
+    }
+    let suite = Suite::new(aircraft);
+    let balance = suite.load.balance(&suite.aircraft, 40.0);
+    assert!((balance.weight_lb - 2_101.0).abs() < 0.1);
+    assert!(suite.aircraft.mass.category(balance).is_some());
+}
+
+#[test]
+fn messages_and_alerts_are_acknowledged() {
+    let mut flier = Flier::at(270.0, 5.0, 90.0);
+    flier.gps = false;
+    flier.fly(1.0);
+    assert!(told(&flier.suite, "Lost Satellite Reception"));
+    flier.send(Command::Alert(AlertCommand::SeeMessages));
+    assert!(flier.suite.alerts.messages.iter().all(|m| m.seen));
+}
+
+#[test]
+fn the_glide_reaches_further_downwind() {
+    let mut flier = Flier::at(270.0, 5.0, 90.0);
+    flier.wind = [25.0, 0.0];
+    flier.fly(60.0);
+    let ring = &flier.suite.glide.ring;
+    let reach = |index: usize| ring[index].distance_nm(flier.at);
+    assert!(reach(0) > reach(18) + 1.0, "{} {}", reach(0), reach(18));
+    let best = flier.suite.glide.best.as_ref().unwrap();
+    assert_eq!(
+        best.ident,
+        point("KTST", PointKind::Airport, 0.0, 0.0).ident
+    );
+}

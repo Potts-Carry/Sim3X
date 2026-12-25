@@ -1,0 +1,118 @@
+//! Another device of the network that shows the panel, such as a tablet beside the
+//! simulator, and whose crew works it.
+
+#[cfg(test)]
+mod tests;
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use sim_glass_link::{Heard, Host, LinkError};
+use sim3x_avionics::Suite;
+use sim3x_avionics::navdata::NavDb;
+use sim3x_avionics::sensed::Yoke;
+use tracing::warn;
+
+use crate::{CrewAction, PROTOCOL, Published, Survey};
+
+/// The time between two states of the avionics.
+const PERIOD: Duration = Duration::from_millis(33);
+
+/// Shows the avionics of whoever hosts them to every device that asks.
+#[derive(Debug)]
+pub struct PanelLink {
+    host: Host<CrewAction>,
+    survey: Survey,
+    shown: Option<Instant>,
+    /// Devices whose crew holds a button on the yoke.
+    holding: Vec<u32>,
+}
+
+impl PanelLink {
+    /// Listens on `address`, as `name`, and offers the devices the `files` they draw the
+    /// panel's maps, charts and pages from.
+    ///
+    /// # Errors
+    ///
+    /// When the address cannot be listened on.
+    pub fn listen(address: SocketAddr, name: &str, files: &[PathBuf]) -> Result<Self, LinkError> {
+        let host = Host::listen(address, name, PROTOCOL)?;
+        host.offer(files);
+        Ok(Self {
+            host,
+            survey: Survey::default(),
+            shown: None,
+            holding: Vec::new(),
+        })
+    }
+
+    /// Lets the devices go as a unit does that starts again, and offers them `files` when they
+    /// come back.
+    pub fn restart(&mut self, files: &[PathBuf]) {
+        self.host.offer(files);
+        self.host.dismiss();
+        self.survey = Survey::default();
+        self.shown = None;
+    }
+
+    /// Where it listens.
+    #[must_use]
+    pub const fn address(&self) -> SocketAddr {
+        self.host.address()
+    }
+
+    /// Whether a device shows the panel.
+    #[must_use]
+    pub fn has_stations(&self) -> bool {
+        self.host.stations() > 0
+    }
+
+    /// Has `work` do what the crews at the devices asked since this was last called. The
+    /// buttons a crew held on the yoke are let go of when its device leaves.
+    pub fn hear(&mut self, mut work: impl FnMut(CrewAction)) {
+        for heard in self.host.heard() {
+            if let Some(action) = asked(&mut self.holding, heard) {
+                work(action);
+            }
+        }
+    }
+
+    /// Shows the devices the avionics as they are, and the ground around the aircraft as
+    /// `database` knows it. This may be called as often as the host likes: they are sent no
+    /// more than a display can show.
+    pub fn show(&mut self, suite: &Suite, database: &dyn NavDb) {
+        let recent = self.shown.is_some_and(|at| at.elapsed() < PERIOD);
+        if recent || !self.has_stations() {
+            return;
+        }
+        self.shown = Some(Instant::now());
+        if let Some(fix) = suite.sensed.gps {
+            self.survey.go_on(fix.at, |at| database.terrain_ft(at));
+        }
+        let ground = self.survey.ground();
+        if let Err(error) = self.host.publish(&Published { suite, ground }) {
+            warn!(%error, "the panel is not shown to other devices");
+        }
+    }
+}
+
+/// What the crew at a device asks with `heard`, where `holding` are the devices with a hand
+/// on the yoke.
+fn asked(holding: &mut Vec<u32>, heard: Heard<CrewAction>) -> Option<CrewAction> {
+    match heard {
+        Heard::Joined(_) => None,
+        Heard::Action(station, action) => {
+            if let CrewAction::Hold(yoke) = action {
+                holding.retain(|other| *other != station);
+                holding.extend((yoke != Yoke::default()).then_some(station));
+            }
+            Some(action)
+        }
+        Heard::Left(station) => {
+            let held = holding.contains(&station);
+            holding.retain(|other| *other != station);
+            held.then(|| CrewAction::Hold(Yoke::default()))
+        }
+    }
+}

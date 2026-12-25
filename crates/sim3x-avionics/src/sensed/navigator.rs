@@ -1,0 +1,29 @@
+//! The external navigator, as the display hears it.
+
+use serde::{Deserialize, Serialize};
+
+use super::GpsFix;
+
+/// How much of the external navigator reaches the display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum NavigatorLink {
+    /// All of it.
+    #[default]
+    Working,
+    /// Its flight plan does not: the line that carries it is broken. Its guidance still
+    /// comes over the other line.
+    PlanLost,
+    /// Nothing does: it has failed, or has no power.
+    Silent,
+}
+
+/// What the display knows of the external navigator.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct Navigator {
+    /// What of it reaches the display.
+    pub link: NavigatorLink,
+    /// The position its own receiver gives.
+    pub fix: Option<GpsFix>,
+    /// It has a message that its crew has not read.
+    pub message: bool,
+}

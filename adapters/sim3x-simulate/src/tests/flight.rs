@@ -1,0 +1,121 @@
+//! The flight deck on a whole flight.
+
+use sim_core::VehicleState;
+use sim3x_aircraft::Installation;
+use sim3x_avionics::command::{RadioCommand, TunerId};
+use sim3x_avionics::earth::{FEET_PER_METRE, LatLon, wrap_180, wrap_360};
+use sim3x_avionics::suite::afcs::Lateral;
+
+use super::*;
+
+fn heading_deg(bench: &Bench) -> f64 {
+    sensed(bench).attitude.unwrap().heading_deg.unwrap()
+}
+
+/// Engages the autopilot on a heading `turn_deg` to the right of the present one, which it
+/// returns.
+fn engage_heading(bench: &mut Bench, turn_deg: f64) -> f64 {
+    let selected = wrap_360(heading_deg(bench) + turn_deg);
+    let deck = deck_mut(bench);
+    deck.command(Command::Select(Select::Heading(selected)))
+        .unwrap();
+    for key in [AfcsKey::Autopilot, AfcsKey::Heading, AfcsKey::Altitude] {
+        deck.command(Command::Afcs(key)).unwrap();
+    }
+    selected
+}
+
+/// The avionics with their units and the aircraft, to compare bit for bit.
+fn all(bench: &Bench) -> (Installation, VehicleState) {
+    let installation = deck(bench).unwrap().installation.clone();
+    (installation, bench.vehicle_state())
+}
+
+#[test]
+fn only_the_tail_with_the_flight_deck_has_it() {
+    let mut bench = n642sp(Options::default());
+    assert_eq!(suite(&bench).aircraft.registration, "N642SP");
+    bench.wear("n172sp").unwrap();
+    fly(&mut bench, 0.1);
+    assert!(deck(&bench).is_none(), "the other tail flies with dials");
+    bench.wear("n642sp").unwrap();
+    fly(&mut bench, 0.1);
+    assert!(deck(&bench).is_some());
+}
+
+#[test]
+fn the_displayed_flight_is_the_one_flown() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 5.0);
+    let sensed = sensed(&bench);
+    let place = sim_geo::ecef_to_geodetic(bench.vehicle_state().position_ecef);
+    let at = LatLon::new(place.lat_rad.to_degrees(), place.lon_rad.to_degrees());
+    let shown = sensed.gps.unwrap();
+    assert!(shown.at.distance_nm(at) < 0.02, "{:?} at {at:?}", shown.at);
+    let geoid_m = sim_geo::egm96_undulation_m(place.lat_rad, place.lon_rad);
+    let height_ft = (place.height_m - geoid_m) * FEET_PER_METRE;
+    assert!((shown.altitude_ft - height_ft).abs() < 60.0);
+    let air = sensed.air.unwrap();
+    assert!(air.ias_kt > 60.0, "{} knots", air.ias_kt);
+    assert!(sensed.engine.rpm.unwrap_or_default() > 1_000.0);
+}
+
+#[test]
+fn the_autopilot_of_the_panel_flies_the_aircraft() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 2.0);
+    let selected = engage_heading(&mut bench, 60.0);
+    fly(&mut bench, 60.0);
+    let afcs = &suite(&bench).afcs;
+    assert!(afcs.engaged, "the autopilot stayed on");
+    assert_eq!(afcs.lateral, Lateral::Heading);
+    let off = wrap_180(heading_deg(&bench) - selected);
+    assert!(off.abs() < 3.0, "{off} degrees off the selected heading");
+}
+
+#[test]
+fn the_avionics_do_not_depend_on_the_length_of_a_frame() {
+    let mut bench = n642sp(Options::default());
+    bench.fly(1.0, 0.25, CRUISE).unwrap();
+    engage_heading(&mut bench, 30.0);
+    bench.fly(8.5, 0.25, CRUISE).unwrap();
+    let long_frames = all(&bench);
+    // The same flight over again, as each one starts at the hour it is flown.
+    let back_s = bench.rewind(8.0).unwrap();
+    bench.fly(back_s, 0.125, CRUISE).unwrap();
+    assert_eq!(all(&bench), long_frames);
+}
+
+#[test]
+fn rewinding_takes_the_avionics_and_the_servos_back() {
+    let mut bench = n642sp(Options::default());
+    // The range at Smyrna, whose signal the receiver works out anew as the aircraft moves.
+    let tune = RadioCommand::Active(TunerId::Nav(0), 111_400);
+    deck_mut(&mut bench).command(Command::Radio(tune)).unwrap();
+    bench.fly(2.0, 0.25, CRUISE).unwrap();
+    engage_heading(&mut bench, 45.0);
+    bench.fly(6.0, 0.25, CRUISE).unwrap();
+    let live = all(&bench);
+    let back_s = bench.rewind(4.0).unwrap();
+    let earlier = suite(&bench).clone();
+    assert_ne!(earlier.sensed.nav[0], live.0.suite.sensed.nav[0]);
+    assert!(earlier.sensed.nav[0].is_some());
+    assert!(earlier.afcs.engaged);
+    bench.fly(back_s, 0.25, CRUISE).unwrap();
+    assert_eq!(all(&bench), live, "the same flight, bit for bit");
+}
+
+#[test]
+fn the_database_stands_on_the_ground_the_wheels_stand_on() {
+    let mut bench = n642sp(Options::default());
+    bench.stand_at("KDOV").unwrap();
+    fly(&mut bench, 1.0);
+    let deck = deck(&bench).unwrap();
+    let shown = deck.suite().sensed.gps.unwrap();
+    let ground_ft = deck.database().terrain_ft(shown.at).unwrap();
+    let above_ft = shown.altitude_ft - ground_ft;
+    assert!(
+        (0.0..25.0).contains(&above_ft),
+        "standing {above_ft} ft above the terrain model"
+    );
+}

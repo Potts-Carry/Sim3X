@@ -1,0 +1,162 @@
+//! The engine page: every gauge the strip has no room for, and the fuel computer.
+
+mod fuel;
+mod temperature;
+
+pub(crate) use temperature::cylinders;
+
+use sim_glass::{ButtonLook, Canvas, GroupId, PageCaps, Rect, Theme, Ui, pt};
+
+use sim3x_avionics::aircraft::Gauge;
+use sim3x_avionics::command::Command;
+use sim3x_avionics::suite::engine::EngineCommand;
+
+use super::super::View;
+use super::super::act::{Act, Popup, Tabs, Tool};
+use super::super::eis::{BAND, Run, Scale, failed, judged, line};
+use super::super::forms::{self, Row};
+use super::super::style::bold;
+
+/// The page.
+pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
+    let names = ["Main", "Fuel Calculator"];
+    ui.canvas.fill(area, Theme::BENEATH);
+    let body = forms::tabs(ui, view.state, area.inset(2.0), Tabs::Engine, &names);
+    if view.state.tab(Tabs::Engine) == 0 {
+        main(ui, view, body);
+    } else {
+        fuel::draw(ui, view, body);
+    }
+}
+
+fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
+    let engine = &view.suite.engine;
+    let sensors = &view.suite.sensed.engine;
+    let limits = &view.suite.aircraft.engine;
+    let (upper, lower) = area.split_top(area.h - 124.0);
+    let (left, right) = upper.split_left(upper.w * 0.54);
+    let inside = forms::group(ui, left.inset(2.0), "Temperature");
+    let (graph, foot) = inside.split_bottom(62.0);
+    cylinders(ui, view, graph);
+    let on = engine.lean.is_some();
+    let act = Act::Send(Command::Engine(EngineCommand::LeanAssist(!on)));
+    let button = Rect::centred(foot.centre(), 130.0, 50.0);
+    ui.toggle(button, "Lean Assist", on, ButtonLook::default(), act);
+    let (tanks, electrical) = right.split_left(right.w * 0.5);
+    let inside = forms::group(ui, tanks.inset(2.0), "Fuel");
+    fuel::gauges(ui, view, inside);
+    let inside = forms::group(ui, electrical.inset(2.0), "Electrical");
+    let (a, b) = inside.split_left(inside.w * 0.5);
+    let volts = [(sensors.volts, "")];
+    column(
+        ui.canvas,
+        a,
+        &limits.volts,
+        ("VOLTS", 1),
+        &volts,
+        view.now_s,
+    );
+    let amps = [(sensors.amps, "")];
+    column(ui.canvas, b, &limits.amps, ("AMPS", 0), &amps, view.now_s);
+    let (figures, foot) = lower.split_bottom(38.0);
+    others(ui, view, figures.inset(4.0));
+    hours(ui, view, foot.inset(3.0));
+}
+
+/// What has no gauge of its own.
+fn others(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
+    let engine = &view.suite.engine;
+    let sensors = &view.suite.sensed.engine;
+    let power = engine
+        .power
+        .map_or_else(|| "___".to_owned(), |part| format!("{:.0}", part * 100.0));
+    let trim = |trim: f64| match (trim * 100.0).round() {
+        0.0 => "T.O.".to_owned(),
+        part if part > 0.0 => format!("UP {part:.0}"),
+        part => format!("DN {:.0}", part.abs()),
+    };
+    let flaps = sensors.flaps_deg.map(|deg| format!("{deg:.0}°"));
+    let used = format!("{:.1}", engine.fuel_used_gal);
+    let cells = [
+        ("Power", Some(power), "%"),
+        ("Fuel Used", Some(used), "gal"),
+        ("Flaps", flaps, ""),
+        ("Pitch Trim", sensors.pitch_trim.map(trim), ""),
+    ];
+    for (index, (name, value, unit)) in cells.iter().enumerate() {
+        let cell = area.cell([2, 2], [index % 2, index / 2], 4.0).inset(6.0);
+        line(ui.canvas, cell, name, value.as_deref().unwrap_or(""), unit);
+        if value.is_none() {
+            let place = pt(cell.right() - 22.0, cell.centre().y);
+            failed(ui.canvas, Rect::centred(place, 44.0, 18.0));
+        }
+    }
+}
+
+/// The hours of the engine and those of the aircraft, at the foot of the page.
+fn hours(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
+    let engine = &view.suite.engine;
+    ui.canvas.rounded(area, 5.0, None, Some((1.5, Theme::EDGE)));
+    let y = area.centre().y;
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
+    let left = format!("Engine Hours {:.1}", engine.tach_h);
+    ui.canvas.text(pt(area.x + 10.0, y), style.left(), &left);
+    let right = format!("Total Hours {:.1}", engine.total_h);
+    ui.canvas
+        .text(pt(area.right() - 10.0, y), style.right(), &right);
+}
+
+/// An upright gauge with a pointer for each value, the first from the left. A value out of
+/// limits flashes, and one that is not known has a cross over its side of the gauge.
+fn column(
+    c: &mut Canvas<'_>,
+    area: Rect,
+    gauge: &Gauge,
+    (name, decimals): (&str, usize),
+    values: &[(Option<f64>, &str)],
+    now_s: f64,
+) {
+    let x = area.centre().x;
+    c.text(
+        pt(x, area.y + 17.0),
+        bold(PageCaps::LABEL, Theme::WHITE),
+        name,
+    );
+    let both = values.len() > 1;
+    let scale = Scale {
+        band: Rect::new(x - BAND / 2.0, area.y + 60.0, BAND, area.h - 72.0),
+        run: Run::Upright,
+        both,
+    };
+    scale.draw(c, gauge);
+    let count = values.len() as f32;
+    for (index, (value, letter)) in values.iter().enumerate() {
+        let from_middle = (index as f32 - (count - 1.0) / 2.0) * 32.0;
+        let Some(value) = *value else {
+            // Each of two values has its own side of the scale.
+            let wide = if both { 18.0 } else { 30.0 };
+            let middle = pt(x + from_middle * 0.6, scale.band.centre().y);
+            failed(c, Rect::centred(middle, wide, scale.band.h));
+            continue;
+        };
+        let (colour, hidden) = judged(gauge, value, now_s);
+        if !hidden {
+            let text = format!("{value:.decimals$}");
+            let place = pt(x + from_middle, area.y + 39.0);
+            let style = bold(PageCaps::LABEL, colour).of(GroupId::Engine);
+            c.text(place, style, &text);
+        }
+        let body = if hidden { Theme::RED } else { Theme::WHITE };
+        scale.point(c, (gauge, value), index > 0, (body, letter));
+    }
+}
+
+/// The page's menu.
+pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
+    let (name, popup) = if view.state.tab(Tabs::Engine) == 0 {
+        ("Lean Assist", Popup::LeanAssist)
+    } else {
+        ("Calibrate Fuel Flow", Popup::Tool(Tool::FlowCalibration))
+    };
+    vec![Row::Button(name.to_owned(), Act::Instead(popup))]
+}
