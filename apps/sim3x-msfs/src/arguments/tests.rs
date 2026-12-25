@@ -12,6 +12,7 @@ fn nothing_has_to_be_said() {
     let arguments = read(&[]);
     assert_eq!(arguments, Arguments::default());
     assert_eq!(arguments.simconnect.to_string(), "127.0.0.1:500");
+    assert_eq!(arguments.panel.to_string(), "127.0.0.1:46420");
 }
 
 #[test]

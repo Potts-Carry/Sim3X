@@ -38,3 +38,4 @@ serde-reflection = "0.6.0"
 sim-maplibre = { workspace = true }
 sim3x-avionics = { workspace = true, features = ["demo"] }
 tempfile = { workspace = true }
+tracing-subscriber = { workspace = true }

@@ -19,6 +19,7 @@ fn everything_has_a_default() {
     let arguments = parsed("");
     assert_eq!(arguments, Arguments::default());
     assert!(arguments.records.ip().is_loopback());
+    assert!(arguments.panel.ip().is_loopback());
     assert_eq!(arguments.panel.port(), DEFAULT_PORT);
 }
 

@@ -1,5 +1,8 @@
 //! What is the same on the command line of every program that runs the deck beside a simulator.
 
+#[cfg(test)]
+mod tests;
+
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::str::FromStr;
@@ -22,10 +25,11 @@ pub struct Setup {
 }
 
 impl Setup {
-    /// Where devices that show the panel connect, unless told otherwise: from any computer.
+    /// Where the devices that show the panel connect, unless told otherwise: from this
+    /// computer alone, as nothing guards the link.
     #[must_use]
-    pub const fn any_device() -> SocketAddr {
-        SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::UNSPECIFIED), DEFAULT_PORT)
+    pub const fn this_computer() -> SocketAddr {
+        SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_PORT)
     }
 }
 
@@ -33,7 +37,7 @@ impl Setup {
 pub mod options {
     use clap::{Arg, ArgAction, value_parser};
 
-    use super::{FromStr, PathBuf, PlannedFailure, Setup, SocketAddr};
+    use super::{DEFAULT_PORT, FromStr, PathBuf, PlannedFailure, Setup, SocketAddr};
 
     fn option(name: &'static str, value: &'static str) -> Arg {
         Arg::new(name).long(name).value_name(value)
@@ -45,8 +49,10 @@ pub mod options {
         option("panel", "ADDRESS")
             .value_parser(value_parser!(SocketAddr))
             .help(format!(
-                "Where the devices that show the panel connect [default: {}]",
-                Setup::any_device()
+                "Where the devices that show the panel connect. The default is for this computer \
+                 alone; 0.0.0.0:{DEFAULT_PORT} lets a tablet in, and with it anyone on the \
+                 network, who can then work the autopilot [default: {}]",
+                Setup::this_computer()
             ))
     }
 
