@@ -17,6 +17,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `adapters/sim3x-navdata` | The navigation database: FAA waypoints, procedures, airspaces, obstacles, terrain and magnetic variation |
 | `adapters/sim3x-aircraft`, `sim3x-flightgear` | The avionics in an aircraft of Simulate, and in one that FlightGear flies |
 | `adapters/sim3x-beside` | The deck beside a simulator that flies the aircraft itself: its clocks, its panel for other devices, its memory and its navigation data |
+| `adapters/sim3x-servos` | The autopilot's servos, for the controls of any simulator |
 | `adapters/sim3x-simulate` | The deck as avionics that Simulate installs: chosen by the livery, with its panel, its memory and its link to other devices |
 | `adapters/sim3x-panel`, `sim3x-speaker` | Display, bezel and mode controller for a window, and their sound |
 | `apps/simulate-sim3x` | Simulate, for desktop and the browser, with the decks of this repository in its aircraft |

@@ -6849,6 +6849,7 @@ dependencies = [
  "sim-glass",
  "sim3x",
  "sim3x-avionics",
+ "sim3x-servos",
  "thiserror 2.0.21",
 ]
 
@@ -6924,6 +6925,13 @@ dependencies = [
  "tracing",
  "web-time",
  "wgpu",
+]
+
+[[package]]
+name = "sim3x-servos"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
 ]
 
 [[package]]

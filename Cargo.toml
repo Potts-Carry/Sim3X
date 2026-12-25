@@ -9,6 +9,7 @@ members = [
     "adapters/sim3x-flightgear",
     "adapters/sim3x-navdata",
     "adapters/sim3x-panel",
+    "adapters/sim3x-servos",
     "adapters/sim3x-simulate",
     "adapters/sim3x-speaker",
     "apps/sim3x-display",
@@ -39,6 +40,7 @@ sim3x-beside = { path = "adapters/sim3x-beside" }
 sim3x-flightgear = { path = "adapters/sim3x-flightgear" }
 sim3x-navdata = { path = "adapters/sim3x-navdata" }
 sim3x-panel = { path = "adapters/sim3x-panel" }
+sim3x-servos = { path = "adapters/sim3x-servos" }
 sim3x-simulate = { path = "adapters/sim3x-simulate" }
 sim3x-sound = { path = "crates/sim3x-sound" }
 sim3x-speaker = { path = "adapters/sim3x-speaker" }
