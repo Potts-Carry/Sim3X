@@ -5,8 +5,10 @@ mod instruments;
 mod load;
 mod messages;
 mod needles;
+mod next_waypoint;
 mod outcomes;
 mod proximity;
+mod receiver;
 mod unmeasured;
 mod validity;
 
@@ -285,6 +287,15 @@ fn an_airspace_ahead_is_told_once_until_it_is_entered() {
     let count = flier.suite.alerts.messages.len();
     flier.fly(60.0);
     assert_eq!(flier.suite.alerts.messages.len(), count);
+    // Its western edge is five miles from the field. Along it, and then toward it.
+    flier.at = FIELD.moved(270.0, 6.0);
+    flier.heading_true = 0.0;
+    flier.fly(10.0);
+    assert!(told(&flier.suite, "Airspace Near, Within 2 nm"));
+    flier.at = FIELD.moved(270.0, 6.5);
+    flier.heading_true = 90.0;
+    flier.fly(10.0);
+    assert!(told(&flier.suite, "Airspace Near and Ahead"));
     flier.at = FIELD.moved(270.0, 2.0);
     flier.fly(10.0);
     assert!(told(&flier.suite, "Inside Airspace: TEST CLASS D"));

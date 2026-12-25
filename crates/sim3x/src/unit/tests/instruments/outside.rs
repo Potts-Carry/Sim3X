@@ -90,10 +90,16 @@ fn the_sign_of_an_airport_comes_is_named_and_goes() {
         let boards = crew.painted_in(view(), BOARD).len();
         (boards > 0, !crew.words("KTST").is_empty())
     };
-    assert_eq!(seen(16.0), (false, false));
-    assert_eq!(seen(14.0), (true, false));
-    assert_eq!(seen(7.5), (true, true));
-    assert_eq!(seen(4.0), (false, false));
+    for (nm, sign, name) in [
+        (15.3, false, false),
+        (14.7, true, false),
+        (8.3, true, false),
+        (7.7, true, true),
+        (4.8, true, true),
+        (4.2, false, false),
+    ] {
+        assert_eq!(seen(nm), (sign, name), "{nm}");
+    }
 }
 
 #[test]
@@ -281,15 +287,23 @@ fn behind(sensed: &mut Sensed) {
 fn the_word_of_a_traffic_alert_flashes_for_five_seconds_and_then_stays() {
     let mut crew = full().over_ground();
     crew.flier.fault = behind;
-    let mut seen = [[0, 0], [0, 0]];
+    // How often it is gone and there in each second.
+    let mut seen = [[0, 0]; 10];
     for step in 0..100_usize {
         crew.pass(0.1);
         let shown = crew.words("TRAFFIC").len();
-        seen[step / 50][shown] += 1;
+        seen[step / 10][shown] += 1;
     }
-    let [first, then] = seen;
-    assert!(first[0] > 5 && first[1] > 5, "{seen:?}");
-    assert!(then[0] <= 3, "{seen:?}");
+    let [first, then] = [&seen[..5], &seen[5..]];
+    assert!(
+        first.iter().all(|[gone, there]| *gone > 2 && *there > 2),
+        "{seen:?}"
+    );
+    // The time runs from when it was heard, a moment after the first look.
+    assert!(
+        then[0][0] <= 3 && then[1..].iter().all(|[gone, _]| *gone == 0),
+        "{seen:?}"
+    );
     crew.flier.fault = |sensed| sensed.traffic = Some(Vec::new());
     crew.pass(1.0);
     assert!(crew.words("TRAFFIC").is_empty());

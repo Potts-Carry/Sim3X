@@ -1,6 +1,6 @@
 //! The rings and lines that show where the aircraft can get to.
 
-use sim_glass::{Rgba8, Theme};
+use sim_glass::{Point, Rgba8, Theme};
 
 use super::super::album::set_map;
 use super::super::crew::Crew;
@@ -132,7 +132,7 @@ fn chevrons_lead_to_the_best_airport() {
     let chevrons = |crew: &Crew| {
         let cyan = lines(crew, Theme::CYAN).into_iter();
         cyan.filter(|line| line.points.len() == 3 && line.width == 2.2)
-            .map(|line| line.points[1])
+            .map(|line| [line.points[0], line.points[1], line.points[2]])
             .collect::<Vec<_>>()
     };
     crew.pass(6.0);
@@ -147,10 +147,12 @@ fn chevrons_lead_to_the_best_airport() {
     let length = way[0].hypot(way[1]);
     let tips = chevrons(&crew);
     assert!(tips.len() > 2, "{} px to go", length);
-    for tip in tips {
-        let at = [tip.x - from.x, tip.y - from.y];
-        let beside = (at[0] * way[1] - at[1] * way[0]) / length;
-        let along = (at[0] * way[0] + at[1] * way[1]) / length;
-        assert!(beside.abs() < 0.5 && along > 0.0 && along < length);
+    let along = |at: Point| ((at.x - from.x) * way[0] + (at.y - from.y) * way[1]) / length;
+    for [one, tip, other] in tips {
+        let beside = ((tip.x - from.x) * way[1] - (tip.y - from.y) * way[0]) / length;
+        let there = along(tip);
+        assert!(beside.abs() < 0.5 && there > 0.0 && there < length);
+        // It points to the airport, away from the aircraft.
+        assert!(along(one) < there - 2.0 && along(other) < there - 2.0);
     }
 }

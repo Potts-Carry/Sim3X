@@ -11,7 +11,7 @@ use sim3x_avionics::suite::settings::{DisplaySetup, KnobAction, Side, StartupPag
 use super::crew::Crew;
 use crate::face::{Face, Worked, layout};
 use crate::unit::Key;
-use crate::unit::act::{Act, Entry, MapAct, Page, PointFor, Popup, TextFor};
+use crate::unit::act::{Act, Entry, MapAct, Page, PointFor, Popup, Setup, TextFor};
 
 /// Changes the display's setup.
 pub(super) fn set_display(crew: &mut Crew, change: impl FnOnce(&mut DisplaySetup)) {
@@ -264,11 +264,40 @@ fn the_display_begins_with_the_page_and_the_layout_the_pilot_chose() {
     }
     let mut crew = Crew::at_startup();
     set_display(&mut crew, |display| {
-        display.startup_page = StartupPage::Info
+        display.startup_page = StartupPage::Info;
     });
     crew.unit.pass_startup();
     crew.look();
     assert_eq!(crew.unit.state.page, Page::Info);
+}
+
+#[test]
+fn every_choice_of_a_first_page_leads_to_the_page_it_names() {
+    for (name, page) in [
+        ("Auto", Page::Map),
+        ("Map", Page::Map),
+        ("Charts", Page::Charts),
+        ("Active FPL", Page::Plan),
+        ("Weather", Page::Weather),
+        ("Terrain", Page::Terrain),
+        ("Info", Page::Info),
+    ] {
+        let mut pilot = Crew::aboard();
+        pilot.open(Popup::Setup(Setup::Display));
+        pilot.tap_on(|act| match act {
+            Act::Open(Popup::Choices(list)) if list.title == "Startup Page" => {
+                list.options.iter().any(|(other, _)| other == name)
+            }
+            _ => false,
+        });
+        pilot.choose(name);
+        let chosen = pilot.flier.suite.settings.display;
+        // The next time the power comes on.
+        let mut crew = Crew::at_startup();
+        set_display(&mut crew, |display| *display = chosen);
+        crew.tap(&Act::Continue);
+        assert_eq!(crew.unit.state.page, page, "{name}");
+    }
 }
 
 #[test]

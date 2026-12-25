@@ -182,6 +182,22 @@ fn ten_seconds_within_twenty_level_the_aircraft_though_not_in_one_piece() {
     panic!("never levelled after {pushed_s} seconds");
 }
 
+/// Eleven seconds of pushing in two pieces: they count when no more than twenty seconds lie
+/// between the beginning of the one and the end of the other.
+#[test]
+fn the_ten_seconds_must_lie_within_twenty() {
+    for (peace_s, levelled) in [(8.5, true), (11.5, false)] {
+        let mut flier = banked(3_000.0);
+        for (roll_deg, seconds) in [(55.0, 5.5), (0.0, peace_s), (55.0, 5.5)] {
+            flier.hands = Some([roll_deg, 3.0]);
+            flier.roll_deg = roll_deg;
+            assert!(!flier.suite.afcs.engaged, "after {peace_s}");
+            flier.fly(seconds);
+        }
+        assert_eq!(flier.suite.afcs.engaged, levelled, "p. 285, {peace_s}");
+    }
+}
+
 #[test]
 fn three_seconds_in_every_ten_never_level_it() {
     let mut flier = banked(3_000.0);

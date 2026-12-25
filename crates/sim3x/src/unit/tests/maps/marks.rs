@@ -21,7 +21,7 @@ const PAVED: Rgba8 = Rgba8::rgb(196, 200, 204);
 const VISUAL: Rgba8 = Rgba8::rgb(124, 92, 78);
 
 /// Looks at the place of `ident` from close by, where nothing crowds it.
-fn look_at(crew: &mut Crew, ident: &str) -> Point {
+pub(super) fn look_at(crew: &mut Crew, ident: &str) -> Point {
     let everywhere = [FIELD.moved(225.0, 90.0), FIELD.moved(45.0, 90.0)];
     let world = &crew.flier.world;
     let airports = world.airport_marks(everywhere, 99).into_iter();
@@ -35,7 +35,7 @@ fn look_at(crew: &mut Crew, ident: &str) -> Point {
     on_screen(&projection(crew), place)
 }
 
-fn apart(a: Point, b: Point) -> f32 {
+pub(super) fn apart(a: Point, b: Point) -> f32 {
     (a.x - b.x).hypot(a.y - b.y)
 }
 
@@ -52,7 +52,7 @@ fn mark(crew: &mut Crew, ident: &str) -> (Vec<Rgba8>, Vec<String>) {
 }
 
 /// The country with every kind of airport and station, and nothing else on the map.
-fn country() -> Crew {
+pub(super) fn country() -> Crew {
     let mut crew = Crew::aboard();
     crew.flier.world.airspaces.clear();
     set_map(&mut crew, |map| {

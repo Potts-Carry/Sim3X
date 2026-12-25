@@ -188,6 +188,29 @@ impl Crew {
         self.place(wanted).is_some()
     }
 
+    /// Whether what `wanted` accepts has every word of `text` lettered on it.
+    pub(super) fn is_called(&self, wanted: impl Fn(&Act) -> bool, text: &str) -> bool {
+        let at = self.place(&wanted).unwrap();
+        let mut hits = self.unit.hits.iter().rev();
+        let button = hits.find(|hit| wanted(&hit.action) && hit.rect.contains(at));
+        let button = button.unwrap().rect;
+        let on_it = Ink::of(self.frame());
+        let on_it: Vec<_> = on_it.words_in(button).collect();
+        let mut words = text.split_whitespace();
+        words.all(|word| {
+            let mut lines = on_it.iter();
+            lines.any(|line| line.text.split_whitespace().any(|part| part == word))
+        })
+    }
+
+    /// Whether `name` is lettered to the left of what `wanted` accepts, in the same row.
+    pub(super) fn is_row_of(&self, wanted: impl Fn(&Act) -> bool, name: &str) -> bool {
+        let field = self.place(wanted).unwrap();
+        let names = self.words(name);
+        let mut names = names.iter().map(super::painted::Mark::middle);
+        names.any(|at| at.x < field.x && (at.y - field.y).abs() < 2.0)
+    }
+
     /// Touches what `wanted` accepts.
     pub(super) fn tap_on(&mut self, wanted: impl Fn(&Act) -> bool) {
         let at = self.place(wanted);

@@ -14,11 +14,14 @@ mod approaches;
 mod attitudes;
 mod beams;
 mod corners;
+mod limits;
+mod losses;
 mod protection;
 mod references;
 mod speeds;
 mod states;
 mod table;
+mod takeoff;
 mod turns;
 
 fn press(flier: &mut Flier, key: AfcsKey) {

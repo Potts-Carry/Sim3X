@@ -14,4 +14,7 @@ sim3x-avionics = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+indicate-instrument-scene = { workspace = true }
+sim-glass = { workspace = true }
+sim3x = { workspace = true }
 sim3x-avionics = { workspace = true, features = ["demo"] }

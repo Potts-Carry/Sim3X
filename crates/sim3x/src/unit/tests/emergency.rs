@@ -184,4 +184,11 @@ fn it_opens_the_checklists_for_emergencies_and_no_other() {
     assert_eq!(crew.top(), Some(&Popup::Checklist(index)));
     crew.key(Key::Back);
     assert_eq!(crew.top(), Some(&Popup::Emergency));
+    // Without such lists the button is there, dim, and does nothing.
+    assert!(crew.reads("Checklist", Theme::WHITE));
+    let lists = &mut crew.flier.suite.aircraft.checklists;
+    lists.retain(|list| list.group != "Emergency");
+    crew.pass(0.1);
+    assert!(!crew.offers(|act| matches!(act, Act::Open(Popup::Choices(_)))));
+    assert!(crew.reads("Checklist", Theme::DISABLED) && !crew.reads("Checklist", Theme::WHITE));
 }

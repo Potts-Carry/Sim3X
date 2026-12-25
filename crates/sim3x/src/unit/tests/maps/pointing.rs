@@ -155,6 +155,13 @@ fn the_strip_tells_bearing_distance_and_time_from_the_aircraft() {
         .collect();
     let told = told[0] * 3_600.0 + told[1] * 60.0 + told[2];
     assert!((told - seconds).abs() <= 1.5, "{told} {seconds}");
+    let nm = fix.at.distance_nm(FIELD);
+    assert_eq!(ink.measured(&format!("{nm:.1}"), "NM"), 1);
+    // The place and the height of the field.
+    for word in ["N", "39°00.000'", "W", "075°30.000'"] {
+        assert!(words.contains(&word), "{word}: {words:?}");
+    }
+    assert_eq!(ink.measured("50", "FT"), 1, "{words:?}");
 }
 
 #[test]
@@ -182,6 +189,15 @@ fn an_airway_is_a_feature_with_a_page_that_leads_to_its_ends() {
             turns += 1;
             crew.tap(&Act::Map(MapAct::TurnFeature(1)));
         }
+        let strip = strip(&crew);
+        let ink = Ink::of(crew.frame());
+        let colour = |text: &str| {
+            // The names of the map lie beneath the strip.
+            let words = ink.words_in(strip).filter(|word| word.text == text);
+            words.last().unwrap().colour
+        };
+        let [kind_of, name] = ["Airway", route].map(colour);
+        assert_eq!([kind_of, name], [Theme::WHITE, Theme::CYAN]);
         let told = more(&mut crew);
         assert_eq!((told.kind, told.name.as_str()), (kind, route));
         assert_eq!(fact(&told, "MEA"), minimum);
@@ -296,6 +312,18 @@ fn a_distance_is_measured_from_the_place_that_is_set() {
         .filter_map(|word| word.text.parse().ok())
         .collect();
     assert!(told.iter().any(|n| (n - nm).abs() < 0.06), "{nm}: {told:?}");
+    // The bearing is that of the second place from the first, and magnetic.
+    let bearing = measured[0].course_deg(measured[1]) - crew.flier.suite.flight.variation_deg;
+    assert_eq!(
+        ink.measured(&format!("{bearing:03.0}"), "°M"),
+        1,
+        "{bearing}"
+    );
+    let high = crew.flier.world.terrain_ft(measured[1]).unwrap();
+    assert_eq!(ink.measured(&format!("{high:.0}"), "FT"), 1, "{high}");
+    let minutes = measured[1].lat_deg.fract() * 60.0;
+    let north = format!("{:02.0}°{minutes:06.3}'", measured[1].lat_deg.floor());
+    assert_eq!(crew.lettered(&north), 1, "{north}");
     // Back leaves measuring and follows the aircraft again.
     crew.key(Key::Back);
     let look = &crew.unit.state.map;

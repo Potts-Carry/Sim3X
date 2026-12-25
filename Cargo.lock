@@ -6830,6 +6830,9 @@ dependencies = [
 name = "sim3x-flightgear"
 version = "0.1.0"
 dependencies = [
+ "indicate-instrument-scene",
+ "sim-glass",
+ "sim3x",
  "sim3x-avionics",
  "thiserror 2.0.21",
 ]

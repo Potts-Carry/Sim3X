@@ -1,6 +1,8 @@
 //! What the voice is measured to do. Whether it is understood is for a listener to say:
 //! `write_sounds` in the tests of this crate writes every phrase to a file.
 
+mod calls;
+
 use std::vec::Vec;
 
 use sim3x_avionics::suite::alerts::Sound;

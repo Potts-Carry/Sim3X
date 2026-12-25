@@ -73,6 +73,27 @@ fn a_course_is_followed_until_its_source_is_gone() {
 }
 
 #[test]
+fn a_lost_course_is_armed_again_from_beside_it() {
+    check(&[row(
+        "navigation again more than a dot beside the course",
+        303,
+        on_course,
+        |f| {
+            nav(f);
+            f.gps = false;
+            f.fly(0.5);
+            f.gps = true;
+            f.at = f.at.moved(0.0, 4.0);
+            f.fly(0.5);
+            assert_eq!(status_box(f), "AP | GPS! ROL | PIT [ALTS]");
+            press(f, &[AfcsKey::Nav]);
+            f.fly(0.1);
+        },
+        "AP | [GPS] ROL | PIT [ALTS]",
+    )]);
+}
+
+#[test]
 fn a_station_is_followed_until_it_is_gone() {
     check(&[
         row(
@@ -134,12 +155,16 @@ fn another_station_is_a_course_of_its_own() {
             "AP | [VOR] VOR! ROL | PIT [ALTS]",
         ),
         row(
-            "the other receiver chosen",
+            "the other receiver chosen, which hears a station",
             322,
             on_radial,
             |f| {
                 nav(f);
+                let other = TunerId::Nav(1);
+                f.send(Command::Radio(RadioCommand::Active(other, VOR_KHZ)));
+                f.fly(0.1);
                 choose(f, NavSource::Vloc(1));
+                assert!(f.suite.nav.cdi.is_guided());
                 f.fly(0.1);
             },
             "AP | VOR! ROL | PIT [ALTS]",

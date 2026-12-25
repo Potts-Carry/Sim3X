@@ -294,3 +294,17 @@ fn without_an_airport_it_glides_straight_on() {
     }
     assert!(flier.roll_deg.abs() < 1.0);
 }
+
+/// The director asks for no more than 30 degrees of bank in any mode (p. 301), and a glide
+/// turns with as much, for height is lost all the way round.
+#[test]
+fn a_glide_turns_to_the_airport_with_the_steepest_bank_of_the_director() {
+    let mut flier = silent(6.0, 6_000.0, 270.0);
+    ask(&mut flier, Activate).unwrap();
+    let mut steepest = 0.0_f64;
+    for _ in 0..200 {
+        flier.fly(0.1);
+        steepest = steepest.max(flier.suite.afcs.commands.unwrap().roll_deg.abs());
+    }
+    assert!((steepest - 30.0).abs() < 1e-6, "{steepest}");
+}

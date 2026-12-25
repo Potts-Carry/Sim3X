@@ -2,6 +2,7 @@
 
 mod airports;
 mod album;
+mod autopilot;
 mod bar;
 mod beside;
 mod bezel;

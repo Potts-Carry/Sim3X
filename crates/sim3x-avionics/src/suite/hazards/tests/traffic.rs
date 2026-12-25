@@ -140,20 +140,26 @@ fn each_altitude_mode_leaves_out_its_heights_but_never_a_threat() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     flier.fault = |sensed| {
         let heights = [
-            ("U8", 8_000.0),
-            ("U2", 2_000.0),
-            ("D2", -2_000.0),
-            ("D8", -8_000.0),
+            ("U91", 9_100.0),
+            ("U89", 8_900.0),
+            ("U28", 2_800.0),
+            ("U26", 2_600.0),
+            ("D26", -2_600.0),
+            ("D28", -2_800.0),
+            ("D89", -8_900.0),
+            ("D91", -9_100.0),
         ];
         let at = |(ident, above)| other(sensed, ident, [0.0, 8.0, above]);
         sensed.traffic = Some(heights.map(at).to_vec());
     };
     flier.altitude_ft = 9_500.0;
+    let all = ["U91", "U89", "U28", "U26", "D26", "D28", "D89", "D91"];
+    // To 2700 feet on the usual sides, and to 9000 on the one that is looked at.
     let modes = [
-        (AltitudeMode::Unrestricted, vec!["U8", "U2", "D2", "D8"]),
-        (AltitudeMode::Normal, vec!["U2", "D2"]),
-        (AltitudeMode::Above, vec!["U8", "U2", "D2"]),
-        (AltitudeMode::Below, vec!["U2", "D2", "D8"]),
+        (AltitudeMode::Unrestricted, &all[..]),
+        (AltitudeMode::Normal, &all[3..5]),
+        (AltitudeMode::Above, &all[1..5]),
+        (AltitudeMode::Below, &all[3..7]),
     ];
     for (altitude, expected) in modes {
         let setup = TrafficSetup {

@@ -1,6 +1,8 @@
 //! The messages of the system.
 
-use sim_glass::{Theme, pt};
+use std::time::Duration;
+
+use sim_glass::{Rect, Rgba8, Theme, pt};
 
 use super::crew::Crew;
 use super::painted::{Mark, Shape};
@@ -38,6 +40,40 @@ fn a_message_calls_the_crew_until_it_is_read_and_goes_with_its_cause() {
     crew.flier.gps = true;
     crew.pass(2.0);
     assert_eq!(crew.lettered(LOST), 0);
+}
+
+/// The letters of the word at the foot of the display, and whether they stand on a yellow
+/// plate, each time they look another way within two seconds.
+fn calls(crew: &mut Crew) -> Vec<(Rgba8, bool)> {
+    let mut seen = Vec::new();
+    for _ in 0..16 {
+        crew.now += Duration::from_millis(125);
+        crew.look();
+        let word = crew.words("Messages").remove(0);
+        let plates = crew.painted_in(Rect::centred(word.middle(), 90.0, 24.0), Theme::YELLOW);
+        let plate = plates.iter().any(|mark| {
+            mark.shape == Shape::Filled && mark.at.len() == 4 && mark.covers(word.middle())
+        });
+        if !seen.contains(&(word.colour, plate)) {
+            seen.push((word.colour, plate));
+        }
+    }
+    seen
+}
+
+#[test]
+fn the_word_at_the_foot_flashes_in_yellow_until_the_messages_were_seen() {
+    let mut crew = Crew::aboard();
+    let calm = calls(&mut crew);
+    assert!(calm.len() == 1 && calm[0].0 != Theme::YELLOW && !calm[0].1);
+    crew.flier.gps = false;
+    crew.pass(2.0);
+    let flashing = calls(&mut crew);
+    assert_eq!(flashing.len(), 2, "{flashing:?}");
+    assert!(flashing.contains(&(Theme::BLACK, true)) && flashing.contains(&(Theme::YELLOW, false)));
+    crew.tap(&Act::Open(Popup::Messages));
+    crew.key(Key::Back);
+    assert_eq!(calls(&mut crew), [(Theme::YELLOW, false)], "it was seen");
 }
 
 #[test]

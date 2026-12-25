@@ -77,6 +77,25 @@ fn the_digits_of_a_height_are_over_or_under_the_middle_of_its_aircraft() {
     }
 }
 
+/// The guide draws the name of an aircraft beneath it, whichever side its height is on.
+#[test]
+fn the_name_of_an_aircraft_is_under_its_middle() {
+    let faces = Faces::load().unwrap();
+    for crew in crews() {
+        let ink = Ink::of(crew.frame());
+        for (ident, height) in HEIGHTS {
+            let at = stands(&crew, ident);
+            let name = word(&ink, ident);
+            let wide = faces.width(FaceId::Bold, name.size, ident).unwrap();
+            let middle = name.at.x + wide / 2.0;
+            assert!((middle - at.x).abs() <= 1.0, "{ident}: {middle} {at:?}");
+            assert!(name.at.y > at.y + name.size / 2.0, "{ident}");
+            let digits = word(&ink, height);
+            assert!((name.at.y - digits.at.y).abs() > name.size * 0.8, "{ident}");
+        }
+    }
+}
+
 #[test]
 fn the_letters_beside_an_aircraft_begin_and_stand_on_whole_pixels() {
     let mut within = Vec::new();

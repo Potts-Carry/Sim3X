@@ -40,6 +40,9 @@ fn a_flag_has_the_colour_of_the_ceiling_and_the_visibility() {
     let gray = layers::flight_conditions(None, None);
     assert!(light_blue.b > light_blue.r && light_blue.g > light_blue.r);
     assert!(green.g > green.r && green.g > green.b);
+    let parts = [gray.r, gray.g, gray.b];
+    let [least, most] = [parts.iter().min(), parts.iter().max()].map(Option::unwrap);
+    assert!(most - least < 20 && (60..200).contains(most), "{gray:?}");
     let reported = [
         (Some(3_100.0), Some(5.1), light_blue),
         (Some(3_000.0), Some(10.0), green),
@@ -130,11 +133,13 @@ fn the_ground_no_radar_sees_is_marked_and_is_not_the_same_as_no_rain() {
     fill(&mut crew, WeatherGrid::HEAVIEST);
     assert_eq!(echo_in_the_middle(&crew), layers::rain_colour(7));
     fill(&mut crew, WeatherGrid::NOT_COVERED);
-    assert_eq!(echo_in_the_middle(&crew), Some(layers::NOT_COVERED));
+    // The grayish purple of the guide's figure on page 197.
+    let purple = echo_in_the_middle(&crew).unwrap();
+    assert_eq!([purple.r, purple.g, purple.b], [80, 32, 96]);
     // Far away from the whole picture.
     fill(&mut crew, 0);
     let far = sim3x_avionics::demo::FIELD.moved(270.0, 900.0);
     crew.unit.state.map.act(MapAct::Go(far));
     crew.pass(0.2);
-    assert_eq!(echo_in_the_middle(&crew), Some(layers::NOT_COVERED));
+    assert_eq!(echo_in_the_middle(&crew), Some(purple));
 }

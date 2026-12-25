@@ -68,7 +68,7 @@ pub(crate) struct Cache {
     pub(crate) relief: Relief,
     /// The heights round the aircraft, while it is warned of them.
     pub(crate) warned: Relief,
-    details: HashMap<String, Option<Detail>>,
+    pub(super) details: HashMap<String, Option<Detail>>,
     matched: String,
     /// The points an identifier being typed may mean.
     pub(crate) matches: Vec<NavPoint>,

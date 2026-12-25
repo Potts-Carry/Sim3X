@@ -66,8 +66,9 @@ fn pitch_hold_begins_with_the_pitch_of_the_moment_within_its_limits() {
         flier.fly(0.05);
         press(&mut flier, &[AfcsKey::Director]);
         flier.fly(0.05);
-        // The bars show it from there, no faster than the servos may move.
-        flier.hands = Some([0.0, held]);
+        // The bars show it from there, no faster than the servos may move, whatever the hands
+        // do meanwhile.
+        flier.hands = Some([0.0, held + 3.0]);
         flier.tas_kt = 105.0;
         flier.fly(5.0);
         let bars = flier.suite.afcs.commands.unwrap().pitch_deg;
@@ -162,6 +163,46 @@ fn a_descent_is_rejoined_at_no_more_than_500_feet_a_minute_beside_its_own() {
         assert!(path.above_ft.unwrap() > 150.0, "still far above the path");
         let steeper = path.path_fpm - flier.vs_fpm;
         assert!((400.0..=500.0).contains(&steeper), "p. 313, {steeper}");
+    }
+}
+
+/// Pages 309 and 310: the altitude of the moment to the nearest ten feet, and its vertical
+/// speed to the nearest hundred feet a minute.
+#[test]
+fn altitude_and_vertical_speed_of_the_moment_are_held_to_the_nearest_round_figure() {
+    let mut flier = cruise();
+    for (altitude_ft, held_ft) in [(3_014.0, 3_010.0), (3_016.0, 3_020.0), (2_996.0, 3_000.0)] {
+        flier.altitude_ft = altitude_ft;
+        flier.fly(0.05);
+        press(&mut flier, &[AfcsKey::Altitude]);
+        assert_eq!(flier.suite.afcs.vertical, Vertical::Altitude);
+        assert_eq!(
+            flier.suite.afcs.reference.altitude_ft, held_ft,
+            "{altitude_ft}"
+        );
+        press(&mut flier, &[AfcsKey::Altitude]);
+    }
+    type Fault = fn(&mut Sensed);
+    let cases: [(Fault, f64); 4] = [
+        (|sensed| climbing(sensed, 440.0), 400.0),
+        (|sensed| climbing(sensed, 460.0), 500.0),
+        (|sensed| climbing(sensed, -340.0), -300.0),
+        (|sensed| climbing(sensed, -360.0), -400.0),
+    ];
+    for (fault, held_fpm) in cases {
+        flier.fault = fault;
+        // The avionics smooth what the air data tell.
+        flier.fly(20.0);
+        press(&mut flier, &[AfcsKey::VerticalSpeed]);
+        assert_eq!(flier.suite.afcs.vertical, Vertical::VerticalSpeed);
+        assert_eq!(flier.suite.afcs.reference.vs_fpm, held_fpm);
+        press(&mut flier, &[AfcsKey::VerticalSpeed]);
+    }
+}
+
+fn climbing(sensed: &mut Sensed, fpm: f64) {
+    if let Some(air) = &mut sensed.air {
+        air.vs_fpm = fpm;
     }
 }
 
