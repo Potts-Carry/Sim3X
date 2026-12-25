@@ -224,8 +224,13 @@ impl Device {
 
     /// Whether it has power. One that is not in the aircraft, but in a window, always has.
     pub(crate) fn is_powered(&self) -> bool {
+        self.volts_ratio() != 0.0
+    }
+
+    /// The volts of its bus, 1 for the nominal ones; -1 if it is not in the aircraft.
+    pub(crate) fn volts_ratio(&self) -> f32 {
         // SAFETY: as in `is_fitted`.
-        unsafe { XPLMGetAvionicsBusVoltsRatio(self.handle.as_ptr()) != 0.0 }
+        unsafe { XPLMGetAvionicsBusVoltsRatio(self.handle.as_ptr()) }
     }
 
     /// The texel of the screen under the mouse, counted from its lower left corner.

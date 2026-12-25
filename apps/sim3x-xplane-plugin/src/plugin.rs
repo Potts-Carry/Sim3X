@@ -2,7 +2,7 @@
 
 use std::ffi::c_int;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use sim3x_cockpit::xplane::Keys;
 use sim3x_cockpit::xplane::servos::{DEFLECTIONS, OVERRIDE, Watch};
@@ -17,6 +17,28 @@ use crate::sim::{DataRef, Device, EveryFrame, Sim, TakenCommands, Window};
 const SIZE: [u32; 2] = [1_024, 768];
 /// Environment variable with another port for the panel's program.
 const PORT_ENV: &str = "SIM3X_COCKPIT_PORT";
+
+/// X-Plane asks for the screen in every frame that needs it. After this long it does not.
+const ASKED: Duration = Duration::from_secs(1);
+
+/// What the screen showed when X-Plane asked for it last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shows {
+    Panel,
+    /// X-Plane's own instrument: there is no present picture of the panel.
+    NoPicture,
+    /// X-Plane's own instrument, which is dark: there is a picture, but no power.
+    NoPower,
+}
+
+/// All that decides what is on the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct State {
+    shows: Shows,
+    asked: bool,
+    powered: bool,
+    fitted: bool,
+}
 
 /// The plugin while it is enabled. Its fields are dropped in this order: what X-Plane calls
 /// goes first.
@@ -37,6 +59,10 @@ pub(crate) struct Plugin {
     mouse_found: bool,
     drawn: Tally,
     filled: Tally,
+    asked: Option<Instant>,
+    shows: Shows,
+    seen: Option<State>,
+    told: Option<State>,
 }
 
 impl Plugin {
@@ -74,12 +100,17 @@ impl Plugin {
             mouse_found: false,
             drawn: Tally::default(),
             filled: Tally::default(),
+            asked: None,
+            shows: Shows::NoPicture,
+            seen: None,
+            told: None,
         })
     }
 
     /// Draws the pilot's screen, and says whether X-Plane is to draw its own instrument.
     pub(crate) fn draw(&mut self) -> bool {
         let began = Instant::now();
+        self.asked = Some(began);
         let ours = match self.screen.look() {
             Glass::Dark => false,
             // Before the first picture is in the texture there is nothing to go on with.
@@ -101,7 +132,12 @@ impl Plugin {
             }
         };
         // Without power X-Plane's own instrument is what is dark. Ours would be lit.
-        let ours = ours && self.device.is_powered();
+        self.shows = match ours {
+            false => Shows::NoPicture,
+            true if self.device.is_powered() => Shows::Panel,
+            true => Shows::NoPower,
+        };
+        let ours = self.shows == Shows::Panel;
         if ours && let Some(texture) = &self.texture {
             texture.draw();
             self.drawn.add(began.elapsed());
@@ -140,6 +176,7 @@ impl Plugin {
         }
         self.watch_servos();
         self.tell_news();
+        self.tell_state();
     }
 
     /// Gives the pilot the controls back when the avionics were killed with the servos engaged.
@@ -167,6 +204,32 @@ impl Plugin {
             format!("the panel's program is gone{why}")
         };
         self.sim.log(&line);
+    }
+
+    /// Tells the log what the screen shows and why, whenever that changes and is the same in the
+    /// next frame: the power may change between this and the drawing.
+    fn tell_state(&mut self) {
+        let state = State {
+            shows: self.shows,
+            asked: self.asked.is_some_and(|at| at.elapsed() < ASKED),
+            powered: self.device.is_powered(),
+            fitted: self.device.is_fitted(),
+        };
+        let settled = self.seen.replace(state) == Some(state);
+        if !settled || self.told == Some(state) {
+            return;
+        }
+        self.told = Some(state);
+        let what = match state.shows {
+            Shows::Panel => "the panel",
+            Shows::NoPicture => "X-Plane's own, without a present picture of the panel",
+            Shows::NoPower => "X-Plane's own, for the screen has no power",
+        };
+        let (asked, fitted) = (state.asked, state.fitted);
+        let ratio = self.device.volts_ratio();
+        self.sim.log(&format!(
+            "the screen shows {what}; X-Plane asks for it: {asked}, has it: {fitted}, volts: {ratio:.3} of nominal"
+        ));
     }
 
     /// Notes where the mouse is on the screen, if it is `shown` and has power.

@@ -282,11 +282,27 @@ mod loaded {
         // One without power shows nothing that could be touched.
         xplane.aircraft(true, 0.0);
         server.show(Some(picture));
-        assert!(!xplane.frame(), "the screen is lit without power");
+        for _ in 0..3 {
+            assert!(!xplane.frame(), "the screen is lit without power");
+        }
         assert_eq!(xplane.click(1), -1);
         xplane.aircraft(true, 1.0);
         xplane.mouse(-1, 0);
         server.show(Some(picture));
         assert!(xplane.frame(), "the screen is dark with power");
+        // The log tells why, once for each change.
+        xplane.frame();
+        xplane.frame();
+        let log = xplane.log();
+        let told = |line: &str| log.matches(line).count();
+        assert_eq!(
+            told("no power; X-Plane asks for it: true, has it: true, volts: 0.000"),
+            1,
+            "{log}"
+        );
+        assert!(
+            told("shows the panel; X-Plane asks for it: true, has it: true, volts: 1.000") >= 1,
+            "{log}"
+        );
     }
 }
