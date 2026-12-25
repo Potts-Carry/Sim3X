@@ -14,6 +14,7 @@ use sim3x_avionics::demo::Flier;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::{AfcsKey, ServoCommands};
+use sim3x_avionics::suite::updates::DatabaseSlot;
 use sim3x_panel::{CrewAction, StorageError};
 use tempfile::TempDir;
 
@@ -21,6 +22,8 @@ use super::*;
 use crate::Equipment;
 
 const FRAME: Duration = Duration::from_millis(40);
+/// How long the disk of a busy computer may take.
+const AT_LAST: Duration = Duration::from_secs(20);
 
 #[derive(Debug, thiserror::Error)]
 enum Failed {
@@ -178,6 +181,16 @@ impl Bench {
         bench
     }
 
+    /// Waits until the unit knows what is on its card, which it reads beside the flight.
+    fn read_card(&mut self) {
+        let began = Instant::now();
+        while self.host.suite().updates.slot == DatabaseSlot::Unknown {
+            assert!(began.elapsed() < AT_LAST, "the card was never read");
+            self.host.step_blocking(self.now).unwrap();
+            std::thread::yield_now();
+        }
+    }
+
     fn command(&mut self, command: Command) {
         self.host.deck.work(CrewAction::Command(command));
     }
@@ -221,6 +234,7 @@ fn the_pilot_has_the_controls_back_when_the_servos_let_go() {
 #[test]
 fn a_pause_that_is_told_of_stops_the_avionics_and_fails_no_sensor() {
     let mut bench = Bench::engaged();
+    bench.read_card();
     let before = bench.host.suite().clone();
     for _ in 0..100 {
         assert_eq!(bench.hear(Heard::Paused), Stepped::Alone);
