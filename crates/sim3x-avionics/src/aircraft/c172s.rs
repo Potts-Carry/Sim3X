@@ -2,8 +2,8 @@
 //! propeller.
 //!
 //! Speeds, engine limits and loading come from the type's published limitations. The
-//! empty weight and arm are those of a well-equipped example; an operator sets the ones
-//! from the aircraft's own papers.
+//! empty weight and arm are those of the aircraft's own papers where they are known, and
+//! else of a well-equipped example.
 
 use super::{
     Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, EngineProbes, Gauge,
@@ -108,16 +108,28 @@ fn engine() -> EngineLimits {
     }
 }
 
-fn mass() -> MassLayout {
+/// The basic empty weight of `registration`, pounds, and its arm, inches. Full oil and the fuel
+/// that cannot be used are in it: a flight model that has that fuel in its tanks has a lighter
+/// empty aircraft, whose weight is not this one.
+fn empty(registration: &str) -> (f64, f64) {
+    match registration {
+        // As it was weighed.
+        "N642SP" => (1_697.42, 40.26),
+        _ => (1_691.0, 39.9),
+    }
+}
+
+fn mass(registration: &str) -> MassLayout {
     let station = |name: &str, kind, arm_in, max_lb| Station {
         name: name.to_owned(),
         kind,
         arm_in,
         max_lb,
     };
+    let (empty_lb, empty_arm_in) = empty(registration);
     MassLayout {
-        empty_lb: 1_691.0,
-        empty_arm_in: 39.9,
+        empty_lb,
+        empty_arm_in,
         stations: vec![
             station("Front Seats", StationKind::Seats, 37.0, 800.0),
             station("Rear Seats", StationKind::Seats, 73.0, 800.0),
@@ -402,7 +414,7 @@ pub fn c172s(registration: &str) -> Aircraft {
             protected_pitch_deg: [-15.0, 20.0],
             protected_speed_kt: [50.0, 164.0],
         },
-        mass: mass(),
+        mass: mass(registration),
         checklists: checklists(registration),
     }
 }

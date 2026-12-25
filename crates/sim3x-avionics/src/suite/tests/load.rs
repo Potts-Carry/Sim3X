@@ -59,6 +59,21 @@ fn an_emptied_aircraft_weighs_what_it_weighs_empty() {
     assert!((balance.weight_lb - 1_691.0).abs() < 0.01);
 }
 
+/// It was weighed; the others are the example of the type.
+#[test]
+fn n642sp_weighs_what_its_papers_say() {
+    for (registration, weight_lb, arm_in) in
+        [("N642SP", 1_697.42, 40.26), ("N12345", 1_691.0, 39.9)]
+    {
+        let mut suite = Suite::new(c172s(registration));
+        let emptied = Command::Load(LoadCommand::Empty);
+        suite.command(emptied, &EmptyNavDb).unwrap();
+        let balance = suite.load.balance(&suite.aircraft, None).unwrap();
+        assert!((balance.weight_lb - weight_lb).abs() < 0.001, "{balance:?}");
+        assert!((balance.arm_in - arm_in).abs() < 0.001, "{balance:?}");
+    }
+}
+
 #[test]
 fn no_weight_is_negative_or_endless() {
     let mut suite = loaded(&[]);
