@@ -135,6 +135,7 @@ impl Plugin {
                     sim.log(&format!(
                         "the first picture is there: {filled}; X-Plane's screen is {width} x {height}"
                     ));
+                    sim.log(&gl::offer());
                 }
                 self.is_filled()
             }

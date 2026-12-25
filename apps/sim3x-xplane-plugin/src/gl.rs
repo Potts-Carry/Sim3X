@@ -2,7 +2,7 @@
 
 #![allow(unsafe_code, reason = "OpenGL is a C library")]
 
-use std::ffi::{c_char, c_float, c_int, c_uint, c_void};
+use std::ffi::{CStr, c_char, c_float, c_int, c_uint, c_void};
 
 use sim3x_cockpit::Picture;
 
@@ -27,11 +27,26 @@ const UNPACK_SKIP_PIXELS: c_uint = 0x0CF4;
 const UNPACK_ALIGNMENT: c_uint = 0x0CF5;
 const QUADS: c_uint = 0x0007;
 const SAMPLER_BINDING: c_uint = 0x8919;
+const VENDOR: c_uint = 0x1F00;
+const RENDERER: c_uint = 0x1F01;
+const VERSION: c_uint = 0x1F02;
+const EXTENSIONS: c_uint = 0x1F03;
+const DEVICE_UUID: c_uint = 0x9597;
+
+/// What a picture whose memory two programs share needs of OpenGL. The first one also says
+/// which graphics processor it is.
+const SHARING: [&str; 4] = [
+    "GL_EXT_memory_object",
+    "GL_EXT_memory_object_win32",
+    "GL_EXT_semaphore",
+    "GL_EXT_semaphore_win32",
+];
 
 #[link(name = "opengl32", kind = "raw-dylib")]
 unsafe extern "system" {
     fn wglGetCurrentContext() -> *mut c_void;
     fn wglGetProcAddress(name: *const c_char) -> *mut c_void;
+    fn glGetString(what: c_uint) -> *const c_char;
     fn glGetIntegerv(what: c_uint, into: *mut c_int);
     fn glPushClientAttrib(mask: c_uint);
     fn glPopClientAttrib();
@@ -69,6 +84,9 @@ unsafe extern "system" {
 
 /// OpenGL's `glBindSampler`, which `opengl32.dll` does not have by name.
 type BindSampler = unsafe extern "system" fn(c_uint, c_uint);
+
+/// OpenGL's `glGetUnsignedBytei_vEXT`.
+type GetBytes = unsafe extern "system" fn(c_uint, c_uint, *mut u8);
 
 /// The texture with the picture.
 #[derive(Debug)]
@@ -216,14 +234,61 @@ fn rectangle(right: c_float, top: c_float) {
 
 /// What binds a sampler, or `None` if this OpenGL has none. This is for a draw callback only.
 fn bind_sampler() -> Option<BindSampler> {
-    // SAFETY: OpenGL is ready, and the name ends with a zero.
-    let found = unsafe { wglGetProcAddress(c"glBindSampler".as_ptr()) };
-    // Windows says with these too that there is no such function.
-    if matches!(found.addr(), 0..=3 | usize::MAX) {
-        return None;
-    }
+    let found = function(c"glBindSampler")?;
     // SAFETY: it is the function of this name, and OpenGL gives it this type.
     Some(unsafe { std::mem::transmute::<*mut c_void, BindSampler>(found) })
+}
+
+/// The function OpenGL has under `name`. This is for a draw callback only.
+fn function(name: &CStr) -> Option<*mut c_void> {
+    // SAFETY: OpenGL is ready, and the name ends with a zero.
+    let found = unsafe { wglGetProcAddress(name.as_ptr()) };
+    // Windows says with these too that there is no such function.
+    (!matches!(found.addr(), 0..=3 | usize::MAX)).then_some(found)
+}
+
+/// Whose OpenGL this is and what it has for sharing a picture's memory, for the log. This is
+/// for a draw callback only.
+pub(crate) fn offer() -> String {
+    let extensions = text(EXTENSIONS);
+    let has = |name: &str| extensions.split(' ').any(|extension| extension == name);
+    let [vendor, renderer, version] = [VENDOR, RENDERER, VERSION].map(text);
+    let mut offer = format!("OpenGL is {vendor}, {renderer}, {version}");
+    for name in SHARING {
+        let word = if has(name) { "has" } else { "lacks" };
+        offer.push_str(&format!("; {word} {name}"));
+    }
+    if let Some(device) = SHARING
+        .first()
+        .filter(|name| has(name))
+        .and_then(|_| device())
+    {
+        offer.push_str(&format!("; device {device:032x}"));
+    }
+    offer
+}
+
+/// The UUID of the graphics processor. OpenGL must have the first extension of `SHARING`.
+fn device() -> Option<u128> {
+    let found = function(c"glGetUnsignedBytei_vEXT")?;
+    // SAFETY: it is the function of this name, and OpenGL gives it this type.
+    let get = unsafe { std::mem::transmute::<*mut c_void, GetBytes>(found) };
+    let mut uuid = [0; 16];
+    // SAFETY: OpenGL is ready and has the extension, and a UUID has 16 bytes.
+    unsafe { get(DEVICE_UUID, 0, uuid.as_mut_ptr()) }
+    Some(u128::from_be_bytes(uuid))
+}
+
+/// A text of OpenGL's, or nothing if it does not know `what`.
+fn text(what: c_uint) -> String {
+    // SAFETY: OpenGL is ready, or gives no text.
+    let text = unsafe { glGetString(what) };
+    if text.is_null() {
+        return String::new();
+    }
+    // SAFETY: a text of OpenGL's ends with a zero and stays where it is.
+    let text = unsafe { CStr::from_ptr(text) };
+    text.to_string_lossy().into_owned()
 }
 
 impl Drop for Texture {

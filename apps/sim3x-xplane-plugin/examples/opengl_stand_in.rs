@@ -59,10 +59,30 @@ extern "system" fn bind_sampler(_unit: c_uint, sampler: c_uint) {
 
 #[unsafe(no_mangle)]
 unsafe extern "system" fn wglGetProcAddress(name: *const c_char) -> *mut c_void {
-    if unsafe { CStr::from_ptr(name) } == c"glBindSampler" {
+    let name = unsafe { CStr::from_ptr(name) };
+    if name == c"glBindSampler" {
         return bind_sampler as *mut c_void;
     }
+    if name == c"glGetUnsignedBytei_vEXT" {
+        return bytes as *mut c_void;
+    }
     null_mut()
+}
+
+unsafe extern "system" fn bytes(what: c_uint, index: c_uint, into: *mut u8) {
+    if (what, index) == (0x9597, 0) {
+        let uuid: [u8; 16] = std::array::from_fn(|place| place as u8);
+        unsafe { std::ptr::copy_nonoverlapping(uuid.as_ptr(), into, uuid.len()) }
+    }
+}
+
+/// It can share memory, but not say when a picture in it is finished.
+#[unsafe(no_mangle)]
+extern "system" fn glGetString(what: c_uint) -> *const c_char {
+    match what {
+        0x1F03 => c"GL_EXT_memory_object GL_EXT_memory_object_win32 GL_EXT_semaphore_fd".as_ptr(),
+        _ => c"stand-in".as_ptr(),
+    }
 }
 
 #[unsafe(no_mangle)]

@@ -257,6 +257,9 @@ mod loaded {
         call!(plugin, b"XPluginStop", () -> (),);
         assert_eq!(xplane.left(), (0, 0), "{}", xplane.log());
         assert!(xplane.log().contains("drew the screen"), "{}", xplane.log());
+        let offer = "has GL_EXT_memory_object_win32; lacks GL_EXT_semaphore; \
+            lacks GL_EXT_semaphore_win32; device 000102030405060708090a0b0c0d0e0f";
+        assert!(xplane.log().contains(offer), "{}", xplane.log());
     }
 
     fn touches(xplane: &XPlane, server: &mut Server, picture: &[u8]) {
