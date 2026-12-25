@@ -163,7 +163,7 @@ impl Navigation {
         };
         let to_end = about.distance_nm.filter(|_| leg.ends_at().is_some());
         let speed = fix.ground_speed_kt;
-        let ete_s = |nm: f64| (speed > MIN_GROUND_SPEED_KT).then(|| nm / speed * 3_600.0);
+        let ete_s = |nm: f64| (speed > MIN_GROUND_SPEED_KT).then_some(nm / speed * 3_600.0);
         Some(GpsGuidance {
             shown_deg: about.shown_deg,
             heading: about.heading,
@@ -280,7 +280,7 @@ impl Navigation {
                     None => figures.nm?,
                 };
                 let time = (ground_speed_kt > MIN_GROUND_SPEED_KT)
-                    .then(|| sum / ground_speed_kt * 3_600.0);
+                    .then_some(sum / ground_speed_kt * 3_600.0);
                 Some((sum, time))
             })
             .collect()

@@ -80,7 +80,7 @@ impl TrafficTrack {
     pub fn closing_kt(&self) -> Option<f64> {
         let [north, east] = self.place_nm();
         let [to_north, to_east] = self.relative_kt?;
-        (self.distance_nm > 0.0).then(|| -(north * to_north + east * to_east) / self.distance_nm)
+        (self.distance_nm > 0.0).then_some(-(north * to_north + east * to_east) / self.distance_nm)
     }
 }
 

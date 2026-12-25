@@ -186,7 +186,7 @@ fn procedure_name(line: &[u8]) -> Option<ProcedureName> {
     let part = byte(line, 12);
     let is_leg = byte(line, 0) == b'S'
         && matches!(byte(line, 4), b'P' | b'H')
-        && matches!(part, b'D' | b'E' | b'F')
+        && matches!(part, b'D'..=b'F')
         && matches!(byte(line, 38), b'0' | b'1');
     ProcedureName::in_line(line, part).filter(|_| is_leg)
 }
