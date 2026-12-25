@@ -83,7 +83,7 @@ fn the_plan_of_a_navigator_is_followed_by_bank() {
         flier
     };
     let en_route = steepest_bank(following(on_course(), PlanSource::Navigator));
-    assert!((en_route - 25.0).abs() < 0.3, "p. 318, {en_route}");
+    assert!((en_route - 25.0).abs() < 0.3, "{en_route}");
     let mut arriving = following(descent_to("R09"), PlanSource::Navigator);
     let final_approach = |f: &Flier| {
         let way = f.suite.fms.guidance;
@@ -91,7 +91,7 @@ fn the_plan_of_a_navigator_is_followed_by_bank() {
     };
     assert!(arriving.fly_until(1_500.0, final_approach));
     let approaching = steepest_bank(arriving);
-    assert!((approaching - 20.0).abs() < 0.3, "p. 318, {approaching}");
+    assert!((approaching - 25.0).abs() < 0.3, "{approaching}");
     // At eighty knots a standard-rate turn takes about twelve degrees.
     let own = steepest_bank(following(on_course(), PlanSource::Internal));
     assert!((own - 12.4).abs() < 0.8, "p. 318, {own}");

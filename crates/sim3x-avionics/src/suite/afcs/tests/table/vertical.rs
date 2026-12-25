@@ -165,26 +165,6 @@ fn a_descent_is_captured_and_levels_off() {
             "AP | GPS | VNAV! PIT [ALTS]",
         ),
         row(
-            "another altitude selected above the aircraft",
-            313,
-            descending,
-            |f| {
-                select_altitude(f, 9_000.0);
-                f.fly(0.1);
-            },
-            "AP | GPS | VNAV [ALTV]",
-        ),
-        row(
-            "and the target reached all the same",
-            314,
-            descending,
-            |f| {
-                select_altitude(f, 9_000.0);
-                until_vertical(f, 700.0, Vertical::Altitude);
-            },
-            "AP | GPS | ALT*",
-        ),
-        row(
             "deselected",
             302,
             descending,
@@ -350,6 +330,51 @@ fn a_descent_far_off_its_path_is_given_up_when_too_fast() {
     flier.tas_kt = 175.0;
     flier.fly(0.2);
     assert_eq!(status_box(&flier), "AP | GPS | VNAV! PIT [ALTV] [VNAV]");
+}
+
+#[test]
+fn the_key_of_a_lost_descent_ends_its_flashing() {
+    check(&[
+        row(
+            "while the descent waits to be met again",
+            303,
+            descending,
+            |f| {
+                f.send(Command::Select(Select::Baro(30.22)));
+                f.tas_kt = 175.0;
+                f.fly(0.2);
+                assert_eq!(status_box(f), "AP | GPS | VNAV! PIT [ALTV] [VNAV]");
+                press(f, &[AfcsKey::VerticalNav]);
+            },
+            "AP | GPS | PIT [ALTS]",
+        ),
+        row(
+            "while there is no descent any more",
+            303,
+            descending,
+            |f| {
+                f.send(Command::Vnav(VnavCommand::Set(None)));
+                f.fly(0.1);
+                press(f, &[AfcsKey::VerticalNav]);
+            },
+            "AP | GPS | PIT [ALTS]",
+        ),
+    ]);
+}
+
+/// The director gives the descent up, whoever flies it. Only the protection from the speed is
+/// the autopilot's.
+#[test]
+fn a_pilot_by_hand_loses_the_descent_when_too_fast_as_the_autopilot_does() {
+    let mut flier = descending();
+    press(&mut flier, &[AfcsKey::Disconnect, AfcsKey::Acknowledge]);
+    flier.send(Command::Select(Select::Baro(30.22)));
+    flier.fly(0.5);
+    assert_eq!(status_box(&flier), " | GPS | VNAV [ALTV]");
+    flier.tas_kt = 175.0;
+    flier.fly(0.2);
+    assert_eq!(status_box(&flier), " | GPS | VNAV! PIT [ALTV] [VNAV]");
+    assert_eq!(flier.suite.afcs.limit, None, "nobody holds the pilot back");
 }
 
 #[test]

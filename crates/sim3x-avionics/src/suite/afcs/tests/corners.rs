@@ -18,10 +18,10 @@ struct Corner {
     roles: [FixRole; 2],
     /// The bank it is planned with, degrees.
     bank_deg: f64,
-    /// The director's limit on it (p. 318), degrees.
-    limit_deg: f64,
 }
 
+/// The steepest bank the navigator steers with, degrees.
+const LIMIT_DEG: f64 = 25.0;
 const EN_ROUTE: [FixRole; 2] = [FixRole::Enroute; 2];
 const ONTO_FINAL: [FixRole; 2] = [FixRole::Final, FixRole::MissedApproachPoint];
 
@@ -33,7 +33,6 @@ const CORNERS: [Corner; 5] = [
         tas_kt: 140.0,
         roles: EN_ROUTE,
         bank_deg: 15.0,
-        limit_deg: 25.0,
     },
     Corner {
         name: "back",
@@ -42,7 +41,6 @@ const CORNERS: [Corner; 5] = [
         tas_kt: 110.0,
         roles: EN_ROUTE,
         bank_deg: 15.0,
-        limit_deg: 25.0,
     },
     Corner {
         name: "steep",
@@ -51,7 +49,6 @@ const CORNERS: [Corner; 5] = [
         tas_kt: 140.0,
         roles: EN_ROUTE,
         bank_deg: 22.0,
-        limit_deg: 25.0,
     },
     Corner {
         name: "onto the final course",
@@ -60,7 +57,6 @@ const CORNERS: [Corner; 5] = [
         tas_kt: 120.0,
         roles: ONTO_FINAL,
         bank_deg: 15.0,
-        limit_deg: 20.0,
     },
     Corner {
         name: "steep onto the final course",
@@ -68,8 +64,7 @@ const CORNERS: [Corner; 5] = [
         next_nm: 0.95,
         tas_kt: 120.0,
         roles: ONTO_FINAL,
-        bank_deg: 17.0,
-        limit_deg: 20.0,
+        bank_deg: 22.0,
     },
 ];
 
@@ -142,7 +137,7 @@ fn a_corner_is_flown_within_the_limit_of_the_director_in_any_wind() {
             let mut flier = corner.approached(PlanSource::Navigator, wind_deg);
             let (steepest, farthest) = corner.flown(&mut flier);
             let told = std::format!("{}, wind toward {wind_deg}", corner.name);
-            assert!(steepest < corner.limit_deg - 1.0, "{told}: {steepest}");
+            assert!(steepest < LIMIT_DEG - 1.0, "{told}: {steepest}");
             assert!(farthest < 0.02, "{told}: {farthest}");
             most_deg = most_deg.max(steepest);
         }

@@ -8,7 +8,7 @@ use crate::command::{
     AlertCommand, Command, NavCommand, RadioCommand, Select, Setting, TunerId, VnavCommand,
 };
 use crate::earth::wrap_360;
-use crate::navdata::{FixRole, NavDb, ProcedureKind};
+use crate::navdata::NavDb;
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::NavGuidance;
 use libm::round;
@@ -17,7 +17,7 @@ use super::Suite;
 use super::afcs::AfcsKey;
 use super::emergency_glide::Ending;
 use super::flight::altimeter_for;
-use super::fms::{Fms, NavigatorCommand, PlanCommand, PointOrigin};
+use super::fms::{Fms, NavigatorCommand, PlanCommand};
 use super::logs::LogCommand;
 use super::logs::track::TrackCommand;
 use super::messages::Notice;
@@ -68,7 +68,7 @@ impl Suite {
         }
         match command {
             Command::Select(select) => return self.select(select),
-            Command::Nav(nav) => return self.command_nav(nav),
+            Command::Nav(nav) => return self.command_nav(nav, db),
             Command::Radio(radio) => return self.command_radio(radio),
             Command::Plan(plan) => return self.command_plan(plan, db),
             Command::Navigator(navigator) => return self.command_navigator(navigator, db),
@@ -133,15 +133,12 @@ impl Suite {
     /// Going around on an approach with guidance starts its missed approach.
     fn go_missed(&mut self) {
         let mut fms = self.fms.clone();
-        let origin = PointOrigin::Procedure(ProcedureKind::Approach);
         // Not on the missed approach itself, nor on the way to an approach only loaded.
-        let on_approach = fms
-            .leg
-            .as_ref()
-            .is_some_and(|leg| leg.to.origin == origin && leg.to.role() != FixRole::Missed);
+        let on_approach = fms.approach_active() && !fms.on_missed();
         let steers = self.nav.cdi.is_guided();
         if on_approach && steers && fms.fly_missed(self.here()).is_ok() {
             self.fms = fms;
+            self.show(NavSource::Gps, None);
             self.navigate();
         }
     }
@@ -207,8 +204,14 @@ impl Suite {
     /// navigator than it was told to.
     pub(super) fn go_on_along(&mut self, fms: Fms) {
         let switched = fms.source != self.fms.source && self.nav.source == NavSource::Gps;
+        let on_approach = self.fms.approach_active() && !self.fms.on_missed();
         self.fms = fms;
         self.check_descent();
+        // The missed approach is flown by satellite, whatever led down the approach (navigator's
+        // guide, "Automatic CDI Source Selection & Missed Approaches").
+        if on_approach && self.fms.on_missed() {
+            self.show(NavSource::Gps, None);
+        }
         if switched {
             self.navigate();
             let mut afcs = self.afcs.clone();
@@ -332,34 +335,39 @@ impl Suite {
         Ok(())
     }
 
-    fn command_nav(&mut self, nav: NavCommand) -> Result<(), Refusal> {
+    fn command_nav(&mut self, nav: NavCommand, db: &dyn NavDb) -> Result<(), Refusal> {
         let fitted = self.aircraft.nav_receivers;
-        let before = self.nav.source;
         match nav {
             NavCommand::NextSource => {
-                let mut source = before.next();
+                let mut source = self.nav.source.next();
                 while matches!(source, NavSource::Vloc(n) if n >= fitted) {
                     source = source.next();
                 }
-                self.nav.choose(source, &self.sensed, &self.fms);
+                self.show(source, Some(db));
             }
             NavCommand::Source(NavSource::Vloc(n)) if n >= fitted => {
                 return Err(Refusal::NoSuchRadio);
             }
-            NavCommand::Source(source) => self.nav.choose(source, &self.sensed, &self.fms),
+            NavCommand::Source(source) => self.show(source, Some(db)),
             NavCommand::Bearing(pointer, source) => {
                 let chosen = self.nav.bearing_sources.get_mut(usize::from(pointer));
                 *chosen.ok_or(Refusal::NoSuchItem)? = source;
             }
         }
-        // The director must not go on along a course that is no longer the one shown.
+        Ok(())
+    }
+
+    /// Shows `source` on the needle. The director must not go on along a course that is no
+    /// longer the one shown.
+    fn show(&mut self, source: NavSource, db: Option<&dyn NavDb>) {
+        let before = self.nav.source;
+        self.nav.choose(source, &self.sensed, &self.fms, db);
         if self.nav.source != before {
             self.navigate();
             let mut afcs = self.afcs.clone();
             afcs.source_chosen(before, &self.situation());
             self.afcs = afcs;
         }
-        Ok(())
     }
 
     fn retuned(&mut self, id: TunerId) {

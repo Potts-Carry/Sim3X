@@ -301,3 +301,44 @@ fn takeoff_and_going_around_stand_in_both_parts() {
         }
     }
 }
+
+/// What happens to the autopilot, and how many marks are left.
+type Case = (&'static str, fn(&mut Crew), usize);
+
+/// The marks say where the servos begin to push. They go while these fly the aircraft, while
+/// there are none, while the button on the yoke is held and with protection turned off.
+#[test]
+fn the_limits_of_envelope_protection_are_green_and_shown_while_it_can_push() {
+    let cases: [Case; 6] = [
+        ("by hand", |_| {}, 2),
+        ("autopilot", |crew| press(crew, AfcsKey::Autopilot), 0),
+        ("no servos", |crew| crew.flier.servos.available = false, 0),
+        (
+            "button held",
+            |crew| crew.flier.servos.disconnect_held = true,
+            0,
+        ),
+        ("off", |crew| press(crew, AfcsKey::Protection), 0),
+        (
+            "on again",
+            |crew| {
+                press(crew, AfcsKey::Protection);
+                press(crew, AfcsKey::Protection);
+            },
+            2,
+        ),
+    ];
+    let round = Rect::centred(layout().centre, 330.0, 300.0);
+    for (name, happens, shown) in cases {
+        let mut crew = full();
+        let marks = |crew: &Crew| {
+            let mut bars = crew.painted_in(round, Theme::GREEN);
+            bars.retain(|mark| mark.shape == Shape::Filled && mark.at.len() == 4);
+            bars.len()
+        };
+        assert_eq!(marks(&crew), 2, "{name}, before");
+        happens(&mut crew);
+        crew.pass(0.3);
+        assert_eq!(marks(&crew), shown, "{name}");
+    }
+}

@@ -7,7 +7,7 @@ use crate::aircraft::AutopilotLimits;
 use crate::earth::{FEET_PER_NM, wrap_180, wrap_360};
 use crate::legs::{Side, turn_bank_deg};
 use crate::suite::flight::blend;
-use crate::suite::fms::{FlightPhase, GpsGuidance, PlanSource};
+use crate::suite::fms::{GpsGuidance, PlanSource};
 use crate::suite::nav::VerticalKind;
 use crate::suite::selections::Selections;
 
@@ -119,21 +119,23 @@ fn standard_rate_deg(tas_kt: f64) -> f64 {
 pub(in crate::suite) struct Followed {
     /// The navigator that steers.
     pub(in crate::suite) source: PlanSource,
-    /// Along the final approach.
-    pub(in crate::suite) on_approach: bool,
     /// True airspeed, knots.
     pub(in crate::suite) tas_kt: f64,
 }
+
+/// The steepest bank the external navigator steers with, on an approach as well, degrees. The
+/// guide of an older navigator of the same family tells pilots to expect 15 degrees as a rule
+/// and 25 at most (190-00140-00, appendix D, p. 186).
+const NAVIGATOR_BANK_DEG: f64 = 25.0;
 
 /// The steepest bank a plan is followed at, degrees. The director goes no farther, and the
 /// turns of the plan are planned from it.
 pub(in crate::suite) fn plan_bank_deg(followed: Followed, limits: &AutopilotLimits) -> f64 {
     // A navigator steers by bank and is held to the director's own limit; about the plan of
     // the display every turn is a standard-rate one.
-    let most_deg = match (followed.source, followed.on_approach) {
-        (PlanSource::Internal, _) => standard_rate_deg(followed.tas_kt),
-        (PlanSource::Navigator, true) => 20.0,
-        (PlanSource::Navigator, false) => 25.0,
+    let most_deg = match followed.source {
+        PlanSource::Internal => standard_rate_deg(followed.tas_kt),
+        PlanSource::Navigator => NAVIGATOR_BANK_DEG,
     };
     most_deg.min(limits.bank_deg)
 }
@@ -380,7 +382,6 @@ fn follow_plan(situation: &Situation<'_>, state: &State, hurried: bool) -> Optio
     }
     let followed = Followed {
         source: situation.fms.source,
-        on_approach: guidance.phase == FlightPhase::Approach,
         tas_kt: state.air.map_or(state.speed_kt(), |air| air.tas_kt),
     };
     let limit = if hurried {

@@ -8,6 +8,13 @@ use super::{Afcs, Situation, SpeedLimit};
 const PAST_KT: f64 = 0.5;
 
 impl Afcs {
+    /// The aircraft is too fast, whoever flies it: at the greatest speed the autopilot flies
+    /// at, or not yet brought well inside again by it.
+    pub(super) fn is_too_fast(&self, situation: &Situation<'_>, air: Option<&AirState>) -> bool {
+        let [_, fastest] = situation.limits.speed_kt;
+        self.limit == Some(SpeedLimit::Maximum) || air.is_some_and(|air| air.ias_kt >= fastest)
+    }
+
     /// The pitch of the vertical mode, unless the autopilot has come to the slowest or the
     /// fastest speed it flies at. From there it brings the speed well inside again before
     /// the mode goes on, whatever the mode wants. A pilot who flies by hand is not held back

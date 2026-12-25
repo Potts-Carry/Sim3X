@@ -1,7 +1,7 @@
 //! Whole approaches flown by the autopilot along the legs of the external navigator's plan.
 
 use super::press;
-use crate::command::{Command, NavCommand, RadioCommand, Select, TunerId};
+use crate::command::{Command, RadioCommand, Select, TunerId};
 use crate::demo::{FIELD, FIELD_FT, Flier, LOCALIZER_KHZ, World};
 use crate::earth::{LatLon, wrap_180};
 use crate::legs::Segment;
@@ -193,43 +193,58 @@ fn the_way_drawn_ahead_is_the_way_that_is_flown() {
     }
 }
 
+/// The localizer approach from its procedure turn down to two hundred and fifty feet above the
+/// runway.
+fn at_minimums(wind: [f64; 2]) -> Flier {
+    let mut flier = begun("I09Y", "FINAL", [300.0, 14.0, 150.0], wind);
+    let tuned = RadioCommand::Active(TunerId::Nav(0), LOCALIZER_KHZ);
+    flier.send(Command::Radio(tuned));
+    // All of it is armed before the turn (p. 331).
+    press(&mut flier, AfcsKey::Approach);
+    let armed = |flier: &Flier| (flier.suite.afcs.lateral_armed, flier.suite.afcs.path_armed);
+    let expected = (Some(Lateral::Localizer), Some(Vertical::Glideslope));
+    assert_eq!(armed(&flier), expected, "{wind:?}");
+    let modes = |flier: &Flier| (flier.suite.afcs.lateral, flier.suite.afcs.vertical);
+    let by_localizer = |f: &Flier| f.suite.nav.source != NavSource::Gps;
+    let seen = flown(&mut flier, 1_500.0, by_localizer);
+    assert_eq!(legs(&seen), ["TF FINAL", "PI FINAL", "CF FINAL"]);
+    let inbound = wrap_180(flier.heading_true - 90.0);
+    assert!(inbound.abs() < 60.0, "{wind:?}: {inbound}");
+    let on_slope = |f: &Flier| modes(f) == (Lateral::Localizer, Vertical::Glideslope);
+    flown(&mut flier, 600.0, on_slope);
+    assert_eq!(flier.suite.nav.source, NavSource::Vloc(0));
+    flier.thrust -= 1.0;
+    flown(&mut flier, 400.0, |f| f.altitude_ft < FIELD_FT + 250.0);
+    let off_nm = flier.at.about(FIELD, 90.0).across_nm;
+    assert!(off_nm.abs() < 0.03, "{wind:?}: {off_nm}");
+    flier
+}
+
+/// Around with the button on the yoke or with the navigator's own key, and along the published
+/// missed approach once navigation is pressed.
 #[test]
 fn an_instrument_landing_system_is_flown_from_a_procedure_turn_and_missed() {
+    let button: fn(&mut Flier) = |flier| press(flier, AfcsKey::TakeoffGoAround);
+    let navigator: fn(&mut Flier) = |flier| {
+        let missed = at_navigator(PlanCommand::MissedApproach);
+        flier.ask(missed).unwrap();
+    };
     for wind in WINDS {
-        let mut flier = begun("I09Y", "FINAL", [300.0, 14.0, 150.0], wind);
-        let tuned = RadioCommand::Active(TunerId::Nav(0), LOCALIZER_KHZ);
-        flier.send(Command::Radio(tuned));
-        // All of it is armed before the turn (p. 331).
-        press(&mut flier, AfcsKey::Approach);
-        let armed = |flier: &Flier| (flier.suite.afcs.lateral_armed, flier.suite.afcs.path_armed);
-        let expected = (Some(Lateral::Localizer), Some(Vertical::Glideslope));
-        assert_eq!(armed(&flier), expected, "{wind:?}");
-        let modes = |flier: &Flier| (flier.suite.afcs.lateral, flier.suite.afcs.vertical);
-        let by_localizer = |f: &Flier| f.suite.nav.source != NavSource::Gps;
-        let seen = flown(&mut flier, 1_500.0, by_localizer);
-        assert_eq!(legs(&seen), ["TF FINAL", "PI FINAL", "CF FINAL"]);
-        let inbound = wrap_180(flier.heading_true - 90.0);
-        assert!(inbound.abs() < 60.0, "{wind:?}: {inbound}");
-        let on_slope = |f: &Flier| modes(f) == (Lateral::Localizer, Vertical::Glideslope);
-        flown(&mut flier, 600.0, on_slope);
-        assert_eq!(flier.suite.nav.source, NavSource::Vloc(0));
-        flier.thrust -= 1.0;
-        flown(&mut flier, 400.0, |f| f.altitude_ft < FIELD_FT + 250.0);
-        let off_nm = flier.at.about(FIELD, 90.0).across_nm;
-        assert!(off_nm.abs() < 0.03, "{wind:?}: {off_nm}");
-        // Around, and along the published missed approach.
-        press(&mut flier, AfcsKey::TakeoffGoAround);
-        climb(&mut flier);
-        flier.send(Command::Nav(NavCommand::Source(NavSource::Gps)));
-        press(&mut flier, AfcsKey::Nav);
-        let holds = |f: &Flier| f.suite.fms.navigator.flown.is_holding();
-        let seen = flown(&mut flier, 1_000.0, holds);
-        assert_eq!(
-            legs(&seen),
-            ["CA", "VI", "CF MISSN", "HM MISSN"],
-            "{wind:?}"
-        );
-        assert!(seen[0].suspended && !seen[1].suspended, "{wind:?}");
+        for (name, goes_around) in [("button", button), ("navigator", navigator)] {
+            let mut flier = at_minimums(wind);
+            goes_around(&mut flier);
+            climb(&mut flier);
+            press(&mut flier, AfcsKey::Nav);
+            let told = format!("{name} {wind:?}");
+            let seen = flown(&mut flier, 1_000.0, |f| {
+                assert_eq!(f.suite.nav.source, NavSource::Gps, "{told}");
+                f.suite.fms.navigator.flown.is_holding()
+            });
+            assert_eq!(legs(&seen), ["CA", "VI", "CF MISSN", "HM MISSN"], "{told}");
+            assert!(seen[0].suspended && !seen[1].suspended, "{told}");
+            assert!(seen.iter().all(|leg| leg.off_nm < 0.1), "{told}: {seen:?}");
+            assert_eq!(flier.suite.afcs.lateral, Lateral::Gps, "{told}");
+        }
     }
 }
 
