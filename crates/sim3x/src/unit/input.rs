@@ -291,9 +291,10 @@ impl DisplayUnit {
             return;
         }
         let windowed = !self.state.popups.is_empty();
+        // Clockwise looks closer, at a chart as at a map.
+        let reversed = suite.settings.display.zoom_reversed;
+        let steps = if reversed { -detents } else { detents };
         if inner && !windowed && self.charted() {
-            let reversed = suite.settings.display.zoom_reversed;
-            let steps = if reversed { detents } else { -detents };
             self.state.chart.act(ChartAct::Zoom(steps));
         } else if windowed || (inner && !self.maps()) {
             let turned = !windowed && self.turn_tab(detents);
@@ -301,8 +302,6 @@ impl DisplayUnit {
                 self.move_focus(detents);
             }
         } else if inner {
-            let reversed = suite.settings.display.zoom_reversed;
-            let steps = if reversed { -detents } else { detents };
             if self.state.page == Page::Traffic {
                 self.state.hazards.act(HazardAct::ZoomTraffic(steps));
             } else {
