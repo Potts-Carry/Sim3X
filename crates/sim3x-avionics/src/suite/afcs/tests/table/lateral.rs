@@ -134,12 +134,16 @@ fn another_station_is_a_course_of_its_own() {
             "AP | [VOR] VOR! ROL | PIT [ALTS]",
         ),
         row(
-            "the other receiver chosen",
+            "the other receiver chosen, which hears a station",
             322,
             on_radial,
             |f| {
                 nav(f);
+                let other = TunerId::Nav(1);
+                f.send(Command::Radio(RadioCommand::Active(other, VOR_KHZ)));
+                f.fly(0.1);
                 choose(f, NavSource::Vloc(1));
+                assert!(f.suite.nav.cdi.is_guided());
                 f.fly(0.1);
             },
             "AP | VOR! ROL | PIT [ALTS]",

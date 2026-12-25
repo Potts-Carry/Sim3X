@@ -2,7 +2,7 @@
 
 use super::{eastbound, idents, insert_airport};
 use crate::command::Command;
-use crate::demo::Flier;
+use crate::demo::{FIELD, Flier};
 use crate::navdata::{FixRole, ProcedureKind};
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::fms::{LegKind, PlanCommand, PlanEdit, PlanSource};
@@ -93,6 +93,13 @@ fn an_approach_without_a_transition_is_flown_from_vectors() {
     assert_eq!(leg.to.ident(), "FINAL");
     // The final course reaches back beyond the fix, and the needle shows it.
     assert!((fms.guidance.unwrap().shown_deg - 90.0).abs() < 0.5);
+    // Five miles to the right of it the course is far to the left, and in the middle on it.
+    for (south_nm, wanted) in [(5.0, -1.0), (0.0, 0.0)] {
+        flier.at = FIELD.moved(270.0, 25.0).moved(180.0, south_nm);
+        flier.fly(0.1);
+        let shown = flier.suite.nav.cdi.right.unwrap().clamp(-1.0, 1.0);
+        assert!((shown - wanted).abs() < 0.05, "{south_nm}: {shown}");
+    }
     flier.send(Command::Plan(PlanCommand::ActivateApproach));
     let fms = &flier.suite.fms;
     assert!(!fms.on_vectors() && fms.approach_active());

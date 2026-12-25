@@ -30,6 +30,23 @@ fn toward_a_tower(miles: f64, below_ft: f64) -> Flier {
     flier
 }
 
+/// Far from every airport and level, with high ground `miles` ahead that is `below_ft` under
+/// the aircraft.
+fn toward_high_ground(miles: f64, below_ft: f64) -> Flier {
+    const HIGH_FT: f64 = 2_000.0;
+    let mut flier = Flier::at(270.0, 28.8 + miles, 90.0);
+    flier.altitude_ft = HIGH_FT + below_ft;
+    flier.world.relief = Some(|at| {
+        let edge = FIELD.moved(270.0, 28.8);
+        if at.lon_deg > edge.lon_deg {
+            HIGH_FT
+        } else {
+            FIELD_FT
+        }
+    });
+    flier
+}
+
 pub(super) fn alert(flier: &Flier) -> Option<HazardAlert> {
     flier.suite.hazards.terrain
 }
@@ -50,15 +67,19 @@ fn the_caution_elevation_is_how_far_below_is_cautioned_of() {
     for (caution, expected) in cases {
         let below = [480.0, 730.0, 770.0, 980.0, 1_020.0];
         for (below_ft, given) in below.into_iter().zip(expected) {
-            let mut flier = toward_a_tower(1.2, below_ft);
-            let setup = TerrainSetup {
-                caution,
-                ..TerrainSetup::default()
-            };
-            set_up(&mut flier, setup);
-            let found = alert(&flier);
-            assert_eq!(found.is_some(), given, "{below_ft} under with {caution:?}");
-            assert!(found.is_none_or(|a| a.level == AlertLevel::Caution));
+            for (kind, mut flier) in [
+                (HazardKind::Obstacle, toward_a_tower(1.2, below_ft)),
+                (HazardKind::Terrain, toward_high_ground(1.2, below_ft)),
+            ] {
+                let setup = TerrainSetup {
+                    caution,
+                    ..TerrainSetup::default()
+                };
+                set_up(&mut flier, setup);
+                let found = alert(&flier).map(|alert| (alert.kind, alert.level));
+                let wanted = given.then_some((kind, AlertLevel::Caution));
+                assert_eq!(found, wanted, "{below_ft} under with {caution:?}");
+            }
         }
     }
 }

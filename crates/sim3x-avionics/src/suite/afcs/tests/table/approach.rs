@@ -404,6 +404,33 @@ fn going_around_on_the_way_to_an_approach_leaves_the_plan_alone() {
     assert_eq!(flown_to(&flier), before);
 }
 
+/// A receiver without a signal says nothing of an approach. A range is as good a source as a
+/// localizer.
+#[test]
+fn going_around_flies_the_missed_approach_only_with_a_source_that_is_received() {
+    let dead: fn(&mut Flier) = |flier| flier.fault = |sensed| sensed.nav = [None, None];
+    let untuned: fn(&mut Flier) = |flier| tune(flier, 113_000);
+    let range: fn(&mut Flier) = |flier| tune(flier, crate::demo::VOR_KHZ);
+    for (what, source, missed) in [
+        ("a dead receiver", dead, false),
+        ("no station on the frequency", untuned, false),
+        ("a range", range, true),
+    ] {
+        let mut flier = inbound();
+        approach_from_afar(&mut flier);
+        until_vertical(&mut flier, 1_500.0, Vertical::Glideslope);
+        source(&mut flier);
+        flier.fly(0.1);
+        assert!(matches!(flier.suite.nav.source, NavSource::Vloc(0)));
+        let before = flown_to(&flier);
+        press(&mut flier, &[AfcsKey::TakeoffGoAround]);
+        assert_eq!(flier.suite.afcs.lateral, Lateral::GoAround, "{what}");
+        let after = flown_to(&flier);
+        assert_eq!(after.1 == FixRole::Missed, missed, "{what}: {after:?}");
+        assert_eq!(after == before, !missed, "{what}: {after:?}");
+    }
+}
+
 /// Presses `keys` as soon as the localizer is armed by the source changing itself.
 fn given_up(flier: &mut Flier, keys: &[AfcsKey]) {
     press(

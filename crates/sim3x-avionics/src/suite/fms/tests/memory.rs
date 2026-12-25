@@ -82,6 +82,32 @@ fn the_memory_and_a_plan_have_their_limits() {
     assert!(told(&flier, "Route Waypoint Memory Full"));
 }
 
+/// The points of an approach count as the others do.
+#[test]
+fn an_approach_finds_no_room_in_a_plan_that_is_nearly_full() {
+    for (points, room) in [(290, true), (298, false)] {
+        let mut flier = eastbound();
+        let mut plan = flier.suite.fms.plan.clone();
+        let last = plan.legs.last().cloned().unwrap();
+        let turns = plan.legs.clone();
+        plan.legs = turns.iter().cycle().take(points - 1).cloned().collect();
+        plan.legs.push(last);
+        flier.send(Command::Plan(PlanCommand::Replace(Box::new(plan.clone()))));
+        let load = PlanCommand::Load {
+            airport: "KTST".to_owned(),
+            key: "R09".to_owned(),
+            transition: None,
+            activate: false,
+        };
+        let done = flier.ask(Command::Plan(load));
+        let legs = &flier.suite.fms.plan.legs;
+        assert_eq!(done.is_ok(), room, "{points}: {done:?}");
+        assert!(legs.len() <= 300);
+        assert_eq!(legs.len() == plan.legs.len(), !room);
+        assert_eq!(told(&flier, "Route Waypoint Memory Full"), !room);
+    }
+}
+
 #[test]
 fn three_thousand_waypoints_are_kept_each_with_a_name_of_its_own() {
     let mut flier = eastbound();
