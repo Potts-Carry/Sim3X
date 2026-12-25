@@ -119,8 +119,8 @@ pub(in crate::suite) struct Followed {
 }
 
 /// The steepest bank the external navigator steers with, on an approach as well, degrees. The
-/// guide of an older navigator of the same family tells what bank to expect: "a nominal 15º
-/// bank angle (with the ability to roll up to 25º)" (190-00140-00, appendix D, p. 186).
+/// guide of an older navigator of the same family tells pilots to expect 15 degrees as a rule
+/// and 25 at most (190-00140-00, appendix D, p. 186).
 const NAVIGATOR_BANK_DEG: f64 = 25.0;
 
 /// The steepest bank a plan is followed at, degrees. The director goes no farther, and the

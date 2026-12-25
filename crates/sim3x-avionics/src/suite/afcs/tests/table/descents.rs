@@ -252,8 +252,8 @@ fn the_altitude_armed_is_the_higher_one_and_the_selected_one_where_both_are_the_
     ]);
 }
 
-/// The supplement: no vertical navigation "if the altitude preselect is not set below the
-/// current aircraft altitude". The crew can mend that, so the descent stays armed.
+/// The supplement asks for a Selected Altitude below the aircraft, or there is no vertical
+/// navigation. The crew can mend that, so the descent stays armed.
 #[test]
 fn a_selected_altitude_above_the_aircraft_stops_a_descent_until_one_below_is_selected() {
     let mut flier = flown(1_500.0);
