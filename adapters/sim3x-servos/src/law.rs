@@ -142,7 +142,7 @@ impl Servos {
     /// yoke's trim switch does. While neither moves any there is nothing to send, and the
     /// pilot has them. The yoke's disconnect button takes the power from the servos and the
     /// trim motor for as long as it is held, whatever is asked, and the switch is dead while
-    /// the autopilot has failed.
+    /// the autopilot or the trim motor has failed.
     pub fn drive(
         &mut self,
         asked: &ServoCommands,
@@ -171,15 +171,17 @@ impl Servos {
         [moved.roll, moved.pitch] = step.toward(to, &gains, &mut held, [gains.most; 2]);
         self.held = Some(held);
         self.before = step.is;
-        moved.trim = self.trim(moved, dt_s);
+        moved.trim = self.trim(moved, asked.auto_trim_dead, dt_s);
         Some(moved)
     }
 
-    /// Runs the trim motor until the elevator servo holds nothing.
-    fn trim(&mut self, moved: Controls, dt_s: f64) -> f64 {
+    /// Runs the trim motor until the elevator servo holds nothing. While it is `dead` that
+    /// servo goes on holding, and what it holds is still told.
+    fn trim(&mut self, moved: Controls, dead: bool, dt_s: f64) -> f64 {
         self.effort += (moved.pitch - self.effort) * (dt_s / EFFORT_OVER_S).min(1.0);
         let [from, until] = self.gains.trim_between;
-        self.trimming = self.effort.abs() > if self.trimming { until } else { from };
+        let bears = if self.trimming { until } else { from };
+        self.trimming = !dead && self.effort.abs() > bears;
         let run = if self.trimming {
             self.effort.signum() * self.gains.trim_per_s * dt_s
         } else {

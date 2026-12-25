@@ -139,6 +139,10 @@ pub struct Afcs {
     pub attitude_valid: bool,
     /// The servos are able to engage.
     pub servos_ready: bool,
+    /// The servo of the pitch trim works.
+    pub trim_ready: bool,
+    /// The wheels are on the ground, where the autopilot does not trim.
+    pub on_ground: bool,
     /// Annunciations that flash.
     pub flashing: Flashing,
     /// The speed the autopilot flies away from, whatever the vertical mode wants.
@@ -221,6 +225,8 @@ impl Afcs {
         let servos = situation.sensed.servos;
         self.testing = servos.available && situation.sensed.uptime_s < PREFLIGHT_TEST_S;
         self.servos_ready = servos.available;
+        self.trim_ready = !servos.trim_failed;
+        self.on_ground = situation.sensed.on_ground;
         self.attitude_valid = situation.sensed.attitude.is_some();
         if self.yaw_damper && !servos.available {
             self.yaw_damper = false;
@@ -354,10 +360,12 @@ impl Afcs {
     /// What the servos are to do: follow the director, or push back at the envelope.
     #[must_use]
     pub fn servo_commands(&self) -> ServoCommands {
+        let trim_dead = !self.attitude_valid || !self.trim_ready;
         ServoCommands {
             follow: self.engaged.then_some(self.commands).flatten(),
             push: self.protection.push(),
-            trim_dead: !self.attitude_valid,
+            trim_dead,
+            auto_trim_dead: trim_dead || self.on_ground,
         }
     }
 }
@@ -369,7 +377,10 @@ pub struct ServoCommands {
     pub follow: Option<Commands>,
     /// Force to apply against the pilot at the edge of the envelope.
     pub push: EnvelopePush,
-    /// The director and the autopilot have failed, and the electric trim with them: the
-    /// switch on the yoke moves nothing.
+    /// The servo of the pitch trim has failed, or the director and the autopilot have and the
+    /// electric trim with them: the switch on the yoke moves nothing.
     pub trim_dead: bool,
+    /// The autopilot does not run the trim by itself: the trim is dead, or the aircraft is on
+    /// the ground.
+    pub auto_trim_dead: bool,
 }

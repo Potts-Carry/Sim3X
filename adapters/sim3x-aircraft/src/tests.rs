@@ -37,6 +37,7 @@ mod sensing;
 mod shown;
 mod silence;
 mod standby;
+mod trim;
 mod voice;
 mod which_way;
 
@@ -97,6 +98,8 @@ struct Flown {
     cockpit: Cockpit,
     /// How far out the landing gear is, one being fully, if not where the aeroplane has it.
     gear_out: Option<f64>,
+    /// The wheels bear weight, though the aeroplane flies.
+    on_wheels: bool,
     /// The runway a tower nearby lands its traffic on.
     runway: Option<RunwayInUse>,
     elapsed_s: f64,
@@ -149,6 +152,7 @@ impl Flown {
             weather: false,
             cockpit: Cockpit::default(),
             gear_out: None,
+            on_wheels: false,
             runway: None,
             elapsed_s: 0.0,
         };
@@ -177,6 +181,9 @@ impl Flown {
         let avionics = self.board.avionics();
         let mut airframe = self.board.airframe().fdm().articulation();
         airframe.gear_pos_norm = self.gear_out.unwrap_or(airframe.gear_pos_norm);
+        if self.on_wheels {
+            airframe.gear_wow.fill(true);
+        }
         let broken = self.broken;
         let indicated_m_s = self
             .air

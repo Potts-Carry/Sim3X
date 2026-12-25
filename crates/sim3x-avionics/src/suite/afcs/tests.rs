@@ -22,6 +22,7 @@ mod speeds;
 mod states;
 mod table;
 mod takeoff;
+mod trim;
 mod turns;
 
 fn press(flier: &mut Flier, key: AfcsKey) {
