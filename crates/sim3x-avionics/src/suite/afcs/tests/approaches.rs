@@ -1,7 +1,7 @@
 //! Whole approaches flown by the autopilot along the legs of the external navigator's plan.
 
 use super::press;
-use crate::command::{Command, NavCommand, RadioCommand, Select, TunerId};
+use crate::command::{Command, RadioCommand, Select, TunerId};
 use crate::demo::{FIELD, FIELD_FT, Flier, LOCALIZER_KHZ, World};
 use crate::earth::{LatLon, wrap_180};
 use crate::legs::Segment;
@@ -220,10 +220,11 @@ fn an_instrument_landing_system_is_flown_from_a_procedure_turn_and_missed() {
         // Around, and along the published missed approach.
         press(&mut flier, AfcsKey::TakeoffGoAround);
         climb(&mut flier);
-        flier.send(Command::Nav(NavCommand::Source(NavSource::Gps)));
         press(&mut flier, AfcsKey::Nav);
-        let holds = |f: &Flier| f.suite.fms.navigator.flown.is_holding();
-        let seen = flown(&mut flier, 1_000.0, holds);
+        let seen = flown(&mut flier, 1_000.0, |f| {
+            assert_eq!(f.suite.nav.source, NavSource::Gps, "{wind:?}");
+            f.suite.fms.navigator.flown.is_holding()
+        });
         assert_eq!(
             legs(&seen),
             ["CA", "VI", "CF MISSN", "HM MISSN"],

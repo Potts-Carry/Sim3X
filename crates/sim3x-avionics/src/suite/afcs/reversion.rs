@@ -5,8 +5,8 @@
 //! pitch. An armed one is armed no longer. The annunciation of what was lost flashes until
 //! the pilot answers.
 
-use crate::navdata::{ApproachGuidance, FixRole};
-use crate::suite::fms::{ActiveLeg, Fms};
+use crate::navdata::ApproachGuidance;
+use crate::suite::fms::Fms;
 use crate::suite::nav::{LocalizerSwitch, NavSource, SourceKind, VerticalKind};
 
 use super::laws::State;
@@ -235,10 +235,7 @@ pub(super) fn localizer_ahead(situation: &Situation<'_>) -> bool {
 
 /// The guidance of the approach in the plan, until its missed approach begins.
 pub(super) fn approach_ahead(fms: &Fms) -> Option<ApproachGuidance> {
-    let missed = |leg: &ActiveLeg| leg.to.role() == FixRole::Missed;
-    let loaded = fms
-        .approach()
-        .filter(|_| !fms.leg.as_ref().is_some_and(missed));
+    let loaded = fms.approach().filter(|_| !fms.on_missed());
     loaded.map(|loaded| loaded.guidance)
 }
 

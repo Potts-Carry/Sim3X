@@ -218,6 +218,12 @@ impl Navigation {
         leg.is_some_and(|leg| leg.to.origin == PointOrigin::Procedure(ProcedureKind::Approach))
     }
 
+    /// The missed approach is being flown.
+    pub(in crate::suite) fn on_missed(&self) -> bool {
+        let to = self.leg.as_ref().map(|leg| leg.to.role());
+        to == Some(FixRole::Missed)
+    }
+
     /// The approach in the plan.
     #[must_use]
     pub fn approach(&self) -> Option<&LoadedProcedure> {
