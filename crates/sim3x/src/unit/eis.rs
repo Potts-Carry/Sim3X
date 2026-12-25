@@ -30,9 +30,10 @@ const ROWS: [f32; 7] = [328.5, 380.5, 432.5, 484.5, 536.5, 588.5, 645.5];
 /// What lean assist draws in.
 pub(crate) const PEAK: Rgba8 = Theme::CYAN;
 
-/// How far a temperature is from a peak: above it with a sign, as below it.
-pub(crate) fn deviation(above_f: f64) -> String {
-    let whole = above_f.round() as i64;
+/// A difference with its sign, a plus as well as a minus: that of a temperature from its peak,
+/// or the current into the battery or out of it.
+pub(crate) fn deviation(from_zero: f64) -> String {
+    let whole = from_zero.round() as i64;
     if whole == 0 {
         "0".to_owned()
     } else {
