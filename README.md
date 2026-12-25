@@ -170,6 +170,9 @@ on Windows.
 The script in the package only shows pictures and sends back what the crew does. Without a present picture the
 simulator's own display is seen and works. The program lets in no page of a browser, only the simulator's.
 
+Drag the ring of a knob to turn it, and use + and − on the map for its range. The mouse wheel may do the same, but in
+the simulator's close-up view of an instrument it may zoom the view instead of reaching the panel.
+
 The screen changes only as often as the simulator refreshes its glass cockpits. Set their refresh rate to High in
 its graphics settings: at 30 frames a second that gave 15 refreshes a second, and Low gave 6.
 
