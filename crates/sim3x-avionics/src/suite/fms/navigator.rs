@@ -43,6 +43,8 @@ pub struct NavigatorUnit {
     pub flown: Navigation,
     /// What of it reaches the display.
     pub link: NavigatorLink,
+    /// Its guidance does not come in the form the display is set up for.
+    pub unreadable: bool,
     /// Whether it can be followed.
     pub health: Health,
     /// A plan that has come in and waits for an answer.
@@ -64,6 +66,7 @@ impl NavigatorUnit {
         Self {
             flown,
             link: NavigatorLink::default(),
+            unreadable: false,
             health: Health::default(),
             received: None,
             messages: Vec::new(),
@@ -107,9 +110,11 @@ impl NavigatorUnit {
         let heard = &sensed.navigator;
         let was_on = self.is_on();
         self.link = heard.link;
+        self.unreadable = heard.unreadable;
         // It must know where it is, unless nobody does.
         let located = heard.fix.is_some() || sensed.gps.is_none();
-        let followed = self.link == NavigatorLink::Working && located;
+        let guides = self.link == NavigatorLink::Working && !self.unreadable;
+        let followed = guides && located;
         self.health = self.health.next(followed, sensed.uptime_s);
         let fix = heard.fix.filter(|_| self.is_on());
         self.at = fix.map(|fix| fix.at);
@@ -163,6 +168,7 @@ impl Fms {
                 navigator.link == NavigatorLink::Silent,
                 "Not receiving data on ARINC 429 channel 1",
             ),
+            (navigator.unreadable, "ARINC 429 receiver error"),
             (own, "Using internal GPS flight plan for navigation"),
         ]
         .into_iter()

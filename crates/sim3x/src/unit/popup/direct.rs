@@ -135,7 +135,7 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<
         .enabled(point.is_some()),
     ];
     if worked == Worked::Active {
-        tiles.push(page::plan_source(view));
+        tiles.extend(page::plan_source(view));
     }
     forms::grid(ui, area, 3, (area.h - forms::GAP) / 2.0, tiles);
 }

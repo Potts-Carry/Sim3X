@@ -437,3 +437,32 @@ fn the_recording_is_asked_for_with_every_press() {
     assert!(!asked(&mut flier, 0));
     assert!(asked(&mut flier, 1));
 }
+
+/// The display makes the tones: without power it makes none, and tells none later. The radios
+/// are heard all the same.
+#[test]
+fn a_dark_display_is_silent() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    flier.send(Command::Afcs(AfcsKey::Autopilot));
+    flier.fly(1.0);
+    assert!(flier.suite.afcs.engaged);
+    let mut listener = following(&flier);
+    assert!(flier.failures.switch("display-power", true));
+    flier.fly(0.2);
+    assert_eq!(flier.suite.afcs.disconnect, Some(Disconnect::Automatic));
+    flier.suite.alerts.play(Sound::Traffic);
+    let dark = orders(&mut listener, &flier);
+    assert_eq!(played(&dark), []);
+    let tones = held(&dark).unwrap();
+    assert!(!tones.disconnect && tones.stalling.is_none());
+    assert!(tones.radios[0].voice > 0.0);
+    assert!(flier.failures.switch("display-power", false));
+    let mut later = Vec::new();
+    for _ in 0..80 {
+        flier.fly(0.5);
+        later.extend(orders(&mut listener, &flier));
+    }
+    assert!(!played(&later).contains(&Sound::Traffic));
+    // The autopilot that let go is told of as soon as there is something to tell it with.
+    assert!(held(&later).unwrap().disconnect);
+}

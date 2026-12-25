@@ -11,11 +11,12 @@ use super::ink::{Ink, Word};
 use super::painted::{Mark, Shape};
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, NumberFor, Popup, Tool};
+use crate::unit::painter::SCREEN;
 
 fn balance(crew: &Crew) -> Balance {
     let suite = &crew.flier.suite;
-    let fuel_gal = suite.engine.fuel_remaining().unwrap();
-    suite.load.balance(&suite.aircraft, fuel_gal)
+    let fuel_gal = suite.engine.fuel_remaining();
+    suite.load.balance(&suite.aircraft, fuel_gal).unwrap()
 }
 
 fn load(crew: &mut Crew, station: usize, typed: &str) {
@@ -225,8 +226,46 @@ fn the_fuel_to_plan_with_is_typed_in_gallons() {
     crew.enter("30");
     assert_eq!(crew.flier.suite.load.fuel_gal, Some(30.0));
     let suite = &crew.flier.suite;
-    let fuel_lb = suite.load.weight_at(4, &suite.aircraft, 0.0);
+    let fuel_lb = suite.load.weight_at(4, &suite.aircraft, None).unwrap();
     assert!((fuel_lb - 180.0).abs() < 1.0, "{fuel_lb}");
+}
+
+/// An aircraft whose fuel nobody knows may be too heavy or not.
+#[test]
+fn without_an_amount_of_fuel_nothing_is_said_of_the_balance() {
+    let mut crew = Crew::aboard();
+    assert!(crew.flier.failures.switch("probe-fuel-flow", true));
+    crew.pass(3.0);
+    let moments = Command::Load(LoadCommand::ByMoment(true));
+    // Over the whole display every station is in sight.
+    crew.hold(Key::Back);
+    open(&mut crew);
+    let dot = |crew: &Crew| crew.painted_in(SCREEN, Theme::CYAN).len();
+    // Dashes in the line of `name`.
+    let dashes = |crew: &Crew, name: &str| {
+        let line = crew.words(name)[0].middle().y;
+        let dashes = crew.words("___");
+        dashes
+            .iter()
+            .any(|dash| (dash.middle().y - line).abs() < 2.0)
+    };
+    assert_eq!((crew.lettered("___lbs"), crew.lettered("___gal")), (1, 1));
+    assert!(dashes(&crew, "CG"));
+    for words in ["Out Of Range", "Normal Category", "Utility Category"] {
+        assert_eq!(crew.lettered(words), 0, "{words}");
+    }
+    crew.flier.send(moments);
+    crew.look();
+    assert_eq!(crew.lettered("Moment ___"), 1, "that of the fuel");
+    assert!(dashes(&crew, "Moment"), "that of the aircraft");
+    let unknown = dot(&crew);
+    let fuel = Entry::Number(NumberFor::LoadedFuel);
+    crew.tap(&Act::Enter(fuel));
+    crew.enter("30");
+    assert_eq!(crew.lettered("___lbs") + crew.lettered("___gal"), 0);
+    assert!(!dashes(&crew, "Moment"));
+    assert_eq!(crew.lettered("Utility Category"), 1);
+    assert!(dot(&crew) > unknown);
 }
 
 #[test]

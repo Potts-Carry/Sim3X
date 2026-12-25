@@ -114,7 +114,7 @@ fn the_vertical_words_fit() {
                 afcs.descent_armed = descent.filter(|_| mode != Vertical::Profile);
                 afcs.path_armed = path.filter(|path| mode != *path && lost != Some(*path));
                 afcs.flashing.lost_vertical = lost.map(|mode| (mode, 5.0));
-                let pieces = vertical(&afcs, 0.0);
+                let pieces = vertical(&afcs, SpeedUnit::Knots, 0.0);
                 let size = size(&mut buffers, narrowest()[2], &pieces);
                 let what = || format!("{lost:?} {mode:?} {altitude:?} {descent:?} {path:?}");
                 assert!(size > SMALLEST, "{} in {size}", what());

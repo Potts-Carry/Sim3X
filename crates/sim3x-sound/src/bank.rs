@@ -9,7 +9,7 @@ use crate::sentence::{COMMA_S, Piece, pieces, sentence};
 use crate::{tone, voice};
 
 /// Every sound that is made as a whole.
-pub(crate) const ALL: [Sound; 31] = [
+pub(crate) const ALL: [Sound; 34] = [
     Sound::TerrainPullUp,
     Sound::TerrainTwicePullUp,
     Sound::ObstaclePullUp,
@@ -37,6 +37,9 @@ pub(crate) const ALL: [Sound; 31] = [
     Sound::NoAirports,
     Sound::DisconnectAutopilot,
     Sound::ApproachingAirport,
+    Sound::GlideActive,
+    Sound::GlideDisabled,
+    Sound::GlideTooLow,
     Sound::GlideCancelled,
     Sound::GlideFailed,
     Sound::TwoThousand,

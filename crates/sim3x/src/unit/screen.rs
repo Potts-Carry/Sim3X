@@ -96,6 +96,9 @@ pub(super) fn draw(
     db: &dyn NavDb,
     now_s: f64,
 ) -> Result<UnitFrame, GlassError> {
+    if !suite.status.display.is_on() {
+        return dark(unit);
+    }
     unit.state.follow(suite, now_s);
     unit.state.volumes.follow(suite, now_s);
     unit.cache.refresh(suite, db, &unit.state, now_s);
@@ -132,6 +135,16 @@ pub(super) fn draw(
     unit.projection = projection;
     let frame = focus(unit, frame)?;
     notice::draw(unit, frame, now_s)
+}
+
+/// The display without power, or before it has started: nothing is shown, nothing can be
+/// touched, and what the pilot had open is gone.
+fn dark(unit: &mut DisplayUnit) -> Result<UnitFrame, GlassError> {
+    unit.go_dark();
+    let mut p = Painter::new(&mut unit.buffers, None);
+    p.scene(|ui: &mut Ui<'_, '_, Act>| ui.canvas.fill(SCREEN, Theme::BLACK))?;
+    p.frame.brightness = 0.0;
+    Ok(p.frame)
 }
 
 type Composed = (Option<sim_glass::MapProjection>, usize);

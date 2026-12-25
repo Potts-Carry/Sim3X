@@ -83,6 +83,7 @@ fn all_windows() -> Vec<Popup> {
             Setup::Director,
             Setup::Navigation,
             Setup::Keyboard,
+            Setup::Engine,
         ]
         .map(Popup::Setup),
     );

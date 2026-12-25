@@ -434,15 +434,24 @@ fn unknown_ground_ahead_is_told_unless_known_ground_threatens() {
 fn envelope_protection_shows_its_limits_in_yellow_while_it_pushes() {
     let mut crew = full();
     let round = Rect::centred(layout().centre, 330.0, 300.0);
-    let yellow = |crew: &Crew| crew.painted_in(round, Theme::YELLOW).len();
-    // The symbol of the aircraft is yellow too.
-    let usual = yellow(&crew);
+    // The symbol of the aircraft is yellow too, and stands still.
+    let symbol = crew.painted_in(round, Theme::YELLOW);
+    let yellow = |crew: &Crew| {
+        let mut marks = crew.painted_in(round, Theme::YELLOW);
+        marks.retain(|mark| !symbol.contains(mark));
+        marks
+    };
     hold_attitude(&mut crew, 52.0, 3.0);
-    assert_eq!(yellow(&crew) - usual, 2, "a bar at each side");
+    assert_eq!(yellow(&crew).len(), 2, "a bar at each side");
     hold_attitude(&mut crew, 0.0, 3.0);
-    assert_eq!(yellow(&crew), usual);
-    hold_attitude(&mut crew, 0.0, 26.0);
-    assert_eq!(yellow(&crew) - usual, 4, "two chevrons of two legs");
+    assert!(yellow(&crew).is_empty());
+    // Two chevrons of two legs, whose tips point back to the horizon.
+    for (pitch_deg, points_down) in [(26.0, true), (-21.0, false)] {
+        hold_attitude(&mut crew, 0.0, pitch_deg);
+        let legs = yellow(&crew);
+        let points = legs.iter().map(|leg| leg.at[0].y > leg.at[2].y);
+        assert_eq!(points.collect::<Vec<_>>(), [points_down; 4], "{pitch_deg}");
+    }
 }
 
 #[test]

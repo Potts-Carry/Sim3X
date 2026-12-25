@@ -29,6 +29,8 @@ use layout::{Grip, Selector, knob_centre, selector_centre};
 const HOLD: Duration = Duration::from_millis(700);
 /// The keys that call for help when held for this long are not to do so by a slow press.
 pub(crate) const HOLD_FOR_HELP: Duration = Duration::from_secs(2);
+/// The keys that start the display again when they are pressed together.
+const RESTARTING: [Key; 3] = [Key::Back, Key::Menu, Key::Nearest];
 /// Detents in one turn of a knob.
 const DETENTS: f32 = 24.0;
 /// A finger that moved a knob less than this pressed it, detents.
@@ -51,6 +53,8 @@ pub enum Worked {
     Trim(i8),
     /// The switch that begins an emergency glide and ends it was pressed.
     Glide,
+    /// The keys that start the display again were pressed together.
+    Restart,
 }
 
 /// A finger on the face.
@@ -80,6 +84,8 @@ pub struct Face {
     credit: String,
     /// The aircraft has a switch for the emergency glide.
     glide_switch: bool,
+    /// The display's autopilot has its controller, and its buttons on the yoke.
+    controller: bool,
     drawn: Option<Look>,
 }
 
@@ -94,6 +100,7 @@ impl Face {
             selected: [0; 2],
             credit: String::new(),
             glide_switch: false,
+            controller: true,
             drawn: None,
         }
     }
@@ -106,6 +113,21 @@ impl Face {
     /// Tells the face whether the aircraft has a switch for the emergency glide.
     pub const fn set_glide_switch(&mut self, fitted: bool) {
         self.glide_switch = fitted;
+    }
+
+    /// Tells the face whether the display has an autopilot of its own to be worked.
+    pub const fn set_controller(&mut self, fitted: bool) {
+        self.controller = fitted;
+    }
+
+    /// What of the things that are fitted lies at `at`.
+    fn grip_at(&self, at: Point) -> Option<Grip> {
+        let grip = layout::grip_at(at)?;
+        let fitted = match grip {
+            Grip::Glide => self.glide_switch,
+            _ => self.controller || !grip.works_autopilot(),
+        };
+        Some(if fitted { grip } else { Grip::Case })
     }
 
     /// Whether finger `id` went down on the face and is still there.
@@ -123,10 +145,7 @@ impl Face {
         now: Duration,
     ) -> Option<Worked> {
         if phase == TouchPhase::Down {
-            let grip = match layout::grip_at(at)? {
-                Grip::Glide if !self.glide_switch => Grip::Case,
-                grip => grip,
-            };
+            let grip = self.grip_at(at)?;
             self.fingers.retain(|finger| finger.id != id);
             self.fingers.push(Finger {
                 id,
@@ -141,6 +160,7 @@ impl Face {
                 Grip::Screen => Some(on_screen(id, phase, at)),
                 Grip::Disconnect => Some(Worked::Disconnect(true)),
                 Grip::Trim(toward) => Some(Worked::Trim(toward)),
+                Grip::Key(_) => self.restarts().then_some(Worked::Restart),
                 _ => None,
             };
         }
@@ -152,6 +172,26 @@ impl Face {
         }
         let finger = self.fingers.remove(index);
         finger.lifted(phase, at)
+    }
+
+    /// Whether the keys that start the display again are down together. They do nothing else
+    /// then.
+    fn restarts(&mut self) -> bool {
+        let rests = |finger: &Finger| match finger.grip {
+            Grip::Key(key) if !finger.held => RESTARTING.contains(&key),
+            _ => false,
+        };
+        let down = |key: &Key| {
+            let mut fingers = self.fingers.iter();
+            fingers.any(|finger| finger.grip == Grip::Key(*key) && rests(finger))
+        };
+        if !RESTARTING.iter().all(down) {
+            return false;
+        }
+        for finger in self.fingers.iter_mut().filter(|finger| rests(finger)) {
+            finger.held = true;
+        }
+        true
     }
 
     /// The key that has now been held long enough to count as held, if one has.
@@ -174,7 +214,7 @@ impl Face {
     /// Turns what lies at `at` by `detents`, as a mouse wheel does: positive turns a knob
     /// clockwise and rolls the controller's wheel upward, which lowers the nose.
     pub fn scroll(&mut self, at: Point, detents: i32) -> Option<Worked> {
-        let worked = match layout::grip_at(at)? {
+        let worked = match self.grip_at(at)? {
             Grip::Knob(knob, ring) => Some(turn(knob, ring, detents)),
             Grip::Wheel => Some(Worked::Autopilot(AfcsKey::Wheel(detents.saturating_neg()))),
             Grip::Selector(selector) => Some(Worked::Select(selector.turned(detents))),

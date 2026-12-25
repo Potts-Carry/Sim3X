@@ -11,13 +11,13 @@ use flightdeck_map::cifp::{
     CifpDatabase, CifpLegSummary, CifpProcedureSummary, CifpTransitionSummary,
 };
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{ApproachGuidance, ProcedureHead, ProcedureKind};
+use sim3x_avionics::navdata::{ApproachGuidance, PathPoint, ProcedureHead, ProcedureKind};
 
 use crate::error::NavDataError;
 
 pub use legs::LegProblem;
 pub(crate) use legs::{PublishedLeg, PublishedLegs};
-pub(crate) use levels::ServiceLevels;
+pub(crate) use levels::{ServiceLevels, columns};
 pub(crate) use steps::Step;
 
 /// The pack's codes for what a stretch of a procedure is.
@@ -147,6 +147,11 @@ impl Procedures {
             transition,
         };
         published.of(ident, kind(summary), &summary.procedure_ident, route)
+    }
+
+    /// The path point of the approach `key` of the airport `ident`, if the text file has one.
+    pub(crate) fn path_point(&self, ident: &str, key: &str) -> Option<PathPoint> {
+        self.published.as_ref()?.path_point(ident, key)
     }
 
     /// What the pack has for an airport. The published data has an approach with ways in but

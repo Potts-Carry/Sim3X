@@ -176,27 +176,23 @@ fn along_localizer(suite: &Suite, eye: &Eye) -> Vec<Gate> {
     let (Some(path), Some(right)) = (suite.fms.final_path, suite.nav.cdi.right) else {
         return Vec::new();
     };
-    let place = eye.at.about(path.threshold, path.course_deg);
+    let place = eye.at.about(path.end, path.course_deg);
     let out_nm = -place.along_nm;
     if !(0.0..LOCALIZER_NM).contains(&out_nm) {
         return Vec::new();
     }
     let selected = selected_ft(suite, eye);
-    let slope = suite.nav.vdi.is_some_and(|vdi| vdi.up.is_some());
+    let is_led_down = suite.nav.vdi.is_some_and(|vdi| vdi.up.is_some());
     let [at_threshold, a_mile] = LOCALIZER_FT;
     let half_wide = |nm: f64| WIDE_FT.min((at_threshold + a_mile * nm) / 2.0) / 2.0;
     let across_ft = place.across_nm.abs() * FEET_PER_NM;
     let pointed = across_ft > half_wide(out_nm) && right.abs() > 0.1;
     let most = count(across_ft / half_wide(out_nm) - 1.0);
     let gates = stations(out_nm).map(|to_go| {
-        let path_ft = path.height_ft(to_go);
+        let path_ft = path.height_ft(to_go).filter(|_| is_led_down);
         Gate {
-            centre: path.threshold.moved(path.course_deg + 180.0, to_go),
-            altitude_ft: if slope {
-                path_ft.min(selected)
-            } else {
-                selected
-            },
+            centre: path.end.moved(path.course_deg + 180.0, to_go),
+            altitude_ft: path_ft.map_or(selected, |ft| ft.min(selected)),
             course_deg: path.course_deg,
             half_wide_ft: half_wide(to_go),
             colour: Theme::GREEN,

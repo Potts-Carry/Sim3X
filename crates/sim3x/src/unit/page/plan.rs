@@ -76,20 +76,24 @@ fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let descent = suite.vnav.path.and_then(|path| path.to_descent_s);
     let time = descent.map_or_else(|| "__:__".to_owned(), enroute);
     let vnav = Tile::new("VNAV ETE", Act::Open(Popup::Vnav)).value(time);
-    let buttons = vec![source(view), vnav];
+    let mut buttons: Vec<Tile> = source(view).into_iter().collect();
+    buttons.push(vnav);
     if let Some(listed) = Listed::of(Worked::Active, suite) {
         plan_list(ui, view, (ListId::Page, area), &listed, buttons);
     }
 }
 
-/// Which navigator's plan steers, and changing to the other.
-pub(crate) fn source(view: &View<'_>) -> Tile {
+/// Which navigator's plan steers, and changing to the other; none where there is only one.
+pub(crate) fn source(view: &View<'_>) -> Option<Tile> {
+    if !view.suite.aircraft.navigators.external {
+        return None;
+    }
     let (name, other) = match view.suite.fms.source {
         PlanSource::Navigator => ("External", PlanSource::Internal),
         PlanSource::Internal => ("Internal", PlanSource::Navigator),
     };
     let swap = Act::Send(Command::Plan(PlanCommand::Source(other)));
-    Tile::new("FPL Source", swap).value(name)
+    Some(Tile::new("FPL Source", swap).value(name))
 }
 
 /// The page's menu.
@@ -114,10 +118,11 @@ pub(crate) fn choices(view: &View<'_>, worked: Worked) -> Vec<Row> {
     let send =
         |name: &str, command| Row::Button(name.to_owned(), Act::SendClose(worked.command(command)));
     let mut rows = Vec::new();
-    if worked == Worked::Navigator {
+    if worked.takes_approaches(view.suite) {
         rows.extend(select_approach(view));
         rows.extend(approach_rows(worked, flown));
-    } else {
+    }
+    if worked == Worked::Active {
         rows.push(Row::Button(
             "Edit on Map".to_owned(),
             Act::Draft(DraftAct::Begin),
@@ -129,7 +134,9 @@ pub(crate) fn choices(view: &View<'_>, worked: Worked) -> Vec<Row> {
                 "Save Copy",
                 PlanCommand::Stored(StoredCommand::Save(None)),
             ));
-            rows.push(send("Send to Navigator", PlanCommand::Send));
+            if view.suite.aircraft.navigators.external {
+                rows.push(send("Send to Navigator", PlanCommand::Send));
+            }
         }
         if flown.approach().is_some() {
             let remove = PlanEdit::RemoveProcedure(ProcedureKind::Approach);
@@ -195,9 +202,10 @@ fn approach_rows(worked: Worked, flown: &Navigation) -> Vec<Row> {
             Act::Instead(Popup::Plan(PlanWindow::Approach)),
         )
     };
-    let missed = Act::SendClose(worked.command(PlanCommand::MissedApproach));
-    vec![
-        first,
-        Row::Button("Activate Missed Approach".to_owned(), missed),
-    ]
+    let mut rows = vec![first];
+    if !flown.final_course_only {
+        let missed = Act::SendClose(worked.command(PlanCommand::MissedApproach));
+        rows.push(Row::Button("Activate Missed Approach".to_owned(), missed));
+    }
+    rows
 }

@@ -126,8 +126,9 @@ impl Reversal {
 
 impl Row {
     /// The piece of a procedure turn that leaves the way out from its fix: the last turn but
-    /// the one that leads round.
-    pub(crate) fn aside(&self) -> Option<usize> {
+    /// the one that leads round. `None` of a way with fewer than two turns.
+    #[must_use]
+    pub fn aside(&self) -> Option<usize> {
         let pieces = self.segments.iter().enumerate();
         let turns = pieces.filter(|(_, piece)| matches!(piece, Segment::Arc { .. }));
         turns.map(|(index, _)| index).rev().nth(1)

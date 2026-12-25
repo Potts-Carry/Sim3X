@@ -118,6 +118,35 @@ fn the_keys_that_call_for_help_do_so_after_two_seconds() {
 }
 
 #[test]
+fn three_keys_pressed_together_start_the_display_again() {
+    let keys = [Key::Back, Key::Menu, Key::Nearest].map(|key| {
+        let (_, _, x) = layout::KEYS.iter().find(|(of, _, _)| *of == key).unwrap();
+        layout::key_rect(*x).centre()
+    });
+    for first in 0..3 {
+        let mut face = face();
+        let mut order = keys;
+        order.rotate_left(first);
+        let mut down = |id: u32| face.finger(id, TouchPhase::Down, order[id as usize], NOW);
+        assert_eq!(
+            [down(0), down(1), down(2)],
+            [None, None, Some(Worked::Restart)]
+        );
+        // They do nothing else, whether they are let go or held on.
+        assert_eq!(face.held(NOW + Duration::from_secs(3)), None);
+        for (id, at) in (0..).zip(order) {
+            assert_eq!(face.finger(id, TouchPhase::Up, at, NOW), None);
+        }
+        // Two are two keys, and one after the other are three.
+        face.finger(0, TouchPhase::Down, order[0], NOW);
+        assert_eq!(face.finger(1, TouchPhase::Down, order[1], NOW), None);
+        let pressed = face.finger(0, TouchPhase::Up, order[0], NOW);
+        assert!(matches!(pressed, Some(Worked::Display(UnitInput::Key(_)))));
+        assert_eq!(face.finger(2, TouchPhase::Down, order[2], NOW), None);
+    }
+}
+
+#[test]
 fn the_switch_of_the_glide_is_there_where_it_is_fitted() {
     let mut face = face();
     let afcs = Afcs::default();
@@ -131,6 +160,34 @@ fn the_switch_of_the_glide_is_there_where_it_is_fitted() {
     face.set_glide_switch(true);
     assert!(face.draw(&afcs).unwrap().is_some(), "it can be seen");
     assert_eq!(press(&mut face), Some(Worked::Glide));
+}
+
+#[test]
+fn a_display_without_an_autopilot_has_no_controller() {
+    let mut face = face();
+    let afcs = Afcs::default();
+    face.draw(&afcs).unwrap();
+    face.set_controller(false);
+    assert!(face.draw(&afcs).unwrap().is_some(), "it can be seen");
+    let (_, _, mode) = layout::MODE_KEYS[0];
+    let (_, _, selector) = layout::SELECTORS[0];
+    let (_, _, trim) = layout::TRIM[0];
+    let wheel = layout::WHEEL.centre();
+    let yoke = [layout::DISCONNECT.centre(), trim.centre()];
+    for at in [mode, selector, wheel].into_iter().chain(yoke) {
+        assert_eq!(face.finger(1, TouchPhase::Down, at, NOW), None);
+        assert_eq!(face.finger(1, TouchPhase::Up, at, NOW), None);
+        assert_eq!(face.scroll(at, 1), None);
+    }
+    face.set_glide_switch(true);
+    let glide = layout::GLIDE.centre();
+    face.finger(1, TouchPhase::Down, glide, NOW);
+    let pressed = face.finger(1, TouchPhase::Up, glide, NOW);
+    assert_eq!(
+        pressed,
+        Some(Worked::Glide),
+        "the switch is the navigator's"
+    );
 }
 
 #[test]

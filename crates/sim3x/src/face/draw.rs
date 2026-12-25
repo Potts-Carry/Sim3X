@@ -42,6 +42,7 @@ pub(super) struct Look {
     selected: [i32; 2],
     credit: String,
     glide_switch: bool,
+    controller: bool,
 }
 
 impl Look {
@@ -58,6 +59,7 @@ impl Look {
             selected: face.selected,
             credit: face.credit.clone(),
             glide_switch: face.glide_switch,
+            controller: face.controller,
         }
     }
 
@@ -153,7 +155,12 @@ fn works(key: AfcsKey, afcs: &Afcs) -> bool {
 
 pub(super) fn face(canvas: &mut Canvas<'_>, look: &Look) {
     canvas.layer(LayerId::Annunciation);
-    controller(canvas, look);
+    if look.controller {
+        controller(canvas, look);
+    } else if look.glide_switch {
+        case(canvas, HANDS);
+        glide_switch(canvas, look);
+    }
     case(canvas, DISPLAY);
     canvas.rounded(
         SCREEN.inset(-7.0),
@@ -257,9 +264,13 @@ fn hands(canvas: &mut Canvas<'_>, look: &Look) {
         canvas.text(half.centre(), lettering(16.0), name);
     }
     if look.glide_switch {
-        cap(canvas, GLIDE, look.pressed(Grip::Glide));
-        canvas.text(GLIDE.centre(), lettering(17.0), "GLIDE");
+        glide_switch(canvas, look);
     }
+}
+
+fn glide_switch(canvas: &mut Canvas<'_>, look: &Look) {
+    cap(canvas, GLIDE, look.pressed(Grip::Glide));
+    canvas.text(GLIDE.centre(), lettering(17.0), "GLIDE");
 }
 
 /// The wheel, seen on its edge, with where it takes the nose as it is rolled.

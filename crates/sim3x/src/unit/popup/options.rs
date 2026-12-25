@@ -3,7 +3,8 @@
 
 use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
 
-use sim3x_avionics::command::{Command, NavCommand, Setting};
+use sim3x_avionics::Suite;
+use sim3x_avionics::command::{Command, NavCommand, Select, Setting};
 use sim3x_avionics::suite::alerts::MinimumsStage;
 use sim3x_avionics::suite::nav::BearingSource;
 use sim3x_avionics::suite::settings::{DataField, Inset, PfdSetup};
@@ -12,7 +13,7 @@ use sim3x_avionics::suite::timers::TimerCommand;
 use super::super::View;
 use super::super::act::{Act, Choices, Entry, FieldPlace, ListId, Popup, Setup};
 use super::super::fields;
-use super::super::forms::{self, Row};
+use super::super::forms::{self, Row, Tile};
 use super::super::style::{bold, duration};
 
 /// A choice among the values of a setting of the flight display.
@@ -45,8 +46,8 @@ const INSETS: [(&str, Inset); 6] = [
     ("G Meter", Inset::GMeter),
 ];
 
-fn bearing(name: &str, index: u8, now: BearingSource) -> Row {
-    let sources = [
+fn bearing(suite: &Suite, name: &str, index: u8) -> Row {
+    let mut sources = vec![
         ("Off", BearingSource::Off),
         ("GPS", BearingSource::Gps),
         ("VLOC 1", BearingSource::Vloc(0)),
@@ -54,7 +55,10 @@ fn bearing(name: &str, index: u8, now: BearingSource) -> Row {
         ("Best Airport", BearingSource::BestAirport),
         ("Nearest Airport", BearingSource::NearestAirport),
     ];
-    let chosen = sources.iter().position(|(_, source)| *source == now);
+    let receivers = suite.aircraft.nav_receivers;
+    sources.retain(|(_, source)| !matches!(source, BearingSource::Vloc(n) if *n >= receivers));
+    let now = suite.nav.bearing_sources.get(usize::from(index));
+    let chosen = sources.iter().position(|(_, source)| Some(source) == now);
     let options = sources
         .iter()
         .map(|(label, source)| {
@@ -86,15 +90,18 @@ pub(super) fn pfd(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     for (name, at, size) in framed {
         forms::framed(ui, window.part(at, size), name);
     }
-    let left = pfd_choice(setup, "Left Inset Window", left, &INSETS, |s, inset| {
+    let mut insets = INSETS.to_vec();
+    if suite.aircraft.load_dial.is_none() {
+        insets.retain(|(_, inset)| *inset != Inset::GMeter);
+    }
+    let left = pfd_choice(setup, "Left Inset Window", left, &insets, |s, inset| {
         s.insets = [inset, s.insets[1]];
     });
-    let right = pfd_choice(setup, "Right Inset Window", right, &INSETS, |s, inset| {
+    let right = pfd_choice(setup, "Right Inset Window", right, &insets, |s, inset| {
         s.insets = [s.insets[0], inset];
     });
-    let [first, second] = suite.nav.bearing_sources;
-    let first = bearing("Bearing Pointer 1", 0, first);
-    let second = bearing("Bearing Pointer 2", 1, second);
+    let first = bearing(suite, "Bearing Pointer 1", 0);
+    let second = bearing(suite, "Bearing Pointer 2", 1);
     let lists = [
         (left, [43.5, 65.5], 198.5),
         (right, [306.0, 65.5], 198.5),
@@ -114,16 +121,8 @@ pub(super) fn pfd(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         ];
         ui.canvas.path(&between, 1.0, Theme::EDGE);
     }
+    beside_the_pointers(ui, suite, window.part([421.5, 161.5], [SHORT[0], 97.0]));
     let look = ButtonLook::default().sized(PageCaps::ROW);
-    if let Row::Value(name, chosen, act) = super::navigator::needle_source(suite) {
-        ui.setting(
-            window.part([421.5, 178.0], SHORT),
-            &name,
-            &chosen,
-            look,
-            act,
-        );
-    }
     let more = Act::Instead(Popup::Setup(Setup::Pfd));
     let place = window.part([421.5, 290.5], SHORT);
     ui.button(place, "More\nOptions...", look, more);
@@ -131,6 +130,24 @@ pub(super) fn pfd(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     pfd_minimums(ui, view, window.part([285.0, 290.5], SHORT));
     let foot = window.part([0.0, 383.0], [window.w, 32.0]);
     super::menus::to_main_menu(ui, foot);
+}
+
+/// The source of the course needle, and above it GPS steering where the display tells an
+/// autopilot of another maker where to turn (page 333).
+fn beside_the_pointers(ui: &mut Ui<'_, '_, Act>, suite: &Suite, place: Rect) {
+    let source = if suite.aircraft.has_own_autopilot() {
+        place.part([0.0, 16.5], SHORT)
+    } else {
+        let on = suite.selections.gps_steering;
+        let toggle = Act::Send(Command::Select(Select::GpsSteering(!on)));
+        let [above, beneath] = [0, 1].map(|row| place.cell([1, 2], [0, row], 5.0));
+        Tile::new("GPSS", toggle).lamp(on).draw(ui, above);
+        beneath
+    };
+    let look = ButtonLook::default().sized(PageCaps::ROW);
+    if let Row::Value(name, chosen, act) = super::navigator::needle_source(suite) {
+        ui.setting(source, &name, &chosen, look, act);
+    }
 }
 
 /// Height of the buttons of that window, and size of the short ones.
@@ -196,8 +213,8 @@ pub(super) fn timer(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
 pub(super) fn fields(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, place: FieldPlace) {
     let inside = ui.window(window, "Select Data Field", Some(Act::Nothing));
     let offered: Vec<DataField> = match place {
-        FieldPlace::Bar(_) => DataField::of_the_bar().collect(),
-        FieldPlace::Page(_) => DataField::of_the_page().collect(),
+        FieldPlace::Bar(_) => DataField::of_the_bar(&view.suite.aircraft).collect(),
+        FieldPlace::Page(_) => DataField::of_the_page(&view.suite.aircraft).collect(),
     };
     let place = (ListId::Popup, inside, 44.0);
     forms::list(ui, view.state, place, offered.len(), |ui, index, cell| {

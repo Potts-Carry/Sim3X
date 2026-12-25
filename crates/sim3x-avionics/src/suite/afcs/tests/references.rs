@@ -2,6 +2,7 @@
 
 use super::table::{cruise, on_localizer, press, until_vertical};
 use super::*;
+use crate::aircraft::SpeedUnit;
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::sensed::Sensed;
 
@@ -202,5 +203,24 @@ fn altitude_and_vertical_speed_of_the_moment_are_held_to_the_nearest_round_figur
 fn climbing(sensed: &mut Sensed, fpm: f64) {
     if let Some(air) = &mut sensed.air {
         air.vs_fpm = fpm;
+    }
+}
+
+#[test]
+fn a_speed_to_hold_is_a_whole_number_of_what_it_is_read_in() {
+    use SpeedUnit::{KilometresPerHour, Knots, MilesPerHour};
+    for unit in [Knots, MilesPerHour, KilometresPerHour] {
+        let mut flier = Flier::at(270.0, 40.0, 90.0);
+        flier.suite.aircraft.speed_unit = unit;
+        press(&mut flier, &[AfcsKey::Airspeed]);
+        let read = |flier: &Flier| unit.of_kt(flier.suite.afcs.reference.ias_kt);
+        let begun = read(&flier);
+        let flown = unit.of_kt(flier.suite.sensed.air.unwrap().ias_kt);
+        assert!(
+            (begun - libm::round(flown)).abs() < 1e-9,
+            "{unit:?} {begun}"
+        );
+        press(&mut flier, &[AfcsKey::Wheel(3)]);
+        assert!((read(&flier) - (begun - 3.0)).abs() < 1e-9, "{unit:?}");
     }
 }

@@ -28,8 +28,7 @@ pub mod trial;
 pub use coded::{Code, Given, LegFault};
 pub use flown::{Flown, Moving, Pair, Steer};
 pub use hold::{Entry, Round};
-pub(crate) use pace::KT2_PER_NM;
-pub use pace::{Pace, Turning, Wind};
+pub use pace::{Pace, Turning, Wind, turn_bank_deg};
 pub use row::{Begin, Row};
 pub use segment::{Located, Segment};
 

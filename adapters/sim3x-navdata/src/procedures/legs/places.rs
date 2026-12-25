@@ -67,7 +67,7 @@ impl Places {
             return None;
         }
         let airport = line.get(6..10)?.try_into().ok()?;
-        let at = position(line.get(32..51)?);
+        let at = position(line.get(32..51)?, 9);
         let region = line.get(19..21)?.try_into().ok()?;
         let ident = match kind {
             Kind::Waypoint | Kind::Runway => line.get(13..18)?,
@@ -76,7 +76,7 @@ impl Places {
         };
         match kind {
             Kind::Station => {
-                let distance_at = position(line.get(55..74)?);
+                let distance_at = position(line.get(55..74)?, 9);
                 let station = Station {
                     at: at.or(distance_at)?,
                     distance_at: distance_at.or(at)?,
@@ -100,7 +100,8 @@ impl Places {
             Kind::Waypoint | Kind::Runway | Kind::Beacon => {}
         }
         let name = Name::new(section, ident, region, airport)?;
-        self.fixes.insert(name, at.or(position(line.get(55..74)?))?);
+        self.fixes
+            .insert(name, at.or(position(line.get(55..74)?, 9))?);
         Some(())
     }
 
@@ -166,9 +167,10 @@ impl Name {
     }
 }
 
-/// `N39404054W075362399`: degrees, minutes, seconds and hundredths.
-fn position(columns: &[u8]) -> Option<LatLon> {
-    let (north, east) = columns.split_at_checked(9)?;
+/// `N39404054W075362399`: degrees, minutes, seconds and hundredths, or finer parts of them. The
+/// latitude has `north` columns.
+pub(super) fn position(columns: &[u8], north: usize) -> Option<LatLon> {
+    let (north, east) = columns.split_at_checked(north)?;
     let lat_deg = angle(north, 2, (b'N', b'S'))?;
     let lon_deg = angle(east, 3, (b'E', b'W'))?;
     Some(LatLon::new(lat_deg, lon_deg))
@@ -178,9 +180,10 @@ fn angle(columns: &[u8], degrees: usize, (plus, minus): (u8, u8)) -> Option<f64>
     let (side, digits) = columns.split_first()?;
     let digits = std::str::from_utf8(digits).ok()?;
     let (whole, rest) = digits.split_at_checked(degrees)?;
-    let (minutes, hundredths) = rest.split_at_checked(2)?;
+    let (minutes, seconds) = rest.split_at_checked(2)?;
+    let parts = 10.0_f64.powi(i32::try_from(seconds.len()).ok()? - 2);
     let number = |digits: &str| digits.parse::<u32>().ok().map(f64::from);
-    let size = number(whole)? + number(minutes)? / 60.0 + number(hundredths)? / 360_000.0;
+    let size = number(whole)? + number(minutes)? / 60.0 + number(seconds)? / (3_600.0 * parts);
     if *side == plus {
         Some(size)
     } else if *side == minus {

@@ -46,7 +46,8 @@ impl Afcs {
     /// The modes of the approach being flown that has a path of its own.
     pub(super) fn approach_path(situation: &Situation<'_>) -> Option<(Lateral, Vertical)> {
         let nav = situation.nav;
-        if nav.cdi.kind == SourceKind::Localizer || localizer_ahead(situation) {
+        let heard = nav.cdi.right.is_some();
+        if (heard && nav.cdi.kind == SourceKind::Localizer) || localizer_ahead(situation) {
             return Some((Lateral::Localizer, Vertical::Glideslope));
         }
         let guidance = approach_ahead(situation.fms)?;

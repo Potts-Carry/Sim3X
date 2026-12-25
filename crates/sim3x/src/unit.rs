@@ -135,6 +135,20 @@ impl DisplayUnit {
         self.state.host.terrain = terrain;
     }
 
+    /// Forgets all that goes with the power.
+    fn go_dark(&mut self) {
+        self.state.restart();
+        self.touch = TouchTracker::default();
+        self.dragging = Dragging::Nothing;
+        self.navigator_key = None;
+        self.hits.clear();
+        self.top_from = 0;
+        self.projection = None;
+        self.screenshot = false;
+        self.refused = None;
+        self.saved = notice::Saved::Not;
+    }
+
     /// Tells the display whether its host can draw a page of the terminal charts now. While it
     /// cannot, the display says that the chart is not available.
     pub const fn set_terminal_charts(&mut self, drawn: bool) {

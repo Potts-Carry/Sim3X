@@ -7,7 +7,7 @@ use crate::demo::{FIELD, Flier, Procedure, World, point};
 use crate::earth::FEET_PER_NM;
 use crate::legs::{Code, Fix, Given, Leg};
 use crate::navdata::{
-    ApproachGuidance, FixRole, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
+    AltitudeLimit, ApproachGuidance, FixRole, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
 };
 use crate::suite::fms::{NavigatorCommand, PlanCommand, PlanSource, WidestScale};
 use alloc::borrow::ToOwned;
@@ -74,6 +74,10 @@ fn with_procedure(kind: ProcedureKind, guidance: ApproachGuidance, legs: Vec<Cod
         });
         let mut leg = Leg::coded(code, &Given { fix, ..given }).unwrap();
         leg.role = role;
+        if role == FixRole::MissedApproachPoint && guidance.has_glidepath() {
+            leg.altitude = Some(AltitudeLimit::At(100.0));
+            leg.angle_deg = Some(-3.0);
+        }
         ProcedureLeg { leg, point }
     });
     let head = ProcedureHead {
@@ -327,7 +331,7 @@ fn the_crew_makes_it_narrower_and_never_wider() {
     is_scaled(found, (angular(2.0), "LPV"));
     // It is kept without power, and the display's own receiver knows nothing of it.
     let kept = flier.suite.fms.memory(None);
-    assert_eq!(kept.widest, WidestScale::Approach);
+    assert_eq!(kept.widest, Some(WidestScale::Approach));
     let fitted = flier.suite.aircraft.navigators;
     let again = crate::suite::fms::Fms::remembering(fitted, kept);
     assert_eq!(again.navigator.widest, WidestScale::Approach);

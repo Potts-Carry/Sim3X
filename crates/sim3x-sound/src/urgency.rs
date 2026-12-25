@@ -41,6 +41,9 @@ impl Urgency {
             | Sound::AirportOutOfRange
             | Sound::NoAirports
             | Sound::GlideFailed => Self::Caution,
+            // It names what the airport and the autopilot after it are about, so that it may
+            // not wait behind them.
+            Sound::GlideActive => Self::Caution,
             // In TSO-C151b, appendix 1, tables 4-2 and 4-3, the caution of a sink comes after
             // the calls of a height.
             Sound::Minimums
@@ -50,6 +53,8 @@ impl Urgency {
             | Sound::Altitude
             | Sound::YawDamper
             | Sound::ApproachingAirport
+            | Sound::GlideDisabled
+            | Sound::GlideTooLow
             | Sound::GlideCancelled
             | Sound::TwoThousand
             | Sound::OneThousand

@@ -85,6 +85,14 @@ pub(super) fn lettered(faces: &Faces, frame: &UnitFrame) -> Vec<Lettered> {
     words.collect()
 }
 
+/// The upright words of `frame` and what their capitals cover on the screen.
+pub(super) fn covered(frame: &UnitFrame) -> Vec<(String, Rect)> {
+    let words = lettered(&Faces::load().unwrap(), frame).into_iter();
+    words
+        .filter_map(|word| word.over.map(|over| (word.text, over)))
+        .collect()
+}
+
 fn painted(faces: &Faces, frame: &UnitFrame) -> Vec<Painted> {
     let scenes = frame.sheets.iter().flat_map(|sheet| &sheet.scenes);
     scenes

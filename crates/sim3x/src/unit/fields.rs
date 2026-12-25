@@ -4,6 +4,7 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::calendar::Date;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::sensed::Metar;
+use sim3x_avionics::suite::flight::sound_kt;
 use sim3x_avionics::suite::fms::GpsGuidance;
 use sim3x_avionics::suite::settings::{
     DataField, FlightField, FuelField, PlaceField, PlanField, TimeFormat,
@@ -267,11 +268,6 @@ pub(crate) fn temperature(suite: &Suite, celsius: Option<f64>) -> Shown {
     }
 }
 
-/// Speed of sound at a temperature, knots.
-fn sound_kt(celsius: f64) -> f64 {
-    38.967_85 * (celsius + 273.15).max(1.0).sqrt()
-}
-
 fn flight(suite: &Suite, field: FlightField) -> Shown {
     let (air, fix) = (suite.sensed.air, suite.sensed.gps);
     let oat = air.and_then(|a| a.oat_c);
@@ -289,6 +285,8 @@ fn flight(suite: &Suite, field: FlightField) -> Shown {
             let height = suite.flight.above_ground_ft;
             known(height.filter(|ft| *ft >= least), "FT", whole)
         }
+        FlightField::CabinAltitude => known(suite.sensed.cabin.map(|c| c.altitude_ft), "FT", whole),
+        FlightField::CarbonMonoxide => known(suite.sensed.cabin.map(|c| c.co_ppm), "", whole),
         FlightField::ClimbPerMile => known(climb, "FT/NM", whole),
         FlightField::ClimbPercent => {
             let percent = climb.map(|ft| ft / sim3x_avionics::earth::FEET_PER_NM * 100.0);
@@ -365,7 +363,7 @@ fn fuel(suite: &Suite, field: FuelField) -> Shown {
         FuelField::FlightTime => known(Some(suite.timers.flight_s), "", enroute),
         FuelField::Flow => known(flow, "GPH", tenth),
         FuelField::Remaining => known(engine.fuel_remaining(), "GAL", tenth),
-        FuelField::Used => known(Some(engine.fuel_used_gal), "GAL", tenth),
+        FuelField::Used => known(engine.fuel_used(), "GAL", tenth),
         FuelField::TankTimer => known(Some(suite.tanks.elapsed_s), "", minutes),
     }
 }

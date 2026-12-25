@@ -9,6 +9,7 @@ mod checklists;
 mod data_log;
 mod databases;
 mod picture;
+mod salvage;
 #[cfg(test)]
 mod tests;
 
@@ -45,8 +46,8 @@ pub enum StorageError {
         #[source]
         source: std::io::Error,
     },
-    /// The memory is not of a form this unit writes.
-    #[error("the memory at {} cannot be used", path.display())]
+    /// The memory is not whole, or not of a form this unit writes.
+    #[error("the memory at {} cannot be used as a whole", path.display())]
     Memory {
         /// Where it is.
         path: PathBuf,
@@ -77,6 +78,14 @@ fn at(path: &Path) -> impl FnOnce(std::io::Error) -> StorageError + use<> {
     move |source| StorageError::Disk { path, source }
 }
 
+/// Makes `folder` on the card if there is none, and never the card itself.
+fn folder_blocking(folder: &Path) -> std::io::Result<()> {
+    match std::fs::create_dir(folder) {
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+        made => made,
+    }
+}
+
 /// Tells of what went wrong, with what lies behind it.
 fn regret(error: &StorageError, lost: &'static str) {
     let error = error as &dyn std::error::Error;
@@ -90,16 +99,13 @@ pub struct Storage {
     kept: Option<Box<Memory>>,
     /// The memory could not be written the last time.
     full: bool,
-    /// There was a memory that could not be read, which the crew has not been told yet.
-    lost: bool,
     looked: Option<Instant>,
     card: Card,
     checklists: ChecklistFile,
     databases: Databases,
     /// The folder of the databases that were installed from the card.
     installed: PathBuf,
-    /// None once it cannot be written.
-    data_log: Option<DataLog>,
+    data_log: DataLog,
     pictures: PathBuf,
 }
 
@@ -117,9 +123,8 @@ impl Storage {
             memory: folder.join("memory.json"),
             kept: None,
             full: false,
-            lost: false,
             looked: None,
-            data_log: Some(DataLog::new(card.join("data_log"))),
+            data_log: DataLog::new(&card),
             pictures: card.join("screenshots"),
             checklists: ChecklistFile::on(&card),
             databases: Databases::new(card.clone()),
@@ -138,23 +143,23 @@ impl Storage {
             .install_in_blocking(&self.installed, directories)
     }
 
-    /// What the unit remembered when its power went; none when it is new. A memory that
-    /// cannot be used is put aside, so that the next does not take its place, and the crew is
-    /// told with the next [step](Self::step_blocking).
+    /// What the unit remembered when its power went; none when it is new. A memory with parts
+    /// that cannot be read is put aside, so that the next does not take its place, and is given
+    /// [without them](Memory::lost).
     pub fn memory_blocking(&mut self) -> Option<Memory> {
-        match self.read_blocking() {
-            Ok(memory) => {
-                self.kept.clone_from(&memory);
-                memory.map(|memory| *memory)
-            }
-            Err(error) => {
-                regret(&error, "the panel starts as new");
-                self.lost = true;
-                let aside = self.memory.with_extension("unusable.json");
-                std::fs::rename(&self.memory, aside).ok();
-                None
-            }
+        let memory = self.read_blocking().unwrap_or_else(|error| {
+            regret(&error, "the memory cannot be read");
+            Some(Memory::default())
+        })?;
+        let lost = memory.lost();
+        if lost.is_empty() {
+            self.kept = Some(Box::new(memory.clone()));
+        } else {
+            warn!(lost = lost.join(", "), "the panel starts partly as new");
+            let aside = self.memory.with_extension("unusable.json");
+            std::fs::rename(&self.memory, aside).ok();
         }
+        Some(memory)
     }
 
     /// `suite` has come on with what was [remembered](Self::memory_blocking). A unit puts some
@@ -165,35 +170,31 @@ impl Storage {
         }
     }
 
-    fn read_blocking(&self) -> Result<Option<Box<Memory>>, StorageError> {
+    fn read_blocking(&self) -> Result<Option<Memory>, StorageError> {
         let path = &self.memory;
         let text = match std::fs::read(path) {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             read => read.map_err(at(path))?,
         };
-        let read = serde_json::from_slice(&text);
-        read.map(Some).map_err(|source| StorageError::Memory {
-            path: path.clone(),
-            source,
-        })
+        let whole = serde_json::from_slice(&text);
+        Ok(Some(whole.unwrap_or_else(|source| {
+            let path = path.clone();
+            let error = StorageError::Memory { path, source };
+            regret(&error, "each part of it is read by itself");
+            salvage::what_is_left(&text)
+        })))
     }
 
     /// Goes on with the card, the log and the memory for avionics that have power, once for
     /// every frame. What it returns is for them to do.
     pub fn step_blocking(&mut self, suite: &Suite) -> Option<Command> {
-        if let Some(log) = &mut self.data_log
-            && let Err(error) = log.step_blocking(suite)
-        {
-            regret(&error.into(), "flight data is no longer logged");
-            self.data_log = None;
+        if let Err(error) = self.data_log.step_blocking(suite) {
+            regret(&error.into(), "flight data is not logged to this card");
         }
         let since = self.looked.map(|looked| looked.elapsed());
         if since.is_none_or(|since| since > KEPT_EVERY) {
             self.looked = Some(Instant::now());
             self.keep_blocking(suite.memory());
-        }
-        if std::mem::take(&mut self.lost) {
-            return Some(Command::MemoryLost);
         }
         // Nobody but the crew can do something about a memory that is not kept.
         let full = Command::MemoryFull(self.full);

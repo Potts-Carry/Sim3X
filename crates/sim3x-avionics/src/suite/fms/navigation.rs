@@ -4,7 +4,7 @@ use alloc::string::String;
 
 use serde::{Deserialize, Serialize};
 
-use crate::aircraft::Navigators;
+use crate::aircraft::{Navigators, OwnProcedures};
 use crate::earth::LatLon;
 use crate::legs::{End, Flown, Path};
 use crate::navdata::{ApproachGuidance, FixRole, NavPoint, ProcedureKind};
@@ -23,6 +23,8 @@ pub struct Navigation {
     pub source: PlanSource,
     /// It flies departures, arrivals and approaches.
     pub flies_procedures: bool,
+    /// It flies the final course of an approach and nothing else of the procedures.
+    pub final_course_only: bool,
     /// The active flight plan.
     pub plan: FlightPlan,
     /// The leg being flown.
@@ -55,8 +57,10 @@ impl Navigation {
             source,
             flies_procedures: match source {
                 PlanSource::Navigator => true,
-                PlanSource::Internal => fitted.own_procedures,
+                PlanSource::Internal => fitted.own_procedures == OwnProcedures::All,
             },
+            final_course_only: source == PlanSource::Internal
+                && fitted.own_procedures == OwnProcedures::FinalCourse,
             ..Self::default()
         }
     }
@@ -66,6 +70,7 @@ impl Navigation {
         Self {
             source: self.source,
             flies_procedures: self.flies_procedures,
+            final_course_only: self.final_course_only,
             ..Self::default()
         }
     }

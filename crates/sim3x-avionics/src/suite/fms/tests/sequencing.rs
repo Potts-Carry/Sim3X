@@ -3,6 +3,7 @@
 
 use super::eastbound;
 use super::steering::{at_navigator, plan};
+use crate::aircraft::OwnProcedures;
 use crate::demo::{Flier, point};
 use crate::navdata::{FixRole, PointKind};
 use crate::refusal::Refusal;
@@ -157,7 +158,7 @@ fn a_leg_gives_way_at_the_distance_the_pilot_set() {
 #[test]
 fn the_displays_own_scale_follows_the_phase_of_the_flight() {
     let mut aircraft = crate::aircraft::c172s("N12345");
-    aircraft.navigators.own_procedures = true;
+    aircraft.navigators.own_procedures = OwnProcedures::All;
     let mut flier = Flier::at(270.0, 60.0, 90.0);
     flier.suite = crate::suite::Suite::new(aircraft);
     flier

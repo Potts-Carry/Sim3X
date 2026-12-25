@@ -291,6 +291,45 @@ fn the_localizer_takes_over_from_the_satellite_course() {
     ]);
 }
 
+/// On to the leg that ends at the missed approach point, below the path. Then the crew stops
+/// the sequence of the plan, and the aircraft flies on through the path.
+fn through_the_path(f: &mut Flier, stop: PlanCommand) {
+    let above_ft = |f: &Flier| {
+        let path = f.suite.fms.final_path.unwrap();
+        f.altitude_ft - path.height_ft(path.out_nm(f.at)).unwrap()
+    };
+    f.altitude_ft = 1_500.0;
+    // Measured there before the sequence stops.
+    f.fly(1.0);
+    approach(f);
+    let last = Some(FixRole::MissedApproachPoint);
+    let end = |f: &Flier| f.suite.fms.leg.as_ref().map(|leg| leg.to.role());
+    assert!(f.fly_until(1_500.0, |f| end(f) == last));
+    assert!(above_ft(f) < -100.0);
+    f.send(Command::Plan(stop));
+    assert!(f.fly_until(300.0, |f| above_ft(f) > 50.0));
+}
+
+#[test]
+fn a_glidepath_is_not_captured_while_the_sequence_of_the_plan_stands() {
+    check(&[
+        row(
+            "path reached with a course held by the crew",
+            316,
+            satellite,
+            |f| through_the_path(f, PlanCommand::Obs(Some(101.0))),
+            "AP | GPS | ALT [GP]",
+        ),
+        row(
+            "path reached with the plan stopped by the crew",
+            316,
+            satellite,
+            |f| through_the_path(f, PlanCommand::Suspend),
+            "AP | GPS | ALT [GP]",
+        ),
+    ]);
+}
+
 #[test]
 fn a_glidepath_follows_its_satellite_course() {
     check(&[
@@ -304,24 +343,6 @@ fn a_glidepath_follows_its_satellite_course() {
                 until_vertical(f, 1_500.0, Vertical::Glidepath);
             },
             "AP | GPS | GP*",
-        ),
-        row(
-            "path reached while the plan waits on a course of the crew's",
-            316,
-            satellite,
-            |f| {
-                f.altitude_ft = 1_500.0;
-                // Measured there before it is held.
-                f.fly(1.0);
-                approach(f);
-                let last = Some(FixRole::MissedApproachPoint);
-                let end = |f: &Flier| f.suite.fms.leg.as_ref().map(|leg| leg.to.role());
-                assert!(f.fly_until(1_500.0, |f| end(f) == last));
-                f.send(Command::Plan(PlanCommand::Obs(Some(101.0))));
-                let up = |f: &Flier| f.suite.nav.vdi.and_then(|vdi| vdi.up);
-                assert!(f.fly_until(300.0, |f| up(f).is_some_and(|up| up < -0.1)));
-            },
-            "AP | GPS | ALT [GP]",
         ),
         row(
             "navigation once",

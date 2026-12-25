@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 
 mod card;
 mod drawn;
+mod final_path;
 mod legs;
 mod lines;
 mod memory;

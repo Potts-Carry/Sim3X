@@ -101,12 +101,13 @@ fn calculator(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let engine = &view.suite.engine;
     let send = |command| Act::Send(Command::Engine(command));
     let row = |y: f32, tall: f32| Rect::new(area.x, area.y + y, area.w, tall);
+    let written =
+        |gal: Option<f64>| gal.map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
     let remaining = engine.fuel_remaining();
-    let shown = remaining.map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
     amount(
         ui,
         row(12.0, 62.0),
-        ("Fuel Remaining", &shown),
+        ("Fuel Remaining", &written(remaining)),
         [-STEP_GAL, STEP_GAL].map(|by| {
             let changed = remaining.unwrap_or(0.0) + by;
             send(EngineCommand::FuelRemaining(changed))
@@ -126,15 +127,18 @@ fn calculator(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let rule = area.y + 154.0;
     let ends = [pt(area.x + 12.0, rule), pt(area.right() - 12.0, rule)];
     ui.canvas.path(&ends, 1.5, Theme::RULE);
-    let used = engine.fuel_used_gal;
+    let used = engine.fuel_used();
     let (used_place, reset) = row(176.0, 62.0).split_left(area.w - 62.0);
     amount(
         ui,
         used_place,
-        ("Fuel Used", &format!("{used:.1}")),
-        [-STEP_GAL, STEP_GAL].map(|by| send(EngineCommand::FuelUsed((used + by).max(0.0)))),
+        ("Fuel Used", &written(used)),
+        [-STEP_GAL, STEP_GAL].map(|by| {
+            let changed = used.unwrap_or(0.0) + by;
+            send(EngineCommand::FuelUsed(changed.max(0.0)))
+        }),
         NumberFor::FuelUsed,
-        used > 0.0,
+        used.is_some_and(|gal| gal > 0.0),
     );
     let look = ButtonLook::default();
     let reset = Rect::new(reset.x + 2.0, reset.y, reset.w - 2.0, reset.h);

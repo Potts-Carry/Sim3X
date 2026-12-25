@@ -1,3 +1,4 @@
+mod dark;
 mod engine;
 mod health;
 mod instruments;
@@ -325,7 +326,7 @@ fn gauges_and_the_envelope_judge() {
         assert_eq!(category(weight_lb, arm_in), wanted, "{weight_lb} {arm_in}");
     }
     let suite = Suite::new(aircraft);
-    let balance = suite.load.balance(&suite.aircraft, 40.0);
+    let balance = suite.load.balance(&suite.aircraft, Some(40.0)).unwrap();
     assert!((balance.weight_lb - 2_101.0).abs() < 0.1);
     assert!(suite.aircraft.mass.category(balance).is_some());
 }

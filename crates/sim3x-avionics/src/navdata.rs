@@ -31,7 +31,8 @@ pub use chart::{
 pub use directory::{AirportService, DirectoryEntry};
 pub use edition::{Database, Edition, Holds};
 pub use procedures::{
-    AltitudeLimit, ApproachGuidance, FixRole, ProcedureHead, ProcedureKind, ProcedureLeg,
+    AltitudeLimit, ApproachGuidance, FixRole, PathPoint, ProcedureHead, ProcedureKind,
+    ProcedureLeg, final_course,
 };
 pub use stations::{StationClass, StationFacts, Voice};
 pub use surface::{SurfaceKind, SurfacePart};
@@ -160,8 +161,6 @@ pub struct RunwayEnd {
     pub course_deg: f64,
     /// Threshold elevation above mean sea level, feet.
     pub elevation_ft: f64,
-    /// Published visual or instrument glide path angle, degrees, where there is one.
-    pub glidepath_deg: Option<f64>,
     /// Displaced threshold, feet.
     pub displaced_ft: f64,
     /// Which way the traffic pattern to it turns, where the database says.
@@ -321,6 +320,11 @@ pub trait NavDb {
     /// The legs of the procedure `key` at `ident` flown from `transition`; without one, from
     /// vectors to its final course. None where one of them cannot be read.
     fn procedure(&self, ident: &str, key: &str, transition: Option<&str>) -> Vec<ProcedureLeg>;
+    /// The path point of the approach `key` at `ident`, where the database has one that can be
+    /// read.
+    fn path_point(&self, _ident: &str, _key: &str) -> Option<PathPoint> {
+        None
+    }
     /// Every point of the airway `route` that passes `through`, in order along it.
     fn airway_through(&self, route: &str, through: &str) -> Vec<NavPoint>;
     /// The legs of the airways of `level` with an end within `radius_nm` of a place, up to
@@ -343,6 +347,11 @@ pub trait NavDb {
     fn obstacles(&self, near: LatLon, radius_nm: f64) -> Vec<Obstacle>;
     /// Terrain height above mean sea level, feet, where the database has it.
     fn terrain_ft(&self, at: LatLon) -> Option<f64>;
+    /// The altitude above mean sea level, feet, that is published to clear the square of one
+    /// degree with this south-west corner, whole degrees of latitude and longitude.
+    fn grid_altitude_ft(&self, _corner: [i16; 2]) -> Option<f64> {
+        None
+    }
     /// Magnetic variation, degrees, east positive.
     fn variation_deg(&self, at: LatLon) -> f64;
 }

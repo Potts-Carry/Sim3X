@@ -3,16 +3,20 @@
 
 use sim_glass::{Align, FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, Ui, polar, pt};
 
+use sim3x_avionics::aircraft::SpeedUnit;
+
 use super::super::act::{Act, Entry};
 use super::super::style::flight;
 use super::Scene;
-use super::airspeed::{held_kt, true_airspeed};
+use super::airspeed::{ALIVE_KT, held_kt, true_airspeed};
 use super::vertical::held_fpm;
 
 /// Radius of the large dials.
 const LARGE: f32 = 128.0;
 /// Radius of the small ones.
 const SMALL: f32 = 104.0;
+/// Steps of the airspeed's scale.
+const SPEED_STEPS: u8 = 30;
 
 /// A dial's scale: its ends, and the angles they lie at in degrees clockwise from up.
 #[derive(Clone, Copy)]
@@ -84,12 +88,8 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 
 fn airspeed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
     let speeds = &scene.suite.aircraft.speeds;
-    let dial = Dial {
-        centre,
-        radius: LARGE,
-        ends: [30.0, 180.0],
-        sweep: [20.0, 335.0],
-    };
+    let unit = scene.suite.aircraft.speed_unit;
+    let (dial, [first, step]) = airspeed_dial(centre, unit);
     dial.face(ui);
     dial.band(
         ui,
@@ -105,6 +105,14 @@ fn airspeed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
         9.0,
         Theme::YELLOW,
     );
+    let limit_kt = scene
+        .suite
+        .sensed
+        .air
+        .map(|air| speeds.never_exceed_in(&air));
+    if let Some(limit_kt) = limit_kt.filter(|kt| *kt < speeds.never_exceed_kt) {
+        dial.band(ui, limit_kt, speeds.never_exceed_kt, 9.0, Theme::RED);
+    }
     dial.band(
         ui,
         speeds.stall_flaps_kt,
@@ -112,14 +120,15 @@ fn airspeed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
         17.0,
         Theme::WHITE,
     );
-    for step in 0..=30_u8 {
-        let kt = 30.0 + f64::from(step) * 5.0;
-        let whole = step % 2 == 0;
+    for mark in 0..=SPEED_STEPS {
+        let value = first + f64::from(mark) * step;
+        let kt = unit.to_kt(value);
+        let whole = mark % 2 == 0;
         dial.tick(ui, kt, if whole { 18.0 } else { 11.0 });
-        if step % 4 == 2 {
+        if value % (4.0 * step) == 0.0 {
             let style = flight(FlightCaps::MARK, Theme::WHITE).of(GroupId::Air);
             ui.canvas
-                .text(dial.at(kt, 39.0), style, &format!("{kt:.0}"));
+                .text(dial.at(kt, 39.0), style, &format!("{value:.0}"));
         }
     }
     let red = speeds.never_exceed_kt;
@@ -132,30 +141,47 @@ fn airspeed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
     value(
         ui,
         pt(centre.x, centre.y + 40.0),
-        &format!("{:.0}", air.ias_kt),
-        "KT",
+        &format!("{:.0}", unit.of_kt(air.ias_kt)),
+        unit.label(),
         GroupId::Air,
     );
-    let below = pt(centre.x, centre.y + 66.0);
-    if let Some(tas) = true_airspeed(scene.suite) {
-        ui.canvas.runs(
-            below,
-            Align::Centre,
-            &[
-                (flight(FlightCaps::UNIT, Theme::LABEL), "TAS "),
-                (
-                    flight(FlightCaps::LABEL, Theme::WHITE).of(GroupId::Air),
-                    &tas,
-                ),
-            ],
-        );
-    } else {
-        super::crossed(ui, Rect::centred(below, 74.0, 20.0), "TAS");
-    }
+    true_speed(ui, scene, pt(centre.x, centre.y + 66.0));
     if let Some(kt) = held_kt(scene.suite) {
-        held(ui, &dial, kt, &format!("{kt:.0}"), "KT");
+        let text = format!("{:.0}", unit.of_kt(kt));
+        held(ui, &dial, kt, &text, unit.label());
     }
     dial.hand(ui, dial.angle(air.ias_kt), LARGE - 20.0, 5.0);
+}
+
+/// The true airspeed, on the dial of the indicated one.
+fn true_speed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, at: Point) {
+    let Some(tas) = true_airspeed(scene.suite) else {
+        super::crossed(ui, Rect::centred(at, 74.0, 20.0), "TAS");
+        return;
+    };
+    let figures = flight(FlightCaps::LABEL, Theme::WHITE).of(GroupId::Air);
+    let name = (flight(FlightCaps::UNIT, Theme::LABEL), "TAS ");
+    ui.canvas
+        .runs(at, Align::Centre, &[name, (figures, tas.as_str())]);
+}
+
+/// The dial of the airspeed, whose marks are in knots, with the first value of its scale and
+/// the step between two in `unit`.
+fn airspeed_dial(centre: Point, unit: SpeedUnit) -> (Dial, [f64; 2]) {
+    let step = match unit {
+        SpeedUnit::Knots | SpeedUnit::MilesPerHour => 5.0,
+        SpeedUnit::KilometresPerHour => 10.0,
+    };
+    // The scale begins with a long mark, no slower than what is known of an airspeed.
+    let first = (unit.of_kt(ALIVE_KT) / step / 2.0).ceil() * 2.0 * step;
+    let last = first + f64::from(SPEED_STEPS) * step;
+    let dial = Dial {
+        centre,
+        radius: LARGE,
+        ends: [first, last].map(|value| unit.to_kt(value)),
+        sweep: [20.0, 335.0],
+    };
+    (dial, [first, step])
 }
 
 /// What the director holds: a mark at the rim, and the figure above the gauge.

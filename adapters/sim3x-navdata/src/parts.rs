@@ -51,7 +51,8 @@ pub struct Parts {
     pub procedures: Option<Vec<u8>>,
     /// The ARINC 424 text the procedure pack was compiled from, `FAACIFP18`. Only it says
     /// which satellite approaches are published as LPV or LNAV/VNAV, and what is flown
-    /// between the fixes of a procedure. It must be of the pack's own cycle.
+    /// between the fixes of a procedure, for which it must be of the pack's own cycle; and it
+    /// has the off-route altitudes of the squares of one degree.
     pub service_levels: Option<Vec<u8>>,
     /// Airspace: a compiled PMTiles archive.
     pub airspace: Option<Vec<u8>>,

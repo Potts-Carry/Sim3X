@@ -1,6 +1,8 @@
 //! The navigation source, the course deviation, the vertical deviation and the bearing
 //! pointers.
 
+mod named;
+
 use alloc::borrow::ToOwned;
 use alloc::string::String;
 use libm::sin;
@@ -162,6 +164,14 @@ pub(super) struct Airports<'a> {
     pub(super) best: Option<&'a NavPoint>,
 }
 
+/// What the needles are given beside the sensors and the plan.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Around<'a> {
+    pub(super) airports: Airports<'a>,
+    /// What the receivers are tuned to.
+    pub(super) tuned: [SourceKind; 2],
+}
+
 /// A bearing pointer's reading.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Bearing {
@@ -214,8 +224,9 @@ impl Nav {
         fms: &Fms,
         selections: &mut Selections,
         variation: f64,
-        airports: Airports<'_>,
+        around: Around<'_>,
     ) {
+        let Around { airports, tuned } = around;
         self.switch_to_localizer(sensed, fms);
         let ranges_nm = self.ranges_nm;
         let mut received = |receiver: usize| {
@@ -226,7 +237,10 @@ impl Nav {
             }
             let course = selections.course_deg.get(receiver).copied();
             let station_nm = ranges_nm.get(receiver).copied().flatten();
-            receiver_cdi(signal, course.unwrap_or(360.0), station_nm)
+            Cdi {
+                kind: tuned.get(receiver).copied().unwrap_or(SourceKind::Vor),
+                ..receiver_cdi(signal, course.unwrap_or(360.0), station_nm)
+            }
         };
         (self.cdi, self.ahead) = match self.source {
             NavSource::Gps => {
@@ -318,9 +332,12 @@ impl Nav {
                     preview: true,
                 })
             }
-            NavSource::Vloc(receiver) => slope(usize::from(receiver)).map(|up| Vdi {
+            // On the frequency of a localizer a glide slope is expected, heard or not.
+            NavSource::Vloc(receiver) => (self.cdi.kind == SourceKind::Localizer).then(|| Vdi {
                 kind: VerticalKind::Glideslope,
-                up: up.map(|deg| deg / GLIDESLOPE_FULL_DEG),
+                up: slope(usize::from(receiver))
+                    .flatten()
+                    .map(|deg| deg / GLIDESLOPE_FULL_DEG),
                 preview: false,
             }),
         }

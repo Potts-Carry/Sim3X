@@ -8,8 +8,10 @@ use super::crew::Crew;
 use super::painted::{Mark, Shape};
 use crate::unit::Key;
 use crate::unit::act::{Act, Popup, Tool};
+use sim3x_avionics::Suite;
 use sim3x_avionics::command::{AlertCommand, Command};
 use sim3x_avionics::navdata::NavDb;
+use sim3x_avionics::suite::memory::Memory;
 use sim3x_avionics::suite::proximity::ProximityCommand;
 
 const LOST: &str = "Lost Satellite Reception";
@@ -175,6 +177,26 @@ fn a_message_about_what_is_installed_waits_in_the_list() {
     let told = "Demo Mode - Do not use for navigation";
     assert!(unread(&crew).contains(&told));
     assert_eq!(crew.lettered(told), 0);
+}
+
+/// Three lines of it: as much as a crew that has lost all its data has to read.
+#[test]
+fn a_long_message_can_be_read_to_its_end() {
+    let mut crew = Crew::aboard();
+    let aircraft = crew.flier.suite.aircraft.clone();
+    crew.flier.suite.alerts = Suite::remembering(aircraft, Memory::default()).alerts;
+    let told = crew.flier.suite.alerts.messages[0].text.clone();
+    crew.open(Popup::Messages);
+    let words = crew
+        .painted()
+        .into_iter()
+        .filter_map(|mark| match mark.shape {
+            // Neither a blank nor a short number elsewhere is a part of it.
+            Shape::Word(word) if word.trim().len() > 3 && told.contains(&word) => Some(word),
+            _ => None,
+        });
+    let lines: Vec<String> = words.collect();
+    assert_eq!(lines.join(" "), told);
 }
 
 #[test]

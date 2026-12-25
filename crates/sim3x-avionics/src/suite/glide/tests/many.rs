@@ -4,12 +4,13 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use super::super::{Glide, Known, Performance, Reach, STEP_NM, Start, head_wind_kt};
+use super::super::landing::head_wind_kt;
+use super::super::{Glide, Known, Performance, Reach, STEP_NM, Start};
 use super::{LOOKS_S, best, high};
 use crate::aircraft::GlideLimits;
 use crate::demo::{FIELD, Flier, World, point};
 use crate::earth::LatLon;
-use crate::navdata::{Airport, NavDb, PointKind, Runway, RunwaySurface, Site, Usage};
+use crate::navdata::{Airport, NavDb, PointKind, Runway, RunwayLights, RunwaySurface, Site, Usage};
 use crate::sensed::Metar;
 use crate::suite::flight::Wind;
 
@@ -219,6 +220,13 @@ fn crowded() -> World {
         if of(5) < 0.3 {
             field.usage = Usage::Private;
         }
+        for runway in &mut field.runways {
+            runway.lights = if of(6) < 0.4 {
+                RunwayLights::None
+            } else {
+                RunwayLights::FullTime
+            };
+        }
         field
     };
     world.fields = (0..300).map(field).collect();
@@ -231,7 +239,7 @@ const GUSTS_KT: f64 = 25.0;
 
 /// What the guide has an airport chosen by, what counts most first, and last that it is
 /// near.
-type Rank = ([bool; 6], f64, f64, f64);
+type Rank = ([bool; 7], f64, f64, f64);
 
 /// The rank of `airport` for a glide from `start`, worked out without a bound on how far
 /// away it is.
@@ -261,9 +269,11 @@ fn rank(start: Start, known: Known<'_>, airport: &Airport) -> Option<Rank> {
         .runways
         .iter()
         .filter(|r| r.surface != RunwaySurface::Water);
-    let (hard, length, head) = dry.map(of).max_by(|a, b| a.partial_cmp(b).unwrap())?;
+    let runway = dry.max_by(|a, b| of(a).partial_cmp(&of(b)).unwrap())?;
+    let (hard, length, head) = of(runway);
     let long = length >= LEAST_FT;
-    let marks = [seen, public, long, calm, above >= 1_000.0, hard];
+    let lit = runway.lights != RunwayLights::None || (seen && !known.dark);
+    let marks = [seen, lit, public, long, calm, above >= 1_000.0, hard];
     Some((marks, length, head, -nm))
 }
 
@@ -291,12 +301,18 @@ fn the_best_airport_is_the_one_that_weighing_every_airport_gives() {
         limits: GlideLimits {
             least_runway_ft: Some(LEAST_FT),
             greatest_gust_kt: Some(GUSTS_KT),
+            paved_only: false,
         },
+        dark: false,
         db: &world,
         reports: &low,
     };
     let (mut behind_many, mut answers) = (0, Vec::<Option<String>>::new());
     for (n, altitude_ft) in (0..12).flat_map(|n| [1_500.0, 4_000.0, 9_000.0].map(|ft| (n, ft))) {
+        let known = Known {
+            dark: n % 2 == 1,
+            ..known
+        };
         let start = Start {
             at: FIELD.moved(f64::from(n) * 30.0, f64::from(n) * 3.0),
             altitude_ft,

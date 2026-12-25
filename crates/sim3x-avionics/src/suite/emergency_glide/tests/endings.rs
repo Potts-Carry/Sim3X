@@ -1,5 +1,6 @@
 //! What a glide leaves alone, and how it ends.
 
+use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -393,4 +394,43 @@ fn five_hundred_feet_are_called_once_where_the_plan_ends_near() {
     ask(&mut glides, Activate).unwrap();
     assert_eq!(destination(&glides), None);
     assert_eq!(calls(&mut glides), 1);
+}
+
+/// The glide belongs to the external navigator, which has a supply of its own.
+#[test]
+fn a_display_that_starts_again_leaves_the_glide_and_the_plan_put_aside_for_it() {
+    let mut flier = on_its_way();
+    ask(&mut flier, Activate).unwrap();
+    flier.fly(1.0);
+    let to = destination(&flier).unwrap().to_owned();
+    flier.send(Command::RestartDisplay);
+    flier.fly(5.0);
+    assert!(!flier.suite.status.display.is_on());
+    assert!(!flier.suite.afcs.engaged && !flier.suite.afcs.director);
+    flier.fly(30.0);
+    assert!(flier.suite.status.display.is_on());
+    assert_eq!(destination(&flier), Some(to.as_str()));
+    let leg = flier.suite.fms.leg.as_ref().unwrap();
+    assert_eq!(leg.to.ident(), to);
+    ask(&mut flier, Cancel).unwrap();
+    flier.fly(1.0);
+    assert_eq!(flier.suite.fms.leg.as_ref().unwrap().kind, LegKind::Plan(2));
+}
+
+/// The switch is wired to the navigator. The flight director is dark with the display.
+#[test]
+fn the_switch_begins_and_ends_a_glide_beside_a_dark_display() {
+    let mut flier = on_its_way();
+    flier.send(Command::RestartDisplay);
+    flier.fly(1.0);
+    ask(&mut flier, Switch).unwrap();
+    flier.fly(1.0);
+    assert!(destination(&flier).is_some());
+    let afcs = &flier.suite.afcs;
+    assert_eq!((afcs.engaged, afcs.director), (false, false));
+    for command in [Activate, Cancel] {
+        assert_eq!(ask(&mut flier, command), Err(Refusal::UnitSilent));
+    }
+    ask(&mut flier, Switch).unwrap();
+    assert_eq!(destination(&flier), None);
 }

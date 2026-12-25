@@ -48,7 +48,13 @@ fn beyond(scene: &Scene<'_>, eye: &Eye, bearing_true: f64, nm: f64, above_ft: f6
 }
 
 /// A plate with a word, and an arrow at the side to look to.
-fn plate(ui: &mut Ui<'_, '_, Act>, at: Rect, [ground, ink]: [Rgba8; 2], word: &str, toward: f64) {
+pub(super) fn plate(
+    ui: &mut Ui<'_, '_, Act>,
+    at: Rect,
+    [ground, ink]: [Rgba8; 2],
+    word: &str,
+    toward: f64,
+) {
     ui.canvas.fill(at, ground);
     let side = toward.signum() as f32;
     let middle = at.centre();

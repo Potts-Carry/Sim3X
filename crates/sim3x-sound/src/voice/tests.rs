@@ -50,7 +50,7 @@ fn held(vowel: Phone) -> Vec<f32> {
 
 #[test]
 fn every_sentence_is_said_in_a_few_seconds_and_every_phrase_as_loud_as_the_others() {
-    assert_eq!(phrases().count(), 26);
+    assert_eq!(phrases().count(), 29);
     for (sound, words) in phrases() {
         for sentence in sentences(&words) {
             let samples = say(&SPEAKER, &[sentence], RATE_HZ);
