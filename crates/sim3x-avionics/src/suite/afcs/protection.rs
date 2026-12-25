@@ -133,9 +133,12 @@ impl EnvelopeProtection {
         }
     }
 
-    /// Seconds of the last twenty spent pushing, after a step of `dt_s`.
+    /// Seconds of the last twenty spent pushing, after a step of `dt_s`. A step in which no
+    /// time passes is not kept: nothing would ever push it out of the window again.
     fn pushed_s(&mut self, dt_s: f64) -> f64 {
-        self.window.push_back((dt_s as f32, self.push.active()));
+        if dt_s > 0.0 {
+            self.window.push_back((dt_s as f32, self.push.active()));
+        }
         let mut total: f64 = self.window.iter().map(|(step, _)| f64::from(*step)).sum();
         while total > WINDOW_S {
             let Some((step, _)) = self.window.pop_front() else {

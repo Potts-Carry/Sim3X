@@ -434,3 +434,33 @@ fn armed_on_the_ground_it_pushes_at_nobody_who_taxis_takes_off_or_lands() {
     flier.fly(1.0);
     assert!(pushes(&flier), "armed it is");
 }
+
+/// Steps in which no time passes, as a host may make them while it stands still.
+fn stand_still(flier: &mut Flier, steps: usize) {
+    for _ in 0..steps {
+        let sensed = flier.suite.sensed.clone();
+        flier.suite.step(sensed, 0.0, &flier.world);
+    }
+}
+
+#[test]
+fn what_it_remembers_does_not_grow_while_no_time_passes() {
+    for mut flier in [cruise(), banked(3_000.0)] {
+        flier.fly(1.0);
+        let size = |flier: &Flier| postcard::to_allocvec(&flier.suite.afcs).unwrap().len();
+        let before = size(&flier);
+        stand_still(&mut flier, 1_000);
+        assert_eq!(size(&flier), before);
+    }
+}
+
+#[test]
+fn what_was_pushed_before_time_stood_still_counts_after_it() {
+    let mut flier = banked(3_000.0);
+    let levelled = |flier: &Flier| flier.suite.afcs.engaged;
+    assert!(!flier.fly_until(6.0, levelled));
+    stand_still(&mut flier, 100);
+    assert!(!levelled(&flier) && pushes(&flier));
+    assert!(!flier.fly_until(3.0, levelled));
+    assert!(flier.fly_until(1.5, levelled));
+}
