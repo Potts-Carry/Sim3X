@@ -67,7 +67,7 @@ impl Ear {
 
     /// Holds this for some seconds.
     fn hold(&mut self, held: Held, seconds: f64) {
-        for _ in 0..(seconds / FRAME_S).round() as u32 {
+        for _ in 0..libm::round(seconds / FRAME_S) as u32 {
             self.mixer.obey(Order::Hold(held));
             self.listen();
         }
@@ -326,7 +326,7 @@ impl Flight {
     /// Flies some seconds held at a sink and at a height above the land. Gives what was ordered.
     fn fly(&mut self, [fpm, up_ft]: [f64; 2], seconds: f64) -> Vec<Order> {
         let mut orders = Vec::new();
-        for _ in 0..(seconds / FRAME_S).round() as u32 {
+        for _ in 0..libm::round(seconds / FRAME_S) as u32 {
             (self.flier.altitude_ft, self.flier.vs_fpm) = (FIELD_FT + up_ft, -fpm);
             self.flier.fly(FRAME_S);
             let mixer = &mut self.ear.mixer;
