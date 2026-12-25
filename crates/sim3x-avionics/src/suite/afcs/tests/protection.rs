@@ -267,3 +267,102 @@ fn the_level_key_has_no_limit_of_height() {
         assert_eq!(modes(&flier), (Lateral::Level, Vertical::Level));
     }
 }
+
+/// The avionics have just come on, high enough for protection to level the aircraft.
+fn switched_on() -> Flier {
+    let mut flier = banked(3_000.0);
+    flier.suite = crate::suite::Suite::new(crate::aircraft::c172s("N12345"));
+    flier.uptime_s = 0.0;
+    flier
+}
+
+/// Holds the aircraft at a `bank_pitch` and a true airspeed for one step.
+fn hold(flier: &mut Flier, bank_pitch: [f64; 2], tas_kt: f64) {
+    [flier.roll_deg, flier.pitch_deg] = bank_pitch;
+    flier.hands = Some(bank_pitch);
+    flier.tas_kt = tas_kt;
+    at_height(flier, 3_000.0);
+    flier.fly(0.05);
+}
+
+/// Assumed: servos under test are not known to work yet. 190-02291-02 does not say it. Its
+/// section 2 has the autopilot wait for the test and does not name protection, and the
+/// conditions of protection in section 7 do not name the test.
+#[test]
+fn no_limit_is_pushed_back_while_the_servos_test_themselves() {
+    for (bank_pitch, tas_kt) in [
+        ([55.0, 3.0], 110.0),
+        ([0.0, -20.0], 110.0),
+        ([0.0, 25.0], 110.0),
+        ([0.0, 3.0], 175.0),
+        ([0.0, 3.0], 50.0),
+    ] {
+        let mut flier = switched_on();
+        let mut tested_s = 0.0;
+        while flier.uptime_s < 9.0 {
+            hold(&mut flier, bank_pitch, tas_kt);
+            let testing = flier.suite.afcs.testing;
+            tested_s += if testing { 0.05 } else { 0.0 };
+            let at = (bank_pitch, tas_kt, flier.uptime_s);
+            assert_eq!(pushes(&flier), !testing, "{at:?}");
+            assert_eq!(flier.suite.protection_watches(), !testing, "{at:?}");
+        }
+        assert!((7.9..8.1).contains(&tested_s), "{tested_s}");
+    }
+}
+
+/// Assumed with it: what was flown during the test does not count toward the ten seconds.
+#[test]
+fn it_levels_ten_seconds_after_the_test_and_no_sooner() {
+    let mut flier = switched_on();
+    while !flier.suite.afcs.engaged {
+        assert!(flier.uptime_s < 19.0, "never levelled");
+        hold(&mut flier, [55.0, 3.0], 110.0);
+    }
+    let after_s = flier.uptime_s - 8.0;
+    assert!((9.9..10.2).contains(&after_s), "{after_s}");
+    assert_eq!(modes(&flier), (Lateral::Level, Vertical::Level));
+    assert!(flier.suite.afcs.director && !pushes(&flier));
+    assert!(heard(&flier, Sound::EngagingAutopilot));
+}
+
+/// The end of the test alone does not make it push: it needs all that it needs at any time.
+#[test]
+fn after_the_test_it_still_needs_servos_an_attitude_and_a_free_button() {
+    let faults: [fn(&mut Sensed); 3] = [
+        |sensed| sensed.servos.available = false,
+        |sensed| sensed.attitude = None,
+        |sensed| sensed.servos.disconnect_held = true,
+    ];
+    for (case, fault) in faults.into_iter().enumerate() {
+        let mut flier = switched_on();
+        flier.fault = fault;
+        // Shorter than the button has to be held to turn protection off.
+        flier.uptime_s = 7.0;
+        while flier.uptime_s < 10.0 {
+            hold(&mut flier, [55.0, 3.0], 110.0);
+            assert!(!pushes(&flier) && !flier.suite.afcs.engaged, "{case}");
+        }
+        flier.fault = |_| {};
+        hold(&mut flier, [55.0, 3.0], 110.0);
+        assert!(pushes(&flier), "{case}");
+    }
+}
+
+/// It couples as the key does, so what that asks for and answers holds here too.
+#[test]
+fn it_engages_the_autopilot_the_way_the_level_key_does() {
+    let mut by_key = banked(3_000.0);
+    by_key.suite.aircraft.autopilot.fit.yaw_damper = true;
+    let mut by_itself = banked(3_000.0);
+    by_itself.suite.aircraft.autopilot.fit.yaw_damper = true;
+    press(&mut by_key, AfcsKey::Level);
+    let levelled = |flier: &Flier| flier.suite.afcs.engaged;
+    assert!(by_itself.fly_until(12.0, levelled));
+    let state = |flier: &Flier| {
+        let afcs = &flier.suite.afcs;
+        let armed = afcs.vertical_armed().count();
+        (modes(flier), afcs.director, afcs.yaw_damper, armed)
+    };
+    assert_eq!(state(&by_itself), state(&by_key));
+}
