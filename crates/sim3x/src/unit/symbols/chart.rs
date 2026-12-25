@@ -211,6 +211,10 @@ pub(crate) fn navaid(c: &mut Canvas<'_>, at: Point, half: f32, kind: NavaidKind,
             }
             c.polygon(&hexagon(half * 0.44), DARK);
         }
+        NavaidKind::Dme if white => {
+            c.outline(&square(at, half * 0.66), 1.2, DARK);
+            c.disc(at, (half * 0.14).max(1.2), DARK);
+        }
         NavaidKind::Dme => {
             c.outline(&square(at, half * 0.66), 3.6, DARK);
             c.outline(&square(at, half * 0.66), 1.6, body);
