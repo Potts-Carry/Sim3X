@@ -146,7 +146,14 @@ impl<S: Simulator> Host<S> {
     ///
     /// When the simulator's records can no longer be received.
     pub fn step_blocking(&mut self, now: Instant) -> Result<Stepped, S::Error> {
+        // The record comes some time after the turn has begun.
+        let began = Instant::now();
         let heard = self.simulator.next_blocking(now, self.deck.is_deaf(now))?;
+        match heard {
+            Heard::Record(_) => self.link.frame(now + began.elapsed()),
+            Heard::Paused => self.link.pause(),
+            Heard::Nothing => {}
+        }
         self.link.hear(|action| self.deck.work(action));
         let stepped = self.go_on(heard, now);
         if !self.deck.is_deaf(now) && self.deck.has_power() {
