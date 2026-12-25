@@ -1,8 +1,12 @@
 //! The simulator's end: takes the pictures, and says what the crew did.
 
+#[cfg(test)]
+mod tests;
+
+use std::io::ErrorKind;
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -11,14 +15,15 @@ use crate::handover::Handover;
 use crate::wire::{self, Shown};
 use crate::{CockpitError, Glass, Picture, Said};
 
-/// How long the panel's program has to answer a call. The simulator waits this long at most
-/// when it ends.
+/// How long the screen waits for the panel's program before it looks whether it is to end. The
+/// simulator waits this long at most when it ends.
 const PATIENCE: Duration = Duration::from_millis(500);
 /// The time between two calls to a program that does not answer.
 const CALL_AGAIN: Duration = Duration::from_secs(1);
 /// The time between two signs of life.
 const HERE: Duration = Duration::from_millis(500);
-/// A program that shows nothing for this long is gone, and is called again.
+/// A program that does not answer a call or shows nothing for this long is gone, and is called
+/// again.
 const QUIET: Duration = Duration::from_secs(10);
 
 enum Order {
@@ -145,6 +150,9 @@ fn link(
     stream.set_write_timeout(Some(PATIENCE))?;
     stream.set_read_timeout(Some(PATIENCE))?;
     wire::greet(&mut stream, size)?;
+    if !answered(&stream, orders)? {
+        return Ok(());
+    }
     wire::greeted(&mut stream)?;
     stream.set_read_timeout(Some(QUIET))?;
     shared.linked.store(true, Ordering::Relaxed);
@@ -167,6 +175,36 @@ fn link(
             Err(error) => Err(error),
         }
     })
+}
+
+/// Waits until the program answers the call: on a busy computer that may take it a while, and
+/// another call would only be one more for it to answer. `false` when the screen is to end.
+fn answered(stream: &TcpStream, orders: &Receiver<Order>) -> Result<bool, CockpitError> {
+    let called = Instant::now();
+    loop {
+        match stream.peek(&mut [0]) {
+            Ok(_) => return Ok(true),
+            Err(error) if !waits(error.kind()) || called.elapsed() >= QUIET => {
+                return Err(error.into());
+            }
+            Err(_) => {}
+        }
+        loop {
+            match orders.try_recv() {
+                // Nobody is there yet to be told.
+                Ok(Order::Say(_)) => {}
+                Err(TryRecvError::Empty) => break,
+                Ok(Order::Stop) | Err(TryRecvError::Disconnected) => return Ok(false),
+            }
+        }
+    }
+}
+
+const fn waits(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+    )
 }
 
 /// Hands over the pictures that come, until the link ends.

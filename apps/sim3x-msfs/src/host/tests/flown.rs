@@ -56,7 +56,7 @@ fn the_controls_go_back_to_the_pilot_and_stay_there() {
         disconnect: true,
         trim: 0,
     };
-    together.station.send(&CrewAction::Hold(held)).unwrap();
+    together.act(&[CrewAction::Hold(held)]);
     together.until(5, |suite| !suite.afcs.engaged);
     together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
     assert_eq!(together.is("ELEVATOR POSITION"), 0.0, "a yoke let go of");

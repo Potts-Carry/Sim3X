@@ -29,17 +29,15 @@ fn frames_that_stop_flag_the_instruments_and_those_that_come_back_clear_them() {
 #[test]
 fn a_pause_of_any_length_changes_nothing() {
     let mut together = Together::with_the_autopilot();
+    together.read_card();
     let before = together.shown();
     together.msfs.pause(true);
     together.wait(30.0);
     assert_eq!(together.shown(), before);
     together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
     together.press(Command::Select(Select::Heading(200.0)));
-    let began = Instant::now();
-    while together.host.suite().selections.heading_deg != 200.0 {
-        assert!(began.elapsed() < PATIENCE, "the crew can work the panel");
-        together.host.step_blocking(together.now).unwrap();
-    }
+    let selected = together.host.suite().selections.heading_deg;
+    assert_eq!(selected, 200.0, "the crew can work the panel");
     together.msfs.pause(false);
     assert_eq!(together.frame(), Stepped::Moved, "it goes on where it was");
     together.fly(2.0);
@@ -52,8 +50,7 @@ fn a_pause_of_any_length_changes_nothing() {
 #[test]
 fn a_simulator_that_stutters_does_not_cost_the_autopilot() {
     let mut together = Together::with_the_autopilot();
-    let began = Instant::now();
-    together.keep_silent_until(|_| began.elapsed() >= Duration::from_millis(2_300));
+    together.wait(2.3);
     assert!(together.host.suite().sensed.attitude.is_some());
     together.fly(2.0);
     assert!(together.host.suite().afcs.engaged);
@@ -65,9 +62,8 @@ fn a_simulator_that_stutters_does_not_cost_the_autopilot() {
 #[test]
 fn a_stutter_with_other_answers_in_it_does_not_cost_the_autopilot() {
     let mut together = Together::with_the_autopilot();
-    let began = Instant::now();
-    for answered in [500, 1_000, 1_500, 2_000] {
-        together.keep_silent_until(|_| began.elapsed() >= Duration::from_millis(answered));
+    for _ in 0..4 {
+        together.wait(0.5);
         together.msfs.system_event("Sim", 1);
     }
     assert!(together.host.suite().sensed.attitude.is_some());
@@ -80,16 +76,11 @@ fn a_stutter_with_other_answers_in_it_does_not_cost_the_autopilot() {
 #[test]
 fn the_servos_keep_the_controls_through_a_late_frame() {
     let mut together = Together::with_the_autopilot();
-    let (began, now) = (Instant::now(), together.now);
     together.frame();
-    loop {
-        together.now = now + began.elapsed();
+    for _ in 0..6 {
+        together.now += Duration::from_millis(100);
         together.host.step_blocking(together.now).unwrap();
         together.msfs.attend();
-        // A turn that the computer held up for longer says nothing.
-        if began.elapsed() > Duration::from_millis(600) {
-            break;
-        }
         // Controls that were handed back would stay in the middle, as no frame moves them.
         assert_ne!(together.is("AILERON POSITION"), 0.0);
     }
@@ -98,9 +89,9 @@ fn the_servos_keep_the_controls_through_a_late_frame() {
 #[test]
 fn a_simulator_that_hangs_is_told_from_one_that_stutters() {
     let mut together = Together::with_the_autopilot();
-    let began = Instant::now();
+    let now = together.now;
     together.keep_silent_until(|suite| suite.sensed.attitude.is_none());
-    assert!(began.elapsed() > Duration::from_secs(5));
+    assert!(together.now - now > Duration::from_secs(5));
     assert!(!together.host.suite().afcs.engaged);
 }
 

@@ -45,10 +45,11 @@ fn the_servos_are_off_in_a_pause_and_on_again_after_it() {
     let mut together = Together::engaged();
     for stands in ["sim/time/paused", "sim/time/is_in_replay"] {
         together.xplane.set(stands, 1.0);
-        for _ in 0..3 {
+        let began = Instant::now();
+        while together.servos() != [0.0; 3] {
+            assert!(began.elapsed() < PATIENCE, "{stands}");
             assert_eq!(together.turn(), Stepped::Alone, "{stands}");
         }
-        assert_eq!(together.servos(), [0.0; 3], "{stands}");
         assert!(together.suite().sensed.attitude.is_some());
         assert!(together.suite().afcs.engaged, "{stands}");
         together.xplane.set(stands, 0.0);

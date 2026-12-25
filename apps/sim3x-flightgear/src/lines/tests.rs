@@ -26,7 +26,7 @@ fn nobody_there_is_no_reason_to_stop() {
     for _ in 0..3 {
         lines.send_controls(&LET_GO);
         assert!(matches!(
-            lines.next_blocking(false).unwrap(),
+            lines.next_blocking(Instant::now(), false).unwrap(),
             Heard::Nothing
         ));
     }

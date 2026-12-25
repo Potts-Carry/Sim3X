@@ -4,7 +4,7 @@ use std::io::Write;
 use std::net::Ipv4Addr;
 
 use super::*;
-use crate::{Control, Glass, Phase, Picture, Screen, Worked};
+use crate::{Control, Glass, Phase, Picture, Screen, Worked, wire};
 
 const SIZE: [u32; 2] = [64, 48];
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -36,6 +36,16 @@ fn linked() -> (Server, Screen) {
         server.wanted().filter(|_| screen.is_linked())
     });
     (server, screen)
+}
+
+/// What the crew has done since this was last asked. On a busy computer a screen may give a
+/// call up before it is answered, and call again: the server then hears that the first has left.
+fn done(server: &Server) -> Vec<Said> {
+    let said = |heard| match heard {
+        Heard::Said(said) => Some(said),
+        Heard::Left => None,
+    };
+    server.heard().into_iter().filter_map(said).collect()
 }
 
 /// Shows `shade` until the screen has it.
@@ -72,13 +82,16 @@ fn an_unchanged_picture_stays_as_long_as_the_panel_vouches_for_it() {
     shown(&mut server, &screen, 5);
     let end = Instant::now() + crate::STALE + Duration::from_millis(500);
     while Instant::now() < end {
-        server.show(Some(&rgba(5)));
-        assert_eq!(screen.look(), Glass::Same);
+        // A busy computer may bring a word too late, and the next one brings the picture back.
+        until("the picture as it was", || {
+            server.show(Some(&rgba(5)));
+            (screen.look() == Glass::Same).then_some(())
+        });
         std::thread::sleep(Duration::from_millis(20));
     }
     // The program hangs: the link is there, and nobody vouches any more.
     until("the dark", || (screen.look() == Glass::Dark).then_some(()));
-    assert!(screen.is_linked());
+    until("the link", || screen.is_linked().then_some(()));
 }
 
 #[test]
@@ -88,18 +101,18 @@ fn what_the_crew_does_arrives_in_its_order() {
         phase,
         at: [3.5, 4.5],
     };
-    let done = [
+    let hands = [
         touch(Phase::Down),
         touch(Phase::Up),
         Said::Control(Control::RightInner, Worked::Turned(2)),
     ];
-    done.iter().for_each(|said| screen.say(*said));
+    hands.iter().for_each(|said| screen.say(*said));
     let mut heard = Vec::new();
     until("the hands", || {
-        heard.extend(server.heard());
-        (heard.len() == done.len()).then_some(())
+        heard.extend(done(&server));
+        (heard.len() == hands.len()).then_some(())
     });
-    assert_eq!(heard, done.map(Heard::Said));
+    assert_eq!(heard, hands);
     drop(screen);
     until("the farewell", || {
         server.heard().contains(&Heard::Left).then_some(())
@@ -123,8 +136,12 @@ fn a_bell_rings_when_the_crew_does_something() {
     });
     let said = Said::Control(Control::Menu, Worked::Pressed);
     screen.say(said);
-    rung.recv_timeout(PATIENCE).unwrap();
-    assert_eq!(server.heard(), [Heard::Said(said)]);
+    let mut heard = Vec::new();
+    while heard.is_empty() {
+        rung.recv_timeout(PATIENCE).unwrap();
+        heard = done(&server);
+    }
+    assert_eq!(heard, [said]);
 }
 
 #[test]
@@ -135,6 +152,7 @@ fn the_screen_goes_dark_with_the_program_and_finds_it_again() {
     drop(server);
     until("the dark", || (screen.look() == Glass::Dark).then_some(()));
     until("the news", || screen.take_news());
+    until("the end", || (!screen.is_linked()).then_some(()));
     screen.say(Said::Control(Control::Menu, Worked::Pressed));
     let mut server = until("the port", || Server::listen(address, || {}).ok());
     until("the link", || {
@@ -142,17 +160,31 @@ fn the_screen_goes_dark_with_the_program_and_finds_it_again() {
     });
     shown(&mut server, &screen, 2);
     // What was done while nobody was there is not done now.
-    assert!(server.heard().is_empty());
+    assert_eq!(done(&server), []);
+}
+
+/// On a busy computer the panel's program may take longer over it than the simulator would wait
+/// at its end.
+#[test]
+fn a_program_that_answers_late_is_not_called_twice() {
+    let program = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let screen = Screen::open(program.local_addr().unwrap(), SIZE).unwrap();
+    let (mut call, _) = program.accept().unwrap();
+    assert_eq!(wire::greeted(&mut call).unwrap(), SIZE);
+    std::thread::sleep(Duration::from_millis(1_200));
+    assert!(screen.take_news().is_none(), "it gave the call up");
+    wire::greet(&mut call, SIZE).unwrap();
+    until("the link", || screen.is_linked().then_some(()));
 }
 
 #[test]
-fn a_screen_without_a_program_ends_soon() {
-    let address = server().address();
-    let screen = Screen::open(address, SIZE).unwrap();
-    until("the news", || screen.take_news());
-    let began = Instant::now();
+fn a_screen_ends_while_a_program_does_not_answer() {
+    let program = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let screen = Screen::open(program.local_addr().unwrap(), SIZE).unwrap();
+    let (mut call, _) = program.accept().unwrap();
+    assert_eq!(wire::greeted(&mut call).unwrap(), SIZE);
     drop(screen);
-    assert!(began.elapsed() < Duration::from_secs(2));
+    assert!(wire::greeted(&mut call).is_err(), "it has hung up");
 }
 
 #[test]

@@ -5,6 +5,7 @@ mod tests;
 
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::time::Instant;
 
 use sim3x_avionics::Suite;
 use sim3x_beside::{Heard, PATIENCE, Simulator};
@@ -134,7 +135,7 @@ impl Simulator for Lines {
     type Settings = String;
     type Error = HostError;
 
-    fn next_blocking(&mut self, deaf: bool) -> Result<Heard<Record>, HostError> {
+    fn next_blocking(&mut self, _: Instant, deaf: bool) -> Result<Heard<Record>, HostError> {
         let record = self.record_blocking(deaf)?;
         Ok(record.map_or(Heard::Nothing, Heard::Record))
     }

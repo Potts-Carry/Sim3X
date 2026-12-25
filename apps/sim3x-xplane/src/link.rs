@@ -91,11 +91,11 @@ impl Link {
 
     /// Sends some of what is still to be asked, and asks for everything again if X-Plane has
     /// been silent for long.
-    fn ask(&mut self, deaf: bool) {
-        let since = self.asked.map(|asked| asked.elapsed());
+    fn ask(&mut self, now: Instant, deaf: bool) {
+        let since = self.asked.map(|asked| now.saturating_duration_since(asked));
         if deaf && self.asking.is_empty() && since.is_none_or(|since| since >= ASK_AGAIN) {
             self.asking = requests().into();
-            self.asked = Some(Instant::now());
+            self.asked = Some(now);
         }
         let some = self.asking.len().min(AT_A_TIME);
         let some: Vec<Vec<u8>> = self.asking.drain(..some).collect();
@@ -118,10 +118,10 @@ impl Link {
 
     /// The newest record, waiting [`PATIENCE`] for one. Those that a busy computer left
     /// waiting are passed over, so that the servos do not work on what is past.
-    fn record_blocking(&mut self) -> Result<Option<Record>, HostError> {
-        let mut newest = self.next(false)?;
+    fn record_blocking(&mut self, now: Instant) -> Result<Option<Record>, HostError> {
+        let mut newest = self.next(now, false)?;
         while newest.is_some() {
-            match self.next(true)? {
+            match self.next(now, true)? {
                 None => break,
                 newer => newest = newer,
             }
@@ -130,7 +130,7 @@ impl Link {
     }
 
     /// The next record, or none if none comes, or something else does.
-    fn next(&mut self, at_once: bool) -> Result<Option<Record>, HostError> {
+    fn next(&mut self, now: Instant, at_once: bool) -> Result<Option<Record>, HostError> {
         let set = self.socket.set_nonblocking(at_once);
         set.map_err(HostError::Receive)?;
         let (length, from) = match self.socket.recv_from(&mut self.buffer) {
@@ -147,7 +147,7 @@ impl Link {
         match Record::read(datagram, today_s()) {
             Ok(record) => Ok(Some(record)),
             Err(RecordError::Incomplete { missing }) => {
-                self.ask_for(&missing);
+                self.ask_for(now, &missing);
                 Ok(None)
             }
             Err(error) => {
@@ -158,15 +158,16 @@ impl Link {
     }
 
     /// Asks again for what never came, once those that are on their way have had their time.
-    fn ask_for(&mut self, missing: &[usize]) {
-        let waited = self.asked.is_some_and(|asked| asked.elapsed() >= ASK_AGAIN);
+    fn ask_for(&mut self, now: Instant, missing: &[usize]) {
+        let since = self.asked.map(|asked| now.saturating_duration_since(asked));
+        let waited = since.is_some_and(|since| since >= ASK_AGAIN);
         if self.asking.is_empty() && waited {
             let numbered = requests().into_iter().enumerate();
             self.asking = numbered
                 .filter(|(index, _)| missing.contains(index))
                 .map(|(_, request)| request)
                 .collect();
-            self.asked = Some(Instant::now());
+            self.asked = Some(now);
         }
     }
 
@@ -192,10 +193,10 @@ impl Simulator for Link {
     type Settings = Settings;
     type Error = HostError;
 
-    fn next_blocking(&mut self, deaf: bool) -> Result<Heard<Record>, HostError> {
-        self.ask(deaf);
-        let Some(record) = self.record_blocking()? else {
-            let silence = self.heard.map(|heard| heard.elapsed());
+    fn next_blocking(&mut self, now: Instant, deaf: bool) -> Result<Heard<Record>, HostError> {
+        self.ask(now, deaf);
+        let Some(record) = self.record_blocking(now)? else {
+            let silence = self.heard.map(|heard| now.saturating_duration_since(heard));
             let stands = silence.is_some_and(|silence| silence > LATE && silence < STANDS_STILL);
             return Ok(if stands {
                 Heard::Paused
@@ -203,7 +204,7 @@ impl Simulator for Link {
                 Heard::Nothing
             });
         };
-        self.heard = Some(Instant::now());
+        self.heard = Some(now);
         self.see_off(&record);
         let clock_s = record.clock_s();
         let stands = self.clock_s == clock_s;
@@ -247,7 +248,7 @@ impl Drop for Link {
         }
         let until = Instant::now() + FAREWELL;
         while self.hold == Hold::Leaving && Instant::now() < until {
-            match self.record_blocking() {
+            match self.record_blocking(Instant::now()) {
                 Ok(Some(record)) => self.see_off(&record),
                 Ok(None) => {}
                 Err(_) => break,

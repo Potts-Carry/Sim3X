@@ -3,6 +3,7 @@
 mod broken_off;
 mod flown;
 
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use sim_glass_link::Station;
@@ -78,6 +79,12 @@ impl Together {
         together
     }
 
+    /// The device calls the host again, as a tablet does whose link has ended.
+    fn call_again(&mut self) {
+        let address = self.host().panel_address();
+        self.station = calling(address);
+    }
+
     /// Starts the host again.
     fn start_host(&mut self) {
         let (host, station) = opened(&self.arguments);
@@ -109,6 +116,12 @@ impl Together {
         self.xplane.take();
     }
 
+    /// Lets a tenth of a second go by in which X-Plane draws no frame.
+    fn stand_still(&mut self) {
+        self.now += Duration::from_millis(100);
+        self.turn_alone();
+    }
+
     /// Turns until the avionics hear X-Plane.
     fn listen(&mut self) {
         let began = Instant::now();
@@ -136,36 +149,67 @@ impl Together {
         }
     }
 
-    /// Flies for at most `seconds` until the avionics are `as_wanted`. Keys may come late on a
-    /// busy computer, and so every second waits for them a little.
+    /// Flies for at most `seconds` until the avionics are `as_wanted`.
     fn until(&mut self, seconds: u32, as_wanted: impl Fn(&Suite) -> bool) {
         for _ in 0..seconds {
             self.fly(1.0);
             if as_wanted(self.suite()) {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(20));
         }
         panic!("that never was: {:#?}", self.suite().afcs)
     }
 
-    fn press(&self, command: Command) {
-        self.station.send(&CrewAction::Command(command)).unwrap();
+    /// The crew does `actions` at the device, and the host has them when this returns. The
+    /// flight stands still meanwhile, or it would depend on the computer how far it went. Behind
+    /// them comes one that shows when it is there: the passengers' intercom is of no interest
+    /// here.
+    fn act(&mut self, actions: &[CrewAction]) {
+        let volume = |suite: &Suite| suite.radios.audio.intercom_volume[2];
+        let other = if volume(self.suite()) == 0.25 {
+            0.75
+        } else {
+            0.25
+        };
+        let last = CrewAction::Command(Command::Radio(RadioCommand::Intercom(2, other)));
+        let began = Instant::now();
+        let (mut said, mut is_new) = (false, false);
+        while volume(self.suite()) != other {
+            assert!(began.elapsed() < PATIENCE, "the host never heard the crew");
+            if self.station.ended().is_some() {
+                // The crew does it again, unless the avionics now shown have it already.
+                self.call_again();
+                said = false;
+                is_new = true;
+            }
+            if is_new {
+                is_new = self
+                    .station
+                    .latest_blocking(Duration::from_millis(40))
+                    .is_none();
+            } else if !said {
+                let mut all = actions.iter().chain([&last]);
+                said = all.all(|action| self.station.send(action).is_ok());
+            }
+            let now = self.now;
+            self.host().step_blocking(now).unwrap();
+        }
     }
 
-    /// Holds the disconnect button on the yoke, until the frame after the autopilot is off.
-    /// X-Plane tells of the servos one frame longer.
+    fn press(&mut self, command: Command) {
+        self.act(&[CrewAction::Command(command)]);
+    }
+
+    /// Holds the disconnect button on the yoke, and flies the frame in which that takes the
+    /// autopilot off. X-Plane tells of the servos one frame longer.
     fn disconnect(&mut self) {
         let held = Yoke {
             disconnect: true,
             trim: 0,
         };
-        self.station.send(&CrewAction::Hold(held)).unwrap();
-        let began = Instant::now();
-        while self.suite().afcs.engaged {
-            assert!(began.elapsed() < PATIENCE, "the button never worked");
-            self.fly(FRAME_S);
-        }
+        self.act(&[CrewAction::Hold(held)]);
+        self.fly(FRAME_S);
+        assert!(!self.suite().afcs.engaged, "the button did not work");
     }
 
     /// X-Plane's servos: whether they are let, and what they hold.
@@ -176,6 +220,18 @@ impl Together {
 
 fn opened(arguments: &Arguments) -> (Host, Station<Received, CrewAction>) {
     let host = Host::open_blocking(arguments).unwrap();
-    let station = Station::connect_blocking(host.panel_address(), PROTOCOL, PATIENCE).unwrap();
+    let station = calling(host.panel_address());
     (host, station)
+}
+
+/// A device that calls the host at `address` until it answers, as a real one does: on a busy
+/// computer the first call may be given up before that.
+fn calling(address: SocketAddr) -> Station<Received, CrewAction> {
+    let began = Instant::now();
+    loop {
+        match Station::connect_blocking(address, PROTOCOL, PATIENCE) {
+            Err(_) if began.elapsed() < PATIENCE => {}
+            answered => return answered.unwrap(),
+        }
+    }
 }

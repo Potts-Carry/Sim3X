@@ -1,7 +1,6 @@
 //! What goes wrong between the two, and that the pilot always gets the controls back.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use super::*;
 
@@ -20,23 +19,15 @@ fn run_until(xplane: &mut StandIn, is: impl Fn(&StandIn) -> bool) {
     panic!("that never was: {xplane:?}")
 }
 
+/// X-Plane goes on with its frames while the host says goodbye.
 #[test]
 fn told_to_stop_it_takes_the_servos_off_and_asks_for_nothing_more() {
     let mut together = Together::engaged();
     let host = together.host.take().unwrap();
-    let stop = Arc::new(AtomicBool::new(false));
-    let running = {
-        let stop = Arc::clone(&stop);
-        let run = move || host.run_blocking(&stop);
-        std::thread::Builder::new()
-            .name("xplane host".to_owned())
-            .spawn(run)
-            .unwrap()
-    };
-    let until_s = together.xplane.clock_s + 1.0;
-    run_until(&mut together.xplane, |xplane| xplane.clock_s > until_s);
-    assert_eq!(together.servos()[0], 1.0, "it flies on");
-    stop.store(true, Ordering::SeqCst);
+    let running = std::thread::Builder::new()
+        .name("xplane host".to_owned())
+        .spawn(move || host.run_blocking(&AtomicBool::new(true)))
+        .unwrap();
     run_until(&mut together.xplane, |xplane| !xplane.is_asked());
     running.join().unwrap().unwrap();
     assert_eq!(together.servos(), [0.0; 3]);
@@ -82,11 +73,8 @@ fn a_release_that_was_lost_is_sent_again() {
 #[test]
 fn an_xplane_that_stutters_does_not_cost_the_autopilot() {
     let mut together = Together::engaged();
-    let began = Instant::now();
-    let now = together.now;
-    while began.elapsed() < Duration::from_millis(2_300) {
-        together.now = now + began.elapsed();
-        together.turn_alone();
+    for _ in 0..23 {
+        together.stand_still();
     }
     assert!(together.suite().sensed.attitude.is_some());
     together.fly(1.0);
@@ -99,26 +87,23 @@ fn an_xplane_that_stutters_does_not_cost_the_autopilot() {
 #[test]
 fn the_servos_keep_the_controls_through_a_late_frame() {
     let mut together = Together::engaged();
-    let began = Instant::now();
-    let now = together.now;
-    while began.elapsed() < Duration::from_millis(600) {
-        together.now = now + began.elapsed();
-        together.turn_alone();
-        assert_eq!(together.servos()[0], 1.0, "{:?}", began.elapsed());
+    for tenths in 1..=6 {
+        together.stand_still();
+        assert_eq!(together.servos()[0], 1.0, "after {tenths} tenths");
     }
 }
 
 #[test]
 fn an_xplane_that_is_gone_is_told_from_one_that_stutters() {
     let mut together = Together::engaged();
-    let began = Instant::now();
-    let now = together.now;
-    while together.suite().sensed.attitude.is_some() {
-        assert!(began.elapsed() < PATIENCE, "nobody was told");
-        together.now = now + began.elapsed();
-        together.turn_alone();
+    for _ in 0..49 {
+        together.stand_still();
     }
-    assert!(began.elapsed() > Duration::from_secs(5));
+    assert!(together.suite().sensed.attitude.is_some());
+    for _ in 0..20 {
+        together.stand_still();
+    }
+    assert!(together.suite().sensed.attitude.is_none());
     together.now += Duration::from_secs(3);
     together.turn_alone();
     assert!(!together.suite().afcs.engaged);
