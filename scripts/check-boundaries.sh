@@ -27,6 +27,7 @@ check() {
 
 scenes='indicate-.*'
 check sim3x-avionics none
+check sim3x-lines none
 check sim3x-sound sim3x-avionics
 check sim-glass "$scenes"
 check sim3x "sim3x-avionics|sim-glass|$scenes"

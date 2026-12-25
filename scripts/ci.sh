@@ -19,7 +19,7 @@ gate cargo check --locked -p sim3x-xplane-plugin --features plugin --target x86_
 # The textures that are shared with it are for Windows too, and empty elsewhere.
 gate cargo check --locked -p sim-glass-shared --target x86_64-pc-windows-msvc
 gate cargo test --locked --workspace --all-targets
-# The avionics and their sound must stay fit for a computer without an operating system.
-gate cargo check --locked -p sim3x-avionics -p sim3x-sound --target thumbv7em-none-eabihf
+# The avionics, their lines to other units and their sound must stay fit for a computer without an operating system.
+gate cargo check --locked -p sim3x-avionics -p sim3x-lines -p sim3x-sound --target thumbv7em-none-eabihf
 RUSTDOCFLAGS="-D missing_docs -D rustdoc::broken_intra_doc_links" gate cargo doc --locked --workspace --no-deps
 gate cargo build --locked --release --workspace

@@ -1,0 +1,10 @@
+[package]
+name = "sim3x-lines"
+description = "What the units beside the display and the display say to each other: their names, their supply, what stands on each line and what one asks of another, as plain values"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
