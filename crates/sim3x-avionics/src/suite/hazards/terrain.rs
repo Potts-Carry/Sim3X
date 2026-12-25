@@ -109,13 +109,15 @@ impl Way<'_> {
         along_nm / self.fix.ground_speed_kt * 3_600.0
     }
 
-    /// Where the aircraft will be, and how high. A climb is not counted on to clear the
-    /// ground; a descent is. One to a runway leads there: that it is flown a little steeper at
-    /// this moment is not taken for the way ahead.
+    /// Where the aircraft will be, and how high. It is taken to climb or to sink on as it does
+    /// now up to the time of a warning, and to fly level from there. That a climb is trusted as
+    /// long as a sink is our own: TSO-C151b, appendix 1, 3.1.2 goes by the vertical path as it
+    /// is projected and names no time. A descent to a runway leads there: that it is flown a
+    /// little steeper at this moment is not taken for the way ahead.
     fn place(&self, ahead_s: f64) -> (LatLon, f64) {
         let nm = self.fix.ground_speed_kt * ahead_s / 3_600.0;
-        let sinks_s = ahead_s.min(self.seconds * WARNING_PART);
-        let height = self.fix.altitude_ft + self.fix.vertical_fpm.min(0.0) / 60.0 * sinks_s;
+        let goes_on_s = ahead_s.min(self.seconds * WARNING_PART);
+        let height = self.fix.altitude_ft + self.fix.vertical_fpm / 60.0 * goes_on_s;
         let height = self
             .descent
             .map_or(height, |descent| descent.height_ft(nm).max(height));

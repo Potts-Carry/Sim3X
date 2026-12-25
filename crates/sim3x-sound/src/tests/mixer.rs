@@ -6,7 +6,7 @@ use std::vec::Vec;
 use sim3x_avionics::suite::alerts::{Away, Sound, WhereTo};
 
 use super::left;
-use crate::{Bank, Held, Levels, Mixer, Order};
+use crate::{Bank, Held, LetGo, Levels, Mixer, Order};
 
 /// Low, so that a test makes its voices quickly.
 const RATE_HZ: u32 = 8_000;
@@ -131,18 +131,6 @@ fn a_terrain_warning_does_not_cut_another_one() {
 }
 
 #[test]
-fn a_silenced_sound_is_neither_finished_nor_begun() {
-    let mut mixer = mixer();
-    mixer.obey(Order::Play(Sound::Disconnect));
-    heard(&mut mixer, 0.1);
-    mixer.obey(Order::Play(Sound::Disconnect));
-    mixer.obey(Order::Play(Sound::Altitude));
-    mixer.obey(Order::Silence(Sound::Disconnect));
-    heard(&mut mixer, 0.05);
-    assert_eq!(heard(&mut mixer, 4.0), [Sound::Altitude]);
-}
-
-#[test]
 fn it_says_when_no_more_sounds_can_wait() {
     let mut mixer = mixer();
     let mut taken = 0;
@@ -164,7 +152,7 @@ fn held_tones_sink_under_a_voice_and_come_back() {
         for index in 0..(seconds * f64::from(RATE_HZ)) as usize {
             if index % 100 == 0 {
                 mixer.obey(Order::Hold(Held {
-                    disconnect: true,
+                    disconnect: Some(LetGo::ByItself),
                     ..Held::default()
                 }));
             }

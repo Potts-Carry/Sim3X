@@ -36,9 +36,10 @@ const TERRAIN_EVERY_S: f64 = 1.0;
 const KEPT_S: f64 = 15.0;
 /// Seconds between two looks at the airspaces ahead.
 const AIRSPACE_EVERY_S: f64 = 5.0;
-/// Seconds before a voice repeats itself: the period of a caution of the ground ahead in
-/// TSO-C151b, appendix 1, table 4-2. There the warnings go on without a pause; that they wait
-/// as long here is our own.
+/// Seconds before the voice of a caution repeats itself. A warning is said again and again
+/// without a pause. Both are those of the ground ahead in TSO-C151b, appendix 1, table 4-2,
+/// which is written for larger equipment; the table for equipment as this names no periods, so
+/// that they are taken over is our own choice.
 const REPEAT_S: f64 = 7.0;
 /// Height the descent is called at, feet.
 const CALL_FT: f64 = 500.0;
@@ -141,8 +142,9 @@ pub struct Hazards {
     since_terrain_s: f64,
     since_airspace_s: f64,
     since_voice_s: f64,
-    /// The alerts since the last look without one, one of each urgency, with how long ago it was
-    /// last found, seconds. After [`REPEAT_S`] it is forgotten.
+    /// The alerts of the last [`REPEAT_S`], one of each urgency, with how long ago it was last
+    /// found, seconds. Looks without an alert between them do not make it news: at the edge of
+    /// its line one comes and goes with every gust.
     told: Vec<(HazardAlert, f64)>,
     /// The alert of the last look that did not end at a runway, and how long ago that was,
     /// seconds.
@@ -253,8 +255,7 @@ impl Hazards {
         for (_, age_s) in &mut self.told {
             *age_s += since_s;
         }
-        self.told
-            .retain(|(_, age_s)| found.is_some() && *age_s < REPEAT_S);
+        self.told.retain(|(_, age_s)| *age_s < REPEAT_S);
         // A graver one is news also where the order of the alerts has it behind the last: that
         // the crew has silenced the warning of a sink is not to hide the ground it led to. It is
         // held against all that was told of late, not the last alone: of two that gusts bring by
@@ -270,28 +271,37 @@ impl Hazards {
             self.told.push((found, 0.0));
         }
         self.terrain_silenced &= found.is_some() && !is_news;
+        let is_due = self.pull_up().is_none() && self.since_voice_s >= REPEAT_S;
         if let Some(alert) = found
-            && (is_news || self.since_voice_s >= REPEAT_S)
+            && (is_news || is_due)
             && !self.terrain_silenced
         {
             self.since_voice_s = 0.0;
             alerts.play(alert.sound());
-            self.forget_above(alert.level);
         }
+        if self.pull_up().is_some() {
+            // It goes on being said: a caution after it waits from its last word.
+            self.since_voice_s = 0.0;
+        }
+    }
+
+    /// The voice of the warning that stands and that the crew has not silenced. It is to be said
+    /// again and again for as long as this gives it.
+    #[must_use]
+    pub fn pull_up(&self) -> Option<Sound> {
+        let warning = |alert: &HazardAlert| alert.level == AlertLevel::Warning;
+        let standing = self.terrain.filter(warning);
+        let standing = standing.filter(|_| !self.terrain_silenced);
+        standing.map(|alert| alert.sound())
     }
 
     /// The crew has seen the terrain alert.
     pub(super) fn silence_terrain(&mut self) {
         self.terrain_silenced = self.terrain.is_some();
         if let Some(seen) = self.terrain {
-            self.forget_above(seen.level);
+            // It is the caution that the crew has silenced, not the warning from before it.
+            self.told.retain(|(told, _)| told.level <= seen.level);
         }
-    }
-
-    /// The crew was last told of an alert of `level`, or has silenced it: a warning from before a
-    /// caution is news when it comes back.
-    fn forget_above(&mut self, level: AlertLevel) {
-        self.told.retain(|(told, _)| told.level <= level);
     }
 
     /// The call at five hundred feet above the airport the aircraft is flying to.

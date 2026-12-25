@@ -183,7 +183,8 @@ const PAIRS: [Pair; 3] = [
 ];
 
 /// Holds the aircraft where it is, with a sink and a height above the land, until the next look.
-/// Gives what that finds and the voices it brings.
+/// Gives what that finds and the voices it brings: a warning that is to be said again and again,
+/// or else what was given to be said once.
 fn look(flier: &mut Flier, [fpm, up_ft]: [f64; 2]) -> (Option<Told>, Vec<Sound>) {
     let (at, kt, before) = (flier.at, flier.tas_kt, all_heard(flier).len());
     let mut looked = false;
@@ -194,7 +195,9 @@ fn look(flier: &mut Flier, [fpm, up_ft]: [f64; 2]) -> (Option<Told>, Vec<Sound>)
         looked = flier.suite.hazards.since_terrain_s == 0.0;
     }
     let told = alert(flier).map(|alert| (alert.kind, alert.level, alert.pressing));
-    (told, all_heard(flier).split_off(before))
+    let once = all_heard(flier).split_off(before);
+    let warning = flier.suite.hazards.pull_up();
+    (told, warning.map_or(once, |sound| [sound].to_vec()))
 }
 
 impl Pair {
@@ -207,7 +210,7 @@ impl Pair {
 }
 
 /// Each is told as it first comes, if it is worse than the one before. After that neither is news
-/// against the other.
+/// against the other. Of two warnings one or the other is always being said.
 #[test]
 fn two_alerts_that_take_turns_are_not_told_at_every_look() {
     for pair in &PAIRS {
@@ -215,6 +218,10 @@ fn two_alerts_that_take_turns_are_not_told_at_every_look() {
             let mut flier = (pair.flier)();
             let voices = (0..10).map(|n| pair.bring(&mut flier, (first + n) % 2));
             let voices: Vec<usize> = voices.collect();
+            if pair.told.iter().all(|told| told.1 == AlertLevel::Warning) {
+                assert_eq!(voices, [1; 10], "{:?}", pair.told);
+                continue;
+            }
             let second = pair.worse[1 - first];
             assert_eq!(voices[..2], [1, usize::from(second)], "{:?}", pair.told);
             // Seven seconds after the last voice comes the next.
@@ -333,12 +340,13 @@ fn a_warning_that_comes_back_after_its_caution_was_silenced_is_told() {
     assert!(!flier.suite.hazards.terrain_silenced);
 }
 
-/// The last word was the caution's, a second before.
+/// It is said for as long as it stands, and at once when it comes back; its caution waits for
+/// seven seconds from the last of it.
 #[test]
-fn a_warning_that_comes_back_after_its_caution_was_repeated_is_told_at_once() {
+fn a_warning_is_said_at_every_look_and_a_caution_after_it_in_its_time() {
     let mut flier = far_from_any_airport();
-    let given = voices(&mut flier, &[1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1]);
-    assert_eq!(given, [1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0]);
+    let given = voices(&mut flier, &[1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]);
+    assert_eq!(given, [1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1]);
 }
 
 /// Seven seconds after the last voice, not at the look after them.
@@ -349,17 +357,94 @@ fn a_steady_alert_is_repeated_every_seven_seconds() {
     assert_eq!(given, [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1]);
 }
 
-/// Each time the crew is reminded of the caution, the warning after it is told once more; what
-/// the crew has silenced as it was warned stays silent.
+/// The caution between has nothing to add; what the crew has silenced as it was warned stays
+/// silent.
 #[test]
-fn a_caution_and_its_warning_that_take_turns_are_told_twice_in_eight_seconds() {
+fn of_a_caution_and_its_warning_that_take_turns_the_warning_is_said_each_time() {
     let mut flier = far_from_any_airport();
-    let given = voices(&mut flier, &[1, 0].repeat(10));
-    let wanted = [1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0];
-    assert_eq!(given, wanted);
+    let turns = [1, 0].repeat(10);
+    assert_eq!(voices(&mut flier, &turns), turns);
 
-    assert_eq!(voices(&mut flier, &[1]), [0]);
+    assert_eq!(voices(&mut flier, &[1]), [1]);
     flier.send(Command::Alert(AlertCommand::SilenceTerrain));
     assert_eq!(voices(&mut flier, &[0, 1].repeat(10)), [0; 20]);
     assert!(flier.suite.hazards.terrain_silenced);
+}
+
+/// The alert of the land where the looks are `true`, and none high above it where they are not.
+/// Gives how many voices each brings.
+fn coming_and_going(flier: &mut Flier, given_at: [f64; 2], looks: &[bool]) -> Vec<usize> {
+    let high_above = [0.0, 2_500.0];
+    let mut given = |is_near: &bool| {
+        let (told, voices) = look(flier, if *is_near { given_at } else { high_above });
+        assert_eq!(told.is_some(), *is_near);
+        voices.len()
+    };
+    looks.iter().map(&mut given).collect()
+}
+
+/// It is told again as if it had stood: never less than seven seconds after the last voice.
+#[test]
+fn a_caution_that_comes_and_goes_is_not_told_at_every_return() {
+    let [caution, _] = CAUTION_AND_WARNING;
+    let mut flier = far_from_any_airport();
+    let given = coming_and_going(&mut flier, caution, &[true, false].repeat(9));
+    let wanted = [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0];
+    assert_eq!(given, wanted);
+
+    let mut flier = far_from_any_airport();
+    let back = [true, false, true, true, true, true, true, true];
+    let given = coming_and_going(&mut flier, caution, &back);
+    assert_eq!(given, [1, 0, 0, 0, 0, 0, 0, 1]);
+}
+
+#[test]
+fn a_caution_that_comes_back_after_a_while_is_told_at_once() {
+    let [caution, _] = CAUTION_AND_WARNING;
+    let mut flier = far_from_any_airport();
+    let mut looks = [false; 10];
+    (looks[0], looks[9]) = (true, true);
+    let given = coming_and_going(&mut flier, caution, &looks);
+    assert_eq!(given, [1, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+}
+
+/// The crew's silence ends with the alert it was for. A caution then still waits for its time, a
+/// warning never does.
+#[test]
+fn a_warning_that_comes_back_never_waits() {
+    let [caution, warning] = CAUTION_AND_WARNING;
+    // The silenced look is already one second after the last audible caution.
+    let back = [false, true, true, true, true, true, true];
+    for (given_at, wanted) in [
+        (caution, [0, 0, 0, 0, 0, 1, 0]),
+        (warning, [0, 1, 1, 1, 1, 1, 1]),
+    ] {
+        let mut flier = far_from_any_airport();
+        assert_eq!(coming_and_going(&mut flier, given_at, &[true]), [1]);
+        flier.send(Command::Alert(AlertCommand::SilenceTerrain));
+        assert_eq!(coming_and_going(&mut flier, given_at, &[true]), [0]);
+        let given = coming_and_going(&mut flier, given_at, &back);
+        assert_eq!(given, wanted, "{given_at:?}");
+    }
+
+    let mut flier = far_from_any_airport();
+    let turns = [true, false].repeat(9);
+    assert_eq!(
+        coming_and_going(&mut flier, warning, &turns),
+        [1, 0].repeat(9)
+    );
+}
+
+/// Only the voice may wait: the plate stands from the look that finds the alert.
+#[test]
+fn the_plate_stands_while_the_voice_waits() {
+    let mut flier = far_from_any_airport();
+    let caution = CAUTION_AND_WARNING[0];
+    let given = coming_and_going(&mut flier, caution, &[true, false]);
+    assert_eq!(given, [1, 0]);
+    let (told, voices) = look(&mut flier, caution);
+    assert!(voices.is_empty());
+    let expected = (HazardKind::Terrain, AlertLevel::Caution, false);
+    assert_eq!(told, Some(expected));
+    assert!(!flier.suite.hazards.terrain_silenced);
 }

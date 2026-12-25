@@ -3,6 +3,7 @@ use super::{all_heard, heard};
 use crate::command::{AlertCommand, Command, Setting};
 use crate::demo::{FIELD, FIELD_FT, Flier};
 use crate::navdata::{NavDb, NavPoint, Obstacle, PointKind, UserSymbol};
+use crate::sensed::Sensed;
 use crate::suite::alerts::{AlertLevel, Sound};
 use crate::suite::fms::{PlanCommand, PlanEdit, UserCommand};
 use crate::suite::settings::{CautionElevation, HazardSetup, LookAhead, Sensitivity, TerrainSetup};
@@ -81,6 +82,34 @@ fn the_caution_elevation_is_how_far_below_is_cautioned_of() {
                 assert_eq!(found, wanted, "{below_ft} under with {caution:?}");
             }
         }
+    }
+}
+
+/// The climb is counted for the half minute of a warning, as a sink is, and not for the way
+/// beyond.
+#[test]
+fn a_climb_that_clears_a_tower_is_silent_and_one_too_weak_for_it_is_told() {
+    fn climbs(sensed: &mut Sensed, fpm: f64) {
+        sensed.gps.as_mut().unwrap().vertical_fpm = fpm;
+    }
+    let rates: [fn(&mut Sensed); 3] = [|_| {}, |s| climbs(s, 500.0), |s| climbs(s, 700.0)];
+    let (caution, warning) = (Some(AlertLevel::Caution), Some(AlertLevel::Warning));
+    let cases = [
+        // In 41 seconds; 250 and 350 feet are gained in thirty.
+        ((1.2, 700.0), [caution, caution, None]),
+        // In 55 seconds: 640 feet would be gained in all of them.
+        ((1.6, 600.0), [caution; 3]),
+        // In twenty seconds, and higher than the aircraft: 165 and 230 feet are gained.
+        ((0.6, -100.0), [warning, warning, caution]),
+    ];
+    for ((miles, below_ft), expected) in cases {
+        let levels = rates.map(|rate| {
+            let mut flier = toward_a_tower(miles, below_ft);
+            flier.fault = rate;
+            set_up(&mut flier, TerrainSetup::default());
+            alert(&flier).map(|alert| alert.level)
+        });
+        assert_eq!(levels, expected, "{miles} nm, {below_ft} under");
     }
 }
 

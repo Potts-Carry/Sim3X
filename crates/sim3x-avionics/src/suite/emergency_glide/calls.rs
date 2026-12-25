@@ -90,6 +90,20 @@ impl Calls {
         self.landing_s.is_some()
     }
 
+    /// What there is to be said of the way now, whether it has been said or not.
+    pub(super) fn standing(&self, progress: &Progress) -> [Option<Sound>; 2] {
+        if !progress.to {
+            return [Some(Sound::NoAirports), None];
+        }
+        let where_to = progress.where_to();
+        if self.is_landing() {
+            let coupled = progress.coupled.then_some(Sound::DisconnectAutopilot);
+            return [where_to.map(Sound::Land), coupled];
+        }
+        let near = Some(Sound::ApproachingAirport);
+        [where_to.map(Sound::AirportAt), near]
+    }
+
     /// What is to be said now.
     pub(super) fn step(&mut self, progress: &Progress, dt_s: f64) -> Option<Sound> {
         if !progress.to {

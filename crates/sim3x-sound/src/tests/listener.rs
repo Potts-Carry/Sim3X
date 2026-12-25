@@ -9,7 +9,7 @@ use sim3x_avionics::sensed::Word;
 use sim3x_avionics::suite::afcs::{AfcsKey, Disconnect};
 use sim3x_avionics::suite::alerts::{Alerts, Sound};
 
-use crate::{Held, Levels, Listener, Marker, Message, Order, Stalling, Station};
+use crate::{Held, LetGo, Levels, Listener, Marker, Message, Order, Stalling, Station};
 
 const FRAME_S: f64 = 0.05;
 
@@ -183,20 +183,22 @@ fn an_autopilot_that_drops_out_is_held_until_it_is_acknowledged() {
     assert_eq!(flier.suite.afcs.disconnect, Some(Disconnect::Automatic));
     let first = orders(&mut listener, &flier);
     assert!(!played(&first).contains(&Sound::Disconnect));
-    assert!(held(&first).unwrap().disconnect);
+    assert_eq!(held(&first).unwrap().disconnect, Some(LetGo::ByItself));
     for _ in 0..60 {
         flier.fly(1.0);
         orders(&mut listener, &flier);
     }
     flier.fly(FRAME_S);
-    assert!(held(&orders(&mut listener, &flier)).unwrap().disconnect);
+    let later = held(&orders(&mut listener, &flier)).unwrap();
+    assert_eq!(later.disconnect, Some(LetGo::ByItself));
     flier.send(Command::Afcs(AfcsKey::Disconnect));
     flier.fly(FRAME_S);
-    assert!(!held(&orders(&mut listener, &flier)).unwrap().disconnect);
+    let after = held(&orders(&mut listener, &flier)).unwrap();
+    assert_eq!(after.disconnect, None);
 }
 
 #[test]
-fn an_autopilot_let_go_by_hand_is_told_once_and_silenced_by_the_next_press() {
+fn an_autopilot_let_go_by_hand_is_held_and_silenced_by_the_next_press() {
     // The button on the yoke, the key, or a touch of the letters AP.
     for answer in [
         AfcsKey::Disconnect,
@@ -210,12 +212,12 @@ fn an_autopilot_let_go_by_hand_is_told_once_and_silenced_by_the_next_press() {
         flier.send(Command::Afcs(AfcsKey::Disconnect));
         flier.fly(FRAME_S);
         let first = orders(&mut listener, &flier);
-        assert_eq!(played(&first), [Sound::Disconnect]);
-        assert!(!held(&first).unwrap().disconnect);
+        assert!(played(&first).is_empty());
+        assert_eq!(held(&first).unwrap().disconnect, Some(LetGo::ByHand));
         flier.send(Command::Afcs(answer));
         flier.fly(FRAME_S);
         let next = orders(&mut listener, &flier);
-        let silenced = next.contains(&Order::Silence(Sound::Disconnect));
+        let silenced = held(&next).unwrap().disconnect.is_none();
         assert!(silenced, "{answer:?}");
     }
 }
@@ -454,7 +456,7 @@ fn a_dark_display_is_silent() {
     let dark = orders(&mut listener, &flier);
     assert_eq!(played(&dark), []);
     let tones = held(&dark).unwrap();
-    assert!(!tones.disconnect && tones.stalling.is_none());
+    assert!(tones.disconnect.is_none() && tones.pull_up.is_none() && tones.stalling.is_none());
     assert!(tones.radios[0].voice > 0.0);
     assert!(flier.failures.switch("display-power", false));
     let mut later = Vec::new();
@@ -464,5 +466,5 @@ fn a_dark_display_is_silent() {
     }
     assert!(!played(&later).contains(&Sound::Traffic));
     // The autopilot that let go is told of as soon as there is something to tell it with.
-    assert!(held(&later).unwrap().disconnect);
+    assert_eq!(held(&later).unwrap().disconnect, Some(LetGo::ByItself));
 }
