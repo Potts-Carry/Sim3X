@@ -1,13 +1,14 @@
 //! The sensors and the instruments beside the display.
 
 use crate::sensed::{Navigator, Sensed};
-use crate::suite::Suite;
+use crate::suite::{Suite, receiver};
 
 impl Suite {
     /// Takes what the sensors give now, without what is not valid or not fitted.
     pub(in crate::suite) fn take_sensed(&mut self, sensed: Sensed) {
         self.sensed = sensed;
         self.sensed.discard_invalid();
+        receiver::without_height(&mut self.sensed);
         let probes = self.aircraft.engine.probes;
         probes.keep_fitted(&mut self.sensed.engine);
         if !self.aircraft.navigators.external {

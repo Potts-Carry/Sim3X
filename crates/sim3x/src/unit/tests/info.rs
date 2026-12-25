@@ -306,7 +306,7 @@ fn the_fields_of_the_climb_and_of_the_fuel_are_what_their_names_say() {
     // Two gallons a minute.
     crew.flier.fault = |sensed| {
         sensed.engine.fuel_flow_gph = Some(120.0);
-        sensed.gps.as_mut().unwrap().vertical_fpm = 420.0;
+        sensed.gps.as_mut().unwrap().vertical_fpm = Some(420.0);
         sensed.air.as_mut().unwrap().vs_fpm = -300.0;
     };
     crew.pass(150.0);
@@ -325,6 +325,12 @@ fn the_fields_of_the_climb_and_of_the_fuel_are_what_their_names_say() {
     crew.pass(0.1);
     let endurance = shown(&crew, DataField::Fuel(FuelField::Endurance));
     assert_eq!(endurance, ["1+30", ""]);
+    assert!(crew.flier.failures.switch("gps-three-satellites", true));
+    crew.pass(0.1);
+    for field in [FlightField::VerticalSpeed, FlightField::GpsAltitude] {
+        let [text, _] = shown(&crew, DataField::Flight(field));
+        assert!(!text.contains(|c: char| c.is_ascii_digit()), "{text}");
+    }
 }
 
 /// 190-02472-00, section 11, appendix A: a short name over the value, a longer one in the list.

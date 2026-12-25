@@ -390,10 +390,10 @@ impl Motion {
         };
         GpsFix {
             at: self.at(),
-            altitude_ft: (self.position.height_m - geoid_m) * FEET_PER_METRE,
+            altitude_ft: Some((self.position.height_m - geoid_m) * FEET_PER_METRE),
             ground_speed_kt,
             track_deg: wrap_360(track.to_degrees()),
-            vertical_fpm: -self.velocity.z * FEET_PER_METRE * 60.0,
+            vertical_fpm: Some(-self.velocity.z * FEET_PER_METRE * 60.0),
             accuracy_ft: FIX_ACCURACY_FT,
             augmented: true,
             integrity_lost: false,

@@ -247,6 +247,7 @@ impl SatelliteFailure {
                     satellite.signal = 0.0;
                 }
                 for fix in fixes(sensed) {
+                    (fix.altitude_ft, fix.vertical_fpm) = (None, None);
                     fix.accuracy_ft = fix.accuracy_ft.max(THREE_FT);
                     fix.integrity_lost = true;
                 }

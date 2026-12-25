@@ -141,7 +141,7 @@ impl Laid<'_> {
 pub(crate) fn airspaces<'a>(view: &View<'a>, map: &MapProjection) -> Vec<Laid<'a>> {
     let suite = view.suite;
     let altitude = suite.flight.altitude_ft;
-    let altitude = altitude.or(suite.sensed.gps.map(|fix| fix.altitude_ft));
+    let altitude = altitude.or(suite.sensed.gps.and_then(|fix| fix.altitude_ft));
     let altitude = altitude.filter(|_| Shows::on(view, map).sorts_airspace());
     let mut laid = Vec::new();
     for space in &view.cache.around.airspaces {

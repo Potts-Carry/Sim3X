@@ -7,7 +7,7 @@ use super::super::threat::Protection;
 use super::heard;
 use crate::command::{AlertCommand, Command, Select, Setting};
 use crate::demo::Flier;
-use crate::sensed::{GpsFix, ReceiverState, Sensed, Traffic};
+use crate::sensed::{ReceiverState, Sensed, Traffic};
 use crate::suite::alerts::Sound;
 use crate::suite::settings::{AltitudeMode, HazardSetup, TrafficSetup};
 
@@ -101,7 +101,6 @@ fn a_higher_aircraft_is_warned_earlier_and_a_slow_one_as_early_as_a_fast_one() {
 
 #[test]
 fn the_airspace_protected_goes_by_the_table_to_its_edges() {
-    let fix = Flier::at(270.0, 20.0, 90.0).suite.sensed.gps.unwrap();
     let rows = [
         (-1_000.0, [30.0, 850.0, 0.35]),
         (4_999.0, [30.0, 850.0, 0.35]),
@@ -120,7 +119,7 @@ fn the_airspace_protected_goes_by_the_table_to_its_edges() {
             height_ft,
             within_nm,
         };
-        let found = Protection::around(&GpsFix { altitude_ft, ..fix });
+        let found = Protection::around(altitude_ft);
         assert_eq!(found, expected, "at {altitude_ft} ft");
     }
 }
@@ -142,11 +141,15 @@ fn one_that_climbs_into_the_way_is_an_alert_and_one_without_a_height_is_none() {
         silent.altitude_ft = None;
         sensed.traffic = Some(vec![climbing, level, silent]);
     };
-    flier.fly(0.1);
-    let found = threats(&flier);
-    assert_eq!(found[0], ("UP", Threat::Alert));
-    assert!(found.contains(&("LEVEL", Threat::Near)));
-    assert!(found.contains(&("SILENT", Threat::Near)));
+    // Heights are compared by the air data, so three satellites are enough.
+    for flat in [false, true] {
+        assert!(flier.failures.switch("gps-three-satellites", flat));
+        flier.fly(0.1);
+        let found = threats(&flier);
+        assert_eq!(found[0], ("UP", Threat::Alert), "{flat}");
+        assert!(found.contains(&("LEVEL", Threat::Near)), "{flat}");
+        assert!(found.contains(&("SILENT", Threat::Near)), "{flat}");
+    }
 }
 
 #[test]

@@ -63,7 +63,7 @@ fn with_fault(bench: &mut Bench, fault: fn(&mut Sensed)) {
 
 fn below_the_sea(sensed: &mut Sensed, altitude_ft: f64) {
     if let Some(fix) = &mut sensed.gps {
-        fix.altitude_ft = altitude_ft;
+        fix.altitude_ft = Some(altitude_ft);
     }
 }
 

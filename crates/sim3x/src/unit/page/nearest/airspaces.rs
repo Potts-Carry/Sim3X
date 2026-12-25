@@ -24,7 +24,8 @@ pub(crate) fn limits(space: &Airspace) -> String {
 /// How an airspace stands to the aircraft now.
 pub(crate) fn standing_of(view: &View<'_>, space: &Airspace) -> Option<Standing> {
     let fix = view.suite.sensed.gps?;
-    standing(space, &fix, fix.altitude_ft)
+    let altitude_ft = fix.altitude_ft.or(view.suite.flight.altitude_ft)?;
+    standing(space, &fix, altitude_ft)
 }
 
 /// The words for it, and the colour they are in.

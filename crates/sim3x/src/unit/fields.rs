@@ -307,7 +307,7 @@ fn flight(suite: &Suite, field: FlightField) -> Shown {
         FlightField::Load => known(suite.sensed.attitude.map(|a| a.normal_g), "G", |g| {
             format!("{g:+.1}")
         }),
-        FlightField::GpsAltitude => known(fix.map(|f| f.altitude_ft), "FT", whole),
+        FlightField::GpsAltitude => known(fix.and_then(|f| f.altitude_ft), "FT", whole),
         FlightField::GlideRatio => {
             let ratio = climb
                 .filter(|ft| *ft < -20.0)
@@ -330,7 +330,7 @@ fn flight(suite: &Suite, field: FlightField) -> Shown {
             temperature(suite, ram)
         }
         FlightField::Track => direction(suite.flight.track_deg),
-        FlightField::VerticalSpeed => known(fix.map(|f| f.vertical_fpm), "FPM", |fpm| {
+        FlightField::VerticalSpeed => known(fix.and_then(|f| f.vertical_fpm), "FPM", |fpm| {
             whole((fpm / 10.0).round() * 10.0 + 0.0)
         }),
     }

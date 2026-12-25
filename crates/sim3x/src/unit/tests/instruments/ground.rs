@@ -3,8 +3,10 @@
 
 use sim_glass::{Rect, Rgba8, Theme, pt};
 
+use sim3x_avionics::command::{AlertCommand, Command};
 use sim3x_avionics::demo::VARIATION_DEG;
 use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::suite::hazards::Threat;
 
 use super::super::album::instruments::{approaching, busy_sky, masts, ridge};
 use super::super::painted::{Mark, Shape};
@@ -89,6 +91,53 @@ fn parts(crew: &Crew) -> [bool; 8] {
     ]
 }
 
+/// Has the window that comes up with a traffic alert put away. It is no part of the view.
+fn put_the_window_away(crew: &mut Crew) {
+    crew.flier
+        .send(Command::Alert(AlertCommand::SilenceTraffic));
+    crew.look();
+}
+
+/// The yellow discs in the view.
+fn discs(crew: &Crew) -> Vec<Mark> {
+    let mut found = crew.painted_in(view(), Theme::YELLOW);
+    found.retain(|mark| matches!(mark.shape, Shape::Disc(_)));
+    found
+}
+
+/// The place of another aircraft comes from both positions, and its height from the pressure
+/// altitudes of both: the window of a traffic alert tells the same from three satellites.
+#[test]
+fn the_window_of_a_traffic_alert_needs_no_altitude_from_the_satellites() {
+    let mut crew = masts(0.9);
+    crew.flier.fault = busy_sky;
+    assert!(crew.flier.failures.switch("gps-three-satellites", true));
+    crew.pass(3.0);
+    let above = |crew: &Crew| {
+        let alert = crew.flier.suite.hazards.traffic_alert();
+        alert.and_then(|track| track.above_ft).unwrap().round()
+    };
+    let flat = above(&crew);
+    let tracks = crew.flier.suite.hazards.traffic.iter();
+    let alerts = tracks.filter(|track| track.threat == Threat::Alert).count();
+    assert!(alerts > 0);
+    assert_eq!(
+        (crew.words("Traffic").len(), discs(&crew).len()),
+        (1, alerts)
+    );
+    // The discs are those of the window: they go with it, and with the traffic.
+    put_the_window_away(&mut crew);
+    assert_eq!((crew.words("Traffic").len(), discs(&crew).len()), (0, 0));
+    assert!(crew.flier.suite.hazards.traffic_alert().is_some());
+    let mut alone = masts(0.9);
+    assert!(alone.flier.failures.switch("gps-three-satellites", true));
+    alone.pass(3.0);
+    assert_eq!(discs(&alone).len(), 0);
+    assert!(crew.flier.failures.switch("gps-three-satellites", false));
+    crew.pass(0.1);
+    assert!((above(&crew) - flat).abs() < 1.0);
+}
+
 /// Without its ground the synthetic view is off as a whole, as if the crew had switched it
 /// off: symbols of what is outside, over a plain brown, would tell of ground that is not there.
 #[test]
@@ -99,11 +148,13 @@ fn nothing_of_the_synthetic_view_is_left_without_its_ground() {
         || masts(0.9),
         || ridge(1_100.0, 90.0),
     ];
-    let lost: [fn(&mut Crew); 5] = [
+    let lost: [fn(&mut Crew); 6] = [
         |crew| crew.unit.set_terrain(HostTerrain::Absent),
         |crew| crew.unit.set_terrain(HostTerrain::Coming),
         |crew| crew.flier.world.uncharted = vec![(crew.flier.at, 1.0)],
         |crew| crew.flier.fault = |sensed| sensed.gps = None,
+        // A place without an altitude.
+        |crew| assert!(crew.flier.failures.switch("gps-three-satellites", true)),
         |crew| {
             crew.flier.fault = |sensed| sensed.attitude.as_mut().unwrap().heading_deg = None;
         },
@@ -113,6 +164,7 @@ fn nothing_of_the_synthetic_view_is_left_without_its_ground() {
         let mut crew = make();
         crew.flier.fault = busy_sky;
         crew.pass(1.0);
+        put_the_window_away(&mut crew);
         for (seen, now) in seen.iter_mut().zip(parts(&crew)) {
             *seen |= now;
         }
@@ -122,7 +174,7 @@ fn nothing_of_the_synthetic_view_is_left_without_its_ground() {
             lose(&mut crew);
             // Longer than an answer about the ground must last.
             crew.pass(3.0);
-            crew.look();
+            put_the_window_away(&mut crew);
             let left = scenes(&crew);
             crew.flier.suite.settings.pfd.synthetic_vision = false;
             crew.look();

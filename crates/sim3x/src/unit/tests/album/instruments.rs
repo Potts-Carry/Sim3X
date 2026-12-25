@@ -102,7 +102,7 @@ pub(in crate::unit::tests) fn busy_sky(sensed: &mut Sensed) {
     let track = |id: u32, right: f64, nm: f64, above: Option<f64>, toward: Option<f64>| Traffic {
         ident: format!("T{id}"),
         at: fix.at.moved(fix.track_deg + right, nm),
-        altitude_ft: above.map(|ft| fix.altitude_ft + ft),
+        altitude_ft: above.zip(fix.altitude_ft).map(|(ft, own)| own + ft),
         track_deg: toward.map(|deg| fix.track_deg + deg),
         ground_speed_kt: toward.map_or(0.0, |_| 110.0),
         ..Traffic::default()
@@ -254,7 +254,7 @@ pub(super) const SHOTS: &[Shot] = &[
             let Some(fix) = sensed.gps else { return };
             sensed.traffic = Some(vec![Traffic {
                 at: fix.at.moved(fix.track_deg - 120.0, 0.3),
-                altitude_ft: Some(fix.altitude_ft + 100.0),
+                altitude_ft: fix.altitude_ft.map(|ft| ft + 100.0),
                 track_deg: Some(fix.track_deg),
                 ground_speed_kt: 110.0,
                 ..Traffic::default()

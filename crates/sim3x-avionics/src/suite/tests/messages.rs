@@ -477,7 +477,7 @@ fn the_receiver_says_how_far_it_has_come() {
     assert_eq!(step(&sensed, &mut suite), GpsState::Acquiring);
     let mut fix = crate::sensed::GpsFix {
         at: FIELD,
-        accuracy_ft: 30.0,
+        altitude_ft: Some(3_000.0),
         ..crate::sensed::GpsFix::default()
     };
     sensed.gps = Some(fix);
