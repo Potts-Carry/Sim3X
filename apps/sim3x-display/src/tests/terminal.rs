@@ -127,10 +127,10 @@ impl Pictures {
 fn pictures_of_terminal_charts() {
     let list = std::env::var_os("SIM3X_NAVDATA_DIRS").unwrap();
     let folders: Vec<PathBuf> = std::env::split_paths(&list).collect();
-    let (charts, left_out) = Charts::in_directories_blocking(&folders);
+    let db = Sim3xNavDb::open(&folders);
+    let (charts, left_out) = Charts::of_files_blocking(db.chart_files());
     assert!(left_out.is_empty(), "{left_out:?}");
     let mut pictures = Pictures::new(charts);
-    let db = Sim3xNavDb::open(&folders);
     for ident in ["KTEB", "KEWR", "KATL"] {
         let airport = db.airport(ident).unwrap().point;
         let mut flier = Flier::at(0.0, 0.0, 30.0);

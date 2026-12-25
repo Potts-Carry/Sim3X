@@ -165,7 +165,11 @@ impl Library {
 
 /// The charts in `folder`. Of each only a few bytes are read here.
 fn charts_blocking(folder: &Path) -> Charts {
-    let (charts, left_out) = Charts::in_directories_blocking(&[folder.to_owned()]);
+    let files = Charts::file_names()
+        .into_iter()
+        .map(|name| folder.join(name));
+    let files: Vec<PathBuf> = files.filter(|path| path.is_file()).collect();
+    let (charts, left_out) = Charts::of_files_blocking(&files);
     for error in left_out {
         warn!(%error, "a chart is left out");
     }

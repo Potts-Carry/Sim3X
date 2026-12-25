@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Instant, SystemTime};
 
-use sim_glass_maps::Charts;
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_navdata::{Parts, Sim3xNavDb};
@@ -71,7 +70,8 @@ impl<S: Simulator> Host<S> {
         };
         let directories = storage.databases_blocking(navdata.clone());
         let database = Sim3xNavDb::from_parts_that_read(Parts::find(&directories));
-        let link = PanelLink::listen(setup.panel, S::NAME, &files(&directories))?;
+        let offered = files(&directories, &database);
+        let link = PanelLink::listen(setup.panel, S::NAME, &offered)?;
         info!(address = %link.address(), "the panel can be shown with sim3x-display");
         let deck = Deck::new(
             S::NAME,
@@ -206,8 +206,9 @@ impl<S: Simulator> Host<S> {
             |utc_s| Parts::find_on(&self.directories, utc_s),
         );
         let database = Sim3xNavDb::from_parts_that_read(parts);
+        let offered = files(&self.directories, &database);
         self.deck.restart_with(Box::new(database));
-        self.link.restart(&files(&self.directories));
+        self.link.restart(&offered);
     }
 
     /// Sends the simulator the settings that it wants.
@@ -226,8 +227,8 @@ impl<S: Simulator> Host<S> {
 }
 
 /// The files the devices draw the panel's maps, charts and pages from.
-fn files(directories: &[PathBuf]) -> Vec<PathBuf> {
+fn files(directories: &[PathBuf], database: &Sim3xNavDb) -> Vec<PathBuf> {
     let mut files = Parts::files(directories);
-    files.extend(Charts::files(directories));
+    files.extend_from_slice(database.chart_files());
     files
 }
