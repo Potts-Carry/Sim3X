@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The display letters only with the heights of one table (crates/sim-glass/src/lettering.rs):
+# The display letters only with the heights of one table (`lettering.rs` of `sim-glass`):
 # a number in place of a height is a second table. `waiting` names the files that still have
 # such numbers. A file that has none any more must come off the list, so it only gets shorter.
 # Usage: scripts/check-lettering.sh [folder of the display's sources]

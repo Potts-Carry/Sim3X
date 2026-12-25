@@ -406,6 +406,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "avionics-base"
+version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=f5268280de58e351cb4c11cce6a659201146561a#f5268280de58e351cb4c11cce6a659201146561a"
+dependencies = [
+ "libm",
+ "serde",
+]
+
+[[package]]
 name = "base64"
 version = "0.21.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6270,22 +6279,22 @@ dependencies = [
 [[package]]
 name = "sim-glass"
 version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=f5268280de58e351cb4c11cce6a659201146561a#f5268280de58e351cb4c11cce6a659201146561a"
 dependencies = [
  "indicate-instrument-glyphs",
  "indicate-instrument-scene",
  "indicate-instrument-state",
  "serde",
  "thiserror 2.0.21",
- "ttf-parser",
 ]
 
 [[package]]
 name = "sim-glass-link"
 version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=f5268280de58e351cb4c11cce6a659201146561a#f5268280de58e351cb4c11cce6a659201146561a"
 dependencies = [
  "postcard",
  "serde",
- "tempfile",
  "thiserror 2.0.21",
  "tracing",
 ]
@@ -6293,12 +6302,10 @@ dependencies = [
 [[package]]
 name = "sim-glass-maps"
 version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=f5268280de58e351cb4c11cce6a659201146561a#f5268280de58e351cb4c11cce6a659201146561a"
 dependencies = [
- "async-trait",
  "glam 0.33.12",
- "image",
  "maplibre",
- "pollster 0.4.0",
  "serde_json",
  "sim-core",
  "sim-geo",
@@ -6306,10 +6313,7 @@ dependencies = [
  "sim-glass-view",
  "sim-maplibre",
  "sim-navdata",
- "sim-render",
  "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
  "web-time",
  "wgpu",
 ]
@@ -6328,10 +6332,8 @@ dependencies = [
 [[package]]
 name = "sim-glass-view"
 version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=f5268280de58e351cb4c11cce6a659201146561a#f5268280de58e351cb4c11cce6a659201146561a"
 dependencies = [
- "image",
- "pollster 0.4.0",
- "sim-core",
  "sim-glass",
  "sim-indicate",
  "sim-render",
@@ -6867,9 +6869,8 @@ dependencies = [
 name = "sim3x-avionics"
 version = "0.1.0"
 dependencies = [
+ "avionics-base",
  "libm",
- "navigate-contract",
- "navigate-route",
  "postcard",
  "serde",
 ]

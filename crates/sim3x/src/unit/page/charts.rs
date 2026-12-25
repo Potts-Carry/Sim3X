@@ -1,6 +1,6 @@
 //! Published charts with the aircraft on them.
 
-use sim_glass::{Chart, ChartView, GlassError, MapContent, MapProjection, MapView, Rect};
+use sim_glass::{Chart, ChartFromAbove, GlassError, MapContent, MapProjection, MapView, Rect};
 
 use super::super::View;
 use super::super::act::{Act, MapAct, Popup, Setup, Tabs};
@@ -43,7 +43,7 @@ pub(super) fn draw(
     let chart = CHARTS
         .get(chosen)
         .map_or(Chart::Visual, |(_, chart)| *chart);
-    let content = MapContent::Chart(ChartView {
+    let content = MapContent::Chart(ChartFromAbove {
         projection: map,
         chart,
         night: chart_frame::night(suite, suite.settings.display.chart_colours),

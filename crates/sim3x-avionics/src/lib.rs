@@ -12,20 +12,15 @@ extern crate alloc;
 extern crate std;
 
 pub mod aircraft;
-pub mod calendar;
 pub mod checklists;
 pub mod command;
 #[cfg(any(test, feature = "demo"))]
 pub mod demo;
-pub mod earth;
-pub mod legs;
-pub mod morse;
-pub mod navdata;
 pub mod refusal;
 pub mod sensed;
 pub mod suite;
-pub mod sun;
 
+pub use avionics_base::{calendar, earth, legs, morse, navdata, sun};
 pub use command::Command;
 pub use refusal::Refusal;
 pub use suite::Suite;

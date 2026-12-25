@@ -14,8 +14,6 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `crates/sim3x-lines` | What the display and the units beside it say to each other: names, states and requests as plain values; only `sim3x-transponder` uses it yet |
 | `crates/sim3x-sound` | The voices and tones, worked out without a recording |
 | `crates/sim3x-transponder` | The transponder as a unit of its own beside the display: keys, code, modes and what it sends; nothing uses it yet |
-| `crates/sim-glass` | Touch display units: lettering, widgets, gestures and map windows, drawn as Indicate scenes |
-| `adapters/sim-glass-view`, `sim-glass-maps`, `sim-glass-link` | A display unit's frame on the GPU, its maps by the map engine, and its panel on other devices |
 | `adapters/sim-glass-shared` | Textures that another program on the same computer can open, on Windows; with unsafe code, and only `sim3x-display` may depend on it. No other crate but the plugin for X-Plane has any |
 | `adapters/sim3x-navdata` | The navigation database: FAA waypoints, procedures, airspaces, obstacles, terrain and magnetic variation |
 | `adapters/sim3x-aircraft`, `sim3x-flightgear`, `sim3x-xplane` | The avionics in an aircraft of Simulate, and in one that FlightGear or X-Plane flies |
@@ -178,4 +176,4 @@ its graphics settings: at 30 frames a second that gave 15 refreshes a second, an
 Copyright (C) 2026 Fang Luo. AGPL-3.0-or-later, see [LICENSE](LICENSE). It comes without any warranty.
 
 The lettering is made from the B612 typeface, under the SIL Open Font License 1.1:
-[B612-OFL.txt](crates/sim-glass/assets/faces/B612-OFL.txt).
+[B612-OFL.txt](https://github.com/luofang34/avionics-core/blob/f5268280de58e351cb4c11cce6a659201146561a/crates/sim-glass/assets/faces/B612-OFL.txt).
