@@ -11,6 +11,7 @@
 
 mod app;
 mod arguments;
+mod bell;
 mod cockpit;
 mod error;
 mod notice;

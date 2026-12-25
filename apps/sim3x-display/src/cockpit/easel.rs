@@ -103,7 +103,7 @@ impl Canvas {
         let width = (self.size[0] * PIXEL) as usize;
         let rows = self.read.get_mapped_range(..).map_err(failed)?;
         for row in rows.chunks(self.stride as usize) {
-            rgba.extend(row.iter().take(width));
+            rgba.extend_from_slice(row.get(..width).unwrap_or(row));
         }
         drop(rows);
         self.read.unmap();

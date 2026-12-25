@@ -18,6 +18,7 @@ use sim3x_panel::{CrewAction, PROTOCOL, Panel, Received, Shown, Storage};
 use tracing::{info, warn};
 
 use crate::arguments::Arguments;
+use crate::bell::Bell;
 use library::Library;
 
 /// How long a simulator has to answer a call.
@@ -113,6 +114,8 @@ pub(crate) struct Session {
     storage: Option<Storage>,
     /// What the demonstration is to show.
     arguments: Arguments,
+    /// Rung when avionics have come from the simulator.
+    news: Bell,
 }
 
 impl Session {
@@ -133,6 +136,7 @@ impl Session {
             number: 0,
             doing: known.map_or_else(|| look(port), |address| call(address, Otherwise::Look)),
             arguments,
+            news: Bell::default(),
         };
         if demonstrates {
             session.demonstrate();
@@ -145,6 +149,11 @@ impl Session {
         if let Some(storage) = &self.storage {
             storage.picture_blocking(panel, gpu);
         }
+    }
+
+    /// Rings when avionics have come from the simulator, so that nobody has to look for them.
+    pub(crate) fn news(&self) -> Bell {
+        self.news.clone()
     }
 
     /// Looks for simulators on the network.
@@ -297,6 +306,8 @@ impl Session {
         if let Err(error) = std::fs::write(self.folder.join(ADDRESS), address) {
             warn!(%error, "the simulator's address is not kept");
         }
+        let news = self.news();
+        station.ring_with(move || news.ring());
         self.library.fetch_from(&station);
         self.number = self.number.wrapping_add(1);
         Doing::Linked(Box::new(Linked {

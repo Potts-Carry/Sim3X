@@ -16,8 +16,10 @@ use tracing::warn;
 
 use crate::{CrewAction, PROTOCOL, Published, Survey};
 
-/// The time between two states of the avionics.
-const PERIOD: Duration = Duration::from_millis(33);
+/// The least time between two states of the avionics while nobody does anything. Of 60 frames
+/// a second it lets every second one through, also one that comes a little early: the pictures
+/// would not follow each other evenly if that one waited for the third.
+const PERIOD: Duration = Duration::from_millis(25);
 
 /// Shows the avionics of whoever hosts them to every device that asks.
 #[derive(Debug)]
@@ -69,18 +71,20 @@ impl PanelLink {
     }
 
     /// Has `work` do what the crews at the devices asked since this was last called. The
-    /// buttons a crew held on the yoke are let go of when its device leaves.
+    /// buttons a crew held on the yoke are let go of when its device leaves. The next
+    /// [`show`](Self::show) is their answer, and does not wait for its time.
     pub fn hear(&mut self, mut work: impl FnMut(CrewAction)) {
         for heard in self.host.heard() {
             if let Some(action) = asked(&mut self.holding, heard) {
                 work(action);
+                self.shown = None;
             }
         }
     }
 
     /// Shows the devices the avionics as they are, and the ground around the aircraft as
-    /// `database` knows it. This may be called as often as the host likes: they are sent no
-    /// more than a display can show.
+    /// `database` knows it. This may be called as often as the host likes: while nobody does
+    /// anything they are sent no more than a display can show.
     pub fn show(&mut self, suite: &Suite, database: &dyn NavDb) {
         let recent = self.shown.is_some_and(|at| at.elapsed() < PERIOD);
         if recent || !self.has_stations() {

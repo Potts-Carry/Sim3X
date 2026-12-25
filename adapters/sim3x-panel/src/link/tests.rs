@@ -145,3 +145,45 @@ fn a_device_gets_the_files_it_is_offered() {
     let copied = std::fs::read(to.path().join("nasr_waypoints.bin")).unwrap();
     assert_eq!(copied, b"a pack");
 }
+
+/// Whoever turns a knob waits for the answer, which must not wait for the next state's time.
+#[test]
+fn what_a_crew_does_is_answered_at_once() {
+    let mut beside = Beside::new(&[]);
+    beside.next();
+    beside.link.show(&beside.flier.suite, &beside.flier.world);
+    let before = beside.station.latest_blocking(PATIENCE).unwrap();
+    // As if the time between two states were far from over.
+    beside.link.shown = Some(Instant::now() + PATIENCE);
+    beside.link.show(&beside.flier.suite, &beside.flier.world);
+    let turn = Command::Select(Select::TurnHeading(10));
+    beside.station.send(&CrewAction::Command(turn)).unwrap();
+    let began = Instant::now();
+    let mut worked = false;
+    while !worked {
+        assert!(began.elapsed() < PATIENCE, "nothing was heard");
+        let (flier, held) = (&mut beside.flier, &mut beside.held);
+        beside.link.hear(|action| {
+            work(flier, held, action);
+            worked = true;
+        });
+    }
+    beside.link.show(&beside.flier.suite, &beside.flier.world);
+    let after = beside.station.latest_blocking(PATIENCE).unwrap();
+    let heading = |shown: &Received| shown.suite.selections.heading_deg;
+    assert_ne!(heading(&after), heading(&before));
+}
+
+#[test]
+fn every_second_frame_of_sixty_is_shown_also_when_it_is_early() {
+    let mut beside = Beside::new(&[]);
+    beside.next();
+    let frame = Duration::from_micros(16_667);
+    let early = Duration::from_millis(3);
+    for (after, sent) in [(frame, false), (frame * 2 - early, true)] {
+        let before = Instant::now().checked_sub(after);
+        beside.link.shown = before;
+        beside.link.show(&beside.flier.suite, &beside.flier.world);
+        assert_eq!(beside.link.shown != before, sent, "{after:?}");
+    }
+}

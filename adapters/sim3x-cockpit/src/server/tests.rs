@@ -10,7 +10,7 @@ const SIZE: [u32; 2] = [64, 48];
 const PATIENCE: Duration = Duration::from_secs(10);
 
 fn server() -> Server {
-    Server::listen((Ipv4Addr::LOCALHOST, 0).into()).unwrap()
+    Server::listen((Ipv4Addr::LOCALHOST, 0).into(), || {}).unwrap()
 }
 
 fn rgba(shade: u8) -> Vec<u8> {
@@ -110,6 +110,24 @@ fn what_the_crew_does_arrives_in_its_order() {
 }
 
 #[test]
+fn a_bell_rings_when_the_crew_does_something() {
+    let (ring, rung) = std::sync::mpsc::channel();
+    let address = (Ipv4Addr::LOCALHOST, 0).into();
+    let server = Server::listen(address, move || {
+        ring.send(()).ok();
+    });
+    let server = server.unwrap();
+    let screen = Screen::open(server.address(), SIZE).unwrap();
+    until("the link", || {
+        server.wanted().filter(|_| screen.is_linked())
+    });
+    let said = Said::Control(Control::Menu, Worked::Pressed);
+    screen.say(said);
+    rung.recv_timeout(PATIENCE).unwrap();
+    assert_eq!(server.heard(), [Heard::Said(said)]);
+}
+
+#[test]
 fn the_screen_goes_dark_with_the_program_and_finds_it_again() {
     let (mut server, screen) = linked();
     let address = server.address();
@@ -118,7 +136,7 @@ fn the_screen_goes_dark_with_the_program_and_finds_it_again() {
     until("the dark", || (screen.look() == Glass::Dark).then_some(()));
     until("the news", || screen.take_news());
     screen.say(Said::Control(Control::Menu, Worked::Pressed));
-    let mut server = until("the port", || Server::listen(address).ok());
+    let mut server = until("the port", || Server::listen(address, || {}).ok());
     until("the link", || {
         server.wanted().filter(|_| screen.is_linked())
     });
@@ -157,6 +175,6 @@ fn a_picture_of_another_size_is_not_sent() {
 #[test]
 fn other_computers_cannot_reach_it() {
     let everywhere = (Ipv4Addr::UNSPECIFIED, 0).into();
-    let refused = Server::listen(everywhere);
+    let refused = Server::listen(everywhere, || {});
     assert!(matches!(refused, Err(CockpitError::NotLocal(_))));
 }

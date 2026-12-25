@@ -18,6 +18,7 @@ use sim3x_cockpit::{Heard, Phase, Said, Server, Worked};
 use tracing::{info, warn};
 
 use crate::arguments::Arguments;
+use crate::bell::Bell;
 use crate::error::DisplayError;
 use crate::places::Places;
 use crate::session::{Session, Status};
@@ -25,8 +26,12 @@ use crate::sound::Sound;
 use controls::place_of;
 use easel::Easel;
 
-/// The time between two pictures, that of a simulator's avionics.
+/// The longest time between two pictures of the demonstration, which goes on with them. One is
+/// drawn at once when the crew does something and when new avionics have come.
 const FRAME: Duration = Duration::from_millis(33);
+/// The same beside a simulator, for what changes without it, such as maps that are loaded. Its
+/// avionics come sooner; a picture drawn just before they do would only hold them up.
+const WITHOUT_NEWS: Duration = Duration::from_millis(50);
 /// The time between two searches for a simulator. Nobody is there to ask for one.
 const LOOK_AGAIN: Duration = Duration::from_secs(3);
 /// The finger on the picture.
@@ -48,20 +53,19 @@ pub(crate) fn run_blocking(arguments: &Arguments, address: SocketAddr) -> Result
     if let Err(error) = std::fs::create_dir_all(&memory) {
         warn!(%error, "nothing will be kept for the next time");
     }
-    let server = Server::listen(address)?;
-    info!(address = %server.address(), "the panel waits for a cockpit");
     let session = Session::begin(memory, DEFAULT_PORT, arguments.clone());
-    let mut unit = Unit::new(server, session, places.tiles)?;
+    let mut unit = Unit::new(address, session, places.tiles)?;
+    info!(address = %unit.server.address(), "the panel waits for a cockpit");
     loop {
-        let began = Instant::now();
-        unit.step_blocking()?;
-        std::thread::sleep(FRAME.saturating_sub(began.elapsed()));
+        unit.go_on_blocking()?;
     }
 }
 
 /// The panel in the cockpit.
 struct Unit {
     server: Server,
+    /// Rung by the cockpit and by the simulator.
+    bell: Bell,
     session: Session,
     sound: Sound,
     easel: Easel,
@@ -73,9 +77,13 @@ struct Unit {
 }
 
 impl Unit {
-    fn new(server: Server, session: Session, tiles: PathBuf) -> Result<Self, DisplayError> {
+    /// The panel for a cockpit that calls at `address`.
+    fn new(address: SocketAddr, session: Session, tiles: PathBuf) -> Result<Self, DisplayError> {
+        let bell = session.news();
+        let ring = bell.clone();
         Ok(Self {
-            server,
+            server: Server::listen(address, move || ring.ring())?,
+            bell,
             session,
             sound: Sound::new(),
             easel: Easel::new(tiles)?,
@@ -83,6 +91,16 @@ impl Unit {
             looked: Instant::now(),
             size: None,
         })
+    }
+
+    /// Draws once, and waits until there is a reason to draw again.
+    fn go_on_blocking(&mut self) -> Result<(), DisplayError> {
+        let began = Instant::now();
+        self.step_blocking()?;
+        let linked = matches!(self.session.status(), Status::Linked { .. });
+        let patience = if linked { WITHOUT_NEWS } else { FRAME };
+        self.bell.wait_until_blocking(began + patience);
+        Ok(())
     }
 
     fn step_blocking(&mut self) -> Result<(), DisplayError> {
