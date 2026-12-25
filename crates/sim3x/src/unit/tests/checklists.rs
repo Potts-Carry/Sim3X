@@ -38,19 +38,20 @@ fn list(title: &str, items: Vec<CheckItem>) -> Checklist {
     }
 }
 
-/// The first list is that of the figure on page 281 of 190-01754-00 Rev. AB.
+/// The first list is as long as the one in the figure of 190-01754-00 Rev. AB, "Electronic
+/// Checklists", with an item of two lines at the same place.
 pub(super) fn ours() -> Checklists {
     let before_start = vec![
-        check("Preflight inspection", "Complete"),
-        check("Seats, Belts, Shoulder Harnesses", "ADJUST and LOCK"),
+        check("Walk around the aircraft", "Complete"),
+        check("Doors, Windows, Loose Baggage", "SHUT and STOWED"),
         check(
-            "Avionics Power Switch, Autopilot Electrical Equipment",
+            "Landing Lights, Strobe Lights and Navigation Equipment",
             "OFF",
         ),
-        check("Brakes", "TEST and SET"),
-        check("Cowl Flaps", "OPEN"),
-        check("Landing Gear Lever", "DOWN"),
-        check("Circuit Breakers", "CHECK IN"),
+        check("Parking Brake", "SET"),
+        check("Wing Flaps", "UP"),
+        check("Fuel in Both Tanks", "ENOUGH"),
+        check("Baggage Door", "LOCKED"),
     ];
     let start = vec![
         words(Tone::Heading, "Cold Engine"),
@@ -83,7 +84,7 @@ pub(super) fn ours() -> Checklists {
     };
     Checklists {
         groups: vec![
-            group("Cessna 172SP 05", normal),
+            group("EVERY FLIGHT", normal),
             group("EMERGENCY", vec![list("Fire During Start", fire)]),
         ],
         ..Checklists::default()
@@ -137,21 +138,21 @@ fn the_page_is_that_of_the_guide() {
     // a tenth wider than ours, so that there one item more takes two lines.
     for (begins, y) in [
         ("Group", 24.5),
-        ("Cessna 172SP 05", 56.5),
+        ("EVERY FLIGHT", 56.5),
         ("Checklist", 114.0),
         ("BEFORE START", 146.0),
-        ("Preflight inspection", 204.0),
-        ("Seats, Belts, Shoulder Harnesses", 235.5),
-        ("Avionics Power Switch, Autopilot Electrical", 267.5),
+        ("Walk around the aircraft", 204.0),
+        ("Doors, Windows, Loose Baggage", 235.5),
+        ("Landing Lights, Strobe Lights and Navigation", 267.5),
         ("Equipment", 299.0),
-        ("Brakes", 331.0),
-        ("Circuit Breakers", 426.0),
-        ("CHECK IN", 426.0),
+        ("Parking Brake", 331.0),
+        ("Baggage Door", 426.0),
+        ("LOCKED", 426.0),
     ] {
         let found = word(&crew, begins).at.y - area.y;
         assert!((found - y).abs() <= NEAR_PX, "{begins}: {found}, not {y}");
     }
-    let left = word(&crew, "Preflight inspection").at.x - area.x;
+    let left = word(&crew, "Walk around the aircraft").at.x - area.x;
     assert!((left - 45.3).abs() <= NEAR_PX, "{left}");
     let right = word(&crew, "Complete").at.x - area.x;
     assert!((right - 543.0).abs() <= NEAR_PX, "{right}");
@@ -209,13 +210,13 @@ fn an_item_that_is_ticked_turns_green_and_the_menu_clears_it() {
     crew.tap(&tick(at(0, 0), 2));
     crew.tap(&tick(at(0, 0), 3));
     // Both lines of it, and its response.
-    for words in ["Avionics Power", "Equipment", "OFF", "Brakes"] {
+    for words in ["Landing Lights", "Equipment", "OFF", "Parking Brake"] {
         assert!(green(&crew, words), "{words}");
     }
-    assert_eq!(word(&crew, "Cowl Flaps").colour, Theme::CYAN);
+    assert_eq!(word(&crew, "Wing Flaps").colour, Theme::CYAN);
     let clear = Command::Check(CheckCommand::Item(at(0, 0), 3, false));
     crew.tap(&Act::Send(clear));
-    assert!(!green(&crew, "Brakes"));
+    assert!(!green(&crew, "Parking Brake"));
     crew.tap(&turn(at(1, 0)));
     crew.tap(&tick(at(1, 0), 1));
     assert_eq!(ticks(&crew), [true, false, true]);
