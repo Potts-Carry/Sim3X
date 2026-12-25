@@ -3,6 +3,7 @@
 use crate::navdata::NavDb;
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::alerts::Sound;
+use crate::suite::beside::Beside;
 use crate::suite::fms::PlanCommand;
 use crate::suite::{AROUND_EVERY_S, Suite};
 
@@ -34,7 +35,12 @@ impl Suite {
     /// Ends the glide that is being flown, if one is. The plan it has put aside comes back
     /// only when the crew cancels it: after a landing there is nothing left to fly it with,
     /// and a course the crew has just chosen stays.
-    pub(in crate::suite) fn end_glide(&mut self, ending: Ending, db: &dyn NavDb) {
+    pub(in crate::suite) fn end_glide(
+        &mut self,
+        ending: Ending,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) {
         let Some(glide) = self.emergency_glide.active.take() else {
             return;
         };
@@ -49,8 +55,8 @@ impl Suite {
         if let Some(replaced) = glide.replaced.filter(|_| ending == Ending::Cancelled) {
             fms.give_back(*replaced, db);
         }
-        self.go_on_along(fms);
-        self.navigate();
+        self.go_on_along(fms, beside);
+        self.navigate(beside);
         // The ring is that of the configured glide again.
         self.since_around_s = AROUND_EVERY_S;
     }

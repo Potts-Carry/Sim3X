@@ -43,11 +43,13 @@ const STRAIGHT: Turning = Turning {
 
 /// What the navigators know of the aircraft beside its position.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::suite) struct Aboard<'a> {
-    pub(in crate::suite) flight: &'a FlightData,
-    pub(in crate::suite) autopilot: &'a AutopilotLimits,
+pub struct Aboard<'a> {
+    /// What the display works out of its flight.
+    pub flight: &'a FlightData,
+    /// How steeply it may be flown.
+    pub autopilot: &'a AutopilotLimits,
     /// Its true heading, degrees.
-    pub(in crate::suite) heading_deg: Option<f64>,
+    pub heading_deg: Option<f64>,
 }
 
 impl<'a> Aboard<'a> {

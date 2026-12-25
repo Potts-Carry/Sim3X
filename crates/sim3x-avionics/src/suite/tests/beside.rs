@@ -1,15 +1,31 @@
 //! The units beside the display, spoken for by somebody else than the suite itself.
 
+mod guide;
 mod tune;
 
 use sim3x_lines::{RadioRequest, Refused};
 
 use super::*;
 use crate::sensed::units::ComFault;
+use crate::sensed::{Navigator, NavigatorLink};
 use crate::suite::beside::{Beside, BuiltIn};
+use crate::suite::fms::{NavigatorView, Told};
 use crate::suite::radios::{RadioView, Transponder};
+use crate::suite::vnav::VnavLimit;
 
 const DIALLED: u16 = 0o4271;
+
+/// How the external navigator is spoken for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Guides {
+    /// As in the suite itself.
+    #[default]
+    AsBuiltIn,
+    /// It is not heard.
+    Unheard,
+    /// It flies on, and has no guidance to give.
+    Nowhere,
+}
 
 /// Speaks for the units, and keeps what it was asked with.
 #[derive(Default)]
@@ -21,6 +37,10 @@ pub(in crate::suite) struct StandIn {
     pub requests: Vec<RadioRequest>,
     /// Why it does none of it; otherwise it is done as in the suite itself.
     refuses: Option<Refused>,
+    guides: Guides,
+    /// What reached the display of the navigator, and what that was told of the aircraft's
+    /// altitude and of the descent, each time it was asked.
+    guided: Vec<(NavigatorLink, Option<f64>, Option<VnavLimit>)>,
 }
 
 impl StandIn {
@@ -45,6 +65,18 @@ impl Beside for StandIn {
         self.requests.push(request);
         self.refuses
             .map_or_else(|| BuiltIn.tune(heard, request), Err)
+    }
+
+    fn guide(&mut self, heard: &mut NavigatorView<'_>, sensed: &Navigator, told: Told<'_>) {
+        let altitude_ft = told.aboard.flight.altitude_ft;
+        self.guided
+            .push((sensed.link, altitude_ft, told.no_descent));
+        if self.guides != Guides::Unheard {
+            BuiltIn.guide(heard, sensed, told);
+        }
+        if self.guides == Guides::Nowhere {
+            heard.flown.guidance = None;
+        }
     }
 }
 
