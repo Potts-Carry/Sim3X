@@ -30,7 +30,7 @@ mod strokes;
 pub(in crate::suite) mod tests;
 mod user;
 
-pub use approach::{FinalPath, GlidepathSignal};
+pub use approach::{CourseWidth, FinalDescent, FinalPath, GlidepathSignal};
 pub use card::{Card, CardCommand, CardFile, CardJob, CardOutcome};
 pub(super) use command::Here;
 pub use command::{Answer, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand};

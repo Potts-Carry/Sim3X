@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use super::{Airport, AirportFrequency, FrequencyUse, NavPoint, PointKind};
+use crate::earth::LatLon;
 use crate::legs::{Fix, Leg};
 
 /// What a terminal procedure is.
@@ -78,6 +79,24 @@ pub struct ProcedureHead {
     pub transitions: Vec<String>,
 }
 
+/// What a receiver builds the last path of an approach from that satellites guide as finely as
+/// a localizer: the path point record of the database.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PathPoint {
+    /// The threshold the path leads over.
+    pub threshold: LatLon,
+    /// Its elevation above mean sea level, feet.
+    pub elevation_ft: f64,
+    /// A place behind it on the line of the final course.
+    pub beyond: LatLon,
+    /// Height the path crosses the threshold at, feet.
+    pub crossing_ft: f64,
+    /// Angle of the path, degrees; none where the approach has no vertical guidance.
+    pub angle_deg: Option<f64>,
+    /// How far beside the threshold the needle is at full scale, feet.
+    pub half_width_ft: f64,
+}
+
 /// An altitude a procedure or the pilot puts on a waypoint, feet above mean sea level.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum AltitudeLimit {
@@ -89,6 +108,16 @@ pub enum AltitudeLimit {
     AtOrBelow(f64),
     /// Cross between two altitudes, the lower first.
     Between(f64, f64),
+}
+
+impl AltitudeLimit {
+    /// The one altitude it names; of two the lower.
+    #[must_use]
+    pub const fn named_ft(self) -> f64 {
+        match self {
+            Self::At(ft) | Self::AtOrAbove(ft) | Self::AtOrBelow(ft) | Self::Between(ft, _) => ft,
+        }
+    }
 }
 
 /// What is left of the `legs` of a procedure from the final approach fix to the missed

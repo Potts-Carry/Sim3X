@@ -20,11 +20,16 @@ pub(super) use country::ring;
 use super::{FIELD, FIELD_FT, LOCALIZER, VARIATION_DEG, VOR_KHZ, antenna};
 use crate::earth::LatLon;
 use crate::navdata::{
-    Airport, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel, ApproachGuidance,
-    DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint, NavaidMark, Obstacle, PointKind,
-    ProcedureHead, ProcedureKind, ProcedureLeg, StationFacts, SurfacePart, TerminalChart,
-    UserSymbol,
+    Airport, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel, AltitudeLimit,
+    ApproachGuidance, DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint, NavaidMark,
+    Obstacle, PathPoint, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg, StationFacts,
+    SurfacePart, TerminalChart, UserSymbol,
 };
+
+/// Height the final path crosses the threshold at, feet.
+const CROSSING_FT: f64 = 50.0;
+/// Angle of the final path, degrees.
+const DESCENT_DEG: f64 = 3.0;
 
 /// A point of the world, by its true bearing and distance from the airport.
 #[must_use]
@@ -318,10 +323,28 @@ impl NavDb for World {
             fix("RW09", 270.0, 0.5, FixRole::MissedApproachPoint),
             fix("MISSD", 90.0, 8.0, FixRole::Missed),
         ];
+        // Fifty feet over the threshold, three degrees down.
+        for to_runway in fixes
+            .iter_mut()
+            .filter(|it| it.leg.role == FixRole::MissedApproachPoint)
+        {
+            to_runway.leg.altitude = Some(AltitudeLimit::At(FIELD_FT + CROSSING_FT));
+            to_runway.leg.angle_deg = Some(-DESCENT_DEG);
+        }
         if transition.is_some() {
             fixes.insert(0, fix("ALPHA", 270.0, 30.0, FixRole::Initial));
         }
         fixes
+    }
+    fn path_point(&self, ident: &str, key: &str) -> Option<PathPoint> {
+        (ident == "KTST" && key == "R09").then_some(PathPoint {
+            threshold: FIELD.moved(270.0, 0.5),
+            elevation_ft: FIELD_FT,
+            beyond: FIELD.moved(90.0, 0.5),
+            crossing_ft: CROSSING_FT,
+            angle_deg: Some(DESCENT_DEG),
+            half_width_ft: 350.0,
+        })
     }
     fn airway_through(&self, route: &str, _through: &str) -> Vec<NavPoint> {
         self.airway(route, "CHARL", "TSV")

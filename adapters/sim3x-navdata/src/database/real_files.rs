@@ -16,6 +16,7 @@ use super::Sim3xNavDb;
 use crate::Parts;
 
 mod glide;
+mod paths;
 mod places;
 
 const WILMINGTON: LatLon = LatLon::new(39.6787, -75.6066);

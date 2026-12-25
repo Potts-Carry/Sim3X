@@ -58,6 +58,9 @@ const ASSUMED_SPEED_KT: f64 = 100.0;
 const SLOWEST_KT: f64 = 40.0;
 /// Distance assumed to a glide slope's transmitter when none is known, nautical miles.
 const ASSUMED_SLOPE_NM: f64 = 4.0;
+/// Angle assumed of a glide slope when no approach in the plan has one, degrees. The law needs
+/// a figure for the sink it begins with; the signal corrects it.
+const ASSUMED_SLOPE_DEG: f64 = 3.0;
 
 /// What the laws read.
 #[derive(Debug, Clone, Copy)]
@@ -453,11 +456,10 @@ fn slope_climb(situation: &Situation<'_>, state: &State) -> Option<f64> {
     let path = situation.fms.final_path;
     let distance = path
         .zip(here)
-        .map_or(ASSUMED_SLOPE_NM, |(path, at)| {
-            at.distance_nm(path.threshold)
-        })
+        .map_or(ASSUMED_SLOPE_NM, |(path, at)| at.distance_nm(path.end))
         .max(0.2);
-    let angle = path.map_or(3.0, |path| path.angle_deg);
+    let descent = path.and_then(|path| path.descent);
+    let angle = descent.map_or(ASSUMED_SLOPE_DEG, |descent| descent.angle_deg);
     let speed = state.speed_kt();
     let path_fpm = -speed * FPM_PER_KT * tan(angle.to_radians());
     let up_ft = tan(up_deg.to_radians()) * distance * FEET_PER_NM;

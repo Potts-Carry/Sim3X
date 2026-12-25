@@ -6,8 +6,8 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use super::point;
-use crate::demo::FIELD;
+use super::{CROSSING_FT, DESCENT_DEG, point};
+use crate::demo::{FIELD, FIELD_FT};
 use crate::legs::{Code, Fix, Given, Leg, Length, Side};
 use crate::navdata::{
     AltitudeLimit, ApproachGuidance, FixRole, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
@@ -92,6 +92,7 @@ fn last_part() -> Vec<ProcedureLeg> {
     let at_point = leg(Code::Tf, Some(RUNWAY), point, Given::default());
     let at_point = at_point.map(|mut at_point| {
         at_point.leg.overfly = true;
+        at_point.leg.angle_deg = Some(-DESCENT_DEG);
         at_point
     });
     let legs = [
@@ -103,7 +104,7 @@ fn last_part() -> Vec<ProcedureLeg> {
             leg(Code::Tf, Some(STEPD), FixRole::Enroute, Given::default()),
             900.0,
         ),
-        above(at_point, 100.0),
+        above(at_point, FIELD_FT + CROSSING_FT),
         leg(Code::Ca, None, missed, climb),
         leg(Code::Vi, None, missed, to_the_north),
         above(

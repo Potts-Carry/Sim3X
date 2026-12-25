@@ -88,10 +88,17 @@ impl Navigation {
         Ok(())
     }
 
+    /// The final path of the approach in the plan as it is published, whatever the pilot has
+    /// made of its legs.
     pub(super) fn final_path_from(&self, db: &dyn NavDb) -> Option<FinalPath> {
         let approach = self.approach()?;
-        let airport = db.airport(&approach.airport)?;
-        runway_end(&airport, approach.runway.as_deref()?).map(FinalPath::to_runway)
+        let (ident, key) = (&approach.airport, &approach.key);
+        let airport = db.airport(ident);
+        let runway = airport.as_ref().zip(approach.runway.as_deref());
+        let runway = runway.and_then(|(airport, runway)| runway_end(airport, runway));
+        let legs = db.procedure(ident, key, approach.transition.as_deref());
+        let record = db.path_point(ident, key);
+        FinalPath::of(approach.guidance, &legs, runway, record.as_ref())
     }
 
     fn first_with(&self, role: impl Fn(&PlanLeg) -> bool) -> Option<usize> {

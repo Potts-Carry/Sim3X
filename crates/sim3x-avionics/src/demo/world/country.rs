@@ -186,7 +186,6 @@ fn runway(point: &NavPoint, [course, length_ft]: [f64; 2], width_ft: f64) -> Run
             threshold: point.at.moved(course + 180.0, half_nm),
             course_deg: wrap_360(course),
             elevation_ft,
-            glidepath_deg: Some(3.0),
             displaced_ft: 0.0,
             traffic: None,
         }

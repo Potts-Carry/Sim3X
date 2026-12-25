@@ -6,6 +6,7 @@
 
 mod coding;
 mod joined;
+mod path_points;
 mod places;
 #[cfg(test)]
 mod tests;
@@ -13,13 +14,14 @@ mod tests;
 use std::collections::HashMap;
 
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::ProcedureKind;
+use sim3x_avionics::navdata::{PathPoint, ProcedureKind};
 
 use super::{COMMON_PHASE, ENROUTE_PHASE, RUNWAY_PHASE};
 use crate::error::NavDataError;
 
 pub use coding::LegProblem;
 pub(crate) use coding::PublishedLeg;
+use path_points::PathPoints;
 use places::Places;
 
 /// Columns of a leg record that say something of the leg; what follows is about the file.
@@ -32,6 +34,7 @@ const LEG_COLUMNS: usize = 119;
 #[derive(Debug, Clone)]
 pub(crate) struct PublishedLegs {
     places: Places,
+    path_points: PathPoints,
     /// The leg records, [`LEG_COLUMNS`] bytes each.
     records: Vec<u8>,
     /// The records of each procedure, in the order they are flown.
@@ -60,11 +63,13 @@ impl PublishedLegs {
         let lines = || text.split(|byte| *byte == b'\n');
         let mut read = Self {
             places: Places::default(),
+            path_points: PathPoints::default(),
             records: Vec::new(),
             procedures: HashMap::new(),
         };
         for (index, line) in lines().enumerate() {
             read.places.take(line);
+            read.path_points.take(line);
             let Some(name) = procedure_name(line) else {
                 continue;
             };
@@ -87,6 +92,12 @@ impl PublishedLegs {
     /// The antennas of the localizers `ident`.
     pub(super) fn localizers(&self, ident: &str) -> &[LatLon] {
         self.places.localizers(ident)
+    }
+
+    /// The path point of the approach `ident` of `airport`.
+    pub(super) fn path_point(&self, airport: &str, ident: &str) -> Option<PathPoint> {
+        let approach = ProcedureName::new(airport, ProcedureKind::Approach, ident)?;
+        self.path_points.of(approach)
     }
 
     /// The legs of the procedure `ident` of `airport` on one way through it.
@@ -158,6 +169,15 @@ impl ProcedureName {
             ident: padded(ident)?,
         })
     }
+
+    /// The one named in the columns of a `line` that is about a `part` of procedures.
+    fn in_line(line: &[u8], part: u8) -> Option<Self> {
+        Some(Self {
+            airport: line.get(6..10)?.try_into().ok()?,
+            part,
+            ident: line.get(13..19)?.try_into().ok()?,
+        })
+    }
 }
 
 /// The procedure a line has a leg of. A leg can have further lines, which say nothing of
@@ -168,14 +188,7 @@ fn procedure_name(line: &[u8]) -> Option<ProcedureName> {
         && matches!(byte(line, 4), b'P' | b'H')
         && matches!(part, b'D' | b'E' | b'F')
         && matches!(byte(line, 38), b'0' | b'1');
-    if !is_leg {
-        return None;
-    }
-    Some(ProcedureName {
-        airport: line.get(6..10)?.try_into().ok()?,
-        part,
-        ident: line.get(13..19)?.try_into().ok()?,
-    })
+    ProcedureName::in_line(line, part).filter(|_| is_leg)
 }
 
 /// The phase of a procedure a record belongs to, as the pack tells them apart.
