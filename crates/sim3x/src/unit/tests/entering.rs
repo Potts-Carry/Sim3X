@@ -62,17 +62,17 @@ fn a_waypoint_is_added_to_the_plan_by_its_identifier() {
     crew.on_own_plan();
     crew.unit.state.show(Page::Plan);
     crew.look();
-    let end = crew.flier.suite.fms.plan.legs.len();
+    let end = crew.flier.suite.fms.plan.points.len();
     crew.tap(&Act::Enter(Entry::Point(PointFor::Insert(end))));
     crew.enter("KIVY");
-    let last = crew.flier.suite.fms.plan.legs.last().unwrap();
-    assert_eq!(last.ident(), "KIVY");
+    let last = crew.flier.suite.fms.plan.points.last().unwrap();
+    assert_eq!(last.point.ident, "KIVY");
 }
 
 #[test]
 fn an_unknown_identifier_is_refused() {
     let mut crew = Crew::aboard();
-    let end = crew.flier.suite.fms.plan.legs.len();
+    let end = crew.flier.suite.fms.plan.points.len();
     crew.open(Popup::Pad(crate::unit::act::Pad::new(
         Entry::Point(PointFor::Insert(end)),
         &crew.flier.suite,
@@ -80,7 +80,7 @@ fn an_unknown_identifier_is_refused() {
     )));
     crew.enter("QQQ");
     assert!(crew.unit.state.refused.is_some());
-    assert_eq!(crew.flier.suite.fms.plan.legs.len(), end);
+    assert_eq!(crew.flier.suite.fms.plan.points.len(), end);
 }
 
 #[test]

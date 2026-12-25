@@ -20,10 +20,9 @@ impl Crew {
         self.tap(&act);
     }
 
-    /// Pushes the list on top up with a finger, and then down, until what `wanted` accepts is
-    /// in sight.
+    /// Pushes the list on top up with a finger until what `wanted` accepts is in sight.
     pub(super) fn reach(&mut self, wanted: impl Fn(&Act) -> bool) {
-        for step in 0..40 {
+        for _ in 0..20 {
             if self.offers(&wanted) {
                 return;
             }
@@ -33,8 +32,7 @@ impl Crew {
                 return;
             };
             let from = area.centre();
-            let way = if step < 20 { 1.0 } else { -1.0 };
-            let to = |by: f32| pt(from.x, from.y - way * by);
+            let to = |by: f32| pt(from.x, from.y - by);
             self.finger(&[from, to(30.0), to(area.h * 0.4)]);
         }
     }

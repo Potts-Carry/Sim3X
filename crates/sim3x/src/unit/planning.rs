@@ -65,7 +65,7 @@ impl Worked {
     /// The course of its leg, or the one held in its place, degrees magnetic.
     pub(crate) fn course(self, suite: &Suite) -> Option<f64> {
         let flown = self.flown(suite)?;
-        let along = |guidance: GpsGuidance| guidance.shown_deg - suite.flight.variation_deg;
+        let along = |guidance: GpsGuidance| guidance.course_deg - suite.flight.variation_deg;
         let leg = || flown.guidance.map(|guidance| wrap_360(along(guidance)));
         flown.obs_deg().or_else(leg)
     }
@@ -127,7 +127,6 @@ fn changes_flight(command: &PlanCommand, flown: &Navigation) -> bool {
         | PlanCommand::ActivateApproach
         | PlanCommand::VectorsToFinal
         | PlanCommand::MissedApproach
-        | PlanCommand::Suspend
         | PlanCommand::Resume
         | PlanCommand::Send
         | PlanCommand::Scale(_)

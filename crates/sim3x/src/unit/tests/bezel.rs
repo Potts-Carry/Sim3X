@@ -187,7 +187,7 @@ fn the_legends_name_what_the_knobs_do_now() {
 fn the_knob_enters_characters_and_moves_the_cursor_over_them() {
     let mut crew = Crew::aboard();
     crew.on_own_plan();
-    let end = crew.flier.suite.fms.plan.legs.len();
+    let end = crew.flier.suite.fms.plan.points.len();
     let entry = Entry::Point(PointFor::Insert(end));
     crew.open(Popup::Pad(crate::unit::act::Pad::new(
         entry,
@@ -214,8 +214,8 @@ fn the_knob_enters_characters_and_moves_the_cursor_over_them() {
     crew.turn(Knob::Right, true, -1);
     assert_eq!(typed(&crew), ("KFAR".to_owned(), 3));
     crew.press(Knob::Right);
-    let last = crew.flier.suite.fms.plan.legs.last().unwrap();
-    assert_eq!(last.ident(), "KFAR");
+    let last = crew.flier.suite.fms.plan.points.last().unwrap();
+    assert_eq!(last.point.ident, "KFAR");
 }
 
 #[test]

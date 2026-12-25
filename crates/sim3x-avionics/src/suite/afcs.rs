@@ -5,18 +5,15 @@
 //! The aircraft's own control law moves the surfaces.
 
 mod capture;
-mod emergency;
 mod keys;
 mod laws;
 mod modes;
 mod protection;
 mod reversion;
-mod speeds;
 mod status;
 #[cfg(test)]
 mod tests;
 
-pub(super) use emergency::GlideModes;
 pub use keys::AfcsKey;
 pub use modes::{ArmedDescent, Lateral, Vertical};
 pub use protection::{EnvelopeProtection, EnvelopePush, Push};
@@ -32,7 +29,6 @@ use super::nav::Nav;
 use super::selections::Selections;
 use super::vnav::Vnav;
 use laws::{AirState, Laws, State};
-pub(super) use laws::{BANKED_IN_S, Followed, plan_bank_deg};
 
 /// Seconds a mode change is flashed.
 const FLASH_S: f64 = 10.0;
@@ -91,7 +87,7 @@ pub struct Flashing {
     pub lost_vertical: Option<(Vertical, f64)>,
 }
 
-/// A speed the autopilot will not fly past.
+/// A speed the director will not fly past.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SpeedLimit {
     /// Too slow: the nose is lowered.
@@ -138,7 +134,7 @@ pub struct Afcs {
     pub servos_ready: bool,
     /// Annunciations that flash.
     pub flashing: Flashing,
-    /// The speed the autopilot flies away from, whatever the vertical mode wants.
+    /// The speed limit being held instead of the vertical mode.
     pub limit: Option<SpeedLimit>,
     /// Envelope protection.
     pub protection: EnvelopeProtection,
@@ -185,9 +181,7 @@ impl Situation<'_> {
         let air = self.sensed.air?;
         Some(AirState {
             ias_kt: air.ias_kt,
-            // An autopilot is sent the indicated airspeed and no temperature, so it flies on
-            // while the true airspeed is not known.
-            tas_kt: self.tas_kt.unwrap_or(air.ias_kt),
+            tas_kt: self.tas_kt?,
             accel_kt_s: self.accel_kt_s,
             vs_fpm: air.vs_fpm,
             altitude_ft: self.altitude_ft?,
@@ -215,8 +209,7 @@ impl Afcs {
             self.lose_attitude();
             return;
         };
-        let may_fly = servos.available && state.air.is_some() && state.is_within(situation.limits);
-        if self.engaged && !may_fly {
+        if self.engaged && !(servos.available && state.air.is_some()) {
             self.drop_out();
         }
         if servos.disconnect_held {

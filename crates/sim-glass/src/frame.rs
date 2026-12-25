@@ -12,32 +12,12 @@ pub struct SceneSlot {
     pub rect: Rect,
     /// The encoded scene.
     pub scene: Vec<u8>,
-    /// How soon it goes when all of its sheet is more than a renderer takes.
-    pub keep: Keep,
-}
-
-/// How soon a scene is left out when all of its sheet is more than a renderer takes, the
-/// first to go first.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
-)]
-pub enum Keep {
-    /// It only completes the picture.
-    Least,
-    /// The picture says less without it.
-    Less,
-    /// It goes when nothing else is left to go.
-    Long,
-    /// It never goes: without it the picture would mislead.
-    #[default]
-    Always,
 }
 
 /// Which parts of the ground a top-down map shows beneath a panel's own symbols.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MapDetail {
-    /// Terrain coloured by height, with the ground of its towns and the names of states and
-    /// countries.
+    /// Terrain coloured by height.
     pub topography: bool,
     /// White ground, as on a chart for flight by instruments.
     pub white: bool,
@@ -47,8 +27,7 @@ pub struct MapDetail {
     pub small_water: bool,
     /// Roads with their numbers, and railways.
     pub roads: bool,
-    /// Towns, and the names of towns; those of states and countries where there is topography
-    /// too.
+    /// Towns, and the names of towns, states and countries.
     pub places: bool,
     /// State and national borders.
     pub borders: bool,

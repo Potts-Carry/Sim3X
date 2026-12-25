@@ -62,30 +62,6 @@ fn the_most_urgent_of_those_that_wait_comes_first() {
     assert_eq!(heard(&mut mixer, 10.0), after);
 }
 
-/// The caution of the ground ahead, the call of a height, the caution of a sink: so the public
-/// order of terrain alerts has them.
-#[test]
-fn the_caution_of_a_sink_waits_for_the_call_of_a_height() {
-    let mut mixer = mixer();
-    mixer.obey(Order::Play(Sound::Altitude));
-    assert_eq!(heard(&mut mixer, 0.1), [Sound::Altitude]);
-    let queued = [
-        Sound::FiveHundred,
-        Sound::CautionSinkRate,
-        Sound::CautionTerrain,
-    ];
-    for sound in queued {
-        mixer.obey(Order::Play(sound));
-    }
-    let after = [
-        Sound::Altitude,
-        Sound::CautionTerrain,
-        Sound::FiveHundred,
-        Sound::CautionSinkRate,
-    ];
-    assert_eq!(heard(&mut mixer, 12.0), after);
-}
-
 #[test]
 fn a_terrain_warning_cuts_short_what_is_less_urgent() {
     let mut mixer = mixer();

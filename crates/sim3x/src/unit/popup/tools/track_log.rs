@@ -1,6 +1,6 @@
 //! The track log, the tracks saved from it and the window that saves one.
 
-use sim_glass::{Align, PageCaps, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Align, ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::calendar::{DAY_S, Date};
@@ -20,72 +20,53 @@ fn send(command: TrackCommand) -> Act {
     Act::Send(Command::Log(LogCommand::Track(command)))
 }
 
-/// Where the panel with the tracks begins from the left of the page and beneath its title,
-/// and how far its foot is above that of the page, pixels.
-const PANEL: [f32; 3] = [9.5, 36.0, 10.0];
-/// From one track to the next, and how far each is from the sides of the panel, pixels.
-const PITCH: f32 = 99.0;
-const ASIDE: [f32; 2] = [5.5, 7.0];
-/// The bar that shows how much of the memory is used: its place beneath the title, and its
-/// parts.
-const BAR: [f32; 4] = [299.0, 11.0, 164.0, 21.0];
-const PARTS: u8 = 20;
-
-/// How full the memory of the active track is: as many parts of a bar are lit.
-fn memory(ui: &mut Ui<'_, '_, Act>, area: Rect, used_percent: f64) {
-    let [x, y, wide, tall] = BAR;
-    let bar = Rect::new(area.x + x, area.y + y, wide, tall);
-    let style = bold(PageCaps::ROW, Theme::WHITE).left();
-    let name = "Active Track Memory Used";
-    ui.canvas
-        .text(pt(area.x + 20.0, bar.centre().y), style, name);
-    ui.canvas.fill(bar, Theme::WINDOW);
-    let inside = bar.inset(1.5);
-    let part = inside.w / f32::from(PARTS);
-    for index in 0..PARTS {
-        if used_percent > f64::from(index) * 100.0 / f64::from(PARTS) {
-            let at = inside.x + f32::from(index) * part + 1.0;
-            let lit = Rect::new(at, inside.y + 1.0, part - 2.0, inside.h - 2.0);
-            ui.canvas.fill(lit, Theme::GREEN);
-        }
-    }
-    ui.canvas.frame(bar, 1.5, Theme::EDGE);
-}
-
 /// How full the memory of the active track is, and the saved tracks.
 pub(super) fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let log = &view.suite.logs.track;
-    let [left, top, foot] = PANEL;
-    let size = [area.w - left, area.h - top - foot];
-    let panel = area.part([left, top], size);
-    for part in area.around(panel) {
-        ui.canvas.fill(part, Theme::BENEATH);
-    }
-    memory(ui, area, log.used_percent());
+    let (head, body) = area.split_top(34.0);
+    let used = log.used_percent();
+    let y = head.centre().y;
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
+    let name = "Active Track Memory Used";
+    ui.canvas.text(pt(head.x + 8.0, y), style.left(), name);
+    let bar = Rect::new(head.x + head.w * 0.48, y - 8.0, head.w * 0.38, 16.0);
+    let filled = bar.w * (used / 100.0).clamp(0.0, 1.0) as f32;
+    let full = Rect::new(bar.x, bar.y, filled, bar.h);
+    ui.canvas.fill(full, Theme::GREEN);
+    ui.canvas.frame(bar, 1.5, Theme::EDGE);
+    let percent = format!("{used:.0}%");
+    ui.canvas
+        .text(pt(head.right() - 8.0, y), style.right(), &percent);
     if log.saved.is_empty() {
-        forms::nothing(ui, panel, "No Saved Tracks");
+        forms::nothing(ui, body, "No Saved Tracks");
         return;
     }
-    let (place, count) = ((panel, ASIDE, PITCH), log.saved.len());
-    forms::kept(ui, view.state, place, count, |ui, index, cell| {
+    let place = (ListId::Popup, body, 52.0);
+    forms::list(ui, view.state, place, log.saved.len(), |ui, index, cell| {
         let Some(track) = log.saved.get(index) else {
             return;
         };
+        let cell = cell.inset(2.0);
+        ui.button_body(cell, ButtonLook::default());
         let y = cell.centre().y;
-        let style = bold(PageCaps::TITLE, Theme::WHITE);
+        let style = bold(PageCaps::ROW, Theme::WHITE);
         if track.shown {
             let [red, green, blue] = track.colour.rgb();
-            let [from, to] = [9.0, 90.0].map(|x| pt(cell.x + x, cell.bottom() - 20.0));
+            let from = pt(cell.x + 12.0, cell.bottom() - 7.0);
+            let to = pt(cell.x + 90.0, cell.bottom() - 7.0);
             ui.canvas.line(from, to, 3.0, Rgba8::rgb(red, green, blue));
         }
-        let at = pt(cell.x + 9.0, y);
-        ui.canvas
-            .text_fitted(at, style.left(), cell.w * 0.6, &track.name);
+        ui.canvas.text_fitted(
+            pt(cell.x + 12.0, y),
+            style.left(),
+            cell.w * 0.6,
+            &track.name,
+        );
         let points = track.trail.len().to_string();
         ui.canvas.runs(
-            pt(cell.right() - 11.5, y),
+            pt(cell.right() - 12.0, y),
             Align::Right,
-            &[(style, &points), (style, " "), (style, " Points")],
+            &[(style, &points), (style.sized(PageCaps::SMALL), " Points")],
         );
         ui.hit(cell, Act::Open(Popup::Tool(Tool::SavedTrack(index))));
     });

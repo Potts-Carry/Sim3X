@@ -2,10 +2,9 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use sim_glass_maps::Charts;
-use sim3x_navdata::{Parts, Sim3xNavDb};
+use sim3x_navdata::Parts;
 use sim3x_panel::PanelLink;
 use tracing::{info, warn};
 
@@ -16,8 +15,6 @@ pub(super) struct Elsewhere {
     /// Where to listen; nowhere when there is none, or when that failed.
     address: Option<SocketAddr>,
     link: Option<PanelLink>,
-    /// What the avionics looked things up in when the devices were last shown them.
-    database: Option<Arc<Sim3xNavDb>>,
 }
 
 impl Elsewhere {
@@ -25,7 +22,6 @@ impl Elsewhere {
         Self {
             address,
             link: None,
-            database: None,
         }
     }
 
@@ -36,9 +32,8 @@ impl Elsewhere {
 
     /// Shows the avionics of `deck` as they are, and has them do what the crews at the
     /// other devices ask. The devices are offered the navigation data and the charts in the
-    /// directories that `data` gives. With other navigation data in use they are let go, and
-    /// read what is offered when they come back.
-    pub(super) fn step(&mut self, deck: &mut FlightDeck, data: impl Fn() -> Vec<PathBuf>) {
+    /// directories that `data` gives.
+    pub(super) fn step(&mut self, deck: &mut FlightDeck, data: impl FnOnce() -> Vec<PathBuf>) {
         if self.link.is_none()
             && let Some(address) = self.address
         {
@@ -54,19 +49,22 @@ impl Elsewhere {
             }
         }
         if let Some(link) = &mut self.link {
-            let shown = self.database.replace(Arc::clone(deck.shared_database()));
-            if shown.is_some_and(|shown| !Arc::ptr_eq(&shown, deck.shared_database())) {
-                link.restart(&files(&data()));
-            }
             link.hear(|action| deck.work(action));
             link.show(deck.suite(), deck.database());
+        }
+    }
+
+    /// Lets the devices go as the avionics start again, and offers them what is in `data` when
+    /// they come back.
+    pub(super) fn start_again(&mut self, data: &[PathBuf]) {
+        if let Some(link) = &mut self.link {
+            link.restart(&files(data));
         }
     }
 
     /// Leaves the network, as no such aircraft is flown.
     pub(super) fn leave(&mut self) {
         self.link = None;
-        self.database = None;
     }
 
     /// Where it listens now.

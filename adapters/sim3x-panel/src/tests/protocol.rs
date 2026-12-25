@@ -2,13 +2,12 @@
 
 use serde_reflection::{ContainerFormat, Registry, Samples, Tracer, TracerConfig};
 use sim3x_avionics::Command;
-use sim3x_avionics::aircraft::{BandKind, GlideControl, StationKind};
+use sim3x_avionics::aircraft::{BandKind, StationKind};
 use sim3x_avionics::checklists::{CheckItem, ChecklistFlaw};
 use sim3x_avionics::command::{
     AlertCommand, AudioSwitch, CheckCommand, NavCommand, RadioCommand, Select, Setting, TunerId,
     VnavCommand,
 };
-use sim3x_avionics::legs::{About, By, End, Entry, Flown, Length, Path, Segment, SpeedKind};
 use sim3x_avionics::navdata::{
     AltitudeLimit, ApproachGuidance, Database, FixRole, Holds, PointKind, ProcedureKind,
 };
@@ -21,13 +20,12 @@ use sim3x_avionics::sensed::{
 use sim3x_avionics::suite::afcs::{
     AfcsKey, ArmedDescent, Disconnect, Lateral, SpeedLimit, Vertical,
 };
-use sim3x_avionics::suite::alerts::{AlertLevel, Away, MinimumsStage, Sound};
-use sim3x_avionics::suite::emergency_glide::{GlideCommand, GlideFailure};
+use sim3x_avionics::suite::alerts::{AlertLevel, MinimumsStage, Sound};
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::fms::{
     Answer, CardCommand, CardFile, CardJob, CardOutcome, CdiScale, FileFault, FlightPhase, Health,
     LegKind, NavigatorCommand, NavigatorMessage, PlanCommand, PlanEdit, PlanSource, PointOrigin,
-    Sequence, Steering, StoredCommand, Transition, UserCommand, WidestScale,
+    Sequence, Steering, StoredCommand, Transition, UserCommand,
 };
 use sim3x_avionics::suite::hazards::{HazardKind, Nearness, Threat};
 use sim3x_avionics::suite::load::LoadCommand;
@@ -67,7 +65,7 @@ fn types_on_the_link() -> Registry {
         };
     }
     trace! {
-        About, AdvisoryKind, AfcsKey, AhrsInput, AirmetKind, Airways, AlertCommand, AlertLevel, AltitudeLimit, AltitudeMode, Answer, ApproachGuidance, ArmedDescent, AudioSwitch, Away, BacklightControl, Band, BandKind, BearingSource, By, CardCommand, CardFile, CardJob, CardOutcome, CautionElevation, CdiScale, CheckCommand, CheckItem, ChecklistFlaw, ColourMode, ComFault, Command, CrewAction, DataField, Database, DatabaseCommand, DatabaseSlot, DetailLevel, DeviceLink, Disconnect, End, EngineCommand, Entry, FaultKind, FileFault, FixRole, FlightField, FlightPhase, FuelField, GMeterView, GlideCommand, GlideControl, GlideFailure, GpsCommand, GpsState, HazardKind, Health, Holds, Inset, Intensity, Isolation, KnobAction, Lateral, LegKind, Length, LinkCommand, LinkStage, LoadCommand, LocalizerSwitch, LocationFormat, LogCommand, LookAhead, MapDatum, MapOrientation, MapType, MinimumsStage, NavCommand, NavFault, NavGuidance, NavSource, NavigatorCommand, NavigatorLink, NavigatorMessage, Nearness, NextWaypointAlarm, Notice, Path, PlaceField, PlanCommand, PlanEdit, PlanField, PlanSource, PointKind, PointOrigin, PressureUnit, ProcedureKind, ProximityCommand, RadioCommand, Received, ReceiverState, RecordMode, Reported, Reversion, Saying, Segment, Select, Sensitivity, Sequence, Setting, Shown, Side, SkyCover, Sound, SourceKind, SpeedKind, SpeedLimit, StartupPage, StationKind, Steering, StoredCommand, TextSize, Threat, TimeFormat, TimerCommand, ToFrom, TrackColour, TrackCommand, TrackInterval, TrackPart, TrackVector, TrafficService, Transition, TransponderFault, TransponderMode, TunerId, Unit, UpdateOutcome, UserCommand, UserFrequencyCommand, UserSymbol, Vertical, VerticalKind, VnavCommand, WantedSurface, WidestScale, WindView, Word,
+        AdvisoryKind, AfcsKey, AhrsInput, AirmetKind, Airways, AlertCommand, AlertLevel, AltitudeLimit, AltitudeMode, Answer, ApproachGuidance, ArmedDescent, AudioSwitch, BacklightControl, Band, BandKind, BearingSource, CardCommand, CardFile, CardJob, CardOutcome, CautionElevation, CdiScale, CheckCommand, CheckItem, ChecklistFlaw, ColourMode, ComFault, Command, CrewAction, DataField, Database, DatabaseCommand, DatabaseSlot, DetailLevel, DeviceLink, Disconnect, EngineCommand, FaultKind, FileFault, FixRole, FlightField, FlightPhase, FuelField, GMeterView, GpsCommand, GpsState, HazardKind, Health, Holds, Inset, Intensity, Isolation, KnobAction, Lateral, LegKind, LinkCommand, LinkStage, LoadCommand, LocalizerSwitch, LocationFormat, LogCommand, LookAhead, MapDatum, MapOrientation, MapType, MinimumsStage, NavCommand, NavFault, NavGuidance, NavSource, NavigatorCommand, NavigatorLink, NavigatorMessage, Nearness, NextWaypointAlarm, Notice, PlaceField, PlanCommand, PlanEdit, PlanField, PlanSource, PointKind, PointOrigin, PressureUnit, ProcedureKind, ProximityCommand, RadioCommand, Received, ReceiverState, RecordMode, Reported, Reversion, Saying, Select, Sensitivity, Sequence, Setting, Shown, Side, SkyCover, Sound, SourceKind, SpeedLimit, StartupPage, StationKind, Steering, StoredCommand, TextSize, Threat, TimeFormat, TimerCommand, ToFrom, TrackColour, TrackCommand, TrackInterval, TrackPart, TrackVector, TrafficService, Transition, TransponderFault, TransponderMode, TunerId, Unit, UpdateOutcome, UserCommand, UserFrequencyCommand, UserSymbol, Vertical, VerticalKind, VnavCommand, WantedSurface, WindView, Word,
     }
     // The altitude alerter, the autopilot, the altimeters and the flight plans keep these to
     // themselves, and are in every state.
@@ -75,11 +73,6 @@ fn types_on_the_link() -> Registry {
         while tracer.check_incomplete_enum(name).is_some() {
             tracer.trace_type_once::<Received>(&samples).unwrap();
         }
-    }
-    // The leg that is flown is not in every state, and the tracer looks but once into what can
-    // be missing.
-    while tracer.check_incomplete_enum("Wish").is_some() {
-        tracer.trace_type_once::<Flown>(&samples).unwrap();
     }
     let types = tracer.registry().unwrap();
     // A variant that was seen by its name alone still has a number from the far end.
@@ -102,5 +95,5 @@ fn the_version_goes_up_with_every_change_to_what_is_sent() {
     let number = types.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     });
-    assert_eq!((PROTOCOL.version(), number), (5, 5_157_796_089_518_643_756));
+    assert_eq!((PROTOCOL.version(), number), (2, 4_065_773_266_413_992_108));
 }

@@ -1,6 +1,6 @@
 //! The waypoints the pilot stored.
 
-use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::command::Command;
 use sim3x_avionics::earth::LatLon;
@@ -12,7 +12,7 @@ use super::super::act::{Act, Entry, ListId, PlaceFor, PointFor, PointWindow, Pop
 use super::super::fields::magnetic;
 use super::super::forms::{self, Row, Tile};
 use super::super::position;
-use super::super::style::{bold, distance};
+use super::super::style::{bold, distance, plain};
 use super::super::user_symbols;
 use super::find;
 
@@ -113,11 +113,11 @@ pub(super) fn window(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, id
     ui.hit(symbol, Act::Open(Popup::Point(symbols)));
     let name = Rect::new(name.x, name.y, name.w, 62.0);
     let rename = Act::Enter(Entry::Text(TextFor::UserName(ident.into())));
-    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let look = ButtonLook::default().sized(14.0);
     ui.setting(name, "Name", ident, look, rename);
     let altitude = point
         .elevation_ft
-        .map_or_else(|| "____ft".to_owned(), |ft| format!("{ft:.0}ft"));
+        .map_or_else(|| "____ FT".to_owned(), |ft| format!("{ft:.0} FT"));
     let place = Entry::Place(PlaceFor::User(ident.into()));
     let written = position::written(point.at, view.suite.settings.position);
     let rows = [
@@ -129,10 +129,9 @@ pub(super) fn window(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, id
     if let Some(fix) = view.suite.sensed.gps {
         let course = magnetic(view.suite, fix.at.course_deg(point.at));
         let nm = distance(fix.at.distance_nm(point.at));
-        let text = format!("Brg {course}   Dist {nm}nm");
+        let text = format!("Brg {course}   Dist {nm}NM");
         let at = pt(rest.x + 10.0, rest.y + 14.0);
-        ui.canvas
-            .text(at, bold(PageCaps::LABEL, Theme::WHITE).left(), &text);
+        ui.canvas.text(at, plain(12.5, Theme::WHITE).left(), &text);
     }
     let foot = vec![Tile::new("Delete\nWaypoint", Act::Instead(deleting(point)))];
     super::footer(ui, rest, foot);
@@ -152,7 +151,7 @@ pub(super) fn symbols(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, i
         user_symbols::draw(ui.canvas, pt(middle.x, middle.y - 12.0), 15.0, symbol);
         let under = pt(middle.x, cell.bottom() - 16.0);
         ui.canvas
-            .text(under, bold(PageCaps::LABEL, Theme::WHITE), symbol.name());
+            .text(under, bold(12.0, Theme::WHITE), symbol.name());
         let changed = NavPoint {
             symbol,
             ..point.clone()

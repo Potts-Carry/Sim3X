@@ -7,15 +7,11 @@ use sim3x_avionics::suite::engine::LeanAssist;
 
 use super::super::super::View;
 use super::super::super::act::Act;
-use super::super::super::eis::{
-    BAND, LINE, PEAK, band_colour, column as rising, delta, deviation, failed, judged, upright,
-};
+use super::super::super::eis::{PEAK, band_colour, delta, deviation, failed, judged};
 use super::super::super::style::bold;
-use super::super::chart_frame::dotted;
 
-/// A column at its edges and along its middle, before its cylinder has peaked and after.
-const COLUMN: [Rgba8; 2] = [Rgba8::rgb(16, 120, 60), Rgba8::rgb(38, 170, 52)];
-const PEAKED: [Rgba8; 2] = [Rgba8::rgb(0, 160, 155), PEAK];
+/// A cylinder whose peak has not been found.
+const COLUMN: Rgba8 = Rgba8::rgb(38, 170, 52);
 /// The letters of a peak.
 const FAINT: Rgba8 = Rgba8::rgb(158, 164, 170);
 
@@ -37,29 +33,26 @@ pub(crate) fn cylinders(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let sensors = &view.suite.sensed.engine;
     let lean = view.suite.engine.lean.as_ref();
     let label = bold(PageCaps::LABEL, Theme::WHITE);
-    let whole = Rect::new(area.x + 10.0, area.y + 34.0, area.w - 20.0, area.h - 60.0);
-    let plot = Rect::new(whole.x + BAND, whole.y, whole.w * 0.907 - BAND, whole.h);
+    let plot = Rect::new(area.x + 40.0, area.y + 34.0, area.w - 78.0, area.h - 66.0);
     let c = &mut *ui.canvas;
-    c.text(pt(area.x, area.y + 19.0), label.left(), "CHT");
-    c.text(pt(area.right() - 2.0, area.y + 19.0), label.right(), "°F");
-    scale(c, (whole, plot), limits);
-    let foot = plot.bottom() + 13.0;
+    c.text(pt(area.x + 2.0, area.y + 10.0), label.left(), "CHT");
+    c.text(pt(area.right() - 2.0, area.y + 10.0), label.right(), "°F");
+    scale(c, plot, limits);
+    let foot = plot.bottom() + 16.0;
     let right = pt(area.right() - 2.0, foot);
     if lean.is_some() {
         let style = label.coloured(PEAK);
-        c.text(pt(area.x - 5.0, foot), style.left(), "LEAN");
+        c.text(pt(area.x + 2.0, foot), style.left(), "LEAN");
         let name = delta(c, pt(right.x - 36.0, foot), 10.5);
         c.text(pt(name, foot), style.left(), "EGT");
     } else {
         c.text(right, label.right(), "EGT");
     }
-    // The first stands farther from the bands than the last from the end of the grid, which
-    // leaves room for the word at the left.
-    let wide = whole.w * 0.745 / sensors.egt_f.len() as f32;
+    let wide = plot.w / sensors.egt_f.len() as f32;
     let readings = sensors.egt_f.iter().zip(&sensors.cht_f).enumerate();
     for (index, (egt, cht)) in readings {
         let cylinder = Cylinder {
-            x: whole.x + whole.w * 0.12 + wide * (index as f32 + 0.5),
+            x: plot.x + wide * (index as f32 + 0.5),
             wide,
             index,
             egt_f: *egt,
@@ -67,61 +60,48 @@ pub(crate) fn cylinders(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
             peak_f: lean.and_then(|lean| lean.cylinders.get(index)?.peak_f),
         };
         column(c, plot, limits, &cylinder);
-        heads(c, (plot, area.y + 19.0), limits, &cylinder, view.now_s);
+        heads(c, (plot, area.y + 10.0), limits, &cylinder, view.now_s);
         exhaust(c, foot, limits, &cylinder, lean, view.now_s);
     }
+    let axes = [
+        pt(plot.x, plot.y),
+        pt(plot.x, plot.bottom()),
+        pt(plot.right(), plot.bottom()),
+    ];
+    c.path(&axes, 1.2, Theme::RULE);
 }
 
-/// The frame of the graph with the bands of the heads' temperature at its left side, its
-/// grid, and the limits across it.
-fn scale(c: &mut Canvas<'_>, (whole, plot): (Rect, Rect), limits: &EngineLimits) {
+/// The bands of the heads' temperature beside the graph, and its limit across it.
+fn scale(c: &mut Canvas<'_>, plot: Rect, limits: &EngineLimits) {
     let y = |v: f64| plot.bottom() - plot.h * limits.cht.fraction(v) as f32;
-    let (top, foot) = (whole.y, whole.bottom());
-    for part in [0.25, 0.5, 0.75] {
-        let at = foot - plot.h * part;
-        c.line(pt(plot.x, at), pt(plot.right(), at), LINE, Theme::EDGE);
-    }
-    let short = whole.right() - whole.w * 0.048;
-    for line in [
-        [pt(whole.x, foot), pt(whole.x, top)],
-        [pt(whole.x, top), pt(plot.right(), top)],
-        [pt(short, top), pt(whole.right(), top)],
-        [pt(whole.right(), top), pt(whole.right(), foot)],
-        [pt(whole.right(), foot), pt(plot.x, foot)],
-    ] {
-        c.line(line[0], line[1], LINE, Theme::WHITE);
-    }
     for band in &limits.cht.bands {
-        let Some(colour) = band_colour(band.kind) else {
-            continue;
-        };
         let (from, to) = (y(band.from), y(band.to));
-        upright(c, Rect::new(whole.x, to, BAND, from - to), colour);
-        if band.kind != BandKind::Normal {
-            c.line(pt(plot.x, from), pt(plot.right(), from), LINE, colour);
+        let part = Rect::new(plot.x - 14.0, to, 7.0, from - to);
+        c.fill(part, band_colour(band.kind));
+        if band.kind == BandKind::Warning {
+            c.line(pt(plot.x, from), pt(plot.right(), from), 1.5, Theme::RED);
         }
     }
 }
 
 /// The exhaust temperature as a column, in the outline of its peak.
 fn column(c: &mut Canvas<'_>, plot: Rect, limits: &EngineLimits, cylinder: &Cylinder) {
-    let (x, half) = (cylinder.x, cylinder.wide * 0.333);
+    let (x, half) = (cylinder.x, cylinder.wide * 0.34);
     let up_to = |v: f64| {
         let top = plot.bottom() - plot.h * limits.egt.fraction(v) as f32;
         Rect::new(x - half, top, half * 2.0, plot.bottom() - top)
     };
-    dotted(c, &[pt(x, plot.y), pt(x, plot.bottom())], LINE, Theme::RULE);
     if let Some(egt) = cylinder.egt_f {
         let peaked = cylinder.peak_f.is_some();
-        rising(c, up_to(egt), if peaked { PEAKED } else { COLUMN });
+        c.fill(up_to(egt), if peaked { PEAK } else { COLUMN });
     } else {
         failed(c, Rect::new(x - half, plot.y, half * 2.0, plot.h));
     }
     if let Some(peak) = cylinder.peak_f {
         let outline = up_to(peak);
         c.frame(outline, 1.2, PEAK);
-        let at = pt(x, outline.y - 11.0);
-        c.text(at, bold(PageCaps::LABEL, FAINT), &format!("{peak:.0}"));
+        let at = pt(x, outline.y - 8.0);
+        c.text(at, bold(PageCaps::SMALL, FAINT), &format!("{peak:.0}"));
     }
     let number = (cylinder.index + 1).to_string();
     let at = pt(x, plot.bottom() - 9.0);
@@ -136,15 +116,13 @@ fn heads(
     cylinder: &Cylinder,
     now_s: f64,
 ) {
-    let (x, half) = (cylinder.x, cylinder.wide * 0.453);
+    let (x, half) = (cylinder.x, cylinder.wide * 0.42);
     let Some(cht) = cylinder.cht_f else {
         failed(c, Rect::centred(pt(x, top), 28.0, 14.0));
         return;
     };
     let y = plot.bottom() - plot.h * limits.cht.fraction(cht) as f32;
-    let line = Rect::centred(pt(x, y), half * 2.0, 6.6);
-    c.fill(line.inset(-1.0), Theme::BLACK);
-    c.fill(line, Theme::WHITE);
+    c.path(&[pt(x - half, y), pt(x + half, y)], 4.0, Theme::WHITE);
     let (colour, hidden) = judged(&limits.cht, cht, now_s);
     if !hidden {
         let style = bold(PageCaps::LABEL, colour).of(GroupId::Engine);
@@ -176,7 +154,7 @@ fn exhaust(
         return;
     };
     let is = |which: Option<u8>| which.is_some_and(|which| usize::from(which) == cylinder.index);
-    let plate = Rect::centred(at, cylinder.wide * 0.815, 16.5);
+    let plate = Rect::centred(at, cylinder.wide * 0.76, 17.0);
     let style = bold(PageCaps::LABEL, PEAK).of(GroupId::Engine);
     let text = deviation(egt - peak);
     if is(lean.first()) {

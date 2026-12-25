@@ -7,10 +7,8 @@ mod attitude;
 mod bearings;
 mod boxes;
 mod chevrons;
-mod corners;
 mod director;
 mod eye;
-mod framed;
 mod gmeter;
 mod hsi;
 mod incidence;
@@ -47,7 +45,7 @@ pub(in crate::unit) use airspeed::crossed;
 pub(crate) use altitude::HPA_PER_INHG;
 
 /// Pixels a degree of pitch takes at the aircraft symbol.
-const PX_PER_DEG: f32 = 14.3;
+const PX_PER_DEG: f32 = 14.6;
 /// The same a radian: how far behind the glass the eye is that sees everything outside,
 /// pixels.
 const FOCAL_PX: f32 = PX_PER_DEG.to_degrees();
@@ -85,18 +83,14 @@ impl Layout {
         let wide = area.w > 800.0;
         let middle = area.centre().x;
         // A wider pane lets the tapes stand further from the attitude indicator.
-        let [left, right] = if wide {
-            [-297.0, 200.0]
-        } else {
-            [-272.0, 151.0]
-        };
-        let centre = pt(middle, area.y + 200.5);
-        let tape = |x: f32, w: f32| Rect::new(x, area.y + 63.0, w, 275.0);
-        let altitude = tape(middle + right, 97.0);
+        let spread = if wide { 27.0 } else { 0.0 };
+        let centre = pt(middle, area.y + 199.0);
+        let tape = |x: f32, w: f32| Rect::new(x, area.y + 60.0, w, 278.0);
+        let altitude = tape(middle + 154.0 + spread, 96.0);
         Self {
             area,
             centre,
-            airspeed: tape(middle + left, 98.0),
+            airspeed: tape(middle - 272.0 - spread, 97.0),
             altitude,
             vertical: Rect::new(altitude.right(), centre.y - 128.0, 26.0, 256.0),
             compass: pt(middle, area.y + 539.0),
@@ -135,8 +129,10 @@ pub(crate) struct Scene<'a> {
     pub(crate) at: Layout,
     /// The display's clock, seconds.
     pub(crate) now_s: f64,
-    /// The ground is shown as the eye would see it: the host draws it beneath the instruments.
+    /// The ground is shown as the eye would see it.
     pub(crate) synthetic: bool,
+    /// It is, and the host draws it beneath the instruments.
+    pub(crate) terrain_drawn: bool,
     /// The pilot put the accelerometer away that came up by itself.
     pub(crate) g_away: bool,
     /// When the present traffic alert began, seconds.
@@ -167,9 +163,12 @@ fn shows_g(scene: &Scene<'_>) -> bool {
     }
 }
 
-/// What the pilot's eye sees outside, while the synthetic view shows it.
+/// What the pilot's eye sees outside, while the synthetic view shows it and the attitude
+/// indicator has room for it.
 fn eye(scene: &Scene<'_>) -> Option<Eye> {
-    Eye::of(scene.suite, &scene.at).filter(|_| scene.synthetic)
+    let round = scene.suite.settings.pfd.round_attitude && scene.at.wide;
+    let shown = scene.synthetic && !round;
+    Eye::of(scene.suite, &scene.at).filter(|_| shown)
 }
 
 /// Draws what lies behind the instruments.
@@ -204,7 +203,7 @@ pub(crate) fn draw_lower(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
             reset
         };
         ui.canvas.layer(LayerId::Tapes);
-        gmeter::draw(ui, scene.suite, scene.at.compass, hsi::RADIUS, touched);
+        gmeter::draw(ui, scene.suite, scene.at.compass, 120.0, touched);
     } else {
         hsi::draw(ui, scene);
     }
@@ -233,14 +232,14 @@ const fn wants_ground(suite: &Suite) -> bool {
     suite.settings.pfd.synthetic_vision && !suite.sensed.terrain_failed
 }
 
-/// The ground is shown as the eye would see it: it can be asked for, its heights are known
-/// here and ahead, and the host has drawn all of it. Ground that is missing would look like
-/// low ground, and what stands on the ground or flies over it tells nothing without it: the
-/// whole view goes, and the standard sky and ground come in its place.
-pub(crate) fn synthetic(view: &View<'_>, at: &Layout) -> bool {
-    view.state.host.terrain == HostTerrain::Whole
+/// The ground is shown as the eye would see it: the crew wants that, the position is known
+/// and with it the ground here and ahead, and a host that draws it has all of it. Ground that
+/// is missing would look like low ground.
+pub(crate) fn synthetic(view: &View<'_>) -> bool {
+    wants_ground(view.suite)
+        && view.suite.sensed.gps.is_some()
         && view.cache.ahead.charted()
-        && terrain_ahead(view.suite, at).is_some()
+        && view.state.terrain != HostTerrain::Coming
 }
 
 /// The view of the terrain ahead the host is to draw beneath the instruments, when the

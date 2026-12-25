@@ -13,8 +13,7 @@ mod tests;
 use std::time::Duration;
 
 use sim_glass::{
-    CanvasBuffers, Faces, GlassError, Keep, Knob, KnobRing, Point, SceneSlot, TouchPhase,
-    UnitInput, pt,
+    CanvasBuffers, Faces, GlassError, Knob, KnobRing, Point, SceneSlot, TouchPhase, UnitInput, pt,
 };
 
 use crate::unit::{Key, SCREEN_PX};
@@ -27,8 +26,8 @@ use layout::{Grip, Selector, knob_centre, selector_centre};
 
 /// Pressing a key this long is holding it.
 const HOLD: Duration = Duration::from_millis(700);
-/// The keys that call for help when held for this long are not to do so by a slow press.
-pub(crate) const HOLD_FOR_HELP: Duration = Duration::from_secs(2);
+/// The key of what is nearest calls for help when held, and is not to do so by a slow press.
+const HOLD_NEAREST: Duration = Duration::from_secs(2);
 /// Detents in one turn of a knob.
 const DETENTS: f32 = 24.0;
 /// A finger that moved a knob less than this pressed it, detents.
@@ -49,8 +48,6 @@ pub enum Worked {
     Disconnect(bool),
     /// The electric trim switch is held nose up (1) or nose down (-1), or was let go (0).
     Trim(i8),
-    /// The switch that begins an emergency glide and ends it was pressed.
-    Glide,
 }
 
 /// A finger on the face.
@@ -78,8 +75,6 @@ pub struct Face {
     selected: [i32; 2],
     /// Credits of what the display shows, lettered on the case.
     credit: String,
-    /// The aircraft has a switch for the emergency glide.
-    glide_switch: bool,
     drawn: Option<Look>,
 }
 
@@ -93,7 +88,6 @@ impl Face {
             turned: [[0; 2]; 2],
             selected: [0; 2],
             credit: String::new(),
-            glide_switch: false,
             drawn: None,
         }
     }
@@ -101,11 +95,6 @@ impl Face {
     /// Letters `credit` on the case, for the maps the display shows.
     pub fn credit(&mut self, credit: &str) {
         credit.clone_into(&mut self.credit);
-    }
-
-    /// Tells the face whether the aircraft has a switch for the emergency glide.
-    pub const fn set_glide_switch(&mut self, fitted: bool) {
-        self.glide_switch = fitted;
     }
 
     /// Whether finger `id` went down on the face and is still there.
@@ -123,10 +112,7 @@ impl Face {
         now: Duration,
     ) -> Option<Worked> {
         if phase == TouchPhase::Down {
-            let grip = match layout::grip_at(at)? {
-                Grip::Glide if !self.glide_switch => Grip::Case,
-                grip => grip,
-            };
+            let grip = layout::grip_at(at)?;
             self.fingers.retain(|finger| finger.id != id);
             self.fingers.push(Finger {
                 id,
@@ -158,7 +144,7 @@ impl Face {
     pub fn held(&mut self, now: Duration) -> Option<Worked> {
         let finger = self.fingers.iter_mut().find(|finger| {
             let long = match finger.grip {
-                Grip::Key(Key::Nearest | Key::DirectTo) => HOLD_FOR_HELP,
+                Grip::Key(Key::Nearest) => HOLD_NEAREST,
                 Grip::Key(_) => HOLD,
                 _ => return false,
             };
@@ -199,7 +185,6 @@ impl Face {
         Ok(Some(SceneSlot {
             rect: layout::WHOLE,
             scene,
-            keep: Keep::Always,
         }))
     }
 
@@ -249,12 +234,7 @@ impl Finger {
                 let clicks = self.whole()?;
                 Some(Worked::Autopilot(AfcsKey::Wheel(clicks)))
             }
-            Grip::Key(_)
-            | Grip::Mode(_)
-            | Grip::Disconnect
-            | Grip::Trim(_)
-            | Grip::Glide
-            | Grip::Case => None,
+            Grip::Key(_) | Grip::Mode(_) | Grip::Disconnect | Grip::Trim(_) | Grip::Case => None,
         }
     }
 
@@ -280,7 +260,6 @@ impl Finger {
                 Some(Worked::Display(UnitInput::Key(key)))
             }
             Grip::Mode(key) if still_there => Some(Worked::Autopilot(key)),
-            Grip::Glide if still_there => Some(Worked::Glide),
             Grip::Knob(knob, _) if phase == TouchPhase::Up && self.moved < STILL => {
                 Some(Worked::Display(UnitInput::Press(knob)))
             }

@@ -2,27 +2,24 @@
 
 use alloc::borrow::ToOwned;
 use alloc::format;
-use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
 mod charted;
-mod coded;
 mod country;
 mod directory;
 mod published;
 mod surface;
 mod terminal;
 
-pub use coded::Procedure;
 pub(super) use country::ring;
 
-use super::{FIELD, FIELD_FT, LOCALIZER, VARIATION_DEG, VOR_KHZ, antenna};
+use super::{FIELD, FIELD_FT, VARIATION_DEG, VOR_KHZ};
 use crate::earth::LatLon;
 use crate::navdata::{
     Airport, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel, ApproachGuidance,
     DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint, NavaidMark, Obstacle, PointKind,
-    ProcedureHead, ProcedureKind, ProcedureLeg, StationFacts, SurfacePart, TerminalChart,
+    ProcedureFix, ProcedureHead, ProcedureKind, StationFacts, SurfacePart, TerminalChart,
     UserSymbol,
 };
 
@@ -87,12 +84,6 @@ pub struct World {
     pub fields: Vec<Airport>,
     /// Legs of airways.
     pub airways: Vec<AirwayLeg>,
-    /// How far magnetic north is east of true north, degrees.
-    pub variation_deg: f64,
-    /// Where the antennas of localizers stand, by what the localizers call themselves.
-    pub localizers: Vec<(String, LatLon)>,
-    /// Procedures given whole besides the airport's own.
-    pub procedures: Vec<Procedure>,
     /// What the tables of its authority say of airports and stations is there too.
     pub published: bool,
     /// It has a directory of airports.
@@ -101,8 +92,6 @@ pub struct World {
     pub ground: Vec<SurfacePart>,
     /// The ground rolls, and rises to hills in the west.
     pub hilly: bool,
-    /// Height of the ground at a place, feet, instead of any of that.
-    pub relief: Option<fn(LatLon) -> f64>,
     /// Where the height of the ground is not known: the middles of circles, and how far each
     /// reaches, nautical miles.
     pub uncharted: Vec<(LatLon, f64)>,
@@ -118,14 +107,10 @@ impl Default for World {
             more: Vec::new(),
             fields: Vec::new(),
             airways: Vec::new(),
-            variation_deg: VARIATION_DEG,
-            localizers: vec![(LOCALIZER.to_owned(), antenna())],
-            procedures: Vec::new(),
             published: false,
             directory: false,
             ground: Vec::new(),
             hilly: false,
-            relief: None,
             uncharted: Vec::new(),
         }
     }
@@ -144,15 +129,6 @@ impl World {
         points.extend(self.more.iter().cloned());
         points.extend(self.fields.iter().map(|field| field.point.clone()));
         points
-    }
-
-    /// The same, with approaches whose legs are of many kinds.
-    #[must_use]
-    pub fn coded() -> Self {
-        Self {
-            procedures: coded::approaches(),
-            ..Self::default()
-        }
     }
 
     /// A country with towns, other airports, airways, airspaces and hills.
@@ -192,12 +168,6 @@ impl NavDb for World {
             airport.time_zone = None;
         }
         Some(airport)
-    }
-    fn localizer(&self, ident: &str, _near: LatLon) -> Option<LatLon> {
-        let mut localizers = self.localizers.iter();
-        localizers
-            .find(|(name, _)| name == ident)
-            .map(|(_, at)| *at)
     }
     fn named(&self, ident: &str, _near: LatLon) -> Vec<NavPoint> {
         let named = |p: &NavPoint| p.ident == ident;
@@ -282,7 +252,7 @@ impl NavDb for World {
         let own = if near { surface::parts() } else { Vec::new() };
         own.into_iter().chain(self.ground.iter().cloned()).collect()
     }
-    fn procedures(&self, ident: &str) -> Vec<ProcedureHead> {
+    fn procedures(&self, _ident: &str) -> Vec<ProcedureHead> {
         let head = |key: &str, title: &str, guidance| ProcedureHead {
             key: key.to_owned(),
             title: title.to_owned(),
@@ -291,23 +261,16 @@ impl NavDb for World {
             guidance,
             transitions: vec!["ALPHA".to_owned()],
         };
-        let mut heads = vec![
+        vec![
             head("I09", "ILS 09", ApproachGuidance::Ils),
             head("R09", "RNAV 09", ApproachGuidance::Lpv),
-        ];
-        let more = self.procedures.iter().filter(|more| more.airport == ident);
-        heads.extend(more.map(|more| more.head.clone()));
-        heads
+        ]
     }
-    fn procedure(&self, ident: &str, key: &str, transition: Option<&str>) -> Vec<ProcedureLeg> {
-        let mut more = self.procedures.iter();
-        if let Some(more) = more.find(|more| more.airport == ident && more.head.key == key) {
-            let mut ways = more.ways.iter();
-            let way = ways.find(|(name, _)| name.as_deref() == transition);
-            return way.map(|(_, legs)| legs.clone()).unwrap_or_default();
-        }
-        let fix = |ident: &str, course, nm, role| {
-            ProcedureLeg::to(point(ident, PointKind::Fix, course, nm), role)
+    fn procedure(&self, _: &str, _: &str, transition: Option<&str>) -> Vec<ProcedureFix> {
+        let fix = |ident: &str, course, nm, role| ProcedureFix {
+            point: point(ident, PointKind::Fix, course, nm),
+            limit: None,
+            role,
         };
         let mut fixes = vec![
             fix("INTER", 270.0, 12.0, FixRole::Enroute),
@@ -351,9 +314,6 @@ impl NavDb for World {
         if uncharted.any(|(middle, nm)| at.distance_nm(*middle) <= *nm) {
             return None;
         }
-        if let Some(relief) = self.relief {
-            return Some(relief(at));
-        }
         if self.hilly {
             return Some(country::ground_ft(at));
         }
@@ -361,6 +321,6 @@ impl NavDb for World {
         Some(if east { self.ridge_ft } else { FIELD_FT })
     }
     fn variation_deg(&self, _at: LatLon) -> f64 {
-        self.variation_deg
+        VARIATION_DEG
     }
 }

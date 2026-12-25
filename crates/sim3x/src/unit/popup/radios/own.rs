@@ -1,6 +1,6 @@
 //! The crew's own frequencies, to be added, changed and forgotten.
 
-use sim_glass::{ButtonLook, PageCaps, Rect, Ui};
+use sim_glass::{ButtonLook, Rect, Ui};
 
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
 use sim3x_avionics::suite::radios::{UserFrequencyCommand, written};
@@ -29,7 +29,7 @@ pub(super) fn edit(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, id: 
         return;
     }
     let place = (ListId::Popup, body, 62.0);
-    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let look = ButtonLook::default().sized(12.0);
     forms::list(ui, view.state, place, kept.len(), |ui, row, cell| {
         let Some((index, one)) = kept.get(row) else {
             return;

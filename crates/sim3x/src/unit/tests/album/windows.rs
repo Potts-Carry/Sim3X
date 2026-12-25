@@ -58,7 +58,7 @@ pub(super) fn tab(crew: &mut Crew, popup: Popup, tabs: Tabs, tab: usize) {
     crew.open(popup);
 }
 
-pub(in crate::unit::tests) fn keypad(crew: &mut Crew, entry: Entry) {
+pub(super) fn keypad(crew: &mut Crew, entry: Entry) {
     let Crew { unit, flier, .. } = crew;
     let act = Act::Enter(entry);
     unit.act(act, &flier.suite, &flier.world, &mut Vec::new());
@@ -94,15 +94,6 @@ pub(super) const SHOTS: &[Shot] = &[
         crew.key(Key::Menu);
     }),
     ("40-messages", |crew| crew.open(Popup::Messages)),
-    ("40-data-lost", |crew| {
-        crew.flier.send(Command::MemoryLost);
-        crew.pass(1.0);
-    }),
-    ("40-data-lost-in-the-list", |crew| {
-        crew.flier.send(Command::MemoryLost);
-        crew.pass(1.0);
-        crew.open(Popup::Messages);
-    }),
     ("40-timer", |crew| crew.open(Popup::Timer)),
     ("41-menu-map", |crew| menu_of(crew, Page::Map)),
     ("41-menu-charts", |crew| menu_of(crew, Page::Charts)),

@@ -1,6 +1,6 @@
 //! The databases on the memory card, and installing them.
 
-use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::command::Command;
 use sim3x_avionics::suite::updates::{
@@ -8,17 +8,16 @@ use sim3x_avionics::suite::updates::{
 };
 
 use super::super::super::View;
-use super::super::super::act::{Act, Popup};
+use super::super::super::act::{Act, ListId, Popup};
 use super::super::super::forms;
 use super::super::super::style::bold;
 
-/// From one row to the next, and height of the strip at the foot, pixels.
-const ROW: f32 = 72.0;
-const FOOT: f32 = 66.0;
-/// How far a row is from the sides of the page.
-const ASIDE: [f32; 2] = [7.0, 6.0];
-/// The button in the strip.
-const BUTTON: [f32; 2] = [162.0, 43.0];
+/// Heights of the title, of a row with the gap to the next, and of the bar at the foot.
+const TITLE: f32 = 42.0;
+const ROW: f32 = 73.0;
+const GAP: f32 = 7.0;
+const FOOT: f32 = 63.0;
+const BAR: Rgba8 = Rgba8::rgb(52, 61, 73);
 
 fn send(command: DatabaseCommand) -> Act {
     Act::Send(Command::Databases(command))
@@ -28,16 +27,24 @@ fn send(command: DatabaseCommand) -> Act {
 /// can do next.
 pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, page: Rect) {
     let updates = &view.suite.updates;
-    let body = ui.page(page, "Update Databases", Act::Nothing);
+    ui.canvas.fill(page, Theme::WINDOW);
+    let (title, body) = page.split_top(TITLE);
+    let style = bold(PageCaps::TITLE, Theme::WHITE);
+    ui.canvas
+        .text_fitted(title.centre(), style, title.w - 16.0, "Update Databases");
+    let under = [title.x, title.right()].map(|x| pt(x, title.bottom() - 1.0));
+    ui.canvas.path(&under, 2.0, Theme::EDGE);
     let (rows, strip) = body.split_bottom(FOOT);
+    let rows = Rect::new(rows.x + GAP, rows.y, rows.w - 2.0 * GAP, rows.h);
     let offered = updates.offered();
     if offered.is_empty() {
         forms::nothing(ui, rows, absent(&updates.slot));
     }
-    let place = (rows, ASIDE, ROW);
-    forms::kept(ui, view.state, place, offered.len(), |ui, index, cell| {
+    let place = (ListId::Popup, rows, ROW);
+    forms::list(ui, view.state, place, offered.len(), |ui, index, cell| {
         if let Some(offered) = offered.get(index) {
-            row(ui, updates, offered, cell);
+            let frame = Rect::new(cell.x, cell.y + GAP / 2.0, cell.w, cell.h - GAP);
+            row(ui, updates, offered, frame);
         }
     });
     foot(ui, updates, strip);
@@ -67,10 +74,11 @@ fn version(issue: &Issue) -> &str {
 fn row(ui: &mut Ui<'_, '_, Act>, updates: &Updates, offered: &Offered, cell: Rect) {
     let standing = updates.standing(&offered.file);
     if ui.is_pressed(cell) {
-        ui.canvas.fill(cell.inset(1.0), Theme::RULE);
+        ui.canvas.fill(cell, Theme::RULE);
     }
+    ui.canvas.frame(cell, 1.0, Theme::RULE);
     if offered.is_current() || standing == Standing::Ended(UpdateOutcome::Installed) {
-        let (x, y) = (cell.x + 11.0, cell.centre().y);
+        let (x, y) = (cell.x + 10.0, cell.centre().y);
         let check = [pt(x, y), pt(x + 5.0, y + 5.0), pt(x + 14.0, y - 6.0)];
         ui.canvas.path(&check, 3.0, Theme::GREEN);
     }
@@ -78,12 +86,12 @@ fn row(ui: &mut Ui<'_, '_, Act>, updates: &Updates, offered: &Offered, cell: Rec
     let name = format!("{} {on_card}", offered.coverage);
     let (beneath, sound) = beneath(offered, standing);
     let colour = if sound { Theme::WHITE } else { Theme::YELLOW };
-    let left = cell.x + 40.0;
+    let left = cell.x + 34.0;
     let wide = cell.right() - left - 8.0;
     for (y, style, words) in [
         (
             cell.y + 22.0,
-            bold(PageCaps::LABEL, Theme::WHITE),
+            bold(PageCaps::ROW, Theme::WHITE),
             name.trim_end(),
         ),
         (cell.y + 44.0, bold(PageCaps::SMALL, colour), &beneath),
@@ -122,7 +130,7 @@ fn beneath(offered: &Offered, standing: Standing) -> (String, bool) {
 
 /// Updates everything, or says how to go on.
 fn foot(ui: &mut Ui<'_, '_, Act>, updates: &Updates, strip: Rect) {
-    ui.canvas.fill(strip, Theme::BENEATH);
+    ui.canvas.fill(strip, BAR);
     let busy = updates.left() > 0;
     let words = if busy {
         "Updating databases. Do not remove the card."
@@ -132,7 +140,7 @@ fn foot(ui: &mut Ui<'_, '_, Act>, updates: &Updates, strip: Rect) {
         "Press the BACK key to finish"
     };
     let middle = strip.centre();
-    let button = Rect::centred(middle, BUTTON[0], BUTTON[1]);
+    let button = Rect::centred(middle, 180.0, 44.0);
     let look = ButtonLook::default();
     let style = bold(PageCaps::ROW, Theme::WHITE);
     match (updates.has_newer() && !busy, updates.has_installed()) {

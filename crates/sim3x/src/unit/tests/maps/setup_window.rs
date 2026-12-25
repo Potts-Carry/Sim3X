@@ -186,7 +186,8 @@ fn the_options_of_the_map_light_what_is_drawn() {
     let map = projection(&crew).rect;
     assert_eq!(map, whole, "the page beneath the window is live");
     let ink = Ink::of(crew.frame());
-    assert_eq!(ink.measured("0", "NM"), 1);
+    let foot = sim_glass::Rect::new(map.x, map.bottom(), map.w, map.h * 0.67);
+    assert!(ink.words_in(foot).any(|word| word.text == "NM"));
 }
 
 #[test]

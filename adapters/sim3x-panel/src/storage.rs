@@ -90,8 +90,6 @@ pub struct Storage {
     kept: Option<Box<Memory>>,
     /// The memory could not be written the last time.
     full: bool,
-    /// There was a memory that could not be read, which the crew has not been told yet.
-    lost: bool,
     looked: Option<Instant>,
     card: Card,
     checklists: ChecklistFile,
@@ -117,7 +115,6 @@ impl Storage {
             memory: folder.join("memory.json"),
             kept: None,
             full: false,
-            lost: false,
             looked: None,
             data_log: Some(DataLog::new(card.join("data_log"))),
             pictures: card.join("screenshots"),
@@ -139,8 +136,7 @@ impl Storage {
     }
 
     /// What the unit remembered when its power went; none when it is new. A memory that
-    /// cannot be used is put aside, so that the next does not take its place, and the crew is
-    /// told with the next [step](Self::step_blocking).
+    /// cannot be used is put aside, so that the next does not take its place.
     pub fn memory_blocking(&mut self) -> Option<Memory> {
         match self.read_blocking() {
             Ok(memory) => {
@@ -149,19 +145,10 @@ impl Storage {
             }
             Err(error) => {
                 regret(&error, "the panel starts as new");
-                self.lost = true;
                 let aside = self.memory.with_extension("unusable.json");
                 std::fs::rename(&self.memory, aside).ok();
                 None
             }
-        }
-    }
-
-    /// `suite` has come on with what was [remembered](Self::memory_blocking). A unit puts some
-    /// of it back to what it always starts with, which alone is no reason to write.
-    pub fn powered_on(&mut self, suite: &Suite) {
-        if self.kept.is_some() && !self.full {
-            self.kept = Some(Box::new(suite.memory()));
         }
     }
 
@@ -191,9 +178,6 @@ impl Storage {
         if since.is_none_or(|since| since > KEPT_EVERY) {
             self.looked = Some(Instant::now());
             self.keep_blocking(suite.memory());
-        }
-        if std::mem::take(&mut self.lost) {
-            return Some(Command::MemoryLost);
         }
         // Nobody but the crew can do something about a memory that is not kept.
         let full = Command::MemoryFull(self.full);

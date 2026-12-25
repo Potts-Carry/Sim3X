@@ -10,23 +10,16 @@ use sim3x_avionics::suite::settings::{TrackColour, TrackVector};
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
-use super::super::super::symbols;
-use super::super::chart_frame::{Pattern, patterned};
 use super::{may_show, traced};
 
 /// Points of one line. A line goes on where the one before it ended.
 const LINE_POINTS: usize = 256;
 /// Points of all the tracks that one scene has room for.
 const TRACK_POINTS: usize = 3_000;
-/// What was flown is drawn in its colour and in black by turns.
-const BY_TURNS: Pattern = Pattern {
-    mark: 4.0,
-    step: 8.0,
-};
-/// How wide it is, pixels.
-const FLOWN_WIDE: f32 = 2.6;
-/// The marks one scene has room for: what is longer is drawn in its colour alone.
-const MARKS: usize = 1_600;
+/// Distance between the dots of a flight's path, pixels.
+const DOT_GAP: f32 = 8.0;
+/// Dots one scene has room for.
+const DOTS: usize = 1_600;
 /// Ticks nearer than this together would be a solid bar, pixels.
 const TICK_PX: f32 = 4.0;
 /// Half the length of a tick, pixels.
@@ -39,44 +32,13 @@ fn colour(track: TrackColour) -> Rgba8 {
     Rgba8::rgb(red, green, blue)
 }
 
-/// Draws a chain of lines, however many it has.
-fn solid(c: &mut Canvas<'_>, points: &[Point], ink: Rgba8) {
-    let mut from = points;
-    while from.len() > 1 {
-        let (line, _) = from.split_at(from.len().min(LINE_POINTS));
-        c.path(line, FLOWN_WIDE, ink);
-        from = from.get(line.len() - 1..).unwrap_or_default();
-    }
-}
-
-/// Draws where something flew, with as many marks as `marks` has left.
-fn was_flown(
-    c: &mut Canvas<'_>,
-    map: &MapProjection,
-    points: &[Point],
-    ink: Rgba8,
-    marks: &mut usize,
-) {
-    let sides = points.iter().zip(points.iter().skip(1));
-    let shown = sides.filter(|(a, b)| may_show(&[**a, **b], map.rect));
-    let long: f32 = shown.map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
-    let wanted = (long / BY_TURNS.step).ceil() as usize;
-    let Some(left) = marks.checked_sub(wanted) else {
-        solid(c, points, ink);
-        return;
-    };
-    *marks = left;
-    solid(c, points, Theme::BLACK);
-    patterned(c, map.rect, points, BY_TURNS, FLOWN_WIDE, ink);
-}
-
 /// Draws a chain of places. Returns how many points it took.
 fn path(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     trail: &Trail,
-    ink: Rgba8,
-    (room, marks): (usize, &mut usize),
+    (wide, ink): (f32, Rgba8),
+    room: usize,
 ) -> usize {
     let every = trail.len().div_ceil(room.max(1)).max(1);
     let places: Vec<LatLon> = trail
@@ -89,54 +51,55 @@ fn path(
     if points.len() < 2 || !may_show(&points, map.rect) {
         return 0;
     }
-    was_flown(c, map, &points, ink, marks);
+    let mut from = points.as_slice();
+    while from.len() > 1 {
+        let (line, _) = from.split_at(from.len().min(LINE_POINTS));
+        c.path(line, wide, ink);
+        from = from.get(line.len() - 1..).unwrap_or_default();
+    }
     points.len()
 }
 
-/// The path of a flight, and a pin at each end of it.
+/// The path of a flight in dots, and a pin at each end of it.
 pub(crate) fn flight(c: &mut Canvas<'_>, map: &MapProjection, trail: &Trail) {
     let places: Vec<LatLon> = trail.points().map(|point| point.at).collect();
-    let mut marks = MARKS;
-    was_flown(c, map, &traced(map, &places), Theme::WHITE, &mut marks);
+    let points = traced(map, &places);
+    let mut dots = Vec::new();
+    // Distance along the line from its last dot, carried on over each corner.
+    let mut since = 0.0_f32;
+    for (a, b) in points.iter().zip(points.iter().skip(1)) {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let length = dx.hypot(dy);
+        let mut along = DOT_GAP - since;
+        while along < length {
+            let dot = pt(a.x + dx * along / length, a.y + dy * along / length);
+            if map.rect.contains(dot) {
+                dots.push(dot);
+            }
+            along += DOT_GAP;
+        }
+        since = length - (along - DOT_GAP);
+    }
+    for dot in dots.iter().take(DOTS) {
+        c.disc(*dot, 2.8, Theme::BLACK);
+        c.disc(*dot, 1.8, Theme::WHITE);
+    }
     for at in [places.first(), places.last()].into_iter().flatten() {
         pin(c, map.project(at.lat_deg, at.lon_deg));
     }
 }
 
-/// A pin that is stuck into the map `at` its point and leans to the upper right.
 fn pin(c: &mut Canvas<'_>, at: Point) {
-    const BLUE: Rgba8 = Rgba8::rgb(26, 140, 214);
-    const LIT: Rgba8 = Rgba8::rgb(128, 208, 248);
-    // Along the pin from its point, and across it.
-    let place = |[along, across]: [f32; 2]| {
-        let [x, y] = [0.79, -0.61];
-        pt(at.x + along * x - across * y, at.y + along * y + across * x)
-    };
-    let half = [
-        [8.5, 6.5],
-        [11.5, 6.8],
-        [14.5, 4.4],
-        [20.0, 4.8],
-        [22.0, 7.8],
-        [25.5, 7.4],
-        [28.0, 4.0],
-    ];
-    let back = half.iter().rev().map(|[along, across]| [*along, -across]);
-    let body: Vec<Point> = half.iter().copied().chain(back).map(place).collect();
-    let needle = [[0.0, 0.0], [9.0, 0.0]].map(place);
-    c.path(&needle, 4.0, Theme::WHITE);
-    c.path(&needle, 1.6, Rgba8::rgb(110, 116, 122));
-    c.edged_polygon(&body, BLUE, 1.6, Theme::WHITE);
-    for lit in [[[14.0, -1.5], [20.5, -1.7]], [[22.5, -4.5], [26.0, -3.5]]] {
-        c.path(&lit.map(place), 2.6, LIT);
-    }
+    let head = pt(at.x + 7.0, at.y - 15.0);
+    c.edged_line(at, head, 2.0, Theme::WHITE);
+    c.disc(head, 6.5, Theme::BLACK);
+    c.disc(head, 5.0, Rgba8::rgb(60, 150, 235));
 }
 
 /// The tracks that are set to show: the saved ones beneath the active one.
 pub(crate) fn tracks(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     let log = &suite.logs.track;
     let mut room = TRACK_POINTS;
-    let mut marks = MARKS;
     let saved = log.saved.iter().filter(|track| track.shown);
     let active = suite.settings.map.track_log;
     let active = active.then_some((&log.active, suite.settings.track.colour));
@@ -145,16 +108,16 @@ pub(crate) fn tracks(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
         .chain(active);
     let share = TRACK_POINTS / all.clone().count().max(1);
     for (trail, ink) in all {
-        let taken = path(c, map, trail, colour(ink), (share.min(room), &mut marks));
+        let taken = path(c, map, trail, (2.0, colour(ink)), share.min(room));
         room = room.saturating_sub(taken);
     }
     // The last place recorded can lie far behind on a straight track.
     let last = log.active.points().last().filter(|_| active.is_some());
     if let Some((last, fix)) = last.zip(suite.sensed.gps) {
         let ends = [last.at, fix.at].map(|at| map.project(at.lat_deg, at.lon_deg));
+        let [from, to] = ends;
         if may_show(&ends, map.rect) {
-            let ink = colour(suite.settings.track.colour);
-            was_flown(c, map, &ends, ink, &mut marks);
+            c.line(from, to, 2.0, colour(suite.settings.track.colour));
         }
     }
 }
@@ -175,7 +138,7 @@ pub(crate) fn vector(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
         map.project(at.lat_deg, at.lon_deg)
     };
     let (start, end) = (ahead(0.0), ahead(long_nm));
-    symbols::line(c, [start, end], 2.0, Theme::CYAN);
+    c.edged_line(start, end, 2.0, Theme::CYAN);
     let (dx, dy) = (end.x - start.x, end.y - start.y);
     let length = dx.hypot(dy);
     let apart = length * (tick_nm / long_nm) as f32;
@@ -187,7 +150,7 @@ pub(crate) fn vector(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     let ticks = (long_nm / tick_nm + 1e-6).floor() as usize;
     for tick in (1..=ticks).map(|index| ahead(index as f64 * tick_nm)) {
         let side = |by: f32| pt(tick.x + across.x * by, tick.y + across.y * by);
-        symbols::line(c, [side(-1.0), side(1.0)], 2.0, Theme::CYAN);
+        c.edged_line(side(-1.0), side(1.0), 2.0, Theme::CYAN);
     }
 }
 

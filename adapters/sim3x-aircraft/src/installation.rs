@@ -26,7 +26,6 @@ use crate::data_link::{self, DataLink, Ground};
 use crate::failing::taken_in;
 use crate::radio::Receivers;
 use crate::standby::{StandbyInstrument, StandbyReadings};
-use crate::transponder::Answering;
 use crate::voice::{Cockpit, Outside, VoiceRadios};
 use crate::{daylight, engine, satellites};
 
@@ -87,7 +86,6 @@ pub struct Installation {
     alignment: Alignment,
     standby: StandbyInstrument,
     receivers: Receivers,
-    answering: Answering,
     data_link: DataLink,
     ground: Ground,
     voice: VoiceRadios,
@@ -105,7 +103,6 @@ impl Installation {
             alignment: Alignment::new(uptime_s),
             standby: StandbyInstrument::default(),
             receivers: Receivers::default(),
-            answering: Answering::default(),
             data_link: DataLink::default(),
             ground: Ground::default(),
             voice: VoiceRadios::default(),
@@ -194,10 +191,8 @@ impl Installation {
         };
         let cockpit = &readings.cockpit;
         let voices = self.voice.step(cockpit, &self.suite, &outside, dt_s);
-        let transponder = self.suite.radios.transponder.operation(on_ground);
-        let replying = self
-            .answering
-            .begins(transponder, &readings.antenna, readings.around);
+        let sweep_s = [readings.utc_s - dt_s, readings.utc_s];
+        let replying = self.ground.interrogated(height, sweep_s);
         let reference = motion.filter(|_| readings.reference);
         let measured = reference.map(|m| m.attitude(db));
         let (attitude, aligning) = self.alignment.step(measured, dt_s);

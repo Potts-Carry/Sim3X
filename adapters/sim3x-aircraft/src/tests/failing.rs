@@ -1,7 +1,6 @@
 //! Units that fail in flight and are repaired, as an instructor has them do.
 
 use sim3x_avionics::sensed::failures::{AttitudeFailure, DataLinkFailure, Failure};
-use sim3x_avionics::sensed::units::RadioUnits;
 use sim3x_avionics::sensed::{ReceiverState, Sensed, WeatherProduct};
 
 use super::*;
@@ -28,17 +27,12 @@ fn every_failure_comes_in_flight_and_leaves_nothing_behind() {
     let health = |flown: &Flown| {
         let sensed = flown.sensed();
         let status = &flown.deck.suite.status;
-        // A radar is answered for one step now and then, whatever has failed.
-        let units = RadioUnits {
-            replying: false,
-            ..sensed.units
-        };
         (
             flown.told_of(),
             [sensed.air.is_some(), sensed.attitude.is_some()],
             [sensed.gps.is_some(), sensed.standby.is_some()],
             [status.miscompares.clone(), status.uncompared.clone()],
-            (sensed.data_link.state, units),
+            (sensed.data_link.state, sensed.units),
             (sensed.navigator.link, sensed.navigator.message),
             [
                 sensed.servos.available,

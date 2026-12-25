@@ -5,11 +5,9 @@ use std::time::Duration;
 use indicate_instrument_scene::{Cmd, SceneCmds};
 use sim_glass::{Faces, Knob, KnobRing, Point, TouchPhase, UnitFrame, UnitInput, pt};
 
-use super::ink::Ink;
-use super::painted::follows;
 use crate::unit::act::{Act, KeyCap, PlanWindow, Popup};
 use crate::unit::data_bar::HEIGHT;
-use crate::unit::{DisplayUnit, HostTerrain, Key};
+use crate::unit::{DisplayUnit, Key};
 use sim3x_avionics::command::Command;
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::suite::fms::{PlanCommand, PlanSource};
@@ -58,19 +56,11 @@ impl Crew {
         self.tap(&Act::Instead(Popup::Plan(PlanWindow::Navigator)));
     }
 
-    /// Has its host draw all the ground ahead from now on.
-    pub(super) fn over_ground(mut self) -> Self {
-        self.unit.set_terrain(HostTerrain::Whole);
-        self.look();
-        self
-    }
-
     /// Draws the display.
     pub(super) fn look(&mut self) {
         let Self { unit, flier, .. } = self;
         self.frame = unit.draw(&flier.suite, &flier.world, self.now).unwrap();
         assert_eq!(unit.refused(), None);
-        assert_eq!(unit.buffers.rimless(), None);
     }
 
     /// Flies on for `seconds` and looks again.
@@ -91,19 +81,9 @@ impl Crew {
 
     /// How often `text` is lettered on the whole display.
     pub(super) fn lettered(&self, text: &str) -> usize {
-        let mut words: Vec<(String, Point)> = Vec::new();
-        for word in Ink::of(self.frame()).words {
-            match words.last_mut() {
-                Some((unit, from)) if follows((unit, *from), (&word.text, word.at)) => {
-                    unit.push_str(&word.text);
-                }
-                _ => words.push((word.text, word.at)),
-            }
-        }
-        words
-            .iter()
-            .map(|(word, _)| word.matches(text).count())
-            .sum()
+        let scenes = self.frame().sheets.iter().flat_map(|sheet| &sheet.scenes);
+        let places = scenes.flat_map(|slot| slot.scene.windows(text.len()));
+        places.filter(|place| *place == text.as_bytes()).count()
     }
 
     /// How often `text` alone is lettered on the bar along the top.

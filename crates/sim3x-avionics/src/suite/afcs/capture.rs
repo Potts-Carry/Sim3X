@@ -30,9 +30,7 @@ impl Afcs {
     /// from a receiver, without a position.
     pub(super) fn lateral_for_source(situation: &Situation<'_>, state: &State) -> Option<Lateral> {
         let cdi = &situation.nav.cdi;
-        if !cdi.is_guided() {
-            return None;
-        }
+        cdi.right?;
         match cdi.kind {
             SourceKind::Gps => Some(Lateral::Gps),
             SourceKind::Vor => situation.sensed.gps.map(|_| Lateral::Vor),
@@ -119,10 +117,8 @@ impl Afcs {
 
     /// The aircraft, on the course of the approach, reaches its `path`.
     fn meets_path(&self, path: Vertical, situation: &Situation<'_>) -> bool {
-        // A course the crew holds stops the sequence of the plan as well.
-        let goes_on = !situation.fms.is_suspended() && situation.fms.obs_deg().is_none();
         let kind = match path {
-            Vertical::Glidepath if goes_on => VerticalKind::Glidepath,
+            Vertical::Glidepath if !situation.fms.is_suspended() => VerticalKind::Glidepath,
             Vertical::Glideslope if situation.sensed.gps.is_some() => VerticalKind::Glideslope,
             _ => return false,
         };
@@ -250,9 +246,8 @@ fn localizer_course(state: &State, front_deg: f64) -> Option<Lateral> {
 
 /// The course is less than a dot away.
 pub(super) fn within_a_dot(situation: &Situation<'_>) -> bool {
-    let cdi = &situation.nav.cdi;
-    // For a heading there is nothing to wait for.
-    cdi.on_heading || cdi.right.is_some_and(|right| right.abs() < ONE_DOT)
+    let right = situation.nav.cdi.right;
+    right.is_some_and(|right| right.abs() < ONE_DOT)
 }
 
 /// The aircraft is on the course and reaches the path of `kind`.

@@ -13,7 +13,7 @@ use sim3x_avionics::suite::vnav::VnavProfile;
 
 use super::super::crew::Crew;
 use super::{Shot, set_pfd};
-use crate::unit::{HostTerrain, Key};
+use crate::unit::Key;
 
 pub(super) fn full(crew: &mut Crew) {
     crew.hold(Key::Back);
@@ -56,10 +56,8 @@ fn wind(crew: &mut Crew, view: WindView) {
     crew.pass(1.0);
 }
 
-/// The hands put the aircraft in an attitude over the ground its host draws, and leave it
-/// there.
+/// The hands put the aircraft in an attitude, and leave it there.
 fn attitude(crew: &mut Crew, roll_deg: f64, pitch_deg: f64) {
-    crew.unit.set_terrain(HostTerrain::Whole);
     full(crew);
     crew.flier.hands = Some([roll_deg, pitch_deg]);
     crew.flier.roll_deg = roll_deg;
@@ -74,15 +72,8 @@ fn plain_attitude(crew: &mut Crew, roll_deg: f64, pitch_deg: f64) {
 }
 
 pub(super) const SHOTS: &[Shot] = &[
-    ("01-pfd-split", |crew| {
-        *crew = Crew::aboard().over_ground();
-        crew.pass(1.0);
-    }),
-    ("01-pfd-full", |crew| {
-        *crew = Crew::aboard().over_ground();
-        full(crew);
-    }),
-    ("01-pfd-full-without-ground", full),
+    ("01-pfd-split", |crew| crew.pass(1.0)),
+    ("01-pfd-full", full),
     ("01-pfd-turn-right-20", |crew| attitude(crew, 20.0, 2.0)),
     ("01-pfd-turn-left-45", |crew| attitude(crew, -45.0, 0.0)),
     ("01-pfd-bank-70", |crew| attitude(crew, 70.0, 0.0)),
@@ -146,14 +137,6 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("03-hsi-no-signal", |crew| {
         full(crew);
-        crew.flier
-            .send(Command::Nav(NavCommand::Source(NavSource::Vloc(1))));
-        crew.pass(1.0);
-    }),
-    ("03-hsi-second-receiver", |crew| {
-        full(crew);
-        let tune = RadioCommand::Active(TunerId::Nav(1), VOR_KHZ);
-        crew.flier.send(Command::Radio(tune));
         crew.flier
             .send(Command::Nav(NavCommand::Source(NavSource::Vloc(1))));
         crew.pass(1.0);
@@ -326,9 +309,9 @@ fn marker(crew: &mut Crew, which: u8) {
     crew.pass(0.5);
 }
 
-pub(in crate::unit::tests) fn descend(crew: &mut Crew, before_nm: f64) {
-    let points = &crew.flier.suite.fms.plan.legs;
-    let last = points.last().map(|planned| planned.ident().to_owned());
+pub(super) fn descend(crew: &mut Crew, before_nm: f64) {
+    let points = &crew.flier.suite.fms.plan.points;
+    let last = points.last().map(|planned| planned.point.ident.clone());
     let profile = VnavProfile {
         waypoint: last.unwrap(),
         rate_fpm: 500.0,

@@ -5,25 +5,17 @@ use std::vec::Vec;
 
 use sim3x_avionics::suite::alerts::Sound;
 
-use super::phone::Say;
-use super::phone::{Phone, pause, say as hold};
+use super::phone::{Phone, say as hold};
 use super::vowels::{AA, IY, UH};
-use super::{SPEAKER, Speaker, said, say};
+use super::{Phrase, SPEAKER, Speaker, phrase, say};
 use crate::bank::ALL;
 use crate::tests::{amount, loudness};
 
 const RATE_HZ: u32 = 16_000;
 
-fn phrases() -> impl Iterator<Item = (Sound, Vec<Say>)> {
-    let spoken = ALL.into_iter().map(|sound| (sound, said(sound)));
+fn phrases() -> impl Iterator<Item = (Sound, Phrase)> {
+    let spoken = ALL.into_iter().map(|sound| (sound, phrase(sound)));
     spoken.filter(|(_, words)| !words.is_empty())
-}
-
-/// The sentences of `words`: between two of them stands more than one pause.
-fn sentences(words: &[Say]) -> impl Iterator<Item = &[Say]> {
-    let quiet = |say: &Say| say.phone == pause(0.0).phone;
-    let parts = words.chunk_by(move |a, b| !(quiet(a) && quiet(b)));
-    parts.filter(|part| part.len() > 1)
 }
 
 /// The strongest pitch from `from` to `to` hertz, looked for in steps of `step`.
@@ -47,15 +39,12 @@ fn held(vowel: Phone) -> Vec<f32> {
 }
 
 #[test]
-fn every_sentence_is_said_in_a_few_seconds_and_every_phrase_as_loud_as_the_others() {
-    assert_eq!(phrases().count(), 26);
+fn every_phrase_is_said_in_a_few_seconds_and_as_loud_as_the_others() {
+    assert_eq!(phrases().count(), 18);
     for (sound, words) in phrases() {
-        for sentence in sentences(&words) {
-            let samples = say(&SPEAKER, &[sentence], RATE_HZ);
-            let seconds = samples.len() as f64 / f64::from(RATE_HZ);
-            assert!((0.3..3.5).contains(&seconds), "{sound:?}: {seconds} s");
-        }
-        let samples = say(&SPEAKER, &[&words], RATE_HZ);
+        let samples = say(&SPEAKER, words, RATE_HZ);
+        let seconds = samples.len() as f64 / f64::from(RATE_HZ);
+        assert!((0.3..3.5).contains(&seconds), "{sound:?}: {seconds} s");
         assert!(samples.iter().all(|sample| sample.abs() < 1.0), "{sound:?}");
         let loud = loudness(&samples, RATE_HZ, 50);
         let most = loud.iter().copied().fold(0.0, f64::max);
@@ -68,17 +57,9 @@ fn every_sentence_is_said_in_a_few_seconds_and_every_phrase_as_loud_as_the_other
 }
 
 #[test]
-fn only_the_failure_of_the_glide_is_told_in_two_sentences() {
-    let counted = phrases().map(|(sound, words)| (sound, sentences(&words).count()));
-    let longer: Vec<_> = counted.filter(|(_, count)| *count != 1).collect();
-    assert_eq!(longer, [(Sound::GlideFailed, 2)]);
-}
-
-#[test]
 fn a_phrase_is_the_same_every_time_and_unlike_the_others() {
-    let one = |(_, words): (Sound, Vec<Say>)| say(&SPEAKER, &[&words], RATE_HZ);
-    let said: Vec<_> = phrases().map(one).collect();
-    let again = phrases().map(one);
+    let said: Vec<_> = phrases().map(|(_, p)| say(&SPEAKER, p, RATE_HZ)).collect();
+    let again = phrases().map(|(_, p)| say(&SPEAKER, p, RATE_HZ));
     assert!(again.eq(said.iter().cloned()));
     for (index, phrase) in said.iter().enumerate() {
         assert!(!said[..index].contains(phrase));
@@ -87,8 +68,8 @@ fn a_phrase_is_the_same_every_time_and_unlike_the_others() {
 
 #[test]
 fn it_sounds_the_same_at_the_rate_of_every_device() {
-    let words = said(Sound::Minimums);
-    let shape = |rate_hz| loudness(&say(&SPEAKER, &[&words], rate_hz), rate_hz, 20);
+    let words = phrase(Sound::Minimums);
+    let shape = |rate_hz| loudness(&say(&SPEAKER, words, rate_hz), rate_hz, 20);
     let low = shape(16_000);
     for rate_hz in [22_050, 44_100, 48_000, 96_000] {
         let other = shape(rate_hz);

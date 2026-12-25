@@ -10,7 +10,7 @@ use crate::fixtures::delaware_pack;
 
 fn wilmington(levels: Option<ServiceLevels>) -> Procedures {
     let pack = CifpDatabase::from_bytes(delaware_pack()).expect("the fixture is a pack");
-    Procedures::new(pack, levels, None)
+    Procedures::new(pack, levels)
 }
 
 type Flown = Vec<(String, Option<AltitudeLimit>, FixRole)>;

@@ -5,7 +5,6 @@ use sim3x_avionics::suite::proximity::ProximityPoint;
 
 use super::choosing::{asks, opens_list};
 use super::crew::Crew;
-use super::ink::Ink;
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, NumberFor, Page, PointFor, Popup, Tabs, Tool};
 
@@ -41,11 +40,11 @@ fn a_circle_is_put_around_an_identifier_and_its_radius_typed() {
     around_the_airport(&mut crew);
     assert_eq!(crew.top(), Some(&Popup::Tool(Tool::UserPoints)));
     assert_eq!(points(&crew)[0].point.ident, "KTST");
-    assert_eq!(Ink::of(crew.frame()).measured("1.0", "NM"), 1);
+    assert_eq!(crew.lettered("1.0 NM"), 1);
     crew.tap(&Act::Enter(Entry::Number(NumberFor::ProximityRadius(0))));
     crew.enter("12.5");
     assert_eq!(points(&crew)[0].radius_nm, 12.5);
-    assert_eq!(Ink::of(crew.frame()).measured("12.5", "NM"), 1);
+    assert_eq!(crew.lettered("12.5 NM"), 1);
 }
 
 #[test]

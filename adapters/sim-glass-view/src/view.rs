@@ -1,13 +1,13 @@
 //! One display unit's texture and the passes that fill it.
 
 use sim_glass::{Faces, Rect, SHEETS, UnitFrame};
+use sim_indicate::{GlyphCache, PlacedScene, tessellate_placed_scenes_into};
 use sim_render::{
     CompositorPass, CompositorTarget, OverlayQuad, VECTOR_COLOUR_FORMAT, VectorScenePass,
-    VectorTarget, ViewportRect,
+    VectorTarget, VectorVertex, ViewportRect,
 };
 
 use crate::GlassViewError;
-use crate::cutter::{Cutter, Screen};
 
 /// A map the host's engine drew, by the name the frame asked for it with.
 #[derive(Clone, Copy, Debug)]
@@ -36,10 +36,11 @@ impl Symbols {
 
 /// One display unit's texture and the passes that fill it.
 pub struct UnitView {
-    cutter: Cutter,
+    faces: Faces,
+    letters: GlyphCache,
     symbols: [Symbols; SHEETS],
     compositor: CompositorPass,
-    symbol_bytes: usize,
+    vertices: Vec<VectorVertex>,
     screen: wgpu::Texture,
     screen_view: wgpu::TextureView,
 }
@@ -86,13 +87,14 @@ impl UnitView {
         }
         let screen = screen_texture(device, size);
         Ok(Self {
-            cutter: Cutter::new(faces),
+            faces,
+            letters: GlyphCache::default(),
             symbols: [
                 Symbols::new(device, size).await?,
                 Symbols::new(device, size).await?,
             ],
             compositor: CompositorPass::new(device, VECTOR_COLOUR_FORMAT).await?,
-            symbol_bytes: 0,
+            vertices: Vec::new(),
             screen_view: screen.create_view(&wgpu::TextureViewDescriptor::default()),
             screen,
         })
@@ -108,13 +110,6 @@ impl UnitView {
     #[must_use]
     pub fn size(&self) -> [u32; 2] {
         [self.screen.width(), self.screen.height()]
-    }
-
-    /// Bytes that the triangles of the fuller sheet of the last frame took. A renderer takes
-    /// `max_buffer_size` of them.
-    #[must_use]
-    pub const fn symbol_bytes(&self) -> usize {
-        self.symbol_bytes
     }
 
     /// Draws the picture at `size` physical pixels from the next frame on.
@@ -138,8 +133,7 @@ impl UnitView {
 
     /// Records the drawing of `frame` over the pictures of `maps`. A map the frame asks
     /// for and `maps` lacks stays black: the unit shows what it has, and nothing stands in
-    /// for ground it cannot draw. Of a sheet that is more than the device takes the scenes
-    /// that may go are left out, the least important first.
+    /// for ground it cannot draw.
     pub fn encode(
         &mut self,
         device: &wgpu::Device,
@@ -152,20 +146,24 @@ impl UnitView {
         if width == 0 || height == 0 {
             return Err(GlassViewError::EmptyFrame { width, height });
         }
-        let screen = Screen {
-            design: [width as f32, height as f32],
-            physical: self.size(),
-        };
-        self.symbol_bytes = 0;
         for (sheet, symbols) in frame.sheets.iter().zip(&mut self.symbols) {
             if sheet.scenes.is_empty() {
                 continue;
             }
-            let most = device.limits().max_buffer_size;
-            let vertices = self.cutter.cut_within(&sheet.scenes, screen, most)?;
-            self.symbol_bytes = self.symbol_bytes.max(std::mem::size_of_val(vertices));
+            let scenes = sheet.scenes.iter().map(|slot| PlacedScene {
+                scene: &slot.scene,
+                rect: [slot.rect.x, slot.rect.y, slot.rect.w, slot.rect.h],
+            });
+            tessellate_placed_scenes_into(
+                scenes,
+                [width as f32, height as f32],
+                [self.screen.width(), self.screen.height()],
+                (&self.faces.table(), &mut self.letters),
+                &mut self.vertices,
+            )
+            .map_err(GlassViewError::Scene)?;
             let Symbols { pass, target } = symbols;
-            pass.encode(device, queue, encoder, target, vertices)?;
+            pass.encode(device, queue, encoder, target, &self.vertices)?;
         }
         let brightness = frame.brightness.clamp(0.0, 1.0);
         let mut quads: Vec<OverlayQuad<'_>> = Vec::new();

@@ -6,43 +6,11 @@ use alloc::vec::Vec;
 
 mod c172s;
 
-pub use c172s::{c172s, c172s_with_glide};
+pub use c172s::c172s;
 
 use serde::{Deserialize, Serialize};
 
 use crate::checklists::Checklist;
-
-/// Whether the external navigator guides an aircraft whose engine has stopped to an airport,
-/// and how the crew asks for it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum GlideControl {
-    /// It does not.
-    #[default]
-    None,
-    /// It does, asked by a key of the display or of its own.
-    Keys,
-    /// It does, asked by a key of the display or by a switch on the panel, which takes the
-    /// place of its own key.
-    Switch,
-}
-
-impl GlideControl {
-    /// Whether the navigator can do it.
-    #[must_use]
-    pub const fn is_fitted(self) -> bool {
-        !matches!(self, Self::None)
-    }
-}
-
-/// What makes an airport a poor one for an aircraft whose engine has stopped, as whoever
-/// installs the display sets it.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-pub struct GlideLimits {
-    /// A longest runway shorter than this, feet.
-    pub least_runway_ft: Option<f64>,
-    /// Gusts stronger than this, knots.
-    pub greatest_gust_kt: Option<f64>,
-}
 
 /// The satellite navigators of a flight deck.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,8 +19,6 @@ pub struct Navigators {
     pub external: bool,
     /// The display's own receiver flies departures, arrivals and approaches.
     pub own_procedures: bool,
-    /// Whether the external one guides a glide without the engine.
-    pub emergency_glide: GlideControl,
 }
 
 /// The airspeeds painted on the tape, knots.
@@ -197,16 +163,10 @@ pub struct AutopilotFit {
 pub struct AutopilotLimits {
     /// Slowest and fastest airspeed it flies at, knots.
     pub speed_kt: [f64; 2],
-    /// Come to the slowest speed it flies on faster than the first of these, and come to the
-    /// fastest on slower than the second, knots.
-    pub recovered_speed_kt: [f64; 2],
     /// Least and greatest pitch it commands, degrees.
     pub pitch_deg: [f64; 2],
     /// Greatest bank it commands, degrees.
     pub bank_deg: f64,
-    /// Pitch and bank, either way, in which the servos take the controls. Beyond them the
-    /// autopilot can neither be engaged nor stay so, and protection does not push, degrees.
-    pub attitude_deg: [f64; 2],
     /// Pitch of the takeoff and go-around modes, degrees.
     pub takeoff_pitch_deg: f64,
     /// Speed of the best rate of climb, knots.
@@ -288,8 +248,6 @@ pub struct Aircraft {
     pub glide_kt: f64,
     /// Distance flown for each foot lost at that speed, feet.
     pub glide_ratio: f64,
-    /// Where it would rather not glide to.
-    pub glide_limits: GlideLimits,
     /// The engine's gauges.
     pub engine: EngineLimits,
     /// Usable fuel with full tanks, gallons.

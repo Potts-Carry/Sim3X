@@ -1,9 +1,8 @@
 //! Setting up a descent.
 
-use sim_glass::{PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{Rect, Theme, Ui, pt};
 
 use sim3x_avionics::command::{Command, VnavCommand};
-use sim3x_avionics::suite::fms::PlanLeg;
 use sim3x_avionics::suite::vnav::{VnavProfile, route};
 
 use super::super::View;
@@ -16,35 +15,34 @@ use super::super::style::{bold, distance};
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let inside = ui.window(window, "Vertical Navigation", Some(Act::Nothing));
     let suite = view.suite;
-    let points: Vec<_> = route(&suite.fms)
-        .iter()
-        .filter_map(PlanLeg::ends_at)
-        .collect();
+    let points = route(&suite.fms);
     let Some(first) = VnavProfile::first(&suite.fms) else {
         forms::nothing(ui, inside, "No active flight plan");
         return;
     };
-    let elevation = points.last().and_then(|last| last.elevation_ft);
+    let elevation = points.last().and_then(|last| last.point.elevation_ft);
     let profile = suite.vnav.profile.clone().unwrap_or(first);
     let waypoints = points
         .iter()
         .map(|p| {
             let changed = VnavProfile {
-                waypoint: p.ident.clone(),
+                waypoint: p.point.ident.clone(),
                 // Only a waypoint of known elevation can be flown above.
-                above_waypoint: profile.above_waypoint && p.elevation_ft.is_some(),
+                above_waypoint: profile.above_waypoint && p.point.elevation_ft.is_some(),
                 ..profile.clone()
             };
-            (p.ident.clone(), set_close(changed))
+            (p.point.ident.clone(), set_close(changed))
         })
         .collect();
-    let chosen = points.iter().position(|p| p.ident == profile.waypoint);
-    let high = chosen.and_then(|at| points.get(at)?.elevation_ft);
+    let chosen = points
+        .iter()
+        .position(|p| p.point.ident == profile.waypoint);
+    let high = chosen.and_then(|at| points.get(at)?.point.elevation_ft);
     let after = profile.before_nm.is_sign_negative();
     let typed = |name, value: String, what| Row::typed(name, value, Entry::Number(what));
-    let by = format!("{}nm", distance(profile.before_nm.abs()));
-    let rate = format!("{:.0}fpm", profile.rate_fpm);
-    let height = format!("{:.0}ft", profile.altitude_ft);
+    let by = format!("{} NM", distance(profile.before_nm.abs()));
+    let rate = format!("{:.0} FPM", profile.rate_fpm);
+    let height = format!("{:.0} FT", profile.altitude_ft);
     let above = usize::from(profile.above_waypoint);
     let rows = [
         Row::choice("Waypoint", chosen.unwrap_or(0), waypoints),
@@ -118,9 +116,9 @@ fn sides(profile: &VnavProfile) -> Vec<(String, Act)> {
 fn summary(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, elevation_ft: Option<f64>) {
     let Some(path) = view.suite.vnav.path else {
         if let Some(elevation) = elevation_ft {
-            let words = format!("Destination elevation {elevation:.0}ft");
+            let words = format!("Destination elevation {elevation:.0} FT");
             ui.canvas
-                .text(area.centre(), bold(PageCaps::LABEL, Theme::LABEL), &words);
+                .text(area.centre(), bold(12.0, Theme::LABEL), &words);
         }
         return;
     };
@@ -130,13 +128,12 @@ fn summary(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, elevation_ft: 
         |s| format!("Descent begins in {}", enroute(s)),
     );
     let lines = [
-        format!("Target {:.0}ft MSL", path.target_ft),
+        format!("Target {:.0} FT MSL", path.target_ft),
         begins,
-        format!("Required {:.0}fpm", path.required_fpm),
+        format!("Required {:.0} FPM", path.required_fpm),
     ];
     for (index, line) in (0_u8..).zip(lines) {
         let at = pt(area.centre().x, area.y + 28.0 + f32::from(index) * 28.0);
-        ui.canvas
-            .text(at, bold(PageCaps::ROW, Theme::MAGENTA), &line);
+        ui.canvas.text(at, bold(13.0, Theme::MAGENTA), &line);
     }
 }

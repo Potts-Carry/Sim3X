@@ -166,10 +166,6 @@ pub(super) const SHOTS: &[Shot] = &[
         crew.flier.fault = |sensed| sensed.data_link.state = ReceiverState::Standby;
         page(crew, Page::Traffic);
     }),
-    ("26-traffic-failed", |crew| {
-        crew.flier.fault = |sensed| sensed.data_link.state = ReceiverState::Failed;
-        page(crew, Page::Traffic);
-    }),
     ("26-traffic-no-satellites", |crew| {
         crew.flier.fault = |sensed| sensed.gps = None;
         page(crew, Page::Traffic);

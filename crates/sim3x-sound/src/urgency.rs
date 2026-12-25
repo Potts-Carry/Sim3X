@@ -30,29 +30,17 @@ impl Urgency {
             | Sound::CautionTerrainAhead
             | Sound::CautionObstacle
             | Sound::CautionObstacleAhead
+            | Sound::CautionSinkRate
             | Sound::Airspeed
             | Sound::Traffic
             | Sound::Warning
             | Sound::Disconnect
-            | Sound::EngagingAutopilot
-            | Sound::AirportAt(_)
-            | Sound::Land(_)
-            | Sound::DisconnectAutopilot
-            | Sound::AirportOutOfRange
-            | Sound::NoAirports
-            | Sound::GlideFailed => Self::Caution,
-            // In TSO-C151b, appendix 1, tables 4-2 and 4-3, the caution of a sink comes after
-            // the calls of a height.
+            | Sound::EngagingAutopilot => Self::Caution,
             Sound::Minimums
             | Sound::FiveHundred
-            | Sound::CautionSinkRate
             | Sound::VerticalTrack
             | Sound::Altitude
             | Sound::YawDamper
-            | Sound::ApproachingAirport
-            | Sound::GlideCancelled
-            | Sound::TwoThousand
-            | Sound::OneThousand
             | Sound::TrafficLost => Self::Advisory,
             Sound::Chime => Self::Message,
         }

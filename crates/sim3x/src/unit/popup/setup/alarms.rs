@@ -8,7 +8,7 @@ use super::super::super::act::{Act, Entry, NumberFor};
 use super::super::super::forms::Row;
 use super::{choice, either, set};
 
-const ON_OFF: [&str; 2] = ["Off", "On"];
+const ON_OFF: [&str; 2] = ["On", "Off"];
 /// Names of the airspaces, in the order of their switches.
 const AIRSPACES: [&str; 7] = [
     "Class B/TMA",
@@ -38,7 +38,7 @@ pub(super) fn rows(view: &View<'_>) -> Vec<Row> {
     )];
     if let Some(nm) = setup.arrival_nm {
         let entry = Entry::Number(NumberFor::ArrivalAlarm);
-        rows.push(Row::typed("Arrival Distance", format!("{nm:.1}nm"), entry));
+        rows.push(Row::typed("Arrival Distance", format!("{nm:.1} NM"), entry));
     }
     next_waypoint(&setup, &mut rows);
     rows.push(either(
@@ -78,7 +78,11 @@ fn next_waypoint(setup: &AlarmSetup, rows: &mut Vec<Row>) {
         NextWaypointAlarm::Off => {}
         NextWaypointAlarm::Distance(nm) => {
             let entry = Entry::Number(NumberFor::WaypointDistance);
-            rows.push(Row::typed("Waypoint Distance", format!("{nm:.1}nm"), entry));
+            rows.push(Row::typed(
+                "Waypoint Distance",
+                format!("{nm:.1} NM"),
+                entry,
+            ));
         }
         NextWaypointAlarm::Time(seconds) => rows.push(Row::Steps(
             "Waypoint Time",

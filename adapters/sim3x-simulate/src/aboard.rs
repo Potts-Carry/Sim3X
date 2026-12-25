@@ -27,7 +27,7 @@ pub(crate) struct Aboard {
     /// The buttons the crew holds on the yoke, whichever panel shows them.
     pub(crate) yoke: Cell<Yoke>,
     database: RefCell<Option<Arc<Sim3xNavDb>>>,
-    /// The time at which a unit last came on, in seconds from 1970.
+    /// The time that a unit was last told by its receiver, in seconds from 1970.
     #[cfg(not(target_arch = "wasm32"))]
     known_utc_s: Cell<Option<i64>>,
     /// Where the navigation data and the charts are, those installed from the card first.
@@ -51,7 +51,8 @@ impl Aboard {
     }
 
     /// The navigation data, read when a unit is first switched on. Which airports are in force
-    /// is known for sure once the time of the flight is; see [`learn_time`](Self::learn_time).
+    /// it can tell for sure once its receiver has told it the time; see
+    /// [`learn_time`](Self::learn_time).
     pub(crate) fn database(&self, ground: &Ground) -> Arc<Sim3xNavDb> {
         let known = self.database.borrow().clone();
         known.unwrap_or_else(|| self.read_database(ground))
@@ -99,18 +100,12 @@ impl Aboard {
         Parts::default()
     }
 
-    /// A unit has come on at `utc_s`, in seconds from 1970. Returns whether other airports are in
-    /// force then than those `in_use`.
+    /// A receiver tells that it is `utc_s`, in seconds from 1970. Returns whether other airports
+    /// are in force then than those `in_use`.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn learn_time(&self, utc_s: i64, in_use: &Sim3xNavDb) -> bool {
         self.known_utc_s.set(Some(utc_s));
         Parts::has_other_airports(&self.directories.borrow(), utc_s, in_use)
-    }
-
-    /// A page has the airports built in, on any day.
-    #[cfg(target_arch = "wasm32")]
-    pub(crate) fn learn_time(&self, _utc_s: i64, _in_use: &Sim3xNavDb) -> bool {
-        false
     }
 
     /// Where the navigation data and the charts are that the avionics fly with.
@@ -120,16 +115,13 @@ impl Aboard {
     }
 
     /// The avionics of `aircraft` as they are when their power comes on.
-    pub(crate) fn wake(&self, aircraft: Aircraft) -> Suite {
+    pub(crate) fn wake(&self, aircraft: Aircraft, database: &Sim3xNavDb) -> Suite {
         #[cfg(not(target_arch = "wasm32"))]
         self.open_blocking();
-        let Some(memory) = self.memory.borrow().as_deref().cloned() else {
-            return Suite::new(aircraft);
-        };
-        let suite = Suite::remembering(aircraft, memory);
-        #[cfg(not(target_arch = "wasm32"))]
-        self.with_storage(|storage| storage.powered_on(&suite));
-        suite
+        match self.memory.borrow().as_deref() {
+            Some(memory) => Suite::remembering(aircraft, memory.clone(), database),
+            None => Suite::new(aircraft),
+        }
     }
 
     /// Keeps what `suite` remembers as its power goes.

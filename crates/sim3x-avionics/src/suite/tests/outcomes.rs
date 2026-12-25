@@ -6,7 +6,7 @@ use crate::demo::LOCALIZER_KHZ;
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::suite::afcs::{AfcsKey, Lateral, Vertical};
 use crate::suite::engine::EngineCommand;
-use crate::suite::fms::{FlightPlan, PlanEdit, PlanLeg, StoredCommand};
+use crate::suite::fms::{FlightPlan, PlanEdit, StoredCommand};
 use crate::suite::load::LoadCommand;
 use crate::suite::vnav::VnavProfile;
 use alloc::boxed::Box;
@@ -128,7 +128,7 @@ fn inbound(on_path: bool) -> Flier {
 /// With a plan and a descent, but no approach: beside the plan's course, or along it.
 fn descending(along: bool) -> Flier {
     let mut flier = Flier::touring();
-    let waypoint = flier.suite.fms.ahead()[0].ident().to_owned();
+    let waypoint = flier.suite.fms.ahead()[0].point.ident.clone();
     let descent = VnavProfile {
         waypoint,
         before_nm: 0.0,
@@ -170,10 +170,6 @@ fn conditions() -> Vec<Flier> {
         failed.fly(1.0);
         made.push(failed);
     }
-    let mut steep = level();
-    steep.hands = Some([80.0, 3.0]);
-    steep.fly(8.0);
-    made.push(steep);
     let mut starting = level();
     starting.uptime_s = 1.0;
     starting.fly(1.0);
@@ -230,7 +226,6 @@ fn a_refused_command_changes_nothing() {
         Refusal::Director(DirectorRefusal::NoPath),
         Refusal::Director(DirectorRefusal::NotOnGps),
         Refusal::Director(DirectorRefusal::OnApproachPath),
-        Refusal::Director(DirectorRefusal::TooSteep),
     ] {
         assert!(refused.contains(&expected), "nothing gave {expected:?}");
     }
@@ -244,8 +239,12 @@ fn a_command_finds_what_the_one_before_it_changed() {
     assert_eq!(flier.ask(nav.clone()), Err(Refusal::NoGuidance));
     let mut plan = FlightPlan::default();
     for bearing in [270.0, 90.0] {
-        let place = point("PNT", PointKind::User, bearing, 30.0);
-        plan.legs.push(PlanLeg::to(place));
+        plan.points.push(crate::suite::fms::PlanPoint::new(point(
+            "PNT",
+            PointKind::User,
+            bearing,
+            30.0,
+        )));
     }
     let replace = PlanCommand::Replace(Box::new(plan));
     assert_eq!(flier.ask(Command::Plan(replace)), Ok(()));

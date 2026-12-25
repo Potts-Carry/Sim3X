@@ -6,7 +6,7 @@ mod tests;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use sim_glass_maps::Charts;
 use sim3x_avionics::Suite;
@@ -68,7 +68,7 @@ impl Host {
         let lines = Lines::bind(arguments)?;
         info!(address = %lines.address(), "waiting for FlightGear's records");
         let navdata = if arguments.navdata.is_empty() {
-            navigation_data(SystemTime::now())
+            navigation_data()
         } else {
             arguments.navdata.clone()
         };
@@ -76,16 +76,15 @@ impl Host {
         let database = Sim3xNavDb::from_parts_that_read(Parts::find(&directories));
         let link = PanelLink::listen(arguments.panel, "FlightGear", &files(&directories))?;
         info!(address = %link.address(), "the panel can be shown with sim3x-display");
-        let deck = Deck::new(
-            storage.memory_blocking(),
-            Box::new(database),
-            &arguments.failures,
-            Instant::now(),
-        );
-        storage.powered_on(deck.suite());
+        let memory = storage.memory_blocking();
         Ok(Self {
             lines,
-            deck,
+            deck: Deck::new(
+                memory,
+                Box::new(database),
+                &arguments.failures,
+                Instant::now(),
+            ),
             link,
             storage,
             navdata,
@@ -160,29 +159,29 @@ impl Host {
         if self.deck.suite().updates.restart {
             info!("the panel starts again with the databases that were installed");
             self.restart_blocking();
-        } else if let Some(utc_s) = self.deck.first_utc_s() {
-            self.learn_time_blocking(utc_s);
+        } else if self.has_airports_of_another_time() {
+            info!("the panel starts again with the airports that are in force on this day");
+            self.restart_blocking();
         }
         Ok(stepped)
     }
 
-    /// Goes by the time that FlightGear tells first in a flight: only now is it known which
-    /// airports are in force, and what the plans that were kept are to be looked up in. A cycle
-    /// that begins in flight changes nothing: the avionics keep what they began with.
-    fn learn_time_blocking(&mut self, utc_s: i64) {
-        if Parts::has_other_airports(&self.directories, utc_s, self.deck.database()) {
-            info!("the panel starts again with the airports that are in force on this day");
-            self.restart_blocking();
-        }
-        self.deck.look_up_plans();
+    /// Whether the time that FlightGear tells first in a flight puts other airports in force
+    /// than those the avionics have. A cycle that begins in flight does not: they keep what
+    /// they began with.
+    fn has_airports_of_another_time(&mut self) -> bool {
+        let told = self.deck.first_time();
+        told.is_some_and(|utc_s| {
+            Parts::has_other_airports(&self.directories, utc_s, self.deck.database())
+        })
     }
 
     /// Starts the unit again with the databases that are on the disk now and in force.
     fn restart_blocking(&mut self) {
         self.directories = self.storage.databases_blocking(self.navdata.clone());
-        let parts = self.deck.utc_s().map_or_else(
+        let parts = self.deck.suite().sensed.utc_s.map_or_else(
             || Parts::find(&self.directories),
-            |utc_s| Parts::find_on(&self.directories, utc_s),
+            |utc_s| Parts::find_on(&self.directories, utc_s as i64),
         );
         let database = Sim3xNavDb::from_parts_that_read(parts);
         self.deck.restart_with(Box::new(database));

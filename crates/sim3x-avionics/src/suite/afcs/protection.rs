@@ -94,11 +94,8 @@ impl EnvelopeProtection {
         self.window.clear();
     }
 
-    /// It waits for a height only while there is one to wait for. Without, it watches at
-    /// once, but never levels.
     fn arm(&mut self, above_ground_ft: Option<f64>) {
         let Some(height) = above_ground_ft else {
-            self.armed = true;
             self.may_level = false;
             return;
         };
@@ -165,7 +162,6 @@ impl Afcs {
         let watching = guard.enabled
             && guard.armed
             && servos.available
-            && state.is_within(situation.limits)
             && !servos.disconnect_held
             && !self.engaged;
         if !watching {

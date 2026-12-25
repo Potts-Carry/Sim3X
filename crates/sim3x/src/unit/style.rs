@@ -1,18 +1,10 @@
 //! The lettering of the display.
 
-use sim_glass::{FaceId, FlightCaps, Rgba8, Text};
+use sim_glass::{FaceId, Rgba8, Text};
 
 /// Digits and labels of the flight instruments.
 pub(crate) const fn flight(size: f32, colour: Rgba8) -> Text {
     Text::new(FaceId::Flight, size, colour)
-}
-
-/// From one letter of a unit to the next, pixels.
-pub(crate) const UNIT_CELL: f32 = 9.0;
-
-/// The unit beside a value of the flight instruments, whose letters stand equally far apart.
-pub(crate) const fn unit(colour: Rgba8) -> Text {
-    outside(FlightCaps::UNIT, colour).in_cells(UNIT_CELL)
 }
 
 /// What stands on the sky and the ground without a plate, to be lettered with an edge.

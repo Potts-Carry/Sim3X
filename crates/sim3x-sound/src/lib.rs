@@ -23,7 +23,6 @@ mod hiss;
 mod listener;
 mod mixer;
 mod radio;
-mod sentence;
 mod station;
 mod tone;
 mod urgency;

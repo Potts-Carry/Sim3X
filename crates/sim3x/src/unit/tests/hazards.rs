@@ -2,8 +2,6 @@
 
 mod colours;
 mod many;
-mod order;
-mod sign;
 mod terrain;
 mod traffic;
 mod weather;

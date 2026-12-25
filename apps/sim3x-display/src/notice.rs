@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use sim_glass::{
-    ButtonLook, CanvasBuffers, FaceId, Faces, Gesture, HitRegion, Keep, Point, Rect, SHEETS,
-    SceneSlot, Sheet, Text, Theme, TouchPhase, TouchTracker, Ui, UnitFrame, pt,
+    ButtonLook, CanvasBuffers, FaceId, Faces, Gesture, HitRegion, Point, Rect, SHEETS, SceneSlot,
+    Sheet, Text, Theme, TouchPhase, TouchTracker, Ui, UnitFrame, pt,
 };
 use sim_glass_view::UnitView;
 use sim_render::{OverlayQuad, ViewportRect};
@@ -206,11 +206,7 @@ impl Notice {
         })?;
         let mut sheets: [Sheet; SHEETS] = Default::default();
         if let Some(lowest) = sheets.first_mut() {
-            lowest.scenes.push(SceneSlot {
-                rect: whole,
-                scene,
-                keep: Keep::Always,
-            });
+            lowest.scenes.push(SceneSlot { rect: whole, scene });
         }
         let frame = UnitFrame {
             size: shown.size,

@@ -157,7 +157,7 @@ fn a_descent_is_captured_and_levels_off() {
             313,
             descending,
             |f| {
-                let left = |f: &Flier| f.suite.fms.guidance.and_then(|way| way.distance_nm);
+                let left = |f: &Flier| f.suite.fms.guidance.map(|way| way.distance_nm);
                 assert!(f.fly_until(1_200.0, |f| left(f).is_some_and(|nm| nm < 1.0)));
                 f.altitude_ft += 1_500.0;
                 until_vertical(f, 120.0, Vertical::Pitch);

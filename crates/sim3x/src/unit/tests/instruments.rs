@@ -1,16 +1,12 @@
 //! The flight instruments as a crew reads and works them.
 
 mod attitude;
-mod card;
-mod climb;
 mod compass;
 mod flashing;
 mod ground;
 mod left_out;
-mod measures;
 mod outside;
 mod readouts;
-mod scales;
 mod source;
 mod status;
 mod tapes;
@@ -28,11 +24,10 @@ use sim3x_avionics::suite::settings::PfdSetup;
 use super::crew::Crew;
 use crate::unit::painter::SCREEN;
 use crate::unit::pfd::Layout;
-use crate::unit::screen::panes;
 use crate::unit::{Key, data_bar, eis};
 
 /// A crew with the instruments over the whole screen.
-pub(super) fn full() -> Crew {
+fn full() -> Crew {
     let mut crew = Crew::aboard();
     crew.hold(Key::Back);
     crew
@@ -47,15 +42,10 @@ fn faulty(fault: fn(&mut Sensed)) -> Crew {
 }
 
 /// Where the instruments stand on the whole screen.
-pub(super) fn layout() -> Layout {
+fn layout() -> Layout {
     let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
     let (middle, _) = rest.split_bottom(data_bar::STATUS_H);
     Layout::new(middle.split_left(eis::WIDTH).1)
-}
-
-/// Where they stand while a page has its half of the screen, or while none has.
-fn layout_of(crew: &Crew, split: bool) -> Layout {
-    Layout::new(panes(&crew.flier.suite, split).instruments)
 }
 
 /// The compass card and what is on it.

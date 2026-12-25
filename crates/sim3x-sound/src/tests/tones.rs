@@ -260,15 +260,13 @@ fn every_tone_begins_and_ends_in_silence_and_none_is_like_another() {
 }
 
 #[test]
-fn the_autopilot_let_go_by_hand_is_a_high_and_a_low_note_three_times_in_three_seconds() {
+fn the_autopilot_let_go_by_hand_is_a_high_and_a_low_note_twice() {
     let tone = render(Sound::Disconnect, RATE_HZ);
-    let seconds = tone.len() as f64 / f64::from(RATE_HZ);
-    assert!((seconds - 3.0).abs() < 0.05, "{seconds}");
     let begins: Vec<usize> = beginnings(&tone)
         .into_iter()
         .map(|at| (at * f64::from(RATE_HZ)) as usize)
         .collect();
-    assert_eq!(begins.len(), 6, "{begins:?}");
+    assert_eq!(begins.len(), 4, "{begins:?}");
     for (index, begin) in begins.into_iter().enumerate() {
         let note = &tone[begin..begin + RATE_HZ as usize / 8];
         let [high, low] = [1_150.0, 820.0].map(|hz| amount(note, hz, RATE_HZ));

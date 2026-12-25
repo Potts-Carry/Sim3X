@@ -27,7 +27,7 @@ const PLAN: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 </flight-plan>"#;
 
 fn idents(plan: &FlightPlan) -> Vec<&str> {
-    plan.legs.iter().map(|p| p.ident()).collect()
+    plan.points.iter().map(|p| p.point.ident.as_str()).collect()
 }
 
 #[test]
@@ -35,12 +35,7 @@ fn a_plan_of_another_program_is_read_with_its_user_waypoints() {
     let file = read_plan(PLAN, &EmptyNavDb).unwrap();
     assert_eq!(idents(&file.plan), ["AAA", "LAKE", "BBB"]);
     assert_eq!(file.plan.name.as_deref(), Some("AAA/BBB"));
-    let kinds: Vec<PointKind> = file
-        .plan
-        .legs
-        .iter()
-        .map(|p| p.point().unwrap().kind)
-        .collect();
+    let kinds: Vec<PointKind> = file.plan.points.iter().map(|p| p.point.kind).collect();
     assert_eq!(kinds, [PointKind::Airport, PointKind::User, PointKind::Vor]);
     assert_eq!(file.points.len(), 1);
     assert_eq!(file.points[0].name, "Cabin & dock");
@@ -68,7 +63,7 @@ fn a_plan_is_the_same_after_it_was_written_and_read() {
     assert_eq!(idents(&file.plan), ["KTST", "CABIN", "KTST"]);
     assert_eq!(file.plan.name, plan.name);
     // The field is the one of the database, with all that is known of it.
-    assert_eq!(file.plan.legs[0], plan.legs[0]);
+    assert_eq!(file.plan.points[0], plan.points[0]);
     assert_eq!(file.points.len(), 1);
     assert_eq!(file.points[0].name, cabin.name);
     assert!(file.points[0].at.distance_nm(cabin.at) < 0.001);
@@ -138,7 +133,10 @@ fn a_plan_longer_than_a_plan_can_be_is_refused() {
     let long = PLAN.replace("</route>", &(step.repeat(298) + "</route>"));
     assert_eq!(read_plan(&long, &EmptyNavDb), Err(FileFault::TooLong));
     let full = PLAN.replace("</route>", &(step.repeat(297) + "</route>"));
-    assert_eq!(read_plan(&full, &EmptyNavDb).unwrap().plan.legs.len(), 300);
+    assert_eq!(
+        read_plan(&full, &EmptyNavDb).unwrap().plan.points.len(),
+        300
+    );
 }
 
 #[test]

@@ -9,9 +9,9 @@ use crate::unit::style::flash;
 use sim3x_avionics::suite::afcs::{Afcs, AfcsKey, Lateral, Vertical};
 
 use super::layout::{
-    CARD, CONTROLLER, CREDITS, DISCONNECT, DISPLAY, GLIDE, Grip, HANDS, INNER_RADIUS, KEYS,
-    MODE_KEYS, NAME, OUTER_RADIUS, PARTED_AT, SCREEN, SELECTOR_RADIUS, SELECTORS, TRIM, WHEEL,
-    key_rect, knob_centre, mode_key_rect,
+    CARD, CONTROLLER, CREDITS, DISCONNECT, DISPLAY, Grip, HANDS, INNER_RADIUS, KEYS, MODE_KEYS,
+    NAME, OUTER_RADIUS, PARTED_AT, SCREEN, SELECTOR_RADIUS, SELECTORS, TRIM, WHEEL, key_rect,
+    knob_centre, mode_key_rect,
 };
 use super::{DETENTS, Face};
 
@@ -41,7 +41,6 @@ pub(super) struct Look {
     turned: [[i32; 2]; 2],
     selected: [i32; 2],
     credit: String,
-    glide_switch: bool,
 }
 
 impl Look {
@@ -57,7 +56,6 @@ impl Look {
             turned: face.turned,
             selected: face.selected,
             credit: face.credit.clone(),
-            glide_switch: face.glide_switch,
         }
     }
 
@@ -91,7 +89,7 @@ fn lost_for_s(key: AfcsKey, afcs: &Afcs) -> Option<f64> {
     let of_vertical = |mode| match mode {
         Vertical::Altitude => Some(AfcsKey::Altitude),
         Vertical::VerticalSpeed => Some(AfcsKey::VerticalSpeed),
-        Vertical::Airspeed | Vertical::Glide => Some(AfcsKey::Airspeed),
+        Vertical::Airspeed => Some(AfcsKey::Airspeed),
         Vertical::Profile => Some(AfcsKey::VerticalNav),
         Vertical::Glidepath | Vertical::Glideslope => Some(AfcsKey::Approach),
         _ => None,
@@ -140,9 +138,7 @@ fn works(key: AfcsKey, afcs: &Afcs) -> bool {
         AfcsKey::Approach => on_glidepath(),
         AfcsKey::Altitude => afcs.director && afcs.vertical == Vertical::Altitude,
         AfcsKey::VerticalSpeed => afcs.director && afcs.vertical == Vertical::VerticalSpeed,
-        AfcsKey::Airspeed => {
-            afcs.director && matches!(afcs.vertical, Vertical::Airspeed | Vertical::Glide)
-        }
+        AfcsKey::Airspeed => afcs.director && afcs.vertical == Vertical::Airspeed,
         AfcsKey::VerticalNav => vertical(&[Vertical::Profile]),
         AfcsKey::TakeoffGoAround => {
             afcs.director && matches!(afcs.lateral, Lateral::Takeoff | Lateral::GoAround)
@@ -243,7 +239,7 @@ fn controller(canvas: &mut Canvas<'_>, look: &Look) {
     hands(canvas, look);
 }
 
-/// The disconnect button and the trim switch of the yoke, and the switch of the glide.
+/// The disconnect button and the trim switch of the yoke.
 fn hands(canvas: &mut Canvas<'_>, look: &Look) {
     let pressed = look.pressed(Grip::Disconnect);
     canvas.rounded(DISCONNECT.inset(-4.0), 15.0, Some(GROOVE), None);
@@ -255,10 +251,6 @@ fn hands(canvas: &mut Canvas<'_>, look: &Look) {
     for (toward, name, half) in TRIM {
         cap(canvas, half, look.pressed(Grip::Trim(toward)));
         canvas.text(half.centre(), lettering(16.0), name);
-    }
-    if look.glide_switch {
-        cap(canvas, GLIDE, look.pressed(Grip::Glide));
-        canvas.text(GLIDE.centre(), lettering(17.0), "GLIDE");
     }
 }
 

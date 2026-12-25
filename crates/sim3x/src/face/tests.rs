@@ -99,37 +99,21 @@ fn a_key_is_pressed_once_or_held() {
 }
 
 #[test]
-fn the_keys_that_call_for_help_do_so_after_two_seconds() {
-    for key in [Key::Nearest, Key::DirectTo] {
-        let mut face = face();
-        let of = |(other, ..): &&(Key, &str, f32)| *other == key;
-        let (_, _, x) = layout::KEYS.iter().find(of).unwrap();
-        let at = layout::key_rect(*x).centre();
-        face.finger(1, TouchPhase::Down, at, NOW);
-        let slow = NOW + Duration::from_millis(1_900);
-        assert_eq!(face.held(slow), None);
-        let pressed = Some(Worked::Display(UnitInput::Key(key)));
-        assert_eq!(face.finger(1, TouchPhase::Up, at, slow), pressed);
-        face.finger(1, TouchPhase::Down, at, NOW);
-        let held = Some(Worked::Display(UnitInput::HoldKey(key)));
-        assert_eq!(face.held(NOW + Duration::from_secs(2)), held);
-    }
-}
-
-#[test]
-fn the_switch_of_the_glide_is_there_where_it_is_fitted() {
+fn the_key_of_what_is_nearest_calls_for_help_after_two_seconds() {
     let mut face = face();
-    let afcs = Afcs::default();
-    let at = layout::GLIDE.centre();
-    let press = |face: &mut Face| {
-        face.finger(1, TouchPhase::Down, at, NOW);
-        face.finger(1, TouchPhase::Up, at, NOW)
-    };
-    face.draw(&afcs).unwrap();
-    assert_eq!(press(&mut face), None);
-    face.set_glide_switch(true);
-    assert!(face.draw(&afcs).unwrap().is_some(), "it can be seen");
-    assert_eq!(press(&mut face), Some(Worked::Glide));
+    let (_, _, x) = *layout::KEYS
+        .iter()
+        .find(|key| key.0 == Key::Nearest)
+        .unwrap();
+    let at = layout::key_rect(x).centre();
+    face.finger(1, TouchPhase::Down, at, NOW);
+    let slow = NOW + Duration::from_millis(1_900);
+    assert_eq!(face.held(slow), None);
+    let pressed = Some(Worked::Display(UnitInput::Key(Key::Nearest)));
+    assert_eq!(face.finger(1, TouchPhase::Up, at, slow), pressed);
+    face.finger(1, TouchPhase::Down, at, NOW);
+    let held = Some(Worked::Display(UnitInput::HoldKey(Key::Nearest)));
+    assert_eq!(face.held(NOW + Duration::from_secs(2)), held);
 }
 
 #[test]
@@ -254,8 +238,7 @@ fn the_course_light_is_on_for_every_course() {
 
 #[test]
 fn nothing_on_the_face_lies_on_anything_else() {
-    let mut places: Vec<sim_glass::Rect> =
-        vec![SCREEN, layout::WHEEL, layout::DISCONNECT, layout::GLIDE];
+    let mut places: Vec<sim_glass::Rect> = vec![SCREEN, layout::WHEEL, layout::DISCONNECT];
     places.extend(layout::KEYS.map(|(_, _, x)| layout::key_rect(x)));
     places.extend(layout::MODE_KEYS.map(|(_, _, at)| layout::mode_key_rect(at)));
     places.extend(layout::TRIM.map(|(_, _, half)| half));

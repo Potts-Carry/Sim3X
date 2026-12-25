@@ -63,11 +63,7 @@ fn save_a_track(crew: &mut Crew) {
 /// Puts circles around the first two points of the plan.
 fn add_circles(crew: &mut Crew) {
     let plan = &crew.flier.suite.fms.plan;
-    let points: Vec<_> = plan
-        .legs
-        .iter()
-        .map(|p| p.point().unwrap().clone())
-        .collect();
+    let points: Vec<_> = plan.points.iter().map(|p| p.point.clone()).collect();
     for (index, (point, nm)) in points.into_iter().zip([2.5, 6.0]).enumerate() {
         let add = ProximityCommand::Add(Box::new(point));
         crew.flier.send(Command::Proximity(add));

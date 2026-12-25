@@ -1,30 +1,18 @@
 //! Rings round the aircraft with the traffic in them, the nose up.
 
-use sim_glass::{Canvas, GlassError, Keep, PageCaps, Point, Rect, Rgba8, Theme, Ui, polar, pt};
+use sim_glass::{Canvas, Point, Rect, Theme, polar, pt};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::sensed::ReceiverState;
 use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
-use super::super::super::act::Act;
-use super::super::super::forms::measured;
-use super::super::super::painter::Painter;
 use super::super::super::state::look_ahead_s;
 use super::super::super::style::bold;
-use super::super::super::symbols;
-use super::super::chart_frame::scale_text;
-use super::symbol::{self, IN_SCENE, Mark, SIZE, Vector};
+use super::super::super::symbols::{self, Ground};
+use super::super::chart_frame::range_text;
+use super::symbol::{self, Mark, Vector};
 
 /// Up to this outer ring a scope stands in a small window, pixels.
 const SMALL_PX: f32 = 90.0;
-/// From this outer ring on there is room beside it for what it stands for, pixels.
-const LARGE_PX: f32 = 200.0;
-/// From one dash of a ring to the next, pixels.
-const DASH_PX: f32 = 8.4;
-/// The line the dashes lie on.
-const FAINT: Rgba8 = Rgba8::rgb(75, 78, 80);
-/// The marks between the quarters of the outer ring.
-const MARKS: Rgba8 = Rgba8::rgb(166, 170, 172);
 
 /// A scope and what is told of the traffic in it.
 #[derive(Debug, Clone, Copy)]
@@ -34,6 +22,8 @@ pub(crate) struct Scope<'a> {
     pub(crate) radius: f32,
     /// The rings, nautical miles, the outer one last.
     pub(crate) rings_nm: &'a [f64],
+    /// Half the size of a symbol, pixels.
+    pub(crate) size: f32,
     /// Every aircraft is named.
     pub(crate) idents: bool,
     /// The vectors show how traffic moves seen from the aircraft.
@@ -44,12 +34,11 @@ pub(crate) struct Scope<'a> {
 
 /// A ring of dashes of equal length, however large it is.
 pub(in super::super) fn dashed_ring(c: &mut Canvas<'_>, centre: Point, radius: f32) {
-    let dashes = (std::f32::consts::TAU * radius / DASH_PX).round().max(8.0);
+    let dashes = (radius * 0.4).round().max(8.0);
     let turn = std::f32::consts::TAU / dashes;
-    c.arc(centre, radius, [0.0, std::f32::consts::TAU], 2.0, FAINT);
     for dash in 0..dashes as u32 {
-        let from = (dash as f32 - 0.25) * turn;
-        c.arc(centre, radius, [from, turn * 0.5], 1.3, Theme::WHITE);
+        let from = dash as f32 * turn;
+        c.arc(centre, radius, [from, turn * 0.55], 1.3, Theme::LABEL);
     }
 }
 
@@ -60,16 +49,6 @@ pub(super) fn nose(suite: &Suite) -> Option<(f64, bool)> {
     Some(heading.map_or((fix.track_deg, false), |deg| {
         (deg + suite.flight.variation_deg, true)
     }))
-}
-
-/// Why no traffic is seen, in the words of 02472-02r10#tab-5-9 and 02472-02r10#s8-6.
-fn unseen(suite: &Suite) -> Option<&'static str> {
-    let sensed = &suite.sensed;
-    match sensed.data_link.state {
-        ReceiverState::Failed => Some("TRAFFIC FAIL"),
-        ReceiverState::Operating if sensed.gps.is_some() && sensed.traffic.is_some() => None,
-        _ => Some("NO DATA"),
-    }
 }
 
 impl Scope<'_> {
@@ -84,38 +63,25 @@ impl Scope<'_> {
         polar(self.centre, far, angle as f32)
     }
 
-    /// Draws the rings and the traffic in `area`, and gives where each aircraft stands: the
-    /// most threatening last, over the others. Empty rings would say that nobody is near, so
-    /// while nothing is heard or nothing heard has a place a word at the aircraft says so.
+    /// Draws the rings and the traffic, and gives where each aircraft stands. Without a
+    /// position of its own nothing heard has a place, and empty rings would say that nobody
+    /// is near.
     pub(crate) fn draw<'s>(
         &self,
-        p: &mut Painter<'_>,
+        c: &mut Canvas<'_>,
         suite: &'s Suite,
-        area: Rect,
-    ) -> Result<Vec<(&'s TrafficTrack, Point)>, GlassError> {
-        let [tall, words] = if self.radius > SMALL_PX {
-            [PageCaps::ROW, PageCaps::LABEL]
-        } else {
-            [PageCaps::SMALL, PageCaps::SMALL]
-        };
-        p.scene(|ui| {
-            ui.clip(area, |ui| {
-                for ring in self.rings_nm {
-                    self.ring(ui, *ring);
-                }
-                let size = self.radius.min(210.0) * 0.1;
-                symbols::ownship(ui.canvas, self.centre, 0.0, size);
-                if let Some(word) = unseen(suite) {
-                    let at = pt(self.centre.x, self.centre.y + size + tall);
-                    ui.canvas.text(at, bold(tall, Theme::YELLOW), word);
-                }
-            });
-        })?;
+    ) -> Vec<(&'s TrafficTrack, Point)> {
         let Some((nose_deg, _)) = nose(suite) else {
-            return Ok(Vec::new());
+            let size = if self.radius > SMALL_PX { 17.0 } else { 12.0 };
+            c.text(self.centre, bold(size, Theme::YELLOW), "No Position");
+            return Vec::new();
         };
+        for ring in self.rings_nm {
+            self.ring(c, *ring);
+        }
+        symbols::ownship(c, self.centre, 0.0, self.radius.min(200.0) * 0.1);
         let mut placed: Vec<(&TrafficTrack, Point)> = Vec::new();
-        for track in suite.hazards.traffic.iter().rev() {
+        for track in &suite.hazards.traffic {
             let outside = track.distance_nm > self.range_nm();
             // Only a threat past the edge is told of, by its direction.
             if outside && track.threat != Threat::Alert {
@@ -127,24 +93,17 @@ impl Scope<'_> {
             } else {
                 self.place(track.place_nm(), nose_deg)
             };
+            symbol::draw(c, at, &self.mark(track, nose_deg, outside));
             placed.push((track, at));
         }
-        let is_outside = |track: &TrafficTrack| track.distance_nm > self.range_nm();
-        let mut draw = |c: &mut Canvas<'_>, (track, at): &(&TrafficTrack, Point)| {
-            symbol::draw(c, *at, &self.mark(track, nose_deg, is_outside(track)));
-        };
-        let others = placed.partition_point(|(track, _)| track.threat != Threat::Alert);
-        let (others, alerts) = placed.split_at(others);
-        p.keeping(Keep::Long, |p| {
-            p.in_parts(area, (others, IN_SCENE), &mut draw)
-        })?;
-        p.in_parts(area, (alerts, IN_SCENE), &mut draw)?;
-        if placed.iter().any(|(track, _)| is_outside(track)) {
-            let at = pt(self.centre.x, self.centre.y + self.radius * 0.64);
-            let style = bold(words, Theme::YELLOW);
-            p.scene(|ui| ui.canvas.text(at, style, "TA OFF SCALE"))?;
+        if placed
+            .iter()
+            .any(|(track, _)| track.distance_nm > self.range_nm())
+        {
+            let at = pt(self.centre.x, self.centre.y + self.radius * 0.75);
+            c.text(at, bold(12.0, Theme::YELLOW), "TA OFF SCALE");
         }
-        Ok(placed)
+        placed
     }
 
     fn mark<'t>(&self, track: &'t TrafficTrack, nose_deg: f64, off_scale: bool) -> Mark<'t> {
@@ -159,19 +118,18 @@ impl Scope<'_> {
         let turned = track.traffic.track_deg;
         Mark {
             track,
-            size: if told { SIZE } else { SIZE * 0.75 },
+            size: if told { self.size } else { self.size * 0.75 },
             turned_rad: turned.map(|deg| (deg - nose_deg).to_radians() as f32),
             vector: vector.filter(|_| !off_scale),
             label: told,
             ident: chosen || (self.idents && told),
             chosen,
+            ground: Ground::Coloured,
             off_scale,
-            small: self.radius <= SMALL_PX,
         }
     }
 
-    fn ring(&self, ui: &mut Ui<'_, '_, Act>, nm: f64) {
-        let c = &mut *ui.canvas;
+    fn ring(&self, c: &mut Canvas<'_>, nm: f64) {
         let ring = self.radius * (nm / self.range_nm()) as f32;
         dashed_ring(c, self.centre, ring);
         for hour in 0..12_u8 {
@@ -181,29 +139,25 @@ impl Scope<'_> {
                 f32::from(hour) * std::f32::consts::FRAC_PI_6,
             );
             if hour % 3 == 0 {
-                let side = if self.radius > SMALL_PX { 7.0 } else { 5.0 };
-                c.fill(Rect::centred(at, side, side), Theme::WHITE);
-            } else if ring == self.radius {
-                c.fill(Rect::centred(at, 5.0, 5.0), MARKS);
+                c.fill(Rect::centred(at, 5.0, 5.0), Theme::WHITE);
+            } else if ring > 40.0 {
+                c.disc(at, 1.8, Theme::LABEL);
             }
         }
         // In a small window the rings are a mile apart and need no names.
         if self.radius > SMALL_PX {
-            let on = polar(self.centre, ring, std::f32::consts::FRAC_PI_4);
-            let (number, unit) = scale_text(nm);
-            let style = bold(PageCaps::LABEL, Theme::WHITE);
-            let wide = ui.canvas.width(style, &number) + 18.0;
-            let plate = if ring == self.radius && ring > LARGE_PX {
-                let corner = pt(on.x + 18.5, on.y - 18.5);
-                ui.canvas.line(on, corner, 1.0, Theme::EDGE);
-                Rect::new(corner.x, corner.y - 19.0, wide, 19.0)
-            } else {
-                Rect::centred(on, wide, 19.0)
-            };
-            ui.canvas.fill(plate, Theme::BLACK);
-            ui.canvas.frame(plate, 1.0, Theme::EDGE);
-            let right = pt(plate.right() - 3.5, plate.centre().y);
-            measured(ui, right, style, (&number, unit));
+            let at = polar(self.centre, ring, std::f32::consts::FRAC_PI_4);
+            let plate = Rect::centred(at, 38.0, 16.0);
+            c.fill(plate, Theme::BLACK);
+            c.frame(plate, 1.0, Theme::EDGE);
+            c.runs(
+                plate.centre(),
+                sim_glass::Align::Centre,
+                &[
+                    (bold(10.5, Theme::WHITE), &range_text(nm)),
+                    (bold(7.5, Theme::WHITE), "NM"),
+                ],
+            );
         }
     }
 }

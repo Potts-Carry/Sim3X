@@ -6,7 +6,7 @@ use std::path::Path;
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::c172s;
-use sim3x_avionics::command::{AlertCommand, Command};
+use sim3x_avionics::command::Command;
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::suite::fms::{
     CardCommand, CardFile, CardJob, CardOutcome, PlanCommand, StoredCommand,
@@ -68,7 +68,7 @@ fn what_the_unit_knew_when_its_power_went_is_there_when_it_comes_back() {
         .unwrap()
         .memory_blocking();
     assert_eq!(kept.as_ref(), Some(&memory));
-    let again = Suite::remembering(c172s("N642SP"), memory);
+    let again = Suite::remembering(c172s("N642SP"), memory, &unit.flier.world);
     assert_eq!(again.fms.stored, unit.flier.suite.fms.stored);
     assert_eq!(again.settings.map, unit.flier.suite.settings.map);
 }
@@ -80,24 +80,7 @@ fn a_memory_that_cannot_be_used_is_put_aside_and_not_lost() {
     std::fs::write(&file, "{\"settings\": 1}").unwrap();
     let mut unit = Unit::on(folder.path());
     assert_eq!(unit.storage.memory_blocking(), None);
-    let told = |unit: &Unit| {
-        let messages = unit.flier.suite.alerts.messages.iter();
-        let texts = messages.map(|message| message.text.as_str());
-        let lost = texts.filter(|text| text.starts_with("Data Lost - "));
-        lost.count()
-    };
-    assert_eq!(told(&unit), 0);
     unit.go_on();
-    assert_eq!(told(&unit), 1);
-    // It waits until the crew has read it, and does not come again.
-    unit.flier.fly(120.0);
-    unit.go_on();
-    assert_eq!(told(&unit), 1);
-    let read = Command::Alert(AlertCommand::SeeMessages);
-    unit.flier.ask(read).unwrap();
-    unit.flier.fly(60.0);
-    unit.go_on();
-    assert_eq!(told(&unit), 0);
     let aside = folder.path().join("memory.unusable.json");
     assert_eq!(std::fs::read_to_string(aside).unwrap(), "{\"settings\": 1}");
     assert!(unit.storage.memory_blocking().is_some(), "it began another");
@@ -158,7 +141,7 @@ fn a_plan_goes_from_one_aircraft_to_another_on_the_card() {
     ));
     let route = |unit: &Unit| {
         let plan = unit.flier.suite.fms.stored.last().unwrap();
-        let points = plan.points().map(|point| point.ident.clone());
+        let points = plan.points.iter().map(|p| p.point.ident.clone());
         points.collect::<Vec<_>>()
     };
     assert_eq!(route(&second), route(&unit));

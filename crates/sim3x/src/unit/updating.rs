@@ -5,7 +5,6 @@ use sim3x_avionics::command::Command;
 use sim3x_avionics::suite::updates::{DatabaseCommand, Updates};
 
 use super::act::{Act, Popup, Tool};
-use super::host::Host;
 use super::state::State;
 use super::{DisplayUnit, Key};
 
@@ -30,20 +29,19 @@ impl State {
 
     /// Forgets everything but what the host draws.
     fn start_again(&mut self) {
-        let host = std::mem::replace(&mut self.host, Host::new());
+        let terrain = self.terrain;
         *self = Self::new();
-        self.host = host;
+        self.terrain = terrain;
     }
 }
 
 impl DisplayUnit {
-    /// The region the knob is on. As the page of the databases comes up that is the button
-    /// Update All, so that a press of the knob is all it takes.
+    /// The region the knob is on. As the page comes up that is the button Update All, so that
+    /// a press of the knob is all it takes.
     pub(super) fn on_knob(&self) -> Option<usize> {
         let all = Act::Send(Command::Databases(DatabaseCommand::UpdateAll));
         let focus = self.state.focus;
-        let update = || self.focusable().position(|hit| hit.action == all);
-        focus.or_else(update).or_else(|| self.on_waypoint())
+        focus.or_else(|| self.focusable().position(|hit| hit.action == all))
     }
 
     /// Takes `key` if the page is up before the display is in use. Only BACK does something

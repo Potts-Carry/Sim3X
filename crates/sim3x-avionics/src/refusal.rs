@@ -43,8 +43,6 @@ pub enum Refusal {
     NoFinalCourse,
     /// The loaded approach has no missed approach.
     NoMissedApproach,
-    /// No leg follows the one that is flown.
-    NoNextLeg,
     /// The memory of flight plans is full.
     MemoryFull,
     /// The memory of the crew's own frequencies is full.
@@ -57,8 +55,6 @@ pub enum Refusal {
     NothingMeasured,
     /// There is no such item.
     NoSuchItem,
-    /// The function is not armed.
-    NotArmed,
     /// The flight director does not take the key now.
     Director(DirectorRefusal),
     /// The logs or the proximity waypoints cannot take it.
@@ -113,8 +109,6 @@ pub enum DirectorRefusal {
     NotOnGps,
     /// The path of an approach is being flown, and no other descent goes on from there.
     OnApproachPath,
-    /// The autopilot does not take the controls from so steep an attitude.
-    TooSteep,
 }
 
 impl From<DirectorRefusal> for Refusal {
@@ -134,7 +128,6 @@ impl DirectorRefusal {
             Self::NoPath => "No glideslope or glidepath here",
             Self::NotOnGps => "VNAV needs GPS as the lateral mode",
             Self::OnApproachPath => "No VNAV on the approach path",
-            Self::TooSteep => "Attitude too steep for autopilot",
         }
     }
 }
@@ -188,8 +181,6 @@ pub enum PlanRefusal {
     NavigatorOff,
     /// The external navigator chooses its deviation scale itself.
     NavigatorScale,
-    /// The emergency glide has put the plan aside until it is cancelled.
-    PutAside,
     /// Another stored waypoint has the name.
     WaypointExists,
     /// Another stored flight plan has the name.
@@ -218,7 +209,6 @@ impl PlanRefusal {
             Self::NavigatorLost => "External GPS navigator not available",
             Self::NavigatorOff => "The GPS navigator is not working",
             Self::NavigatorScale => "The GPS navigator sets the CDI scale",
-            Self::PutAside => "Flight plan not available in an emergency glide",
             Self::WaypointExists => "Waypoint Already Exists",
             Self::PlanExists => "Route Already Exists",
             Self::NoCard => "No memory card",
@@ -232,11 +222,9 @@ impl Refusal {
     #[must_use]
     pub const fn message(self) -> Option<&'static str> {
         Some(match self {
-            Self::KeyInhibited
-            | Self::NoReference
-            | Self::NothingMeasured
-            | Self::NoSuchItem
-            | Self::NotArmed => return None,
+            Self::KeyInhibited | Self::NoReference | Self::NothingMeasured | Self::NoSuchItem => {
+                return None;
+            }
             Self::AttitudeOrAirDataInvalid => "Attitude or air data invalid",
             Self::ServosUnavailable => "Autopilot servos not available",
             Self::PreflightTest => "Autopilot preflight test in progress",
@@ -254,7 +242,6 @@ impl Refusal {
             Self::NoApproach => "No approach is loaded",
             Self::NoFinalCourse => "The approach has no final course",
             Self::NoMissedApproach => "No missed approach is loaded",
-            Self::NoNextLeg => "No leg follows this one",
             Self::MemoryFull => "Flight plan memory is full",
             Self::FrequenciesFull => "User frequency memory is full",
             Self::NoSuchPlan => "No such flight plan",

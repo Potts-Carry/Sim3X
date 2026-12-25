@@ -2,21 +2,19 @@
 
 mod options;
 
-use sim_glass::{Faces, GlassError, Keep, MapProjection, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{Canvas, GlassError, MapProjection, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::command::{Command, Setting};
-use sim3x_avionics::suite::fms::ActiveLeg;
 use sim3x_avionics::suite::settings::MapSetup;
 
 use super::super::View;
 use super::super::act::{Act, MapAct, Page};
 use super::super::detail::Shows;
-use super::super::leg_name::leg_name;
+use super::super::forms::Row;
 use super::super::painter::Painter;
 use super::super::style::bold;
 use super::chart_frame::{self, Framing};
-use super::weather::{self, Ages};
-use super::{features, layers, picking, terrain, traffic};
+use super::{features, layers, picking, terrain, traffic, weather};
 
 pub(crate) use options::{SIZE as MAP_OPTIONS, draw as map_options};
 
@@ -29,16 +27,16 @@ pub(super) fn draw(
     let suite = view.suite;
     let (area, side) = terrain::with_profile(area, suite.settings.map.profile_view);
     let framing = Framing {
+        rect: area,
+        range_nm: view.state.map.range_nm(),
         ahead: true,
-        ..Framing::of_scale(area, view.state.map.scale_nm())
     };
     let Some(map) = chart_frame::frame(suite, &view.state.map, framing) else {
         p.scene(|ui| layers::no_position(ui.canvas, area))?;
         return Ok(None);
     };
     p.map(chart_frame::ground(view, "page", map));
-    let ages = ages(p, view, &map, foot(view, area.w));
-    let mut room = layers::Room::before_names(view, &map, plate_of(p, ages.as_ref()));
+    let mut room = layers::Room::on(view, &map);
     under(p, view, &map, &mut room)?;
     p.scene(|ui| ui.clip(area, |ui| layers::view_ahead(ui.canvas, view, &map)))?;
     over(p, view, &map, &mut room)?;
@@ -52,58 +50,28 @@ pub(super) fn draw(
             traffic::status(ui.canvas, suite, &map);
             features::draw(ui, view, &map);
             picking::strip(ui, view, &map);
+            let mut foot = features::left_h(view);
             if setup.layers.terrain {
-                terrain::scale::on_map(ui, view, area, features::left_h(view, area.w));
+                terrain::scale::draw(ui, view, area, foot);
+                foot += terrain::scale::height(view);
             }
-            plan_info(ui, view, area);
-            if let Some(ages) = &ages {
-                ages.draw(ui.canvas);
-            }
+            let foot = plan_info(ui, view, area).max(foot);
+            weather::ages(ui, view, &map, &weather::shown(view, &map), foot);
         });
         if let Some(side) = side {
-            terrain::profile(ui, view, side);
+            terrain::profile(ui, view, side, framing.range_nm);
         }
     })?;
     Ok(Some(map))
 }
 
-/// How much of the map's foot is taken at the left, beneath the ages of the weather.
-fn foot(view: &View<'_>, wide: f32) -> f32 {
-    let scale = if view.suite.settings.map.layers.terrain {
-        terrain::scale::height(view)
-    } else {
-        0.0
-    };
-    let plan_info = shown_plan_info(view).map_or(0.0, |_| PLAN_INFO_H);
-    (features::left_h(view, wide) + scale).max(plan_info)
-}
-
-/// The ages of the weather shown on `map`, over a `foot` that high.
-pub(super) fn ages(
-    p: &Painter<'_>,
-    view: &View<'_>,
-    map: &MapProjection,
-    foot: f32,
-) -> Option<Ages> {
-    let products = weather::shown(view, map);
-    Ages::of(view, map, &products, foot, p.buffers.faces())
-}
-
-/// What the `ages` cover of a map, with the faces that names beside them are measured in.
-pub(super) fn plate_of<'p>(p: &'p Painter<'_>, ages: Option<&Ages>) -> Option<(Rect, &'p Faces)> {
-    ages.map(|ages| (ages.plate(), p.buffers.faces()))
-}
-
-/// The map without what the pilot sees ahead or has turned to. No lettering stands beneath
-/// the `ages`.
+/// The map without what the pilot sees ahead or has turned to.
 pub(super) fn ground_and_symbols(
     p: &mut Painter<'_>,
     view: &View<'_>,
     map: &MapProjection,
-    ages: Option<&Ages>,
 ) -> Result<(), GlassError> {
-    let covered = plate_of(p, ages);
-    let room = &mut layers::Room::before_names(view, map, covered);
+    let room = &mut layers::Room::on(view, map);
     under(p, view, map, room)?;
     over(p, view, map, room)
 }
@@ -125,38 +93,21 @@ fn under(
     p.scene(|ui| ui.hit(map.rect, Act::Map(MapAct::Look)))?;
     let shows = Shows::on(view, map);
     let spaces = layers::airspaces(view, map);
-    p.keeping(Keep::Long, |p| {
-        layers::in_scenes(&spaces).into_iter().try_for_each(|part| {
-            p.scene(|ui| {
-                ui.clip(map.rect, |ui| {
-                    layers::draw_airspaces(ui.canvas, map, part, shows.ground())
-                });
-            })
-        })
-    })?;
-    // The limits of an airspace matter more than the name of an airport in it.
-    let labelled = if shows.altitude_labels() {
-        spaces.as_slice()
-    } else {
-        &[]
-    };
-    let altitudes = layers::altitude_places(labelled, room);
-    room.name_airports(view, map);
-    p.keeping(Keep::Less, |p| {
-        p.scene(|ui| ui.clip(map.rect, |ui| layers::airways(ui.canvas, view, map, room)))
-    })?;
-    // An airspace that does not say from where to where it reaches would mislead.
-    p.keeping(Keep::Long, |p| {
+    for part in layers::in_scenes(&spaces) {
         p.scene(|ui| {
             ui.clip(map.rect, |ui| {
-                layers::airspace_altitudes(ui.canvas, &altitudes, shows.ground());
+                layers::draw_airspaces(ui.canvas, map, part, shows.ground())
             });
-        })
-    })?;
+        })?;
+    }
     p.scene(|ui| {
         ui.clip(map.rect, |ui| {
-            weather::areas(ui.canvas, view, map, &products)
-        })
+            layers::airways(ui.canvas, view, map, room);
+            if shows.altitude_labels() {
+                layers::airspace_altitudes(ui.canvas, &spaces, shows.ground(), room);
+            }
+            weather::areas(ui.canvas, view, map, &products);
+        });
     })
 }
 
@@ -169,99 +120,65 @@ fn over(
 ) -> Result<(), GlassError> {
     let suite = view.suite;
     let products = weather::shown(view, map);
-    p.keeping(Keep::Long, |p| {
-        p.scene(|ui| {
-            ui.clip(map.rect, |ui| {
-                let c = &mut *ui.canvas;
-                layers::extensions(c, view, map);
-                layers::diagrams(c, view, map);
-                layers::surface(c, view, map, room);
-            });
-        })
-    })?;
-    // Beneath the names of the places it leads past.
     p.scene(|ui| {
         ui.clip(map.rect, |ui| {
-            layers::flown::tracks(ui.canvas, suite, map);
+            let c = &mut *ui.canvas;
+            layers::extensions(c, view, map);
+            layers::diagrams(c, view, map);
+            layers::surface(c, view, map, room);
+            layers::points(c, view, map, room);
+            weather::symbols(c, view, map, &products);
+            if Shows::on(view, map).obstacles() {
+                terrain::obstacles(c, view, map, room);
+            }
         });
     })?;
-    p.keeping(Keep::Long, |p| layers::points(p, view, map, room))?;
-    p.scene(|ui| {
-        ui.clip(map.rect, |ui| {
-            weather::symbols(ui.canvas, view, map, &products)
-        })
-    })?;
-    terrain::obstacles(p, view, map, room)?;
     p.scene(|ui| {
         ui.clip(map.rect, |ui| {
             let c = &mut *ui.canvas;
             layers::flown::proximity(c, view, map);
+            layers::flown::tracks(c, suite, map);
             layers::rings(c, suite, map);
             // A plan that is being changed is drawn as it will be.
             if view.state.draft.is_none() {
-                layers::plan(c, view, map, room);
+                layers::plan(c, view, map);
             }
+            traffic::on_map(c, view, map);
+            layers::ownship(c, suite, map);
         });
-    })?;
-    moving(p, view, map)
-}
-
-/// The traffic, and the aircraft itself over it.
-fn moving(p: &mut Painter<'_>, view: &View<'_>, map: &MapProjection) -> Result<(), GlassError> {
-    traffic::on_map(p, view, map)?;
-    p.scene(|ui| ui.clip(map.rect, |ui| layers::ownship(ui.canvas, view.suite, map)))
+    })
 }
 
 /// What a small map beside the compass shows.
-pub(crate) fn small(
-    p: &mut Painter<'_>,
-    view: &View<'_>,
-    map: &MapProjection,
-) -> Result<(), GlassError> {
-    p.scene(|ui| {
-        ui.clip(map.rect, |ui| {
-            if let Some(part) = layers::in_scenes(&layers::airspaces(view, map)).first() {
-                layers::draw_airspaces(ui.canvas, map, part, Shows::on(view, map).ground());
-            }
-        });
-    })?;
-    let room = layers::Room::on(view, map);
-    layers::points(p, view, map, &room)?;
-    p.scene(|ui| ui.clip(map.rect, |ui| layers::plan(ui.canvas, view, map, &room)))?;
-    moving(p, view, map)
+pub(crate) fn small(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
+    let suite = view.suite;
+    if let Some(part) = layers::in_scenes(&layers::airspaces(view, map)).first() {
+        layers::draw_airspaces(c, map, part, Shows::on(view, map).ground());
+    }
+    layers::points(c, view, map, &layers::Room::on(view, map));
+    layers::plan(c, view, map);
+    traffic::on_map(c, view, map);
+    layers::ownship(c, suite, map);
 }
 
-/// How much of a map's foot the box of the active leg takes.
-const PLAN_INFO_H: f32 = 44.0;
-
-/// The active leg, when the pilot wants its ends at the foot of the map and the pointer's
-/// strip leaves the room.
-fn shown_plan_info<'a>(view: &View<'a>) -> Option<&'a ActiveLeg> {
+/// The two ends of the active leg in a box at the foot of a map, when the pilot wants them
+/// there and the pointer's strip leaves the room. Pressing it opens the plan. Gives how much of
+/// the map's foot it takes.
+pub(super) fn plan_info(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) -> f32 {
     let shown = view.suite.settings.map.plan_info && !view.state.map.points();
-    view.suite.fms.leg.as_ref().filter(|_| shown)
-}
-
-/// The two ends of the active leg in a box at the foot of a map. Pressing it opens the plan.
-pub(super) fn plan_info(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
-    let Some(leg) = shown_plan_info(view) else {
-        return;
+    let Some(leg) = view.suite.fms.leg.as_ref().filter(|_| shown) else {
+        return 0.0;
     };
-    let top = area.bottom() - PLAN_INFO_H;
-    let plate = Rect::new(area.centre().x - 116.0, top, 232.0, 36.0);
+    let plate = Rect::centred(pt(area.centre().x, area.bottom() - 26.0), 216.0, 36.0);
     let c = &mut *ui.canvas;
     c.rounded(plate, 6.0, Some(Theme::BLACK), Some((2.0, Theme::EDGE)));
     let at = plate.centre();
     let room = plate.w / 2.0 - 26.0;
     let from = pt(plate.x + 14.0, at.y);
-    c.text_fitted(
-        from,
-        bold(PageCaps::ROW, Theme::WHITE).left(),
-        room,
-        &leg.from_ident,
-    );
+    c.text_within(from, bold(15.0, Theme::WHITE).left(), room, &leg.from_ident);
     let to = pt(plate.right() - 14.0, at.y);
-    let name = bold(PageCaps::ROW, Theme::MAGENTA).right();
-    c.text_fitted(to, name, room, &leg_name(view.suite, leg.to.leg()));
+    let name = bold(15.0, Theme::MAGENTA).right();
+    c.text_within(to, name, room, &leg.to.point.ident);
     let tip = pt(at.x + 9.0, at.y);
     c.line(
         pt(at.x - 9.0, at.y),
@@ -272,6 +189,7 @@ pub(super) fn plan_info(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let head = [pt(at.x + 1.0, at.y - 7.0), tip, pt(at.x + 1.0, at.y + 7.0)];
     c.polygon(&head, Theme::MAGENTA);
     ui.hit(plate, Act::Show(Page::Plan));
+    area.bottom() - plate.y
 }
 
 /// The act that replaces the map's setup by a changed copy.
@@ -279,4 +197,16 @@ pub(super) fn changed(setup: MapSetup, change: impl Fn(&mut MapSetup)) -> Act {
     let mut setup = setup;
     change(&mut setup);
     Act::Send(Command::Set(Setting::Map(setup)))
+}
+
+/// The rest of the menu.
+pub(crate) fn more() -> Vec<Row> {
+    vec![weather::legend_row(None)]
+}
+
+/// What stands where the map would when there is something to say instead.
+pub(super) fn words(ui: &mut Ui<'_, '_, Act>, area: Rect, words: &str) {
+    ui.canvas.fill(area, Theme::PANEL);
+    let at = pt(area.centre().x, area.centre().y);
+    ui.canvas.text(at, bold(14.0, Theme::LABEL), words);
 }

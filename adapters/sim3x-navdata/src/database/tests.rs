@@ -1,6 +1,3 @@
-mod legs;
-mod nearest;
-
 use flightbag_core::waypoints::{FLAG_APT_HARD_SURFACE, FLAG_APT_HAS_FUEL, FLAG_APT_PRIVATE};
 use flightbag_core::{CommFrequencyRecord, CommFrequencyRole, CommIndex};
 use sim3x_avionics::earth::LatLon;
@@ -59,7 +56,7 @@ fn waypoints() -> Vec<u8> {
                 0,
                 34,
             ),
-            Waypoint("HADIN", 6, "DE", "ZNY Center", [39.58128, -75.61391], 0, 0),
+            Waypoint("HADIN", 6, "DE", "ZNY Center", [39.575, -75.622], 0, 0),
             Waypoint("HADIN", 6, "MT", "ZLC Center", [46.0, -110.0], 0, 0),
             Waypoint(
                 "VCN",
@@ -324,21 +321,24 @@ fn a_procedure_fix_has_what_the_rest_of_the_database_knows() {
     let fixes = db.procedure("ILG", "I01", Some("BLARE"));
     let hadin = fixes
         .iter()
-        .find(|fix| fix.leg.role == FixRole::Final)
-        .and_then(|leg| leg.point.clone())
+        .find(|fix| fix.role == FixRole::Final)
         .expect("a final fix");
     // Of the two fixes of the name, the one here and not the one in Montana.
     assert_eq!(
-        (hadin.ident.as_str(), hadin.region.as_str()),
+        (hadin.point.ident.as_str(), hadin.point.region.as_str()),
         ("HADIN", "DE")
     );
     let runway = fixes
         .iter()
-        .find(|fix| fix.leg.role == FixRole::MissedApproachPoint)
-        .and_then(|leg| leg.point.clone())
+        .find(|fix| fix.role == FixRole::MissedApproachPoint)
         .expect("a missed approach point");
-    assert_eq!(runway.kind, PointKind::Runway);
-    assert!(runway.elevation_ft.is_some_and(|ft| near(ft, 75.0, 5.0)));
+    assert_eq!(runway.point.kind, PointKind::Runway);
+    assert!(
+        runway
+            .point
+            .elevation_ft
+            .is_some_and(|ft| near(ft, 75.0, 5.0))
+    );
 
     let airway = db.airway("V16", "VCN", "ENO");
     assert_eq!(airway[0].khz, Some(115_200));
@@ -459,21 +459,5 @@ fn a_damaged_part_is_an_error_or_is_left_out() {
         };
         cut.as_mut().expect("the part is given").truncate(bytes);
         assert!(Sim3xNavDb::new(parts).is_err(), "{part}");
-    }
-}
-
-#[test]
-fn a_pit_in_the_heights_is_unknown_and_never_deep_ground() {
-    let over = |ft: f64| {
-        let parts = parts().with_terrain(move |_: LatLon| Some(ft));
-        let db = Sim3xNavDb::new(parts).expect("every part is sound");
-        db.terrain_ft(LatLon::new(39.7, -75.6))
-    };
-    for pit in [-78_122.0, -2_438.0, f64::NAN, f64::NEG_INFINITY] {
-        assert_eq!(over(pit), None, "{pit}");
-    }
-    // The shore of the Dead Sea, a field in the Imperial Valley, and a mountain.
-    for land in [-1_440.0, -113.0, 14_505.0] {
-        assert_eq!(over(land), Some(land));
     }
 }

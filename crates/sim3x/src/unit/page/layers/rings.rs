@@ -36,10 +36,7 @@ pub(crate) fn rings(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     if setup.glide_ring && !suite.glide.ring.is_empty() && !suite.sensed.on_ground {
         let mut ring = suite.glide.ring.clone();
         ring.extend(ring.first().copied());
-        // While the aircraft glides the ring is that of its own glide, not of the best one.
-        let gliding = suite.emergency_glide.active.is_some();
-        let colour = if gliding { Theme::YELLOW } else { Theme::CYAN };
-        c.path(&traced(map, &ring), 2.0, colour);
+        c.path(&traced(map, &ring), 2.0, Theme::CYAN);
     }
     let here = map.project(fix.at.lat_deg, fix.at.lon_deg);
     if let Some(best) = suite

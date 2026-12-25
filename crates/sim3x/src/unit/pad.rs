@@ -1,17 +1,13 @@
 //! Keypads: what has been typed, what it means, and how it looks.
 
-mod caps;
+mod draw;
 pub(super) mod keys;
-mod letters;
-mod lies;
 mod meaning;
-mod names;
-mod numbers;
 pub(crate) mod place;
-mod plate;
 mod prefill;
 mod radio;
 
+pub(crate) use draw::size;
 pub(crate) use meaning::matches;
 pub(crate) use radio::name as radio_name;
 
@@ -25,23 +21,12 @@ use super::View;
 use super::act::{Act, Entry, KeyCap, NumberFor, Pad, TextFor};
 use super::planning::Worked;
 
-/// Size of the window a keypad needs.
-pub(crate) const fn size(pad: &Pad) -> [f32; 2] {
-    match pad.entry.keys() {
-        Keys::Letters => letters::WINDOW,
-        Keys::Digits { .. } if radio::has_window(&pad.entry) => radio::size(&pad.entry),
-        Keys::Digits { .. } => numbers::lies(&pad.entry).window,
-    }
-}
-
 /// Draws the keypad of `pad` inside `window`.
 pub(crate) fn show(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, pad: &Pad, window: Rect) {
     if radio::has_window(&pad.entry) {
         radio::draw(ui, view, pad, window);
-    } else if pad.entry.keys() == Keys::Letters {
-        letters::draw(ui, view, pad, window);
     } else {
-        numbers::draw(ui, view, pad, window);
+        draw::draw(ui, view, pad, window);
     }
 }
 

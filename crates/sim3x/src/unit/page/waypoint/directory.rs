@@ -1,6 +1,6 @@
 //! What a directory says of an airport.
 
-use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Align, Canvas, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::navdata::{AirportService, DirectoryEntry, NavPoint};
 
@@ -10,8 +10,9 @@ use super::super::super::forms;
 use super::super::super::style::bold;
 
 /// Height of the name and the signs under it.
-const HEAD_H: f32 = 81.5;
-const LINE_H: f32 = 20.0;
+const HEAD_H: f32 = 54.0;
+const LINE_H: f32 = 15.0;
+const SIZE: f32 = 11.0;
 
 /// A line of the page: words of a heading, and words of what stands under it.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -20,22 +21,20 @@ struct Line {
     words: String,
 }
 
-/// The airport's entry, which scrolls under its name in `panel`.
-pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, point: &NavPoint) {
+/// The airport's entry, which scrolls under its name.
+pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: &NavPoint) {
     let detail = view.cache.detail(&point.ident);
     let Some(entry) = detail.and_then(|detail| detail.directory.as_ref()) else {
-        forms::nothing(ui, panel, "No Directory Information");
+        forms::nothing(ui, area, "No Directory Information");
         return;
     };
-    let wide = panel.w - 10.0;
-    let head = panel.part([6.0, 0.0], [wide, HEAD_H]);
-    let rest = panel.part([6.0, HEAD_H], [wide, panel.h - HEAD_H - 4.0]);
+    let (head, rest) = area.inset(8.0).split_top(HEAD_H);
     let title = format!("{} ({})", entry.name, point.ident);
-    let style = bold(PageCaps::TITLE, Theme::WHITE).left();
+    let style = bold(14.0, Theme::WHITE).left();
     ui.canvas
-        .text_fitted(pt(head.x, head.y + 16.5), style, head.w, &title);
+        .text_within(pt(head.x, head.y + 10.0), style, head.w, &title);
     for (place, service) in (0_u8..).zip(&entry.services) {
-        let at = pt(head.x + 11.0 + f32::from(place) * 27.0, head.y + 46.5);
+        let at = pt(head.x + 11.0 + f32::from(place) * 28.0, head.y + 32.0);
         sign(ui.canvas, at, *service);
     }
     // The bar that shows how far the list is stands at its right.
@@ -45,8 +44,8 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, point
         if let Some(line) = lines.get(index) {
             let at = pt(cell.x, cell.centre().y);
             let runs = [
-                (bold(PageCaps::LABEL, Theme::CYAN), line.heading.as_str()),
-                (bold(PageCaps::LABEL, Theme::WHITE), line.words.as_str()),
+                (bold(SIZE, Theme::CYAN), line.heading.as_str()),
+                (bold(SIZE, Theme::WHITE), line.words.as_str()),
             ];
             ui.canvas.runs(at, Align::Left, &runs);
         }
@@ -70,7 +69,7 @@ fn lines(ui: &mut Ui<'_, '_, Act>, entry: &DirectoryEntry, wide: f32) -> Vec<Lin
             heading: format!("{heading}: "),
             words: String::new(),
         };
-        let style = bold(PageCaps::LABEL, Theme::WHITE);
+        let style = bold(SIZE, Theme::WHITE);
         let several = text.lines().nth(1).is_some();
         for paragraph in text.lines() {
             // What has several lines starts beneath its heading.

@@ -1,11 +1,12 @@
 //! Where a map looks, and what stands round it: the range, the north arrow, the zoom
 //! buttons and the compass arc.
 
-mod arc;
 mod keys;
 mod strokes;
 
-use sim_glass::{MapContent, MapProjection, MapView, PageCaps, Rect, Rgba8, TopDownView, Ui, pt};
+use sim_glass::{
+    MapContent, MapProjection, MapView, Point, Rect, Rgba8, Theme, TopDownView, Ui, polar, pt,
+};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{FEET_PER_NM, LatLon, METRES_PER_NM, wrap_360};
@@ -14,18 +15,18 @@ use sim3x_avionics::suite::settings::{ColourMode, MapOrientation};
 use super::super::View;
 use super::super::act::{Act, MapAct, Page};
 use super::super::detail::Shows;
-use super::super::forms::rimmed_measured;
-use super::super::state::{BAR_PX, MapLook, nearest_range, north_is_set};
-use super::super::style::bold;
+use super::super::state::{MapLook, nearest_range, north_is_set};
+use super::super::style::{bold, compass};
 use super::super::symbols::Ground;
 
-pub(crate) use arc::compass_arc;
-pub(crate) use keys::{frame as frame_keys, zoom_buttons};
+pub(crate) use keys::zoom_buttons;
 pub(crate) use strokes::{Pattern, blocks, dashed, dotted, patterned, toothed};
 
 /// How far down the map the aircraft stands when the way ahead is up, as a part of its
 /// height.
 const AHEAD: f32 = 0.68;
+/// Length of the scale bar, pixels: a tenth of the width of a page's map.
+const BAR_PX: f64 = 56.0;
 
 /// How a map is framed.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -65,7 +66,7 @@ fn upward(suite: &Suite, look: &MapLook, scale_nm: f64) -> (f64, bool) {
     if north.unwrap_or_else(|| north_is_set(suite, scale_nm)) {
         return (0.0, true);
     }
-    let course = suite.fms.guidance.map(|g| g.shown_deg);
+    let course = suite.fms.guidance.map(|g| g.course_deg);
     let course = course.filter(|_| setup.orientation == MapOrientation::CourseUp);
     let slow = fix.ground_speed_kt < 5.0;
     let heading = suite.sensed.attitude.and_then(|a| a.heading_deg);
@@ -154,6 +155,19 @@ pub(crate) fn bare_ground(view: &View<'_>, id: &str, projection: MapProjection) 
     bare
 }
 
+/// A range as it is written.
+pub(crate) fn range_text(nm: f64) -> String {
+    if nm <= 0.0 {
+        "0".to_owned()
+    } else if nm < 1.0 {
+        format!("{nm:.2}")
+    } else if nm < 10.0 {
+        format!("{nm:.1}")
+    } else {
+        format!("{nm:.0}")
+    }
+}
+
 /// What stands round a map with a range of its own, whose keys do `zooms`.
 pub(crate) fn chrome_of(
     ui: &mut Ui<'_, '_, Act>,
@@ -161,44 +175,22 @@ pub(crate) fn chrome_of(
     map: &MapProjection,
     zooms: [Act; 2],
 ) {
-    let ground = Shows::on(view, map).ground();
-    if is_turned(map) {
-        north_arrow(ui, map, ground);
-    }
-    scale(ui, map, ground, 0.0);
-    cross_failed(ui, view, map.rect);
+    north_arrow(ui, map);
+    scale(ui, map, Shows::on(view, map).ground(), 0.0);
     let zooms = view.suite.settings.display.zoom_buttons.then_some(zooms);
     keys::strip(ui, map.rect, zooms, None);
-}
-
-/// Crosses out the map in `rect` that fills the page, or the window in its place, while the
-/// host cannot draw it. Drawn before the map's keys, which still work and lie over the cross.
-pub(crate) fn cross_failed(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect) {
-    if view.state.host.lacks_page() {
-        super::layers::crossed_map(ui.canvas, rect);
-    }
-}
-
-/// Whether north is not up.
-fn is_turned(map: &MapProjection) -> bool {
-    map.up_true_deg.abs() >= f64::EPSILON
 }
 
 /// What stands round a map: its frame is drawn over every symbol.
 pub(crate) fn chrome(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection) {
     let rect = map.rect;
-    let ground = Shows::on(view, map).ground();
-    // On the map page the arrow turns the map, on a chart it shows where north is, and
-    // elsewhere it is there while the map is turned.
-    let is_button = view.state.page == Page::Map;
-    if is_button || view.state.page == Page::Charts || is_turned(map) {
-        north_arrow(ui, map, ground);
-    }
-    if is_button {
+    north_arrow(ui, map);
+    // A chart is not turned: there the arrow only shows where north is.
+    if view.state.page != Page::Charts {
         ui.hit(arrow(map), Act::Map(MapAct::ToggleNorth));
     }
-    scale(ui, map, ground, super::features::strip_h(view, rect.w));
-    cross_failed(ui, view, rect);
+    let ground = Shows::on(view, map).ground();
+    scale(ui, map, ground, super::features::strip_h(view));
     let zooms = [1, -1].map(|steps| Act::Map(MapAct::Zoom(steps)));
     let zooms = view.suite.settings.display.zoom_buttons.then_some(zooms);
     let moved = view.state.map.centre.is_some();
@@ -207,27 +199,26 @@ pub(crate) fn chrome(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProject
 
 /// Where the arrow to true north is.
 fn arrow(map: &MapProjection) -> Rect {
-    Rect::centred(pt(map.rect.x + 38.0, map.rect.y + 38.0), 64.0, 64.0)
+    Rect::centred(pt(map.rect.x + 27.0, map.rect.y + 28.0), 46.0, 46.0)
 }
 
 /// The arrow to true north. It stands on a disc while north is up.
-fn north_arrow(ui: &mut Ui<'_, '_, Act>, map: &MapProjection, ground: Ground) {
-    const DISC: Rgba8 = Rgba8::rgba(36, 67, 110, 190);
-    const RING: Rgba8 = Rgba8::rgb(160, 164, 168);
+fn north_arrow(ui: &mut Ui<'_, '_, Act>, map: &MapProjection) {
+    const DISC: Rgba8 = Rgba8::rgba(24, 44, 84, 200);
     let at = arrow(map).centre();
-    if !is_turned(map) {
-        ui.canvas.disc(at, 34.0, DISC);
-        ui.canvas.ring(at, 33.5, 1.5, RING);
+    if map.up_true_deg.abs() < f64::EPSILON {
+        ui.canvas.disc(at, 22.0, DISC);
+        ui.canvas.ring(at, 22.0, 1.5, Theme::EDGE);
     }
     ui.canvas.placed(at, map.screen_angle(0.0), |c| {
         let shape = [
-            pt(0.0, -30.0),
-            pt(16.0, 19.0),
-            pt(0.0, 10.5),
-            pt(-16.0, 19.0),
+            pt(0.0, -18.0),
+            pt(11.5, 14.0),
+            pt(0.0, 8.0),
+            pt(-11.5, 14.0),
         ];
-        c.edged_polygon(&shape, ground.ink(), 3.0, ground.edge());
-        c.text(pt(0.0, -0.5), bold(PageCaps::SMALL, ground.edge()), "N");
+        c.edged_polygon(&shape, Theme::WHITE, 2.0, Theme::BLACK);
+        c.text(pt(0.0, 2.0), bold(8.5, Theme::BLACK), "N");
     });
 }
 
@@ -243,10 +234,15 @@ pub(crate) fn scale(ui: &mut Ui<'_, '_, Act>, map: &MapProjection, ground: Groun
     let range = scale_nm(map);
     let long = (range * px_per_nm) as f32;
     let (number, unit) = scale_text(range);
-    let (ink, edge) = (ground.ink(), (1.6, ground.edge()));
+    let (ink, edge) = (ground.ink(), (1.4, ground.edge()));
     let (right, y) = (map.rect.right() - 9.0, map.rect.bottom() - foot - 7.0);
-    let style = bold(PageCaps::LABEL, ink);
-    rimmed_measured(ui, pt(right - 3.0, y - 13.0), style, edge, (&number, unit));
+    let small = bold(8.5, ink).right();
+    let wide = ui.canvas.width(small, unit);
+    ui.canvas
+        .rimmed_text(pt(right - 1.0, y - 10.5), small, edge, unit);
+    let at = pt(right - wide - 2.5, y - 12.5);
+    ui.canvas
+        .rimmed_text(at, bold(14.0, ink).right(), edge, &number);
     let left = right - long;
     let bar = [
         pt(left, y - 5.0),
@@ -265,4 +261,99 @@ pub(crate) fn scale_text(nm: f64) -> (String, &'static str) {
     } else {
         (nm.to_string(), "NM")
     }
+}
+
+/// The compass arc over a map whose way ahead is up.
+pub(crate) fn compass_arc(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection) {
+    const BLUE: Rgba8 = Rgba8::rgb(28, 64, 152);
+    let suite = view.suite;
+    let Some(fix) = suite.sensed.gps else { return };
+    let centre = map.project(fix.at.lat_deg, fix.at.lon_deg);
+    let radius = (map.rect.w * 0.42).min(centre.y - map.rect.y - 34.0);
+    if map.up_true_deg.abs() < f64::EPSILON || radius < 60.0 {
+        return;
+    }
+    let variation = suite.flight.variation_deg;
+    let ground = Shows::on(view, map).ground();
+    let ink = match ground {
+        Ground::Coloured => {
+            let shade = Theme::SHADE;
+            ui.canvas.arc(centre, radius, [-1.05, 2.1], 3.5, shade);
+            Theme::WHITE
+        }
+        Ground::White => BLUE,
+    };
+    let edge = (1.2, ground.edge());
+    ui.canvas.arc(centre, radius, [-1.05, 2.1], 1.5, ink);
+    for step in 0..72_u8 {
+        let magnetic = f64::from(step) * 5.0;
+        let angle = map.screen_angle(magnetic + variation);
+        let turned = angle.sin().atan2(angle.cos());
+        if turned.abs() > 1.05 {
+            continue;
+        }
+        let long = if step % 2 == 0 { 9.0 } else { 5.0 };
+        let mark = |r: f32| polar(centre, r, turned);
+        ui.canvas.line(mark(radius), mark(radius - long), 1.5, ink);
+        if step % 2 == 0 {
+            let text = match step / 2 {
+                0 => "N".to_owned(),
+                9 => "E".to_owned(),
+                18 => "S".to_owned(),
+                27 => "W".to_owned(),
+                tens => tens.to_string(),
+            };
+            let at = mark(radius - 19.0);
+            ui.canvas.rimmed_text(at, bold(11.0, ink), edge, &text);
+        }
+    }
+    let up = compass(map.up_true_deg - variation);
+    course_up(ui, pt(centre.x, centre.y - radius), &up);
+    if view.state.heading_drawn(view.now_s) {
+        heading_line(ui, suite, map, (centre, radius), ink);
+    }
+}
+
+/// The course that is up, in a box whose point is at `tip` on the arc.
+fn course_up(ui: &mut Ui<'_, '_, Act>, tip: Point, course: &str) {
+    let c = &mut *ui.canvas;
+    let (half, foot, top) = (28.0, tip.y - 8.0, tip.y - 29.0);
+    let plate = Rect::new(tip.x - half, top, half * 2.0, foot - top);
+    c.fill(plate, Theme::DARK_SHADE);
+    let edge = [
+        pt(plate.x, foot - 9.0),
+        pt(plate.x, foot),
+        pt(tip.x - 6.0, foot),
+        tip,
+        pt(tip.x + 6.0, foot),
+        pt(plate.right(), foot),
+        pt(plate.right(), foot - 9.0),
+    ];
+    c.path(&edge, 3.2, Theme::BLACK);
+    c.path(&edge, 1.6, Theme::WHITE);
+    let runs = [
+        (bold(13.0, Theme::WHITE), course),
+        (bold(8.5, Theme::WHITE), "°M"),
+    ];
+    let at = pt(tip.x, plate.centre().y);
+    c.runs(at, sim_glass::Align::Centre, &runs);
+}
+
+/// The heading as a dashed line, where the wind turns the nose from the track.
+fn heading_line(
+    ui: &mut Ui<'_, '_, Act>,
+    suite: &Suite,
+    map: &MapProjection,
+    (centre, radius): (Point, f32),
+    ink: Rgba8,
+) {
+    let heading = suite.sensed.attitude.and_then(|a| a.heading_deg);
+    let Some(heading) = heading else { return };
+    let angle = map.screen_angle(heading + suite.flight.variation_deg);
+    let turned = angle.sin().atan2(angle.cos());
+    if turned.abs() < 0.035 || turned.abs() > 1.05 {
+        return;
+    }
+    let ends = [polar(centre, 24.0, turned), polar(centre, radius, turned)];
+    dashed(ui.canvas, &ends, 1.5, ink);
 }

@@ -1,200 +1,88 @@
 //! The obstacles on the maps.
 
-mod sign;
-
-use std::collections::BTreeMap;
-
-use sim_glass::{Faces, GlassError, Keep, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pt};
+use sim_glass::{Canvas, MapProjection, Point, Rect, Rgba8, Theme, polar, pt};
 
 use sim3x_avionics::navdata::Obstacle;
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
-use super::super::super::painter::Painter;
-use super::super::super::style::bold;
-use super::super::super::symbols;
-use super::super::layers::{Bands, Plates, Room};
+use super::super::super::style::narrow;
+use super::super::layers::{Bands, Room};
 
-use sign::Signs;
-
-pub(crate) use sign::plate;
-
-/// Signs, and heights, that one scene has room for.
-const IN_SCENE: usize = 40;
-/// How high the heights are lettered, pixels.
-const LETTERS: f32 = PageCaps::UNIT;
-/// The least that the heights of an obstacle are wide, pixels.
-const LEAST_WIDE: f32 = 30.0;
-
-/// An obstacle on a map.
-#[derive(Debug, Clone, Copy)]
-struct Mast<'a> {
-    obstacle: &'a Obstacle,
-    /// Its foot on the screen.
-    foot: Point,
-    /// The colour of what is near the aircraft's altitude.
-    colour: Option<Rgba8>,
-}
-
-impl Mast<'_> {
-    /// How much it matters, the least number the most: what is as high as the aircraft before
-    /// what is a little lower, and that before the others.
-    fn rank(&self) -> u8 {
-        match self.colour {
-            Some(Theme::RED) => 0,
-            Some(_) => 1,
-            None => 2,
-        }
-    }
-
-    /// What its sign covers.
-    fn plate(&self) -> Rect {
-        plate(self.foot, self.obstacle)
-    }
-}
+/// Obstacles higher than this above the ground have the tall symbol, feet.
+const TALL_FT: f64 = 1_000.0;
+/// Obstacles one scene has room for.
+const MOST: usize = 120;
 
 /// The obstacles, coloured by how close their tops are to the aircraft's altitude, each
-/// with the height of its top above the sea and above the ground where there is `room`.
-///
-/// Every one of them has a sign, and none gives way. Those that matter most have their
-/// heights placed first and are drawn last, over the others.
-pub(crate) fn draw(
-    p: &mut Painter<'_>,
-    view: &View<'_>,
-    map: &MapProjection,
-    room: &mut Room,
-) -> Result<(), GlassError> {
-    let shows = Shows::on(view, map);
-    if !shows.obstacles() {
-        return Ok(());
-    }
-    let ink = shows.ground().ink();
-    let masts = masts(view, map);
-    let signs = Signs::new();
-    let heights = heights(p.buffers.faces(), &masts, room)?;
-    let coloured = masts.partition_point(|mast| mast.colour.is_some());
-    let (coloured, others) = masts.split_at(coloured);
-    let told = heights.partition_point(|(mast, ..)| mast.colour.is_some());
-    let (told, others_told) = heights.split_at(told);
-    // While the aircraft's altitude is not known any of them can be as high.
-    let is_known = Bands::of(view.suite).is_some();
-    let plain = if is_known { Keep::Least } else { Keep::Long };
-    for (keep, masts, heights) in [(plain, others, others_told), (Keep::Always, coloured, told)] {
-        let masts: Vec<_> = masts.iter().rev().copied().collect();
-        p.keeping(keep, |p| {
-            p.in_parts(map.rect, (&masts, IN_SCENE), |c, mast| {
-                signs.draw(c, mast.foot, mast.obstacle, mast.colour.unwrap_or(ink));
-            })?;
-            p.in_parts(map.rect, (heights, IN_SCENE), |c, (_, at, text)| {
-                symbols::letters(c, *at, bold(LETTERS, ink), text);
-            })
-        })?;
-    }
-    Ok(())
-}
-
-/// The obstacles on `map`, those that matter most first: by their colour, and then the
-/// nearest to the aircraft.
-fn masts<'a>(view: &View<'a>, map: &MapProjection) -> Vec<Mast<'a>> {
+/// with the height of its top above the sea and above the ground. The highest find `room`
+/// first.
+pub(crate) fn draw(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, room: &mut Room) {
     let bands = Bands::of(view.suite);
+    let ink = Shows::on(view, map).ground().ink();
     let shown = map.rect.inset(6.0);
-    let aircraft = view.suite.sensed.gps;
-    let aircraft = aircraft.map(|fix| map.project(fix.at.lat_deg, fix.at.lon_deg));
-    let far =
-        |mast: &Mast<'_>| aircraft.map_or(0.0, |at| (mast.foot.x - at.x).hypot(mast.foot.y - at.y));
-    let masts = view.cache.around.obstacles.iter().map(|obstacle| Mast {
-        obstacle,
-        foot: map.project(obstacle.at.lat_deg, obstacle.at.lon_deg),
-        colour: bands.and_then(|bands| bands.colour(obstacle.top_msl_ft)),
-    });
-    let mut masts: Vec<_> = masts.filter(|mast| shown.contains(mast.foot)).collect();
-    masts.sort_by(|a, b| {
-        let by_rank = a.rank().cmp(&b.rank());
-        by_rank.then(far(a).total_cmp(&far(b)))
-    });
-    once(masts)
-}
-
-/// `masts` without those whose sign would lie on an equal one of a mast that matters as much
-/// or more, nearer to it than its lines are wide. That one then stands for the highest of
-/// them.
-fn once(masts: Vec<Mast<'_>>) -> Vec<Mast<'_>> {
-    let mut kept: Vec<Mast<'_>> = Vec::with_capacity(masts.len());
-    let mut cells: BTreeMap<[i32; 2], Vec<usize>> = BTreeMap::new();
-    for mast in masts {
-        let [column, row] = [mast.foot.x, mast.foot.y].map(|at| (at / sign::LINE_PX) as i32);
-        let around = [-1, 0, 1].into_iter().flat_map(|across| {
-            let cells = [-1, 0, 1].map(|down| cells.get(&[column + across, row + down]));
-            cells.into_iter().flatten().flatten().copied()
-        });
-        let same = around.into_iter().find(|other| {
-            kept.get(*other).is_some_and(|other| {
-                let off = (other.foot.x - mast.foot.x).hypot(other.foot.y - mast.foot.y);
-                off < sign::LINE_PX && sign::is_same(other.obstacle, mast.obstacle)
-            })
-        });
-        if let Some(other) = same.and_then(|other| kept.get_mut(other)) {
-            if mast.obstacle.top_msl_ft > other.obstacle.top_msl_ft {
-                other.obstacle = mast.obstacle;
-            }
-        } else {
-            cells.entry([column, row]).or_default().push(kept.len());
-            kept.push(mast);
-        }
+    let near = view.cache.around.obstacles.iter();
+    let near = near.map(|o| (o, map.project(o.at.lat_deg, o.at.lon_deg)));
+    let near = near.filter(|(_, at)| shown.contains(*at)).take(MOST);
+    let mut near: Vec<_> = near.collect();
+    near.sort_by(|(a, _), (b, _)| b.top_msl_ft.total_cmp(&a.top_msl_ft));
+    for (obstacle, at) in near {
+        let colour = bands.and_then(|bands| bands.colour(obstacle.top_msl_ft));
+        symbol(c, at, obstacle, colour.unwrap_or(ink));
+        let text = format!("{:.0}({:.0})", obstacle.top_msl_ft, obstacle.height_ft);
+        let style = narrow(9.0, ink);
+        let wide = c.width(style, &text);
+        c.text(place(at, wide, room), style, &text);
     }
-    kept
 }
 
-/// The heights of `masts` and where each stands. Where masts crowd, those of the later ones
-/// give way.
-fn heights<'a>(
-    faces: &Faces,
-    masts: &[Mast<'a>],
-    room: &mut Room,
-) -> Result<Vec<(Mast<'a>, Point, String)>, GlassError> {
-    let mut crowd: Plates = masts.iter().map(Mast::plate).collect();
-    let mut told = Vec::new();
-    for mast in masts {
-        // Most masts of a crowd have no room for the shortest heights either.
-        let least = Rect::centred(beneath(mast.foot), LEAST_WIDE, LETTERS);
-        let around = |at| room.is_free(Rect::centred(at, LEAST_WIDE, LETTERS));
-        if !crowd.leave_free(least) && !places(mast, LEAST_WIDE).into_iter().any(around) {
-            continue;
-        }
-        let of = mast.obstacle;
-        let text = format!("{:.0}({:.0})", of.top_msl_ft, of.height_ft);
-        let style = bold(LETTERS, Theme::WHITE);
-        let wide = faces.width(style.face, style.size, &text)?;
-        let plate = |at: &Point| Rect::centred(*at, wide, LETTERS);
-        let mut places = places(mast, wide).into_iter();
-        let free = places.find(|at| room.take(plate(at)));
-        // Over other lettering rather than nowhere, but never over another obstacle.
-        let over = Some(beneath(mast.foot)).filter(|at| crowd.leave_free(plate(at)));
-        if let Some(at) = free.or(over) {
-            crowd.push(plate(&at));
-            told.push((*mast, at, text));
-        }
-    }
-    Ok(told)
-}
-
-/// Where the heights of an obstacle at `foot` stand if they can.
-fn beneath(foot: Point) -> Point {
-    pt(foot.x, foot.y + 9.0)
-}
-
-/// Where they can stand: there, or beside the obstacle or above it.
-fn places(mast: &Mast<'_>, wide: f32) -> [Point; 8] {
-    let foot = mast.foot;
+/// Where the heights of an obstacle at `foot` stand: beneath it, or beside or above it when
+/// something else is there. None goes without.
+fn place(foot: Point, wide: f32, room: &mut Room) -> Point {
+    let beneath = pt(foot.x, foot.y + 9.0);
     let beside = wide / 2.0 + 10.0;
-    [
-        beneath(foot),
+    let places = [
+        beneath,
         pt(foot.x + beside, foot.y - 1.0),
         pt(foot.x - beside, foot.y - 1.0),
         pt(foot.x + beside, foot.y + 9.0),
         pt(foot.x - beside, foot.y + 9.0),
-        pt(foot.x, mast.plate().y - LETTERS / 2.0 - 1.0),
+        pt(foot.x, foot.y - 30.0),
         pt(foot.x + beside, foot.y - 11.0),
         pt(foot.x - beside, foot.y - 11.0),
-    ]
+    ];
+    let mut free = places.into_iter();
+    let free = free.find(|at| room.take(Rect::centred(*at, wide, 9.0)));
+    free.unwrap_or(beneath)
+}
+
+/// A tent, or a mast when it is tall, with rays round its top when it is lighted.
+fn symbol(c: &mut Canvas<'_>, foot: Point, obstacle: &Obstacle, colour: Rgba8) {
+    let tall = obstacle.height_ft > TALL_FT;
+    let [half, high] = if tall { [4.5, 21.0] } else { [6.0, 12.0] };
+    let top = pt(foot.x, foot.y - high);
+    let shape = [pt(foot.x - half, foot.y), top, pt(foot.x + half, foot.y)];
+    for (width, colour) in [(4.6, Theme::BLACK), (2.4, colour)] {
+        c.path(&shape, width, colour);
+        if tall {
+            let bar = foot.y - high * 0.42;
+            c.line(
+                pt(foot.x - 2.6, bar),
+                pt(foot.x + 2.6, bar),
+                width * 0.8,
+                colour,
+            );
+        }
+        if obstacle.lighted {
+            for ray in [-1.9_f32, -0.95, 0.0, 0.95, 1.9] {
+                c.line(
+                    polar(top, 4.0, ray),
+                    polar(top, 8.0, ray),
+                    width * 0.65,
+                    colour,
+                );
+            }
+        }
+    }
+    c.disc(pt(foot.x, foot.y - 1.0), 1.8, colour);
 }

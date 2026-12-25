@@ -4,14 +4,8 @@ use crate::{Canvas, FaceId, PageCaps, Point, Rect, Rgba8, Text, Theme, pt};
 
 /// Corner radius of a button.
 const CORNER: f32 = 6.0;
-/// Width of the bar that shows where a list is, pixels.
-const BAR: f32 = 4.0;
-/// How much of a button the light on its top reaches down.
-const GLOSS: f32 = 0.45;
 /// Height of a window's title bar, pixels.
 const TITLE: f32 = 30.0;
-/// Height of the band with the title of a page, pixels.
-pub const PAGE_BAND: f32 = 41.0;
 /// Lines of a button's text are this many cap heights apart.
 const LEADING: f32 = 1.55;
 
@@ -140,12 +134,12 @@ impl<'c, 'b, A> Ui<'c, 'b, A> {
     /// A button's body, lit when selected or pressed.
     pub fn button_body(&mut self, rect: Rect, look: ButtonLook) {
         let lit = look.enabled && (look.selected || self.is_pressed(rect));
-        let ground = if lit {
-            Theme::LIT_BOTTOM
+        let (top, bottom) = if lit {
+            (Theme::LIT_TOP, Theme::LIT_BOTTOM)
         } else {
-            Theme::BUTTON_BOTTOM
+            (Theme::BUTTON_TOP, Theme::BUTTON_BOTTOM)
         };
-        self.canvas.rounded(rect, CORNER, Some(ground), None);
+        self.canvas.rounded(rect, CORNER, Some(bottom), None);
         // The shading stops short of the rounded corners.
         let inner = Rect::new(
             rect.x + 1.0,
@@ -153,12 +147,7 @@ impl<'c, 'b, A> Ui<'c, 'b, A> {
             rect.w - 2.0,
             rect.h - CORNER,
         );
-        if lit {
-            self.canvas.shade(inner, Theme::LIT_TOP, ground);
-        } else {
-            let upper = inner.split_top(inner.h * GLOSS).0;
-            self.canvas.gloss(upper, Theme::BUTTON_TOP, ground);
-        }
+        self.canvas.shade(inner, top, bottom);
         let edge = if look.focused {
             (3.0, Theme::CYAN)
         } else if look.enabled {
@@ -186,7 +175,7 @@ impl<'c, 'b, A> Ui<'c, 'b, A> {
     /// A button that shows a setting: its name above, its value in cyan below.
     pub fn setting(&mut self, rect: Rect, name: &str, value: &str, look: ButtonLook, action: A) {
         self.button_body(rect, look);
-        let [upper, lower] = Self::name_and_value(rect);
+        let (upper, lower) = rect.inset(4.0).split_top((rect.h - 8.0) * 0.48);
         let named = if look.enabled {
             Theme::WHITE
         } else {
@@ -207,24 +196,9 @@ impl<'c, 'b, A> Ui<'c, 'b, A> {
         }
     }
 
-    /// Where a button that says what is set has its name and the value.
-    #[must_use]
-    pub fn name_and_value(rect: Rect) -> [Rect; 2] {
-        let middle = rect.centre();
-        let wide = rect.w - 8.0;
-        let name = pt(middle.x, rect.y + (rect.h * 0.27).min(16.0));
-        let value = pt(middle.x, middle.y + 9.3);
-        [name, value].map(|at| Rect::centred(at, wide, 18.0))
-    }
-
     /// A button with a lamp bar beneath its name, green when `on`.
     pub fn toggle(&mut self, rect: Rect, name: &str, on: bool, look: ButtonLook, action: A) {
         self.button_body(rect, look);
-        self.switch(rect, name, on, look, action);
-    }
-
-    /// What such a button has on its body, for one that shares its body with others.
-    pub fn switch(&mut self, rect: Rect, name: &str, on: bool, look: ButtonLook, action: A) {
         let (upper, lower) = rect.inset(4.0).split_bottom(10.0);
         let style = if look.enabled {
             look.text
@@ -232,7 +206,7 @@ impl<'c, 'b, A> Ui<'c, 'b, A> {
             look.text.coloured(Theme::DISABLED)
         };
         self.lines(upper, name, style);
-        let lamp = Rect::centred(lower.centre(), (rect.w * 0.68).min(64.0), 6.0);
+        let lamp = Rect::centred(lower.centre(), (rect.w * 0.5).min(64.0), 5.0);
         let lit = if on { Theme::GREEN } else { Theme::RULE };
         self.canvas.fill(lamp, lit);
         if look.enabled {
@@ -267,26 +241,6 @@ impl<'c, 'b, A> Ui<'c, 'b, A> {
         self.title(rect, title)
     }
 
-    /// A page of its own over the whole of `rect`: the band with its title, and its body.
-    /// Returns the room beneath the band. Touches that miss everything on it do `outside`.
-    pub fn page(&mut self, rect: Rect, title: &str, outside: A) -> Rect {
-        self.hit(rect, outside);
-        self.canvas.fill(rect, Theme::WINDOW);
-        let (band, body) = rect.split_top(PAGE_BAND);
-        let style = Text::new(FaceId::Bold, PageCaps::TITLE, Theme::WHITE);
-        self.canvas
-            .text_fitted(band.centre(), style, band.w - 16.0, title);
-        let under = [pt(band.x, body.y), pt(band.right(), body.y)];
-        self.canvas.path(&under, 1.5, Theme::EDGE);
-        body
-    }
-
-    /// The line round a part of a page: a map, or a panel on its `ground`.
-    pub fn panel(&mut self, rect: Rect, ground: Option<Rgba8>) {
-        self.canvas
-            .rounded(rect, 5.0, ground, Some((2.5, Theme::FRAME)));
-    }
-
     /// The same with the opening that `opening` leaves of what is inside: what lies beneath
     /// the scene shows through it, as the picture of the ground beneath a map does. Returns
     /// what is inside, and the opening.
@@ -309,12 +263,6 @@ impl<'c, 'b, A> Ui<'c, 'b, A> {
         [self.title(rect, title), opening]
     }
 
-    /// How high a window with a title is that has room for `tall` inside.
-    #[must_use]
-    pub const fn window_tall(tall: f32) -> f32 {
-        tall + TITLE + 16.0
-    }
-
     /// What lies inside a window.
     fn inside(rect: Rect, title: &str) -> Rect {
         if title.is_empty() {
@@ -327,7 +275,8 @@ impl<'c, 'b, A> Ui<'c, 'b, A> {
     fn title(&mut self, rect: Rect, title: &str) -> Rect {
         if !title.is_empty() {
             let bar = rect.inset(2.0).split_top(TITLE).0;
-            self.canvas.gloss(bar, Theme::BUTTON_TOP, Theme::WINDOW);
+            self.canvas
+                .shade(bar, Theme::BUTTON_TOP, Theme::BUTTON_BOTTOM);
             self.canvas.text_fitted(
                 bar.centre(),
                 Text::new(FaceId::Bold, PageCaps::TITLE, Theme::WHITE),
@@ -363,22 +312,20 @@ impl<'c, 'b, A> Ui<'c, 'b, A> {
                 draw(ui, index, Rect::new(window.x, y, window.w - bar, look.row));
             }
         });
-        // Of a row that is cut a button may be out of sight: neither a finger nor a knob
-        // may get to it.
-        let regions = self.hits.split_off(hits_before);
-        self.hits.extend(regions.into_iter().filter_map(|region| {
-            let rect = clipped_to(region.rect, window);
-            (rect.w > 0.0 && rect.h > 0.0).then_some(HitRegion { rect, ..region })
-        }));
+        for region in self.hits.iter_mut().skip(hits_before) {
+            region.rect = clipped_to(region.rect, window);
+        }
         if limit > 0.0 {
             let whole = count as f32 * look.row;
+            let track = Rect::new(window.right() - 5.0, window.y, 5.0, window.h);
+            self.canvas.fill(track, Theme::RULE);
             let thumb = Rect::new(
-                window.right() - BAR,
-                window.y + window.h * scroll / whole,
-                BAR,
-                window.h * window.h / whole,
+                track.x,
+                track.y + track.h * scroll / whole,
+                track.w,
+                track.h * window.h / whole,
             );
-            self.canvas.fill(thumb, Theme::FRAME);
+            self.canvas.fill(thumb, Theme::CYAN);
         }
     }
 

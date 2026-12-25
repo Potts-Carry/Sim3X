@@ -57,12 +57,8 @@ fn a_stored_plan_goes_to_a_card_and_comes_back_from_it() {
     let fms = &flier.suite.fms;
     assert_eq!(fms.stored.len(), 1);
     assert_eq!(fms.stored[0].title(), fms.plan.title());
-    let flown: Vec<_> = fms.plan.legs.iter().map(|p| p.point().unwrap()).collect();
-    let read: Vec<_> = fms.stored[0]
-        .legs
-        .iter()
-        .map(|p| p.point().unwrap())
-        .collect();
+    let flown: Vec<_> = fms.plan.points.iter().map(|p| &p.point).collect();
+    let read: Vec<_> = fms.stored[0].points.iter().map(|p| &p.point).collect();
     assert_eq!(read, flown);
 }
 

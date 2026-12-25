@@ -16,16 +16,10 @@ use super::super::popup::procedures_airport;
 use super::chart_frame::{self, Framing};
 use super::{features, layers, map};
 
-mod lies;
 pub(super) mod on_map;
 mod rows;
 
-pub(crate) use rows::{Listed, draw as plan_list, drawn_up as plan_drawn_up, of_approach};
-
-/// Where the map is, from the corner of the page, and how much wider the page is, pixels.
-const MAP: [f32; 4] = [10.0, 9.0, 13.0, 229.0];
-/// Room between the map and the list and beneath the list, pixels.
-const APART: f32 = 11.0;
+pub(crate) use rows::{Listed, draw as plan_list, of_approach, role};
 
 /// The page.
 pub(super) fn draw(
@@ -33,19 +27,11 @@ pub(super) fn draw(
     view: &View<'_>,
     area: Rect,
 ) -> Result<Option<MapProjection>, GlassError> {
-    let [x, y, beside, tall] = MAP;
-    let picture = Rect::new(area.x + x, area.y + y, area.w - beside, tall);
+    let (picture, below) = area.split_top(area.h * 0.36);
     let map = map_above(p, view, picture)?;
     p.scene(|ui| {
-        for part in area.around(picture) {
-            ui.canvas.fill(part, Theme::BENEATH);
-        }
-        ui.panel(picture, None);
-        let top = picture.bottom() + APART;
-        let foot = area.bottom() - APART + 1.0;
-        let panel = Rect::new(picture.x, top, picture.w, foot - top);
-        ui.panel(panel, Some(Theme::WINDOW));
-        list(ui, view, panel);
+        ui.canvas.fill(below, Theme::PANEL);
+        list(ui, view, below.inset(4.0));
     })?;
     Ok(map)
 }
@@ -55,13 +41,18 @@ fn map_above(
     view: &View<'_>,
     rect: Rect,
 ) -> Result<Option<MapProjection>, GlassError> {
-    let framing = Framing::of_scale(rect, view.state.map.scale_nm());
+    let range_nm = view.state.map.range_nm();
+    let framing = Framing {
+        rect,
+        range_nm,
+        ahead: false,
+    };
     let Some(map) = chart_frame::frame(view.suite, &view.state.map, framing) else {
         p.scene(|ui| layers::no_position(ui.canvas, rect))?;
         return Ok(None);
     };
     p.map(chart_frame::ground(view, "page", map));
-    map::ground_and_symbols(p, view, &map, None)?;
+    map::ground_and_symbols(p, view, &map)?;
     p.scene(|ui| {
         ui.clip(rect, |ui| {
             chart_frame::chrome(ui, view, &map);
@@ -76,7 +67,7 @@ fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let descent = suite.vnav.path.and_then(|path| path.to_descent_s);
     let time = descent.map_or_else(|| "__:__".to_owned(), enroute);
     let vnav = Tile::new("VNAV ETE", Act::Open(Popup::Vnav)).value(time);
-    let buttons = vec![source(view), vnav];
+    let buttons = vec![vnav, source(view)];
     if let Some(listed) = Listed::of(Worked::Active, suite) {
         plan_list(ui, view, (ListId::Page, area), &listed, buttons);
     }
@@ -123,7 +114,7 @@ pub(crate) fn choices(view: &View<'_>, worked: Worked) -> Vec<Row> {
             Act::Draft(DraftAct::Begin),
         ));
     }
-    if !flown.plan.legs.is_empty() {
+    if !flown.plan.points.is_empty() {
         if worked == Worked::Active {
             rows.push(send(
                 "Save Copy",

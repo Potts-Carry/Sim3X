@@ -6,12 +6,11 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use libm::{atan, atan2, cos, hypot, pow, round, sin, tan};
 
-mod crowd;
 mod surroundings;
 mod world;
 
 use crate::Suite;
-use crate::aircraft::{Aircraft, c172s};
+use crate::aircraft::c172s;
 use crate::command::{Command, Select};
 use crate::earth::{FEET_PER_NM, LatLon, wrap_360};
 use crate::navdata::{NavDb, PointKind};
@@ -24,8 +23,7 @@ use crate::sensed::{
 use crate::suite::engine::EngineLog;
 use crate::suite::fms::{PlanCommand, PlanEdit};
 
-pub use crowd::swarm;
-pub use world::{Procedure, World, point};
+pub use world::{World, point};
 
 /// Seconds between two steps of the avionics.
 pub const STEP_S: f64 = 0.05;
@@ -37,8 +35,6 @@ pub const FIELD: LatLon = LatLon::new(39.0, -75.5);
 pub const FIELD_FT: f64 = 50.0;
 /// Its localizer, kilohertz.
 pub const LOCALIZER_KHZ: u32 = 110_300;
-/// What it calls itself.
-const LOCALIZER: &str = "TST";
 /// A station a hundred miles of sky around, kilohertz.
 pub const VOR_KHZ: u32 = 114_100;
 
@@ -99,22 +95,13 @@ pub struct Flier {
     pub weather: Option<Weather>,
 }
 
-/// Where the antenna of the localizer stands: beyond the far end of the runway.
-pub(crate) fn antenna() -> LatLon {
-    FIELD.moved(90.0, 0.7)
-}
-
 impl Flier {
     /// Level at 3000 feet and 100 knots, `nm` from the airport on the true bearing
     /// `course_deg`, heading `heading_true`.
     #[must_use]
     pub fn at(course_deg: f64, nm: f64, heading_true: f64) -> Self {
-        Self::in_aircraft(c172s("N12345"), [course_deg, nm, heading_true])
-    }
-
-    fn in_aircraft(aircraft: Aircraft, [course_deg, nm, heading_true]: [f64; 3]) -> Self {
         let mut flier = Self {
-            suite: Suite::new(aircraft),
+            suite: Suite::new(c172s("N12345")),
             world: World::default(),
             at: FIELD.moved(course_deg, nm),
             altitude_ft: 3_000.0,
@@ -147,13 +134,7 @@ impl Flier {
     /// aircraft, for showing the display with nothing connected to it.
     #[must_use]
     pub fn touring() -> Self {
-        Self::touring_in(c172s("N12345"))
-    }
-
-    /// The same flight in `aircraft`.
-    #[must_use]
-    pub fn touring_in(aircraft: Aircraft) -> Self {
-        let mut flier = Self::in_aircraft(aircraft, [262.0, 24.0, 70.0]);
+        let mut flier = Self::at(262.0, 24.0, 70.0);
         flier.world = World::country();
         flier.weather = Some(surroundings::weather());
         flier.wind = [-6.0, 11.0];
@@ -268,7 +249,8 @@ impl Flier {
         let khz = self.suite.radios.nav.get(receiver)?.active_khz;
         let (ident, guidance) = match khz {
             LOCALIZER_KHZ => {
-                let antenna = antenna();
+                // The antenna stands beyond the far end of the runway.
+                let antenna = FIELD.moved(90.0, 0.7);
                 let threshold = FIELD.moved(270.0, 0.5);
                 let place = self.at.about(antenna, 270.0);
                 let right = atan2(place.across_nm, place.along_nm).to_degrees();
@@ -279,7 +261,7 @@ impl Flier {
                     right_deg: right,
                     up_deg: Some(3.0 - up.to_degrees()),
                 };
-                (LOCALIZER, localizer)
+                ("TST", localizer)
             }
             VOR_KHZ => {
                 let station = point("TSV", PointKind::Vor, 180.0, 10.0).at;

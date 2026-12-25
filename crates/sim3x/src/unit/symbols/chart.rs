@@ -23,7 +23,7 @@ const BROWN: Rgba8 = Rgba8::rgb(124, 92, 78);
 /// Colour of a navaid.
 pub(super) const NAVAID: Rgba8 = Rgba8::rgb(152, 216, 218);
 /// Orange of a visual reporting point.
-const ORANGE: Rgba8 = Rgba8::rgb(247, 147, 32);
+const ORANGE: Rgba8 = Rgba8::rgb(244, 146, 28);
 /// The dark edge of a symbol.
 const DARK: Rgba8 = Rgba8::rgb(32, 38, 38);
 const GREY: Rgba8 = Rgba8::rgb(140, 146, 146);
@@ -59,6 +59,14 @@ impl Ground {
         match self {
             Self::Coloured => Theme::DARK_SHADE,
             Self::White => Theme::with_alpha(Theme::WHITE, 210),
+        }
+    }
+
+    /// The plate that sets letters off from it.
+    pub(crate) const fn plate(self) -> Rgba8 {
+        match self {
+            Self::Coloured => Theme::SHADE,
+            Self::White => Theme::BLACK,
         }
     }
 }

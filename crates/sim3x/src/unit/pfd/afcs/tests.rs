@@ -4,6 +4,7 @@ use sim_glass::{CanvasBuffers, Faces};
 
 use sim3x_avionics::suite::afcs::ArmedDescent;
 
+use super::super::Layout;
 use super::*;
 
 const LATERAL: [Lateral; 10] = [
@@ -18,14 +19,13 @@ const LATERAL: [Lateral; 10] = [
     Lateral::Takeoff,
     Lateral::GoAround,
 ];
-const VERTICAL: [Vertical; 13] = [
+const VERTICAL: [Vertical; 12] = [
     Vertical::Pitch,
     Vertical::SelectedCapture,
     Vertical::ProfileCapture,
     Vertical::Altitude,
     Vertical::VerticalSpeed,
     Vertical::Airspeed,
-    Vertical::Glide,
     Vertical::Profile,
     Vertical::Glidepath,
     Vertical::Glideslope,
@@ -37,7 +37,11 @@ const VERTICAL: [Vertical; 13] = [
 /// The parts of the box in the split view, where it is narrowest.
 fn narrowest() -> [Rect; 3] {
     let pane = Layout::new(Rect::new(0.0, 0.0, 562.0, 684.0));
-    parts(place(&pane), false, false)
+    let gap = pane.between_tapes();
+    parts(
+        Rect::new(gap.x + EDGE, 0.0, gap.w - 2.0 * EDGE, TALL),
+        false,
+    )
 }
 
 /// The size of the letters of `pieces` in `part`, which they must not leave.
@@ -80,7 +84,7 @@ fn the_lateral_words_fit() {
             afcs.lateral_armed = armed;
             afcs.flashing.lost_lateral = Some((lost, 5.0));
             let size = size(&mut buffers, narrowest()[1], &lateral(&afcs, 0.0));
-            assert!(size >= FlightCaps::MARK, "{armed:?} {lost:?} in {size}");
+            assert!(size > 11.0, "{armed:?} {lost:?} in {size}");
         }
     }
 }
@@ -119,12 +123,9 @@ fn the_vertical_words_fit() {
                 let what = || format!("{lost:?} {mode:?} {altitude:?} {descent:?} {path:?}");
                 assert!(size > SMALLEST, "{} in {size}", what());
                 // Smaller letters are only for the ten seconds after a loss, and for the
-                // airspeed with everything armed. One word or two have those of the guide's
-                // figures (pp. 251, 307).
-                if pieces.len() < 3 {
-                    assert_eq!(size, FlightCaps::VALUE, "{}", what());
-                } else if pieces.len() == 3 {
-                    assert!(size >= FlightCaps::MARK, "{} in {size}", what());
+                // airspeed with everything armed.
+                if pieces.len() < 4 {
+                    assert!(size > 11.0, "{} in {size}", what());
                 }
             }
         }

@@ -1,26 +1,25 @@
 //! The height of every word of every frame, and whether words run into each other.
 
 mod crowding;
-mod figures;
 mod heights;
 
 use std::io::Write as _;
 
 use indicate_instrument_scene::{Cmd, FaceSlot, HAlign, LayerId, PaintMode, SceneCmds};
-use sim_glass::{FaceId, Faces, Point, Rect, UnitFrame, is_rim, pt};
+use sim_glass::{FaceId, Faces, Point, Rect, UnitFrame, pt};
 
 use super::album::SHOTS;
 use super::crew::Crew;
 
 /// A word of a frame.
 #[derive(Debug, Clone)]
-pub(super) struct Lettered {
-    pub(super) text: String,
+struct Lettered {
+    text: String,
     face: FaceId,
     /// The height of its capitals.
     height: f32,
     /// What its capitals cover on the screen; nothing for a word that is turned.
-    pub(super) over: Option<Rect>,
+    over: Option<Rect>,
     /// The part of the screen it shows in.
     window: Rect,
     /// It belongs to the view outside, beneath every instrument.
@@ -33,11 +32,18 @@ enum Painted {
     Word(Lettered),
     /// A surface that hides what lies beneath it: the box round what shows of it.
     Surface(Rect),
-    /// The same of the view outside, which is the plate of no word of an instrument.
-    Outside(Rect),
     /// A frame, which hides nothing.
     Frame(Rect),
 }
+
+const FACES: [FaceId; 6] = [
+    FaceId::Bold,
+    FaceId::Regular,
+    FaceId::Flight,
+    FaceId::Condensed,
+    FaceId::FlightBold,
+    FaceId::FlightEdge,
+];
 
 /// Where a scene draws: its origin, how far it is turned, and its window.
 #[derive(Debug, Clone, Copy)]
@@ -75,12 +81,11 @@ fn shared(one: Rect, other: Rect) -> Rect {
     Rect::new(left, top, (right - left).max(0.0), (bottom - top).max(0.0))
 }
 
-/// The words of `frame`, the lowest first.
-pub(super) fn lettered(faces: &Faces, frame: &UnitFrame) -> Vec<Lettered> {
+fn lettered(faces: &Faces, frame: &UnitFrame) -> Vec<Lettered> {
     let painted = painted(faces, frame).into_iter();
     let words = painted.filter_map(|item| match item {
         Painted::Word(word) => Some(word),
-        Painted::Surface(_) | Painted::Outside(_) | Painted::Frame(_) => None,
+        Painted::Surface(_) | Painted::Frame(_) => None,
     });
     words.collect()
 }
@@ -94,12 +99,10 @@ fn painted(faces: &Faces, frame: &UnitFrame) -> Vec<Painted> {
 
 /// What a shape that covers `over` is to the words; one that shows what is beneath it is
 /// nothing.
-fn shape(mode: PaintMode, [solid, outside]: [bool; 2], over: Rect) -> Option<Painted> {
+fn shape(mode: PaintMode, solid: bool, over: Rect) -> Option<Painted> {
     match mode {
         PaintMode::Stroke => Some(Painted::Frame(over)),
-        _ if !solid => None,
-        _ if outside => Some(Painted::Outside(over)),
-        _ => Some(Painted::Surface(over)),
+        _ => solid.then_some(Painted::Surface(over)),
     }
 }
 
@@ -130,18 +133,12 @@ fn read(faces: &Faces, scene: &[u8], at: Rect) -> Vec<Painted> {
             Cmd::FillColor { color } => solid = color.a > 180,
             Cmd::Rect { mode, x, y, w, h } => {
                 let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-                found.extend(shape(
-                    mode,
-                    [solid, outside],
-                    pen.shown(corners.into_iter()),
-                ));
+                found.extend(shape(mode, solid, pen.shown(corners.into_iter())));
             }
             Cmd::Polygon { mode, points } => {
-                found.extend(shape(mode, [solid, outside], pen.shown(points.iter())));
+                found.extend(shape(mode, solid, pen.shown(points.iter())));
             }
             Cmd::Font { slot } => face = slot,
-            // A rim is beneath the word it belongs to.
-            Cmd::Text { .. } if is_rim(face) => {}
             Cmd::Text {
                 x,
                 y,
@@ -150,7 +147,7 @@ fn read(faces: &Faces, scene: &[u8], at: Rect) -> Vec<Painted> {
                 text,
                 ..
             } => {
-                let face = FaceId::in_slot(face).unwrap();
+                let face = FACES.into_iter().find(|id| id.slot() == face).unwrap();
                 let wide = faces.width(face, size, text).unwrap();
                 let left = match anchor.h {
                     HAlign::Left => x,

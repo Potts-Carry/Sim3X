@@ -1,6 +1,6 @@
 //! Airports drawn with their runways.
 
-use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, polar};
+use sim_glass::{Canvas, MapProjection, Point, Rect, Rgba8, Theme, polar};
 
 use sim3x_avionics::earth::FEET_PER_METRE;
 use sim3x_avionics::navdata::{Airport, Runway, RunwayEnd, Surface};
@@ -94,13 +94,13 @@ fn numbers<'a>(airports: &'a [Airport], map: &MapProjection) -> Vec<(Point, &'a 
 
 fn lettered(c: &mut Canvas<'_>, at: Point, number: &str, ground: Ground) {
     c.disc(at, NUMBER_PX / 2.0, ground.shade());
-    c.text(at, narrow(PageCaps::SMALL, ground.ink()), number);
+    c.text(at, narrow(10.0, ground.ink()), number);
 }
 
 /// The airport the flight leads to, or the nearest.
 fn led_to<'a>(view: &View<'a>) -> Option<&'a str> {
-    let planned = view.suite.fms.plan.points();
-    let direct = view.suite.fms.leg.iter().filter_map(|leg| leg.to.point());
+    let planned = view.suite.fms.plan.points.iter().map(|p| &p.point);
+    let direct = view.suite.fms.leg.iter().map(|leg| &leg.to.point);
     let mut airports = planned.chain(direct).filter(|point| point.is_airport());
     let nearest = view.suite.nearest_airport.as_ref();
     let point = airports.next_back().or(nearest)?;
@@ -159,8 +159,8 @@ pub(crate) fn extensions(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjectio
         dashed(c, &line, 2.4, GREEN);
     }
     for (at, number) in numbers_far(view, map) {
-        let style = bold(PageCaps::UNIT, Theme::BLACK);
-        let plate = Rect::centred(at, c.width(style, number) + 5.0, 14.0);
+        let style = bold(10.5, Theme::BLACK);
+        let plate = Rect::centred(at, c.width(style, number) + 7.0, 16.0);
         c.fill(plate, Theme::WHITE);
         c.frame(plate, 1.0, Theme::BLACK);
         c.text(plate.centre(), style, number);

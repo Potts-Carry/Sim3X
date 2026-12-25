@@ -18,7 +18,6 @@ mod geometry;
 mod input;
 mod lettering;
 mod mercator;
-mod rims;
 mod theme;
 mod touch;
 mod ui;
@@ -27,8 +26,8 @@ pub use canvas::{Align, Canvas, CanvasBuffers, Text};
 pub use error::GlassError;
 pub use faces::{FaceId, Faces};
 pub use frame::{
-    Chart, ChartView, ConformalView, Keep, MapContent, MapDetail, MapView, SHEETS, SceneSlot,
-    Sheet, TopDownView, UnitFrame,
+    Chart, ChartView, ConformalView, MapContent, MapDetail, MapView, SHEETS, SceneSlot, Sheet,
+    TopDownView, UnitFrame,
 };
 pub use geometry::{Point, Rect, polar, pt};
 pub use indicate_instrument_scene::{LayerId, Rgba8};
@@ -36,7 +35,6 @@ pub use indicate_instrument_state::GroupId;
 pub use input::{Knob, KnobRing, TouchPhase, UnitInput};
 pub use lettering::{FlightCaps, PageCaps};
 pub use mercator::{MapProjection, TILE_PX};
-pub use rims::{CONDENSED, RIMS, is_rim};
 pub use theme::Theme;
 pub use touch::{Gesture, TouchTracker};
-pub use ui::{ButtonLook, HitRegion, ListLook, PAGE_BAND, Ui};
+pub use ui::{ButtonLook, HitRegion, ListLook, Ui};

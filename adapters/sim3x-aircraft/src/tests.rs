@@ -24,18 +24,14 @@ use sim3x_avionics::suite::afcs::{AfcsKey, ServoCommands};
 use crate::{Cockpit, Installation, Readings, StandbyReadings, servo_demand, servos_told};
 
 mod broadcast;
-mod course;
 mod data_link;
 mod distance;
 mod failing;
-mod localizers;
 mod modes;
 mod protection;
-mod radials;
 mod receiver;
 mod sensing;
 mod shown;
-mod silence;
 mod standby;
 mod voice;
 
@@ -107,12 +103,6 @@ impl Flown {
 
     /// The same `height_ft` above the sea.
     fn at_height(at: LatLon, heading_deg: f64, height_ft: f64) -> Self {
-        let air = SharedAir::new(GeoidStandardAtmosphere::new());
-        Self::in_air(at, heading_deg, height_ft, air)
-    }
-
-    /// The same in the `air`.
-    fn in_air(at: LatLon, heading_deg: f64, height_ft: f64, air: SharedAir) -> Self {
         let geoid_m = egm96_undulation_m(at.lat_deg.to_radians(), at.lon_deg.to_radians());
         let height_m = height_ft / FEET_PER_METRE + geoid_m;
         let position = Geodetic::from_degrees(at.lat_deg, at.lon_deg, height_m);
@@ -130,6 +120,7 @@ impl Flown {
             seed: 11,
         };
         let suite = c172_sensor_suite(2026.5, 11);
+        let air = SharedAir::new(GeoidStandardAtmosphere::new());
         let board = c172_board(&setup, &suite, air).unwrap();
         let hands = board.airframe().trim();
         let mut flown = Self {

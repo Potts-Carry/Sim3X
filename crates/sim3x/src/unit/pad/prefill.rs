@@ -102,10 +102,7 @@ fn present_number(number: NumberFor, suite: &Suite, worked: Worked) -> String {
                 pounds
             })
         }
-        NumberFor::LoadedFuel => {
-            let gal = suite.load.fuel_gal.or(engine.fuel_remaining());
-            gal.map_or_else(String::new, tenth)
-        }
+        NumberFor::LoadedFuel => tenth(suite.load.fuel_gal.unwrap_or(engine.fuel_remaining_gal)),
         NumberFor::ProximityRadius(index) => {
             let kept = suite.proximity.points.get(index);
             kept.map_or_else(String::new, |kept| tenth(kept.radius_nm))

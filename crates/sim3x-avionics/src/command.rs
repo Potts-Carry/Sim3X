@@ -4,7 +4,6 @@ use alloc::string::String;
 use serde::{Deserialize, Serialize};
 
 use crate::suite::afcs::AfcsKey;
-use crate::suite::emergency_glide::GlideCommand;
 use crate::suite::engine::EngineCommand;
 use crate::suite::fms::{NavigatorCommand, PlanCommand};
 use crate::suite::load::LoadCommand;
@@ -226,8 +225,6 @@ pub enum Command {
     Vnav(VnavCommand),
     /// Presses a key of the mode controller.
     Afcs(AfcsKey),
-    /// Works the glide without the engine.
-    EmergencyGlide(GlideCommand),
     /// Answers the alerts.
     Alert(AlertCommand),
     /// Works a timer.
@@ -248,9 +245,6 @@ pub enum Command {
     Load(LoadCommand),
     /// Whether what the unit remembers cannot be saved: the host that keeps it says so.
     MemoryFull(bool),
-    /// What the unit remembered cannot be read, and it starts as new: the host that kept it
-    /// says so, once.
-    MemoryLost,
     /// Installs databases from the memory card.
     Databases(DatabaseCommand),
 }

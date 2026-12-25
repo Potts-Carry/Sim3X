@@ -9,9 +9,8 @@ use crate::earth::LatLon;
 use crate::sensed::{NavigatorLink, Sensed};
 
 use super::guidance::Habits;
-use super::scale::Scaling;
 use super::steering::Health;
-use super::{Aboard, FlightPlan, Fms, Here, Navigation, Steering, Transition, WidestScale};
+use super::{FlightPlan, Fms, Here, Navigation, Steering};
 
 /// Something the navigator tells its crew.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,14 +52,12 @@ pub struct NavigatorUnit {
     pub unread: bool,
     /// The display works with its position, having none of its own.
     pub lends_position: bool,
-    /// The widest full scale its crew lets it use.
-    pub widest: WidestScale,
     at: Option<LatLon>,
 }
 
 impl NavigatorUnit {
-    /// As its power comes on, with the plan it has `flown` and the scale its crew has set.
-    pub(super) fn with(flown: Navigation, widest: WidestScale) -> Self {
+    /// As its power comes on, with the plan it has `flown`.
+    pub(super) fn with(flown: Navigation) -> Self {
         Self {
             flown,
             link: NavigatorLink::default(),
@@ -69,7 +66,6 @@ impl NavigatorUnit {
             messages: Vec::new(),
             unread: false,
             lends_position: false,
-            widest,
             at: None,
         }
     }
@@ -103,7 +99,7 @@ impl NavigatorUnit {
     }
 
     /// Goes on with what its receiver gives, and with what reaches the display of it.
-    pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>) {
+    pub(super) fn step(&mut self, sensed: &Sensed, variation: f64) {
         let heard = &sensed.navigator;
         let was_on = self.is_on();
         self.link = heard.link;
@@ -118,11 +114,7 @@ impl NavigatorUnit {
         } else if !was_on {
             self.flown.resume(self.at);
         }
-        let habits = Habits {
-            scaling: Scaling::Even(self.widest),
-            transition: Transition::Auto,
-        };
-        self.flown.step(fix.as_ref(), aboard, habits);
+        self.flown.step(fix.as_ref(), variation, Habits::default());
         self.tell(heard.message);
     }
 

@@ -8,27 +8,25 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::{BandKind, Gauge};
 use sim3x_avionics::suite::settings::Side;
 
-mod scale;
-
-pub(crate) use scale::{BAND, LINE, Run, Scale, band_colour, column, upright};
-
 use super::View;
 use super::act::{Act, Page};
 use super::style::{BAR, bold, flash};
 
 /// Width of the strip.
 pub(crate) const WIDTH: f32 = 158.0;
-/// Radius of a dial, and where the middles of the two are in the strip.
-const DIAL: f32 = 69.5;
-const DIALS: [Point; 2] = [pt(81.0, 84.5), pt(81.0, 234.5)];
-/// Where the scale of a bar begins and ends, from the strip's left edge.
-const ENDS: [f32; 2] = [12.0, 153.0];
-/// How far down the strip each bar is lettered. One that values point at from both sides
-/// takes more room.
-const ROWS: [f32; 7] = [331.5, 383.5, 435.5, 487.5, 539.5, 591.5, 648.5];
+
+/// Colour of a band.
+pub(crate) const fn band_colour(kind: BandKind) -> Rgba8 {
+    match kind {
+        BandKind::Normal => Theme::GREEN,
+        BandKind::Caution => Theme::YELLOW,
+        BandKind::Warning => Theme::RED,
+        BandKind::Plain => Theme::WHITE,
+    }
+}
 
 /// What lean assist draws in.
-pub(crate) const PEAK: Rgba8 = Rgba8::rgb(152, 216, 216);
+pub(crate) const PEAK: Rgba8 = Rgba8::rgb(64, 196, 208);
 
 /// How far a temperature is from a peak: above it with a sign, as below it.
 pub(crate) fn deviation(above_f: f64) -> String {
@@ -49,43 +47,51 @@ pub(crate) fn judged(gauge: &Gauge, value: f64, now_s: f64) -> (Rgba8, bool) {
     }
 }
 
-/// A round gauge: a ring with its bands inside, a needle, its name and its value.
-fn round(
+/// A round gauge: an arc with its bands, a needle, its name and its value.
+pub(crate) fn round(
     c: &mut Canvas<'_>,
-    centre: Point,
+    [centre, corner]: [Point; 2],
+    radius: f32,
     gauge: &Gauge,
     (name, value, now_s): (&str, Option<f64>, f64),
 ) {
-    const START: f32 = -145.0;
-    const SWEEP: f32 = 243.0;
+    const START: f32 = -146.0;
+    const SWEEP: f32 = 236.0;
     let angle = |v: f64| (START + SWEEP * gauge.fraction(v) as f32).to_radians();
-    scale::dial(c, centre, DIAL, gauge, angle);
-    let corner = pt(centre.x + DIAL, centre.y + 21.0);
+    c.ring_arc(
+        centre,
+        radius,
+        [angle(gauge.low), angle(gauge.high)],
+        Theme::RULE,
+    );
+    for band in &gauge.bands {
+        let arc = [angle(band.from), angle(band.to)];
+        c.ring_arc(centre, radius, arc, band_colour(band.kind));
+    }
     let right = |size: f32, colour| bold(size, colour).right();
     let named = right(PageCaps::LABEL, Theme::WHITE);
+    let below = pt(corner.x, corner.y + 21.0);
     let Some(value) = value else {
-        let side = DIAL * 2.0 + 2.0;
-        failed(c, Rect::centred(centre, side, side));
-        c.text(pt(corner.x - 3.0, corner.y), named, name);
+        let side = radius * 2.0 + 2.0;
+        let plate = Rect::centred(centre, side, side);
+        failed(c, plate);
+        let inside = pt(corner.x.min(plate.right() - 4.0), corner.y);
+        c.text(inside, named, name);
         return;
     };
     c.text(corner, named, name);
     let (colour, hidden) = judged(gauge, value, now_s);
-    let to = angle(value);
-    let end = polar(centre, DIAL - 6.5, to);
-    let beside = |from: Point, far: f32| polar(from, far, to + std::f32::consts::FRAC_PI_2);
-    let needle = [
-        beside(end, 0.6),
-        beside(centre, 4.2),
-        beside(centre, -4.2),
-        beside(end, -0.6),
-    ];
-    c.polygon(&needle, Theme::WHITE);
-    c.disc(centre, 4.2, Theme::WHITE);
+    let needle = polar(centre, radius - 9.0, angle(value));
+    let wide = |s: f32| polar(centre, 4.0, angle(value) + s * std::f32::consts::FRAC_PI_2);
+    c.polygon(&[needle, wide(1.0), wide(-1.0)], Theme::WHITE);
+    c.disc(centre, 4.5, Theme::WHITE);
+    let text = format!("{value:.0}");
     if !hidden {
-        let style = right(PageCaps::VALUE, colour).of(GroupId::Engine);
-        let below = pt(corner.x + 0.5, centre.y + 42.0);
-        c.text(below, style, &format!("{value:.0}"));
+        c.text(
+            below,
+            right(PageCaps::VALUE, colour).of(GroupId::Engine),
+            &text,
+        );
     }
 }
 
@@ -101,6 +107,17 @@ pub(crate) fn failed(c: &mut Canvas<'_>, r: Rect) {
     let (top, bottom) = (inside.y, inside.bottom());
     for (from, to) in [(inside.x, inside.right()), (inside.right(), inside.x)] {
         c.line(pt(from, top), pt(to, bottom), wide, Theme::RED);
+    }
+}
+
+/// Draws an arc of a gauge's ring.
+trait RingArc {
+    fn ring_arc(&mut self, centre: Point, radius: f32, ends: [f32; 2], colour: Rgba8);
+}
+
+impl RingArc for Canvas<'_> {
+    fn ring_arc(&mut self, centre: Point, radius: f32, [from, to]: [f32; 2], colour: Rgba8) {
+        self.arc(centre, radius, [from, to - from], 6.0, colour);
     }
 }
 
@@ -127,59 +144,82 @@ impl<'a> BarLook<'a> {
     }
 }
 
-/// A bar gauge: a scale with a pointer for each value. A single value is lettered beside the
-/// name; two point from above and below.
+/// A bar gauge: a coloured scale with a pointer for each value. A single value is lettered
+/// beside the name; two point from above and below.
 fn bar(
     c: &mut Canvas<'_>,
-    at: Point,
+    area: Rect,
     gauge: &Gauge,
     look: BarLook<'_>,
     values: &[(Option<f64>, &str)],
     now_s: f64,
 ) {
-    let both = values.len() > 1;
-    let [left, right] = ENDS.map(|x| at.x + x);
-    let top = at.y;
-    let down = if both { 24.0 } else { 18.5 };
-    let scale = Scale {
-        band: Rect::new(left, top + down, right - left, scale::BAND),
-        run: Run::Level,
-        both,
+    let top = area.y + 8.0;
+    let titled = if look.above.is_some() {
+        PEAK
+    } else {
+        Theme::WHITE
     };
-    title(c, pt(left, top), look);
-    scale.draw(c, gauge);
+    let title = if look.above.is_some() {
+        delta(c, pt(area.x, top), PageCaps::LABEL)
+    } else {
+        area.x
+    };
+    c.text(
+        pt(title, top),
+        bold(PageCaps::LABEL, titled).left(),
+        look.name,
+    );
+    let scale = Rect::new(area.x, area.y + 27.0, area.w, 6.0);
+    let x = |v: f64| scale.x + scale.w * gauge.fraction(v) as f32;
+    c.fill(scale, Theme::RULE);
+    for band in &gauge.bands {
+        let (from, to) = (x(band.from), x(band.to));
+        c.fill(
+            Rect::new(from, scale.y, to - from, scale.h),
+            band_colour(band.kind),
+        );
+    }
+    let single = values.len() == 1;
     // Each of two values has its own half, beneath the pointer of the other.
     for (index, _) in (0_u8..).zip(values).filter(|(_, shown)| shown.0.is_none()) {
-        failed(c, scale.share(index, values.len()));
+        let wide = area.w / values.len() as f32;
+        let gap = if single { 0.0 } else { 3.0 };
+        let left = area.x + wide * f32::from(index) + gap;
+        failed(c, Rect::new(left, scale.y - 11.0, wide - gap * 2.0, 18.0));
     }
     for (index, (value, letter)) in values.iter().enumerate() {
         let Some(value) = *value else { continue };
         let (colour, hidden) = judged(gauge, value, now_s);
+        let above = index == 0;
+        let (tip, base) = if above {
+            (scale.y + 5.0, scale.y - 12.0)
+        } else {
+            (scale.y + 1.0, scale.y + 18.0)
+        };
+        let pointer = [
+            pt(x(value), tip),
+            pt(x(value) - 8.8, base),
+            pt(x(value) + 8.8, base),
+        ];
         let body = if hidden { Theme::RED } else { Theme::WHITE };
-        scale.point(c, (gauge, value), index > 0, (body, letter));
-        if !both && !hidden {
+        c.edged_polygon(&pointer, body, 1.0, Theme::BLACK);
+        if !letter.is_empty() {
+            let at = pt(x(value), if above { base + 5.5 } else { base - 5.5 });
+            c.text(at, bold(PageCaps::UNIT, Theme::BLACK), letter);
+        }
+        if single && !hidden {
             let (text, colour) = look.above.map_or_else(
                 || (format!("{value:.*}", look.decimals), colour),
                 |above| (deviation(above), PEAK),
             );
             let style = bold(PageCaps::LABEL, colour).right().of(GroupId::Engine);
-            c.text(pt(right - 1.0, top), style, &text);
+            c.text(pt(area.right(), top), style, &text);
         }
     }
     if let Some(peak) = look.peak {
-        hollow(c, pt(scale.at(gauge, peak), scale.band.bottom()));
+        hollow(c, pt(x(peak), scale.y + 5.0));
     }
-}
-
-/// The name of a bar gauge, with the sign of a difference before it while its value is one.
-fn title(c: &mut Canvas<'_>, left: Point, look: BarLook<'_>) {
-    let (from, colour) = if look.above.is_some() {
-        (delta(c, left, PageCaps::LABEL), PEAK)
-    } else {
-        (left.x, Theme::WHITE)
-    };
-    let style = bold(PageCaps::LABEL, colour).left();
-    c.text(pt(from, left.y), style, look.name);
 }
 
 /// The sign of a difference from the peak, `size` as the letters beside it, which have none
@@ -244,39 +284,63 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let sensors = &suite.sensed.engine;
     let limits = &suite.aircraft.engine;
     let c = &mut *ui.canvas;
-    let [upper, lower] = DIALS.map(|at| pt(area.x + at.x, area.y + at.y));
-    let manifold = ("MAN IN", sensors.manifold_inhg, now_s);
-    round(c, upper, &limits.manifold, manifold);
-    let rpm = sensors.rpm.map(|rpm| (rpm / 10.0).round() * 10.0);
-    round(c, lower, &limits.rpm, ("RPM", rpm, now_s));
-    let [flow, oil, heat, head, gas, fuel, volts] = ROWS.map(|y| pt(area.x, area.y + y));
+    let corner = area.right() - 14.0;
+    let left = area.x + 78.0;
+    round(
+        c,
+        [pt(left, area.y + 72.0), pt(corner, area.y + 97.0)],
+        62.0,
+        &limits.manifold,
+        ("MAN IN", sensors.manifold_inhg, now_s),
+    );
+    round(
+        c,
+        [pt(left, area.y + 206.0), pt(corner, area.y + 231.0)],
+        62.0,
+        &limits.rpm,
+        (
+            "RPM",
+            sensors.rpm.map(|rpm| (rpm / 10.0).round() * 10.0),
+            now_s,
+        ),
+    );
+    let strip = |index: u8| {
+        let y = area.y + 278.0 + f32::from(index) * 55.0;
+        Rect::new(area.x + 8.0, y, area.w - 22.0, 44.0)
+    };
+    let flow = [(suite.engine.flow_gph(sensors), "")];
     let look = BarLook {
         peak: suite.engine.flow_at_peak_gph(),
-        ..BarLook::new("FUEL GPH", 1)
+        ..BarLook::new("GPH", 1)
     };
-    let value = [(suite.engine.flow_gph(sensors), "")];
-    bar(c, flow, &limits.fuel_flow, look, &value, now_s);
-    let look = BarLook::new("OIL PSI", 0);
-    let value = [(sensors.oil_psi, "")];
-    bar(c, oil, &limits.oil_pressure, look, &value, now_s);
-    let look = BarLook::new("OIL °F", 0);
-    let value = [(sensors.oil_f, "")];
-    bar(c, heat, &limits.oil_temperature, look, &value, now_s);
-    let look = BarLook::new("CHT °F", 0);
-    let cylinders = [
-        (head, (hottest(&sensors.cht_f), &limits.cht, look)),
-        (gas, exhaust(suite)),
+    bar(c, strip(0), &limits.fuel_flow, look, &flow, now_s);
+    let single = [
+        ("OIL PSI", &limits.oil_pressure, sensors.oil_psi),
+        ("OIL °F", &limits.oil_temperature, sensors.oil_f),
     ];
-    for (at, (value, gauge, look)) in cylinders {
+    for (index, (name, gauge, value)) in (1_u8..).zip(single) {
+        let look = BarLook::new(name, 0);
+        bar(c, strip(index), gauge, look, &[(value, "")], now_s);
+    }
+    let cylinders = [
+        (
+            hottest(&sensors.cht_f),
+            &limits.cht,
+            BarLook::new("CHT °F", 0),
+        ),
+        exhaust(suite),
+    ];
+    for (index, (value, gauge, look)) in (3_u8..).zip(cylinders) {
         let cylinder = value.map_or(String::new(), |(n, _)| (n + 1).to_string());
         let shown = [(value.map(|(_, v)| v), cylinder.as_str())];
-        bar(c, at, gauge, look, &shown, now_s);
+        bar(c, strip(index), gauge, look, &shown, now_s);
     }
     let tanks = [(sensors.fuel_left_gal, "L"), (sensors.fuel_right_gal, "R")];
     let look = BarLook::new("FUEL QTY", 0);
-    bar(c, fuel, &limits.fuel, look, &tanks, now_s);
+    bar(c, strip(5), &limits.fuel, look, &tanks, now_s);
+    let volts = [(sensors.volts, "")];
     let look = BarLook::new("VOLTS", 1);
-    bar(c, volts, &limits.volts, look, &[(sensors.volts, "")], now_s);
+    bar(c, strip(6), &limits.volts, look, &volts, now_s);
     let inner = if suite.settings.display.engine_side == Side::Left {
         area.right() - 1.0
     } else {

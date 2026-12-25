@@ -1,6 +1,6 @@
 //! The audio panel on the bar: which radio is talked on, and which are heard.
 
-use sim_glass::{PageCaps, Point, Rect, Theme, Ui, pt};
+use sim_glass::{Point, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
@@ -8,12 +8,7 @@ use sim3x_avionics::suite::radios::{AudioPanel, Isolation};
 
 use super::super::act::{Act, Popup};
 use super::super::style::bold;
-use super::{divide, two_lines};
-
-/// Width of the way to the window.
-const LABEL_W: f32 = 52.0;
-/// Width of the two selections.
-const SELECTIONS_W: f32 = 94.0;
+use super::divide;
 
 /// How much of the panel is on the bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,9 +37,9 @@ impl Format {
 
     pub(super) const fn width(self) -> f32 {
         match self {
-            Self::Normal => LABEL_W + SELECTIONS_W + 4.0,
-            Self::Minimized => SELECTIONS_W + 4.0,
-            Self::Plain => LABEL_W,
+            Self::Normal => 142.0,
+            Self::Minimized => 98.0,
+            Self::Plain => 50.0,
         }
     }
 }
@@ -67,7 +62,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, format: 
             return;
         }
         Format::Normal => {
-            let (left, rest) = area.split_left(LABEL_W);
+            let (left, rest) = area.split_left(46.0);
             label(ui, left, isolated);
             ui.hit(left, open);
             divide(ui, rest);
@@ -87,8 +82,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, format: 
     }
     if let Some(isolated) = isolated {
         let at = pt(selections.centre().x, area.bottom() - 6.0);
-        ui.canvas
-            .text(at, bold(PageCaps::UNIT, Theme::GREEN), isolated);
+        ui.canvas.text(at, bold(8.0, Theme::GREEN), isolated);
     }
     ui.hit(area, Act::Open(Popup::Audio));
 }
@@ -97,25 +91,25 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, format: 
 fn label(ui: &mut Ui<'_, '_, Act>, area: Rect, isolated: Option<&str>) {
     let middle = area.centre();
     let lift = if isolated.is_some() { 9.0 } else { 0.0 };
-    let white = bold(PageCaps::LABEL, Theme::WHITE);
+    let white = bold(11.0, Theme::WHITE);
     ui.canvas
         .text(pt(middle.x, middle.y - lift), white, "Audio");
     if let Some(isolated) = isolated {
-        let green = bold(PageCaps::SMALL, Theme::GREEN);
+        let green = bold(10.0, Theme::GREEN);
         ui.canvas
-            .text_fitted(pt(middle.x, middle.y + 9.0), green, area.w - 6.0, isolated);
+            .text_within(pt(middle.x, middle.y + 9.0), green, area.w - 6.0, isolated);
     }
 }
 
 /// The radio talked on and the radios heard.
 fn selected(ui: &mut Ui<'_, '_, Act>, audio: &AudioPanel, mic: Rect, com: Rect) {
-    let [top, y] = two_lines(mic);
     for (cell, name) in [(mic, "MIC"), (com, "COM")] {
-        let white = bold(PageCaps::LABEL, Theme::WHITE);
-        ui.canvas.text(pt(cell.centre().x, top), white, name);
+        let at = pt(cell.centre().x, cell.y + 12.0);
+        ui.canvas.text(at, bold(10.5, Theme::WHITE), name);
     }
+    let y = mic.y + 35.0;
     if audio.split {
-        let green = bold(PageCaps::LABEL, Theme::GREEN);
+        let green = bold(11.0, Theme::GREEN);
         ui.canvas.text(pt(mic.centre().x, y), green, "Split");
         ui.canvas.text(pt(com.centre().x, y), green, "1 / 2");
         return;
@@ -142,7 +136,7 @@ fn arrow(ui: &mut Ui<'_, '_, Act>, at: Point, index: u8) {
     ];
     ui.canvas.polygon(&shape, Theme::GREEN);
     let number = pt(at.x - toward * 4.0, at.y);
-    let style = bold(PageCaps::SMALL, Theme::BLACK);
+    let style = bold(10.0, Theme::BLACK);
     ui.canvas.text(number, style, &(index + 1).to_string());
 }
 

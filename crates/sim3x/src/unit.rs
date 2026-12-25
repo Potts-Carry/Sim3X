@@ -13,11 +13,8 @@ mod drum;
 mod eis;
 mod fields;
 mod forms;
-mod held;
-mod host;
 mod input;
 mod inset;
-mod leg_name;
 mod level;
 mod notice;
 mod out_of_order;
@@ -52,8 +49,6 @@ use act::{Act, Dragging};
 use cache::Cache;
 use state::State;
 
-pub use host::HostTerrain;
-
 /// Width and height of the screen, pixels.
 pub const SCREEN_PX: [u32; 2] = [1_280, 768];
 
@@ -62,13 +57,26 @@ pub const SCREEN_PX: [u32; 2] = [1_280, 768];
 pub enum Key {
     /// What is nearest. Holding it brings what helps in an emergency.
     Nearest,
-    /// Direct to a waypoint. Holding it begins an emergency glide, where the external
-    /// navigator can steer one.
+    /// Direct to a waypoint.
     DirectTo,
     /// The page's menu, and then the main menu.
     Menu,
     /// Back to the screen before. Holding it splits the screen or joins it.
     Back,
+}
+
+/// What the display's host draws of the ground ahead, the
+/// [`sim_glass::MapContent::Conformal`] view.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HostTerrain {
+    /// Nothing: the display does not ask for the view.
+    #[default]
+    Absent,
+    /// The view the display asks for, whose picture may lack ground without showing it. The
+    /// display covers it.
+    Coming,
+    /// The view the display asks for, with all its ground.
+    Whole,
 }
 
 /// The display.
@@ -77,9 +85,6 @@ pub struct DisplayUnit {
     buffers: CanvasBuffers,
     touch: TouchTracker,
     dragging: Dragging,
-    /// When a finger went down on the key of the external navigator that is held to ask for
-    /// an emergency glide.
-    navigator_key: Option<Duration>,
     /// The ratio the fingers have spread by since the last change of range.
     spread: f32,
     hits: Vec<HitRegion<Act>>,
@@ -115,7 +120,6 @@ impl DisplayUnit {
             buffers: CanvasBuffers::new(faces),
             touch: TouchTracker::default(),
             dragging: Dragging::Nothing,
-            navigator_key: None,
             spread: 1.0,
             hits: Vec::new(),
             top_from: 0,
@@ -132,23 +136,13 @@ impl DisplayUnit {
     /// Tells the display what its host draws of the ground ahead. While that is not all of
     /// it, the display paints a plain sky and ground itself.
     pub const fn set_terrain(&mut self, terrain: HostTerrain) {
-        self.state.host.terrain = terrain;
+        self.state.terrain = terrain;
     }
 
     /// Tells the display whether its host can draw a page of the terminal charts now. While it
     /// cannot, the display says that the chart is not available.
     pub const fn set_terminal_charts(&mut self, drawn: bool) {
-        self.state.host.charts = drawn;
-    }
-
-    /// Tells the display which of the maps it asked for have no picture, by their names. It
-    /// crosses them out. Returns whether that is news: the frame it drew last then no longer
-    /// fits, and is to be drawn again.
-    #[must_use]
-    pub fn set_failed_maps(&mut self, failed: Vec<String>) -> bool {
-        let is_news = self.state.host.failed != failed;
-        self.state.host.failed = failed;
-        is_news
+        self.state.charts_drawn = drawn;
     }
 
     /// Passes the start-up page, as pressing its button does.

@@ -6,7 +6,7 @@ use sim_glass::{Align, FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, 
 use super::super::act::{Act, Entry};
 use super::super::style::flight;
 use super::Scene;
-use super::airspeed::{held_kt, true_airspeed};
+use super::airspeed::held_kt;
 use super::vertical::held_fpm;
 
 /// Radius of the large dials.
@@ -136,21 +136,18 @@ fn airspeed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
         "KT",
         GroupId::Air,
     );
-    let below = pt(centre.x, centre.y + 66.0);
-    if let Some(tas) = true_airspeed(scene.suite) {
+    if let Some(tas) = scene.suite.flight.tas_kt {
         ui.canvas.runs(
-            below,
+            pt(centre.x, centre.y + 66.0),
             Align::Centre,
             &[
                 (flight(FlightCaps::UNIT, Theme::LABEL), "TAS "),
                 (
                     flight(FlightCaps::LABEL, Theme::WHITE).of(GroupId::Air),
-                    &tas,
+                    &format!("{tas:.0}"),
                 ),
             ],
         );
-    } else {
-        super::crossed(ui, Rect::centred(below, 74.0, 20.0), "TAS");
     }
     if let Some(kt) = held_kt(scene.suite) {
         held(ui, &dial, kt, &format!("{kt:.0}"), "KT");
@@ -210,9 +207,7 @@ fn altimeter(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, centre: Point) {
     ui.canvas.fill(setting, Theme::BLACK);
     ui.canvas.frame(setting, 1.0, Theme::EDGE);
     ui.hit(setting.inset(-8.0), Act::Enter(Entry::Baro));
-    super::altitude::setting_figures(ui, scene, setting, FlightCaps::MARK, |colour| {
-        flight(FlightCaps::FINE, colour)
-    });
+    super::altitude::setting_figures(ui, scene, setting, [FlightCaps::MARK, FlightCaps::FINE]);
     let cyan = flight(FlightCaps::MARK, Theme::CYAN);
     if let Some(selected) = suite.selections.altitude_ft {
         let marker = dial.at(selected.rem_euclid(1_000.0) / 100.0, 4.0);

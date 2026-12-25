@@ -1,6 +1,6 @@
 //! The traffic on the maps, and what the receiver gives of it.
 
-use sim_glass::{Canvas, GlassError, Keep, MapProjection, Point, Rect, Rgba8, Theme, pt};
+use sim_glass::{Canvas, MapProjection, Point, Rect, Rgba8, Theme, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::METRES_PER_NM;
@@ -8,10 +8,10 @@ use sim3x_avionics::sensed::TrafficService;
 use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
 use super::super::super::View;
-use super::super::super::painter::Painter;
+use super::super::super::detail::Shows;
 use super::super::super::state::look_ahead_s;
 use super::super::{features, scale_nm};
-use super::symbol::{self, IN_SCENE, Mark, SIZE, Vector};
+use super::symbol::{self, Mark, Vector};
 
 /// The symbols, their labels and their names can be told apart up to these ranges,
 /// nautical miles.
@@ -38,15 +38,12 @@ pub(crate) fn is_drawn(suite: &Suite, range_nm: f64) -> bool {
 }
 
 /// The traffic, as the map is set up to show it.
-pub(crate) fn draw(
-    p: &mut Painter<'_>,
-    view: &View<'_>,
-    map: &MapProjection,
-) -> Result<(), GlassError> {
+pub(crate) fn draw(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
     let suite = view.suite;
+    let ground = Shows::on(view, map).ground();
     let range_nm = scale_nm(map);
     let Some(fix) = suite.sensed.gps.filter(|_| is_drawn(suite, range_nm)) else {
-        return Ok(());
+        return;
     };
     let setup = suite.settings.map.traffic;
     let [_, labels, idents] = READABLE_NM;
@@ -58,13 +55,12 @@ pub(crate) fn draw(
     };
     let shown = map.rect.inset(6.0);
     let touched = features::traffic_at(view, map).map(|track| track.traffic.ident.as_str());
-    let seen = suite.hazards.traffic.iter().filter_map(|track| {
+    for track in &suite.hazards.traffic {
         let place = map.project(track.traffic.at.lat_deg, track.traffic.at.lon_deg);
         let hidden = track.threat == Threat::Ground && !near_ground(suite);
-        (!hidden && shown.contains(place)).then_some((place, track))
-    });
-    let mut seen: Vec<_> = seen.collect();
-    let mut draw = |c: &mut Canvas<'_>, (place, track): &(Point, &TrafficTrack)| {
+        if hidden || !shown.contains(place) {
+            continue;
+        }
         // Of the one that is looked at the box beside it tells.
         let chosen = touched == Some(track.traffic.ident.as_str());
         let label = !chosen && setup.labels.at(range_nm, labels);
@@ -75,31 +71,23 @@ pub(crate) fn draw(
         };
         let mark = Mark {
             track,
-            size: SIZE,
+            size: 8.0,
             turned_rad: track.traffic.track_deg.map(|deg| map.screen_angle(deg)),
             vector,
             label,
             ident: !chosen && setup.idents.at(range_nm, idents),
             chosen,
+            ground,
             off_scale: false,
-            small: true,
         };
-        symbol::draw(c, *place, &mark);
-    };
-    // The most threatening come last, over the others.
-    seen.reverse();
-    let others = seen.partition_point(|(_, track)| track.threat != Threat::Alert);
-    let (others, alerts) = seen.split_at(others);
-    p.keeping(Keep::Long, |p| {
-        p.in_parts(map.rect, (others, IN_SCENE), &mut draw)
-    })?;
-    p.in_parts(map.rect, (alerts, IN_SCENE), &mut draw)
+        symbol::draw(c, place, &mark);
+    }
 }
 
 /// What is received of the traffic, beside the zoom buttons of a map that shows it.
 pub(crate) fn status(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     if is_drawn(suite, scale_nm(map)) {
-        service(c, pt(map.rect.right() - 90.0, map.rect.y + 8.0), suite);
+        service(c, pt(map.rect.right() - 74.0, map.rect.y + 8.0), suite);
     }
 }
 

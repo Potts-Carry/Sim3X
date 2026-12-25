@@ -1,6 +1,6 @@
 //! Finding a waypoint by touching the map.
 
-use sim_glass::{MapProjection, PageCaps, Rect, Theme, Ui};
+use sim_glass::{MapProjection, Rect, Theme, Ui};
 
 use sim3x_avionics::command::Command;
 use sim3x_avionics::earth::LatLon;
@@ -85,7 +85,7 @@ pub(super) fn strip(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjecti
     ui.hit(foot, Act::Nothing);
     let (words, buttons) = foot.inset(6.0).split_top(28.0);
     let text = format!("Touch the map to move the pointer:  {}", point.ident);
-    ui.lines(words, &text, bold(PageCaps::LABEL, Theme::WHITE));
+    ui.lines(words, &text, bold(12.0, Theme::WHITE));
     let tiles = vec![
         Tile::new("Cancel", Act::PickNothing),
         Tile::new("Enter", Act::Take(what, Box::new(point))),

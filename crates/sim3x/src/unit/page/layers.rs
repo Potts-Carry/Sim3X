@@ -12,12 +12,11 @@ mod relief;
 mod reports;
 mod rings;
 mod room;
-mod route;
 mod sky;
 mod surface;
 mod view_ahead;
 
-use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pt};
+use sim_glass::{Canvas, MapProjection, Point, Rect, Rgba8, Theme, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
@@ -29,21 +28,19 @@ use super::super::style::{bold, narrow};
 use super::super::symbols::{self, Ground};
 
 pub(crate) use airports::{diagrams, extensions};
-pub(crate) use airspace::{
-    airspace_altitudes, airspaces, altitude_places, draw_airspaces, in_scenes,
-};
+pub(crate) use airspace::{airspace_altitudes, airspaces, draw_airspaces, in_scenes};
 pub(crate) use aloft::{barb, temperatures, winds};
 pub(crate) use cells::Shading;
-pub(crate) use lost::{crossed, map as crossed_map};
-pub(crate) use points::{plan, planned, points};
+pub(crate) use lost::crossed;
+#[cfg(test)]
+pub(crate) use points::LEG_PX;
+pub(crate) use points::{label, plan, points};
 pub(crate) use relief::{Bands, relief};
 pub(crate) use reports::{
     bolt, conditions, flag, flight_conditions, metars, pilot_report, pilot_reports, strikes,
 };
 pub(crate) use rings::rings;
-pub(crate) use room::{Plates, Room};
-#[cfg(test)]
-pub(crate) use route::{ARROW_PX, FLOWN_GREY, LEG_PX};
+pub(crate) use room::Room;
 pub(crate) use sky::{
     LARGE_DROPS, NOT_COVERED, advisories, advisory_colour, chosen_advisory, cloud_colour,
     ice_colour, radar, rain_colour, top_ft, turbulence_colour, weather_cells,
@@ -114,11 +111,11 @@ pub(crate) fn airways(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, 
         }
     }
     for ([a, b], route, ground) in names {
-        let style = narrow(PageCaps::SMALL, Theme::WHITE);
+        let style = narrow(9.5, Theme::WHITE);
         let wide = c.width(style, route) + 6.0;
         let along = |part: f32| pt(a.x + (b.x - a.x) * part, a.y + (b.y - a.y) * part);
         let places = [0.5, 0.4, 0.6, 0.3, 0.7].map(along);
-        let mut plates = places.map(|at| Rect::centred(at, wide, 16.0)).into_iter();
+        let mut plates = places.map(|at| Rect::centred(at, wide, 13.0)).into_iter();
         if let Some(plate) = plates.find(|plate| room.take(*plate)) {
             c.fill(plate, ground);
             c.text(plate.centre(), style, route);
@@ -144,9 +141,5 @@ pub(crate) fn ownship(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
 /// The words in place of a map while no position has been received yet.
 pub(crate) fn no_position(c: &mut Canvas<'_>, area: Rect) {
     c.fill(area, Theme::BLACK);
-    c.text(
-        area.centre(),
-        bold(PageCaps::TITLE, Theme::YELLOW),
-        "NO GPS POSITION",
-    );
+    c.text(area.centre(), bold(17.0, Theme::YELLOW), "NO GPS POSITION");
 }

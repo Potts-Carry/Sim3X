@@ -182,8 +182,6 @@ pub(crate) enum ListId {
     Popup,
     /// The small window beside the compass, by its place.
     Inset(usize),
-    /// The tabs of the weather's products.
-    Products,
     /// The tabs of the map's setup.
     MapTabs,
     /// What stands under the one in front.
@@ -191,11 +189,6 @@ pub(crate) enum ListId {
 }
 
 impl ListId {
-    /// Whether it is of tabs, which stay where they are drawn to while others are turned.
-    pub(crate) const fn is_of_tabs(self) -> bool {
-        matches!(self, Self::MapTabs | Self::Products)
-    }
-
     /// Whether it runs from left to right.
     pub(crate) const fn is_level(self) -> bool {
         matches!(self, Self::MapTabs)

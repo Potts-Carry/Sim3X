@@ -1,14 +1,12 @@
 //! Typing a place: a latitude and a longitude, a figure at a time.
 
-use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, polar, pt};
+use sim_glass::{ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, polar, pt};
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind};
 
 use super::super::act::{Act, KeyCap, Pad};
 use super::super::style::bold;
-use super::lies::Lies;
-use super::plate::{MARK, PLATE};
 
 /// The letter of the longitude: before it stand that of the latitude, two figures of
 /// degrees and five of minutes and thousandths; after it three of degrees and five.
@@ -150,7 +148,8 @@ impl Pad {
 
 /// The place as it stands, the figure the next key replaces lit.
 pub(super) fn field(ui: &mut Ui<'_, '_, Act>, pad: &Pad, area: Rect) {
-    ui.canvas.fill(area, PLATE);
+    ui.canvas.fill(area, Rgba8::rgb(64, 68, 72));
+    ui.canvas.frame(area, 1.5, Theme::EDGE);
     let style = bold(PageCaps::VALUE, Theme::CYAN);
     let step = ui.canvas.width(style, "0") + 1.5;
     let (upper, lower) = area.inset(3.0).split_top((area.h - 6.0) / 2.0);
@@ -167,13 +166,8 @@ pub(super) fn field(ui: &mut Ui<'_, '_, Act>, pad: &Pad, area: Rect) {
         }
         if index == pad.cursor {
             let behind = Rect::centred(at, step + 1.0, 23.0);
-            ui.canvas.fill(behind, MARK);
+            ui.canvas.fill(behind, Rgba8::rgb(0, 106, 128));
         }
-        let style = if index == pad.cursor {
-            style.coloured(Theme::BLACK)
-        } else {
-            style
-        };
         ui.canvas.text(at, style, &letter.to_string());
         at.x += step;
         let degrees = if longitude { 3 } else { 2 };
@@ -189,19 +183,19 @@ pub(super) fn field(ui: &mut Ui<'_, '_, Act>, pad: &Pad, area: Rect) {
     }
 }
 
-/// The keys that move the cursor, between those at the foot, and the ones that turn the
-/// figure under it, on the left.
-pub(super) fn arrows(ui: &mut Ui<'_, '_, Act>, lies: &Lies, window: Rect) {
+/// The keys that move the cursor and turn the figure under it.
+pub(super) fn arrows(ui: &mut Ui<'_, '_, Act>, area: Rect) {
     let keys = [
-        (KeyCap::Cursor(-1), 270.0_f32, lies.between(window, 2, 0)),
-        (KeyCap::Cursor(1), 90.0, lies.between(window, 2, 1)),
-        (KeyCap::Spin(1), 0.0, lies.side(window, false, 1)),
-        (KeyCap::Spin(-1), 180.0, lies.side(window, false, 0)),
+        (KeyCap::Cursor(-1), 270.0_f32),
+        (KeyCap::Cursor(1), 90.0),
+        (KeyCap::Spin(1), 0.0),
+        (KeyCap::Spin(-1), 180.0),
     ];
-    for (key, toward, cell) in keys {
+    for (index, (key, toward)) in keys.into_iter().enumerate() {
+        let cell = area.cell([4, 1], [index, 0], 6.0);
         ui.button_body(cell, ButtonLook::default());
         let corners = [0.0_f32, 120.0, 240.0]
-            .map(|turn| polar(cell.centre(), 14.0, (toward + turn).to_radians()));
+            .map(|turn| polar(cell.centre(), 11.0, (toward + turn).to_radians()));
         ui.canvas.polygon(&corners, Theme::WHITE);
         ui.hit(cell, Act::Key(key));
     }

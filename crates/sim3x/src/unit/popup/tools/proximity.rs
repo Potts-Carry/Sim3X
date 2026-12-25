@@ -40,10 +40,10 @@ pub(crate) fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
             row,
             super::super::options::chooser(&kept.point.ident, options),
         );
-        let radius = format!("{:.1}nm", kept.radius_nm);
+        let radius = format!("{:.1} NM", kept.radius_nm);
         let entry = Entry::Number(NumberFor::ProximityRadius(index));
         let look = ButtonLook::default().sized(PageCaps::LABEL);
-        forms::setting(ui, right, ["Radius", &radius], look, Act::Enter(entry));
+        ui.setting(right, "Radius", &radius, look, Act::Enter(entry));
     });
 }
 

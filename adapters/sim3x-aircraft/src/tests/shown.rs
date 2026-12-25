@@ -130,7 +130,7 @@ fn every_product_of_the_broadcast_is_on_the_page_of_the_weather() {
             // The arrow to the next altitude is right of the present one.
             let lowest = screen.place_of("2000ft", PAGE);
             for _ in 0..3 {
-                screen.tap(pt(lowest.x + 149.5, lowest.y), (&here.suite, &db));
+                screen.tap(pt(lowest.x + 118.0, lowest.y), (&here.suite, &db));
             }
             screen.place_of(altitude, PAGE);
         }

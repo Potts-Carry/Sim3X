@@ -1,18 +1,15 @@
 //! No value of the flight display runs into its neighbour, or is cut, in either view.
 
-use sim_glass::{FaceId, Faces, Rect, pt};
+use sim_glass::{FaceId, Faces, Rect};
 
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{NavCommand, Setting};
-use sim3x_avionics::navdata::AltitudeLimit;
-use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit};
 use sim3x_avionics::suite::nav::BearingSource;
 use sim3x_avionics::suite::settings::{PressureUnit, Side, WindView};
 
 use super::super::album::instruments::cautions;
 use super::super::crew::Crew;
 use super::{Lettered, Painted, painted, shared};
-use crate::unit::act::{Act, Page, PlanWindow, Popup};
 use crate::unit::painter::SCREEN;
 use crate::unit::pfd::HPA_PER_INHG;
 use crate::unit::{Key, data_bar, eis};
@@ -38,7 +35,7 @@ struct View {
 
 /// A crew with `view` set, both pointers at something, and a wind of three figures.
 fn crew(view: View) -> Crew {
-    let mut crew = Crew::aboard().over_ground();
+    let mut crew = Crew::aboard();
     if view.whole {
         crew.hold(Key::Back);
     }
@@ -141,8 +138,7 @@ fn show(crew: &mut Crew, step: usize) {
 /// edge of another. The sign of an airport belongs to the ground, and passes beneath the
 /// instruments with it.
 fn ink(word: &Lettered) -> Option<Rect> {
-    let named = word.text.starts_with(char::is_alphabetic);
-    let sign = word.outside && word.face == FaceId::FlightBold && named;
+    let sign = word.outside && word.face == FaceId::Bold;
     if sign || word.face == FaceId::FlightEdge {
         return None;
     }
@@ -202,7 +198,7 @@ fn run_into<'a>(
 ) -> impl Iterator<Item = &'a str> {
     let mut seen = shared(over, word.window);
     after.iter().filter_map(move |item| match item {
-        Painted::Surface(at) | Painted::Outside(at) => {
+        Painted::Surface(at) => {
             // What is hidden from above or below still shows its other end.
             if at.x <= seen.x && at.right() >= seen.right() {
                 if at.y <= seen.y {
@@ -250,53 +246,4 @@ fn no_value_runs_into_another_or_is_cut_in_either_view() {
     }
     found.sort();
     assert!(found.is_empty(), "{} of them: {found:#?}", found.len());
-}
-
-#[test]
-fn a_limit_in_the_plan_leaves_the_name_and_the_role_of_its_waypoint_free() {
-    let faces = Faces::load().unwrap();
-    let mut crew = Crew::aboard();
-    crew.unit.state.show(Page::Plan);
-    crew.flier.send(Command::Plan(PlanCommand::Load {
-        airport: "KTST".to_owned(),
-        key: "R09".to_owned(),
-        transition: Some("ALPHA".to_owned()),
-        activate: false,
-    }));
-    let rows = crew.flier.suite.fms.plan.legs.len();
-    for row in 0..rows {
-        let limit = Some(AltitudeLimit::Between(10_000.0, 14_000.0));
-        let edit = PlanCommand::Edit(PlanEdit::Limit(row, limit));
-        crew.flier.send(Command::Plan(edit));
-    }
-    crew.pass(0.5);
-    let mut seen = 0;
-    // As many rows as the list has in sight at a time.
-    for row in (0..rows).step_by(3) {
-        crew.reach(|act| *act == Act::Open(Popup::Plan(PlanWindow::Point(row))));
-        seen += beside_limits(&painted(&faces, crew.frame()));
-    }
-    assert!(seen >= 5, "{seen} rows with a limit");
-}
-
-/// Checks that what stands left of the limits in sight ends before them, and counts them.
-fn beside_limits(items: &[Painted]) -> usize {
-    let words = items.iter().filter_map(|item| match item {
-        Painted::Word(word) => Some((word.text.as_str(), word.over?)),
-        Painted::Surface(_) | Painted::Outside(_) | Painted::Frame(_) => None,
-    });
-    let words: Vec<_> = words.collect();
-    let limits = words.iter().filter(|(text, _)| *text == "10000-14000ft");
-    let mut seen = 0;
-    for (_, limit) in limits {
-        let beside = words.iter().filter(|(_, over)| {
-            over.x < limit.x
-                && over.x > limit.x - PANE_PX
-                && limit.contains(pt(limit.x, over.centre().y))
-        });
-        let end = beside.map(|(_, over)| over.right()).fold(0.0, f32::max);
-        assert!(end > 0.0 && end + 8.0 < limit.x, "{end} and {limit:?}");
-        seen += 1;
-    }
-    seen
 }

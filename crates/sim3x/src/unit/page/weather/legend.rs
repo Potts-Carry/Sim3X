@@ -1,6 +1,6 @@
 //! What the colours and the symbols of the products mean.
 
-use sim_glass::{PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::sensed::{AdvisoryKind, AirmetKind, Intensity, Reported, SkyCover};
 
@@ -34,40 +34,21 @@ pub(super) fn turned_to(product: Product) -> Act {
     Act::Tab(Tabs::Sky(WeatherChoice::Legend), at)
 }
 
-const CHOICE: Tabs = Tabs::Sky(WeatherChoice::Legend);
-
-/// The product whose legend is open.
-fn open(view: &View<'_>) -> Product {
-    let open = PRODUCTS.get(view.state.tab(CHOICE));
-    open.copied().unwrap_or(Product::Radar)
-}
-
-/// Size of the window. That of the pilots' reports has more rows than the others.
-pub(crate) fn size(view: &View<'_>) -> [f32; 2] {
-    let tall = if open(view) == Product::PilotReports {
-        400.0
-    } else {
-        323.0
-    };
-    [447.0, tall]
-}
-
-/// Where the arrows and the name of the product are in the window, and what is beneath.
-const HEAD: [[f32; 2]; 2] = [[9.0, 34.0], [429.0, 78.0]];
-const BODY: [[f32; 2]; 2] = [[14.0, 124.5], [416.0, 194.0]];
-
-/// The window.
-pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
-    ui.window(window, "Weather Legend", Some(Act::Nothing));
-    let now = view.state.tab(CHOICE);
+/// The inside of the window.
+pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, inside: Rect) {
+    let choice = Tabs::Sky(WeatherChoice::Legend);
+    let now = view.state.tab(choice);
     let names = PRODUCTS.map(|product| match product {
         Product::Radar => product.short().to_owned(),
         Product::Winds => "Wind".to_owned(),
         _ => product.label().replace('\n', " "),
     });
-    let [head, body] = [HEAD, BODY].map(|[at, size]| window.part(at, size));
-    turner(ui, (head, 80.5), (now, &names), |to| Act::Tab(CHOICE, to));
-    match open(view) {
+    let (head, body) = inside.split_top(56.0);
+    turner(ui, head.inset(4.0), (now, &names), |to| {
+        Act::Tab(choice, to)
+    });
+    let body = body.inset(10.0);
+    match PRODUCTS.get(now).copied().unwrap_or(Product::Radar) {
         Product::CloudTops => clouds(ui, body),
         Product::Winds => winds(ui, body),
         Product::Lightning => {
@@ -98,61 +79,41 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     }
 }
 
-/// From one row to the next, and the size of a bar of colours, pixels.
-const PITCH: f32 = 28.0;
-const BAR: [f32; 2] = [206.0, 20.0];
-
-/// The name of a row, and the middle of its symbol, where a bar would have its own.
+/// The name of a row, and the place of its symbol.
 fn row(ui: &mut Ui<'_, '_, Act>, body: Rect, index: u8, name: &str) -> Point {
-    let y = body.y + 12.0 + f32::from(index) * PITCH;
-    named(ui, pt(body.x, y), name);
-    let [wide, _] = BAR;
-    pt(body.right() - wide / 2.0, y)
+    let y = body.y + 20.0 + f32::from(index) * 38.0;
+    let style = bold(12.5, Theme::WHITE).left();
+    ui.canvas
+        .text_within(pt(body.x, y), style, body.w - 150.0, name);
+    pt(body.right() - 70.0, y)
 }
 
-fn named(ui: &mut Ui<'_, '_, Act>, at: Point, name: &str) {
-    const ROOM: f32 = 280.0;
-    let style = bold(PageCaps::ROW, Theme::WHITE).left();
-    ui.canvas.text_fitted(at, style, ROOM, name);
-}
-
-/// A bar of colours `tall` pixels high, the least at the left, with what its ends mean.
-fn bar(ui: &mut Ui<'_, '_, Act>, at: Point, tall: f32, colours: &[Rgba8], ends: [&str; 2]) {
-    let [wide, _] = BAR;
-    let step = wide / colours.len().max(1) as f32;
-    let left = at.x - wide / 2.0;
+/// A bar of colours, the least at the left, with what its ends mean.
+fn bar(ui: &mut Ui<'_, '_, Act>, at: Point, colours: &[Rgba8], ends: [&str; 2]) {
+    const WIDE: f32 = 150.0;
+    let step = WIDE / colours.len().max(1) as f32;
+    let left = at.x + 70.0 - WIDE;
     for (index, colour) in colours.iter().enumerate() {
-        let cell = Rect::new(
-            left + index as f32 * step,
-            at.y - tall / 2.0,
-            step + 0.5,
-            tall,
-        );
+        let cell = Rect::new(left + index as f32 * step, at.y - 18.0, step + 0.5, 36.0);
         ui.canvas.fill(cell, Theme::with_alpha(*colour, 255));
     }
-    let style = bold(PageCaps::LABEL, Theme::WHITE);
+    let style = bold(10.0, Theme::WHITE);
     let [least, most] = ends;
-    let y = at.y + tall / 2.0 + 14.5;
-    ui.canvas.text(pt(left, y), style.left(), least);
-    ui.canvas.text(pt(left + wide, y), style.right(), most);
+    ui.canvas.text(pt(left, at.y + 28.0), style.left(), least);
+    ui.canvas
+        .text(pt(left + WIDE, at.y + 28.0), style.right(), most);
 }
 
 fn radar(ui: &mut Ui<'_, '_, Act>, body: Rect) {
-    const TALL: f32 = 56.0;
-    let x = body.right() - BAR[0] / 2.0;
+    let at = row(ui, body, 0, "Precipitation");
     let colours: Vec<Rgba8> = (1..=7).filter_map(layers::rain_colour).collect();
-    let bars = [
-        (30.0, "Precipitation", &colours[..], ["Light", "Heavy"]),
-        (160.0, "No Radar Coverage", &[layers::NOT_COVERED], ["", ""]),
-    ];
-    for (down, name, colours, ends) in bars {
-        let y = body.y + down;
-        named(ui, pt(body.x, y), name);
-        bar(ui, pt(x, y), TALL, colours, ends);
-    }
-    let y = body.y + 107.0;
-    let rule = [pt(body.x + 5.0, y), pt(body.right(), y)];
-    ui.canvas.path(&rule, 1.0, Theme::RULE);
+    bar(ui, at, &colours, ["Light", "Heavy"]);
+    let y = at.y + 48.0;
+    ui.canvas
+        .line(pt(body.x, y), pt(body.right(), y), 1.0, Theme::RULE);
+    let below = Rect::new(body.x, body.y + 70.0, body.w, body.h - 70.0);
+    let at = row(ui, below, 0, "No Radar Coverage");
+    bar(ui, at, &[layers::NOT_COVERED], ["", ""]);
 }
 
 fn clouds(ui: &mut Ui<'_, '_, Act>, body: Rect) {
@@ -161,7 +122,7 @@ fn clouds(ui: &mut Ui<'_, '_, Act>, body: Rect) {
     let steps = (1..=10).map(|step| f64::from(step) * 1_500.0);
     let steps = steps.chain([18_000.0, 21_000.0, 24_000.0]);
     let colours: Vec<Rgba8> = steps.map(layers::cloud_colour).collect();
-    bar(ui, at, BAR[1], &colours, ["1,500ft", "24,000ft"]);
+    bar(ui, at, &colours, ["1,500ft", "24,000ft"]);
 }
 
 fn winds(ui: &mut Ui<'_, '_, Act>, body: Rect) {
@@ -174,11 +135,10 @@ fn winds(ui: &mut Ui<'_, '_, Act>, body: Rect) {
         ("70 kt", 70.0),
     ];
     for (index, (name, speed_kt)) in (0_u8..).zip(rows) {
-        let y = body.y + 14.0 + f32::from(index) * 32.0;
-        named(ui, pt(body.x, y), name);
+        let at = row(ui, body, index, name);
         let east = std::f32::consts::FRAC_PI_2;
-        for x in [262.0, 365.0] {
-            layers::barb(ui.canvas, pt(body.x + x, y), east, speed_kt);
+        for x in [-72.0, 14.0] {
+            layers::barb(ui.canvas, pt(at.x + x, at.y - 4.0), east, speed_kt);
         }
     }
 }
@@ -211,7 +171,7 @@ fn outlines(ui: &mut Ui<'_, '_, Act>, body: Rect, product: Product) {
     };
     for (index, (name, kind)) in (0_u8..).zip(rows) {
         let at = row(ui, body, index, name);
-        let ends = [-0.5, 0.5].map(|side| pt(at.x + side * BAR[0], at.y));
+        let ends = [pt(at.x - 62.0, at.y), pt(at.x + 62.0, at.y)];
         let colour = layers::advisory_colour(kind);
         if product == Product::Restrictions {
             ui.canvas.path(&ends, 3.0, colour);
@@ -229,8 +189,7 @@ fn patches(
 ) {
     for (index, (name, level)) in (0_u8..).zip(levels) {
         let at = row(ui, body, index, name);
-        let [wide, tall] = BAR;
-        let patch = Rect::centred(at, wide, tall);
+        let patch = Rect::centred(at, 124.0, 28.0);
         let colour = colour(level).unwrap_or(Theme::BLACK);
         ui.canvas.fill(patch, Theme::with_alpha(colour, 255));
     }
@@ -282,22 +241,17 @@ fn pilot_reports(ui: &mut Ui<'_, '_, Act>, body: Rect) {
                 .to_vec(),
         ),
     ];
-    // The names of the sky are short, those of the others long.
-    let mut x = body.x;
-    for (share, (title, rows)) in [0.37, 0.26, 0.37].into_iter().zip(columns) {
-        let wide = body.w * share;
-        ui.canvas.text(
-            pt(x, body.y + 8.0),
-            bold(PageCaps::ROW, Theme::CYAN).left(),
-            title,
-        );
+    let wide = body.w / 3.0;
+    for (column, (title, rows)) in (0_u8..).zip(columns) {
+        let x = body.x + f32::from(column) * wide;
+        ui.canvas
+            .text(pt(x, body.y + 8.0), bold(12.0, Theme::CYAN).left(), title);
         for (index, (of, name)) in (0_u8..).zip(rows) {
             let y = body.y + 36.0 + f32::from(index) * 31.0;
             layers::pilot_report(ui.canvas, pt(x + 13.0, y), of);
-            let style = bold(PageCaps::SMALL, Theme::WHITE).left();
+            let style = bold(9.5, Theme::WHITE).left();
             ui.canvas
-                .text_fitted(pt(x + 30.0, y), style, wide - 34.0, name);
+                .text_within(pt(x + 30.0, y), style, wide - 34.0, name);
         }
-        x += wide;
     }
 }

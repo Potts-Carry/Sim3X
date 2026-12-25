@@ -9,7 +9,6 @@ pub mod alerts;
 pub mod baro_sync;
 pub mod checks;
 mod commands;
-pub mod emergency_glide;
 pub mod engine;
 pub mod flight;
 pub mod fms;
@@ -36,8 +35,6 @@ pub mod vnav;
 #[cfg(test)]
 mod tests;
 
-use alloc::vec::Vec;
-
 use serde::{Deserialize, Serialize};
 
 use crate::aircraft::Aircraft;
@@ -46,14 +43,13 @@ use crate::sensed::Sensed;
 
 use advisories::{Advisories, Progress};
 use afcs::{Afcs, Situation};
-use alerts::{AlertLevel, Alerts, Sound};
+use alerts::{Alerts, Sound};
 use baro_sync::BaroSync;
 use checks::Checks;
-use emergency_glide::EmergencyGlide;
 use engine::EngineMonitor;
 use flight::FlightData;
-use fms::{Aboard, Fms, LegLine};
-use glide::{Glide, Start};
+use fms::Fms;
+use glide::{Glide, Known, Start};
 use hazards::{Hazards, Surroundings};
 use load::Load;
 use logs::Logs;
@@ -125,8 +121,6 @@ pub struct Suite {
     pub nearest_airport: Option<NavPoint>,
     /// The glide.
     pub glide: Glide,
-    /// What helps the crew to fly it when the engine has stopped.
-    pub emergency_glide: EmergencyGlide,
     /// Altitudes that clear the ground.
     pub safe: SafeAltitudes,
     /// The health of the sensors.
@@ -166,7 +160,6 @@ impl Suite {
             checks: Checks::new(&aircraft.checklists),
             nearest_airport: None,
             glide: Glide::default(),
-            emergency_glide: EmergencyGlide::default(),
             safe: SafeAltitudes::default(),
             status: Status::default(),
             baro_sync: BaroSync::default(),
@@ -195,10 +188,8 @@ impl Suite {
         self.flight
             .step(&self.sensed, self.selections.baro_inhg, dt_s);
         self.radios.step(&mut self.sensed, dt_s);
-        self.nav.range(&self.sensed, db);
         self.navigate();
         self.nav.measure(&self.sensed, db);
-        self.go_on_gliding(dt_s, db);
         self.fly(dt_s);
         self.engine.step(
             &self.sensed.engine,
@@ -248,8 +239,14 @@ impl Suite {
             track_deg: fix.track_deg,
             wind: self.flight.wind,
         };
-        self.look_at_glide(start, db);
-        let leg_end = self.fms.leg.as_ref().and_then(|leg| leg.to.place());
+        let weather = self.sensed.weather.as_ref();
+        let known = Known {
+            aircraft: &self.aircraft,
+            db,
+            reports: weather.map_or(&[], |weather| &weather.metars),
+        };
+        self.glide = Glide::from(start, known);
+        let leg_end = self.fms.leg.as_ref().map(|leg| leg.to.point.at);
         self.safe = SafeAltitudes::from(fix.at, leg_end, db);
     }
 
@@ -257,9 +254,7 @@ impl Suite {
         let fix = self.sensed.gps;
         let variation = self.flight.variation_deg;
         let steered = self.fms.source;
-        let attitude = self.sensed.attitude;
-        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
-        self.fms.step(&self.sensed, aboard);
+        self.fms.step(&self.sensed, variation);
         if self.fms.source != steered {
             self.check_descent();
         }
@@ -281,15 +276,6 @@ impl Suite {
             variation,
             airports,
         );
-    }
-
-    /// The lines of the flight plan as they are drawn, for an aircraft that flies as this
-    /// one does now.
-    #[must_use]
-    pub fn plan_lines(&self) -> Vec<LegLine> {
-        let attitude = self.sensed.attitude;
-        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
-        self.fms.lines(self.flight.last_fix.as_ref(), aboard)
     }
 
     /// What the flight director reads.
@@ -329,9 +315,6 @@ impl Suite {
         }
         if afcs.yaw_disconnect.is_some() && self.afcs.yaw_disconnect.is_none() {
             self.alerts.play(Sound::YawDamper);
-        }
-        if afcs.limit.is_some() && afcs.limit != self.afcs.limit {
-            self.alerts.play(Sound::Airspeed);
         }
         self.afcs = afcs;
     }
@@ -384,10 +367,9 @@ impl Suite {
             on_ground: self.sensed.on_ground,
             traffic: self.sensed.traffic.as_deref(),
             service: self.sensed.traffic_service(),
+            airport: self.nearest_airport.as_ref(),
             user_points: &self.fms.user_points,
-            // Of a glide that leads to no airport the heights above the ground are called.
-            destination: hazards::destination(&self.fms)
-                .filter(|_| !self.emergency_glide.leads_nowhere()),
+            destination: hazards::destination(&self.fms),
             terrain_failed: self.sensed.terrain_failed,
         };
         self.hazards
@@ -405,14 +387,11 @@ impl Suite {
         };
         self.advisories
             .step(&progress, &self.settings.alarms, &mut self.alerts);
-        let mut causes = self.status.causes(
+        let causes = self.status.causes(
             &self.sensed,
             &self.aircraft.engine,
             self.afcs.protection.enabled,
         );
-        if self.emergency_glide.active.is_some() {
-            causes.push(("GLIDE", AlertLevel::Caution));
-        }
         self.alerts.hold(&causes);
         let messages = self.message_causes();
         self.alerts

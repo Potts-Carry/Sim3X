@@ -18,7 +18,6 @@ pub mod command;
 #[cfg(any(test, feature = "demo"))]
 pub mod demo;
 pub mod earth;
-pub mod legs;
 pub mod morse;
 pub mod navdata;
 pub mod refusal;

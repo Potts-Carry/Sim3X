@@ -1,7 +1,6 @@
 //! The flight deck in flights of the simulator, as its window flies them.
 
 mod by_hand;
-mod dated;
 mod disk;
 mod elsewhere;
 mod faults;
@@ -17,7 +16,7 @@ use sim_core::ControlInputs;
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::afcs::AfcsKey;
-use sim3x_avionics::suite::fms::{Answer, FlightPlan, PlanCommand};
+use sim3x_avionics::suite::fms::{Answer, FlightPlan, PlanCommand, PlanPoint};
 use sim3x_avionics::{Suite, sensed::Sensed};
 use simulate_app::Equipment;
 use simulate_app::bench::Bench;
@@ -67,8 +66,8 @@ fn panel(bench: &mut Bench) -> &mut DeckPanel {
 }
 
 fn on_panel(bench: &Bench) -> Vec<String> {
-    let points = suite(bench).fms.plan.points();
-    points.map(|point| point.ident.clone()).collect()
+    let points = suite(bench).fms.plan.points.iter();
+    points.map(|point| point.point.ident.clone()).collect()
 }
 
 /// The crew flies the route the panel says has come in.
@@ -82,9 +81,12 @@ fn fly_up_the_bay(deck: &mut FlightDeck) {
     let here = deck.suite().sensed.gps.unwrap().at;
     let points = ["KDOV", "ENO", "KILG", "KPHL"].iter().filter_map(|ident| {
         let known = deck.database().named(ident, here);
-        known.into_iter().next()
+        known.into_iter().next().map(PlanPoint::new)
     });
-    let plan = FlightPlan::through(points);
+    let plan = FlightPlan {
+        points: points.collect(),
+        ..FlightPlan::default()
+    };
     for command in [
         Command::Plan(PlanCommand::Replace(Box::new(plan))),
         Command::Select(Select::Altitude(4_500.0)),

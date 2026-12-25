@@ -3,8 +3,7 @@
 use sim_glass::{Rgba8, Theme};
 
 use sim3x_avionics::Command;
-use sim3x_avionics::command::{NavCommand, RadioCommand, TunerId};
-use sim3x_avionics::demo::{LOCALIZER_KHZ, VOR_KHZ};
+use sim3x_avionics::command::NavCommand;
 use sim3x_avionics::sensed::{GpsFix, NavigatorLink, Sensed};
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral};
 use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanSource};
@@ -211,36 +210,6 @@ fn a_pointer_to_the_best_airport_is_chosen_in_the_options() {
     let best = crew.flier.suite.glide.best.as_ref().unwrap();
     assert_eq!(nav.bearings[0].ident, best.ident);
     assert_eq!(crew.words(&best.ident.clone()).len(), 1, "its window");
-}
-
-#[test]
-fn a_receiver_that_hears_nothing_is_called_by_neither_kind_of_signal() {
-    let names = ["VLOC1", "VLOC2", "LOC1", "LOC2", "VOR1", "VOR2"];
-    let table = [
-        (0, LOCALIZER_KHZ, "LOC1", "VLOC1"),
-        (1, LOCALIZER_KHZ, "LOC2", "VLOC2"),
-        (0, VOR_KHZ, "VOR1", "VLOC1"),
-        (1, VOR_KHZ, "VOR2", "VLOC2"),
-    ];
-    let mut crew = full();
-    for (receiver, khz, heard, unheard) in table {
-        let tune = RadioCommand::Active(TunerId::Nav(receiver), khz);
-        crew.flier.send(Command::Radio(tune));
-        let source = NavCommand::Source(NavSource::Vloc(receiver));
-        crew.flier.send(Command::Nav(source));
-        for (hears, name) in [(true, heard), (false, unheard), (true, heard)] {
-            crew.flier.fault = if hears {
-                |_| {}
-            } else {
-                |sensed| sensed.nav = [None, None]
-            };
-            crew.pass(0.5);
-            let needle = crew.flier.suite.nav.cdi.right;
-            assert_eq!(needle.is_some(), hears, "{khz}");
-            let told = on_card(&crew, &names, false);
-            assert_eq!(told, Some((name, Theme::GREEN)), "{khz} {hears}");
-        }
-    }
 }
 
 #[test]

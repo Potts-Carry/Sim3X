@@ -175,7 +175,7 @@ fn maps(setup: DisplaySetup) -> [Row; 5] {
             &setup,
             "Screenshot",
             setup.screenshots,
-            ["Disabled", "Enabled"],
+            ["Enabled", "Disabled"],
             |s, v| {
                 s.screenshots = v;
                 Setting::Display(*s)
@@ -188,7 +188,7 @@ fn maps(setup: DisplaySetup) -> [Row; 5] {
 pub(super) fn sound(view: &View<'_>) -> Vec<Row> {
     let setup = view.suite.settings.sound;
     let heard = |name, on, put: fn(&mut SoundSetup, bool)| {
-        either(&setup, name, on, ["Disabled", "Enabled"], move |s, v| {
+        either(&setup, name, on, ["Enabled", "Disabled"], move |s, v| {
             put(s, v);
             Setting::Sound(*s)
         })

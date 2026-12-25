@@ -14,7 +14,7 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use super::user::LONGEST_IDENT;
-use super::{FlightPlan, MAX_USER, PlanLeg};
+use super::{FlightPlan, MAX_USER, PlanPoint};
 use crate::earth::LatLon;
 use crate::navdata::{NavDb, NavPoint, PointKind, ProcedureKind, UserSymbol};
 use xml::{Node, written};
@@ -160,10 +160,10 @@ pub(super) fn read_plan(text: &str, db: &dyn NavDb) -> Result<PlanFile, FileFaul
                 .iter()
                 .find(|(known, of, _)| *known == ident && kind.is_none_or(|kind| kind == *of));
             let (_, _, point) = found.ok_or(FileFault::BadWaypoint)?;
-            plan.legs.push(PlanLeg::to(point.clone()));
+            plan.points.push(PlanPoint::new(point.clone()));
         }
     }
-    if table.is_empty() || plan.legs.is_empty() {
+    if table.is_empty() || plan.points.is_empty() {
         return Err(FileFault::Empty);
     }
     plan.checked().map_err(|_| FileFault::TooLong)?;
@@ -181,7 +181,7 @@ pub(super) fn write_plan(plan: &FlightPlan) -> String {
     ] {
         plan.remove_procedure(kind);
     }
-    let points: Vec<&NavPoint> = plan.points().collect();
+    let points: Vec<&NavPoint> = plan.points.iter().map(|p| &p.point).collect();
     let mut table: Vec<&NavPoint> = Vec::new();
     for point in &points {
         let same = |known: &&NavPoint| known.ident == point.ident && known.kind == point.kind;

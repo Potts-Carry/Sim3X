@@ -53,9 +53,9 @@ impl EngineLog {
 pub struct EngineMonitor {
     /// Power as a fraction of the rated power.
     pub power: Option<f64>,
-    /// The count of the fuel computer, gallons, which means nothing until it has been
+    /// Fuel remaining by the fuel computer, gallons; none until it has been
     /// [set](Self::fuel_set).
-    pub(super) fuel_remaining_gal: f64,
+    pub fuel_remaining_gal: f64,
     /// The fuel computer has been told what is in the tanks.
     pub fuel_set: bool,
     /// Fuel used since the last reset, gallons.

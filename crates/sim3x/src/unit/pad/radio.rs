@@ -1,6 +1,6 @@
 //! The windows a radio is tuned in and a code is set in.
 
-use sim_glass::{ButtonLook, PageCaps, Rect, Ui};
+use sim_glass::{Align, ButtonLook, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
@@ -8,22 +8,17 @@ use sim3x_avionics::suite::radios::{Band, TransponderMode, Tuner, UserFrequencyC
 
 use super::super::View;
 use super::super::act::{Act, Entry, KeyCap, Pad, Popup, RadioWindow, TextFor};
-use super::super::forms;
+use super::super::forms::Tile;
 use super::super::level::{Level, squelch};
-use super::caps::round_key;
+use super::super::style::{bold, narrow};
+use super::draw::round_key;
 use super::keys::{Sign, key};
-use super::lies::{CODE, COM, Lies, NAV};
 use super::meaning::khz;
-use super::plate::Dialled;
 
-/// Where the window of `entry` has its keys.
-const fn lies(entry: &Entry) -> Lies {
-    match entry {
-        Entry::Code => CODE,
-        Entry::Frequency(TunerId::Com(_)) => COM,
-        _ => NAV,
-    }
-}
+/// Gap between keys.
+const GAP: f32 = 6.0;
+/// Height of the buttons at the foot.
+const FOOT: f32 = 56.0;
 
 /// Whether `entry` has a window of its own here.
 pub(super) const fn has_window(entry: &Entry) -> bool {
@@ -31,8 +26,11 @@ pub(super) const fn has_window(entry: &Entry) -> bool {
 }
 
 /// Size of the window.
-pub(super) const fn size(entry: &Entry) -> [f32; 2] {
-    lies(entry).window
+pub(super) fn size(entry: &Entry) -> [f32; 2] {
+    match entry {
+        Entry::Code => [440.0, 520.0],
+        _ => [440.0, 560.0],
+    }
 }
 
 /// `COM 1`, `NAV 2`.
@@ -57,62 +55,116 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, pad: &Pad, window:
     }
 }
 
+/// The dialled value on its plate, with a name above it and a note beneath.
+struct Dialled<'a> {
+    name: &'a str,
+    value: &'a str,
+    note: &'a str,
+    /// It stands out in green.
+    lit: bool,
+}
+
+fn dialled(ui: &mut Ui<'_, '_, Act>, pad: &Pad, area: Rect, what: &Dialled<'_>) {
+    let middle = area.centre();
+    let label = bold(11.0, Theme::WHITE);
+    ui.canvas
+        .text_within(pt(middle.x, area.y + 8.0), label, area.w, what.name);
+    let plate = Rect::centred(pt(middle.x, area.y + 34.0), 134.0, 30.0);
+    ui.canvas.fill(plate, Rgba8::rgb(150, 156, 160));
+    let style = bold(17.0, Theme::BLACK);
+    let wide = ui.canvas.width(style, what.value);
+    let ground = if what.lit {
+        Theme::GREEN
+    } else {
+        Rgba8::rgb(84, 214, 232)
+    };
+    let behind = Rect::centred(plate.centre(), (wide + 14.0).max(30.0), plate.h - 6.0);
+    ui.canvas.fill(behind, ground);
+    ui.canvas
+        .runs(plate.centre(), Align::Centre, &[(style, what.value)]);
+    if !pad.fresh {
+        let caret = Rect::new(
+            plate.centre().x + wide / 2.0 + 3.0,
+            plate.y + 6.0,
+            2.5,
+            18.0,
+        );
+        ui.canvas.fill(caret, Theme::BLACK);
+    }
+    let note = narrow(11.0, Theme::WHITE);
+    ui.canvas
+        .text_within(pt(middle.x, area.y + 60.0), note, area.w, what.note);
+}
+
+/// The top of the window: the value, the backspace key, and room for another on the left.
+fn head(ui: &mut Ui<'_, '_, Act>, pad: &Pad, area: Rect, what: &Dialled<'_>) -> Rect {
+    let left = Rect::new(area.x, area.y + 2.0, 82.0, 62.0);
+    let right = Rect::new(area.right() - 82.0, area.y + 2.0, 82.0, 62.0);
+    key(ui, right, Sign::Backspace, Act::Key(KeyCap::Backspace));
+    let between = Rect::new(
+        left.right() + GAP,
+        area.y,
+        right.x - left.right() - 2.0 * GAP,
+        area.h,
+    );
+    dialled(ui, pad, between, what);
+    left
+}
+
 fn figure(ui: &mut Ui<'_, '_, Act>, cell: Rect, figure: u8) {
     let letter = char::from(b'0' + figure);
     let act = Some(Act::Key(KeyCap::Type(letter)));
-    round_key(ui, cell, &letter.to_string(), PageCaps::FIGURE, act);
+    round_key(ui, cell, &letter.to_string(), act);
 }
 
-fn backspace(ui: &mut Ui<'_, '_, Act>, lies: &Lies, window: Rect) {
-    let act = Act::Key(KeyCap::Backspace);
-    key(ui, lies.head(window, 1), Sign::Backspace, act);
+/// What has been dialled, as a frequency is read.
+fn read(pad: &Pad) -> String {
+    match (pad.typed.get(..3), pad.typed.get(3..)) {
+        (Some(whole), Some(rest)) if !rest.is_empty() => format!("{whole}.{rest}"),
+        _ => pad.typed.clone(),
+    }
 }
 
 fn frequency(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, pad: &Pad, id: TunerId, window: Rect) {
-    ui.window(window, &name(id), Some(Act::Nothing));
+    let inside = ui.window(window, &name(id), Some(Act::Nothing));
     let Some(tuner) = view.suite.radios.tuner(id) else {
         return;
     };
-    let lies = lies(&pad.entry);
+    let (top, rest) = inside.split_top(74.0);
+    let (keys, foot) = rest.split_bottom(FOOT + 4.0);
+    let value = read(pad);
     let station = khz(&pad.typed).and_then(|khz| view.cache.stations.get(&khz));
-    let [left, right] = [lies.head(window, 0), lies.head(window, 1)];
-    let dialled = Dialled {
+    let what = Dialled {
         name: "Standby Frequency",
-        unit: "",
+        value: &value,
         note: station.map_or("", String::as_str),
-        wide: right.x - left.right() - 12.0,
         lit: tuner.squelch_open,
     };
-    dialled.draw(ui, view.suite, pad, lies.dialled(window));
-    backspace(ui, &lies, window);
+    let find = head(ui, pad, top, &what);
     let look_up = Act::Open(Popup::Radio(RadioWindow::Find(id)));
-    key(ui, left, Sign::Find, look_up);
+    key(ui, find, Sign::Find, look_up);
+    let middle = Rect::centred(keys.centre(), 270.0, keys.h);
     for index in 0..9_u8 {
-        let aside = f32::from(index % 3) - 1.0;
-        figure(ui, lies.round(window, aside, index / 3), index + 1);
+        let place = [usize::from(index % 3), usize::from(index / 3)];
+        figure(ui, middle.cell([3, 4], place, GAP), index + 1);
     }
-    figure(ui, lies.round(window, 0.0, 3), 0);
+    let last = middle.cell([3, 4], [1, 3], GAP);
+    figure(ui, last, 0);
     if let TunerId::Com(index) = id {
-        com_controls(ui, view.suite, (index, tuner), &lies, window);
+        com_controls(ui, view.suite, index, tuner, keys);
     }
-    frequency_foot(ui, view, pad, (id, &lies), window);
+    frequency_foot(ui, view, pad, id, foot);
 }
 
 /// The squelch and the volume, beside the lowest key.
-fn com_controls(
-    ui: &mut Ui<'_, '_, Act>,
-    suite: &Suite,
-    (index, tuner): (u8, &Tuner),
-    lies: &Lies,
-    window: Rect,
-) {
-    let look = ButtonLook::default().sized(PageCaps::ROW);
+fn com_controls(ui: &mut Ui<'_, '_, Act>, suite: &Suite, index: u8, tuner: &Tuner, keys: Rect) {
+    let look = ButtonLook::default().sized(12.0);
+    let left = Rect::new(keys.x, keys.bottom() - 66.0, 92.0, 60.0);
     let act = Act::Send(squelch(index, tuner));
-    let left = lies.side(window, false, 0);
     ui.toggle(left, "Squelch", tuner.squelch_open, look, act);
+    let right = Rect::new(keys.right() - 92.0, left.y, 92.0, 60.0);
     let level = Level::Com(index);
     let open = Act::Open(Popup::Radio(RadioWindow::Volume(level)));
-    let right = lies.side(window, true, 0);
     ui.setting(right, "Volume", &level.percent(suite), look, open);
 }
 
@@ -126,72 +178,49 @@ fn leave(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, pad: &Pad, cell: Rect) {
     key(ui, cell, sign, Act::Close);
 }
 
-fn frequency_foot(
-    ui: &mut Ui<'_, '_, Act>,
-    view: &View<'_>,
-    pad: &Pad,
-    (id, lies): (TunerId, &Lies),
-    window: Rect,
-) {
-    let look = ButtonLook::default().sized(PageCaps::ROW);
-    leave(ui, view, pad, lies.foot(window, 0));
+fn frequency_foot(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, pad: &Pad, id: TunerId, area: Rect) {
+    let look = ButtonLook::default().sized(12.0);
+    let foot = Rect::new(area.x, area.y + 4.0, area.w, FOOT);
     // A navigation receiver has nothing to monitor.
-    let mut next = 1;
+    let columns = if matches!(id, TunerId::Com(_)) { 4 } else { 3 };
+    let cell = |column| foot.cell([columns, 1], [column, 0], GAP);
+    leave(ui, view, pad, cell(0));
     if let (TunerId::Com(_), Some(tuner)) = (id, view.suite.radios.tuner(id)) {
         let listen = RadioCommand::Monitor(id, !tuner.monitoring);
         let act = Act::Send(Command::Radio(listen));
-        let place = lies.foot(window, next);
-        ui.toggle(place, "Monitor", tuner.monitoring, look, act);
-        next = 2;
+        ui.toggle(cell(1), "Monitor", tuner.monitoring, look, act);
     }
     let transfer = Act::Key(KeyCap::Transfer);
-    key(ui, lies.foot(window, next), Sign::Transfer, transfer);
-    let enter = Act::Key(KeyCap::Enter);
-    key(ui, lies.last(window), Sign::Enter, enter);
+    key(ui, cell(columns - 2), Sign::Transfer, transfer);
+    key(ui, cell(columns - 1), Sign::Enter, Act::Key(KeyCap::Enter));
 }
 
 fn transponder(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, pad: &Pad, window: Rect) {
-    let lies = &CODE;
-    ui.window(window, "Transponder", Some(Act::Nothing));
-    let dialled = Dialled {
+    let radio = &view.suite.radios.transponder;
+    let inside = ui.window(window, "Transponder", Some(Act::Nothing));
+    let (top, rest) = inside.split_top(74.0);
+    let (rest, foot) = rest.split_bottom(FOOT + 4.0);
+    let (rest, identity) = rest.split_bottom(64.0);
+    let (keys, modes) = rest.split_bottom(96.0);
+    let what = Dialled {
         name: "",
-        unit: "",
+        value: &pad.typed,
         note: "",
-        wide: 0.0,
         lit: false,
     };
-    dialled.draw(ui, view.suite, pad, lies.dialled(window));
-    backspace(ui, lies, window);
-    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let visual = head(ui, pad, top, &what);
     let act = Act::SendClose(Command::Radio(RadioCommand::VisualCode));
-    ui.button(lies.head(window, 0), "VFR", look, act);
+    ui.button(visual, "VFR", ButtonLook::default().sized(11.0), act);
     for index in 0..8_u8 {
-        let aside = f32::from(index % 4) - 1.5;
-        figure(ui, lies.round(window, aside, index / 4), index);
+        let place = [usize::from(index % 4), usize::from(index / 4)];
+        figure(ui, keys.cell([4, 2], place, GAP), index);
     }
-    modes(ui, view.suite, pad.mode, window);
-    identity(ui, view.suite, window.part([21.0, 472.0], [390.0, 56.0]));
+    self::modes(ui, view.suite, pad.mode, modes);
 
-    let radio = &view.suite.radios.transponder;
-    leave(ui, view, pad, lies.foot(window, 0));
-    let able = look.enabled(pad.mode != TransponderMode::Standby);
-    let middle = lies.foot(window, 1);
-    if changed(pad, view.suite) {
-        ui.button(middle, "ENT+ID", able, Act::Key(KeyCap::EnterIdent));
-    } else {
-        let ident = Act::Send(Command::Radio(RadioCommand::Ident));
-        ui.toggle(middle, "IDENT", radio.ident_s > 0.0, able, ident);
-    }
-    let enter = Act::Key(KeyCap::Enter);
-    key(ui, lies.last(window), Sign::Enter, enter);
-}
-
-/// The name of the flight, and whether the aircraft says where it is.
-fn identity(ui: &mut Ui<'_, '_, Act>, suite: &Suite, row: Rect) {
-    let radio = &suite.radios.transponder;
-    let look = ButtonLook::default().sized(PageCaps::LABEL);
+    let look = ButtonLook::default().sized(12.0);
+    let row = Rect::new(identity.x, identity.y + 4.0, identity.w, 56.0);
     let enter = Act::Enter(Entry::Text(TextFor::FlightId));
-    let half = |column| row.cell([2, 1], [column, 0], 8.0);
+    let half = |column| row.cell([2, 1], [column, 0], GAP);
     ui.setting(half(0), "Flight ID", &radio.flight_id, look, enter);
     let sent = if radio.broadcasts {
         "Enabled"
@@ -201,21 +230,33 @@ fn identity(ui: &mut Ui<'_, '_, Act>, suite: &Suite, row: Rect) {
     let turn = RadioCommand::Broadcast(!radio.broadcasts);
     let act = Act::Send(Command::Radio(turn));
     ui.setting(half(1), "ADS-B Transmit", sent, look, act);
+
+    let foot = Rect::new(foot.x, foot.y + 4.0, foot.w, FOOT);
+    let cell = |column| foot.cell([3, 1], [column, 0], GAP);
+    leave(ui, view, pad, cell(0));
+    let able = look.enabled(pad.mode != TransponderMode::Standby);
+    if changed(pad, view.suite) {
+        ui.button(cell(1), "ENT+ID", able, Act::Key(KeyCap::EnterIdent));
+    } else {
+        let ident = Act::Send(Command::Radio(RadioCommand::Ident));
+        ui.toggle(cell(1), "IDENT", radio.ident_s > 0.0, able, ident);
+    }
+    key(ui, cell(2), Sign::Enter, Act::Key(KeyCap::Enter));
 }
 
-/// The modes on one button in their frame, the one that is `chosen` lit.
-fn modes(ui: &mut Ui<'_, '_, Act>, suite: &Suite, chosen: TransponderMode, window: Rect) {
+/// The modes in their frame, the one that is `chosen` lit.
+fn modes(ui: &mut Ui<'_, '_, Act>, suite: &Suite, chosen: TransponderMode, area: Rect) {
     let automatic = if suite.sensed.on_ground { "GND" } else { "ALT" };
     let modes = [
         ("STBY", TransponderMode::Standby),
         ("ON", TransponderMode::On),
         (automatic, TransponderMode::Altitude),
     ];
-    let frame = window.part([17.0, 336.0], [397.0, 128.0]);
-    forms::framed(ui, frame, "Mode");
-    let body = window.part([37.5, 365.0], [357.0, 80.0]);
-    let parts = modes.map(|(name, mode)| (name, chosen == mode, Act::Key(KeyCap::Mode(mode))));
-    forms::parts(ui, body, &parts);
+    let tiles = modes
+        .into_iter()
+        .map(|(name, mode)| Tile::new(name, Act::Key(KeyCap::Mode(mode))).lamp(chosen == mode))
+        .collect();
+    super::super::popup::group(ui, area, "Mode", 3, tiles);
 }
 
 impl Pad {

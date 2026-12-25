@@ -4,12 +4,13 @@ use indicate_instrument_glyphs::typeface::{Face, FaceTable, TextStyle, Typeface,
 use indicate_instrument_scene::FaceSlot;
 
 use crate::GlassError;
-use crate::rims::{self, CONDENSED};
 
 static BOLD: &[u8] = include_bytes!("../assets/faces/b612-bold.idtf");
 static REGULAR: &[u8] = include_bytes!("../assets/faces/b612-regular.idtf");
 static FLIGHT: &[u8] = include_bytes!("../assets/faces/sim-flight.idtf");
 
+/// How much the condensed faces are narrowed.
+const CONDENSED: f32 = 0.82;
 /// The stroke of [`FaceId::FlightBold`] and that of [`FaceId::FlightEdge`], of the cap height.
 const BOLD_PEN: f32 = 0.17;
 const EDGE_PEN: f32 = 0.33;
@@ -53,7 +54,7 @@ impl FaceId {
 /// The faces, read once and bound to their slots.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Faces {
-    slots: [Face<'static>; rims::SLOTS],
+    slots: [Face<'static>; 7],
 }
 
 impl Faces {
@@ -73,21 +74,17 @@ impl Faces {
             pen: Some(pen),
             ..TextStyle::REGULAR
         };
-        let letters = [
-            Face::Reference,
-            Face::typeface(bold, TextStyle::REGULAR)?,
-            Face::typeface(Typeface::parse(REGULAR)?, TextStyle::REGULAR)?,
-            Face::typeface(flight, TextStyle::REGULAR)?,
-            Face::typeface(bold, condensed)?,
-            Face::typeface(flight, stroke(BOLD_PEN))?,
-            Face::typeface(flight, stroke(EDGE_PEN))?,
-        ];
-        let mut slots = [Face::Reference; rims::SLOTS];
-        for (slot, face) in slots.iter_mut().zip(letters) {
-            *slot = face;
-        }
-        rims::load(&mut slots)?;
-        Ok(Self { slots })
+        Ok(Self {
+            slots: [
+                Face::Reference,
+                Face::typeface(bold, TextStyle::REGULAR)?,
+                Face::typeface(Typeface::parse(REGULAR)?, TextStyle::REGULAR)?,
+                Face::typeface(flight, TextStyle::REGULAR)?,
+                Face::typeface(bold, condensed)?,
+                Face::typeface(flight, stroke(BOLD_PEN))?,
+                Face::typeface(flight, stroke(EDGE_PEN))?,
+            ],
+        })
     }
 
     /// The slot table a backend draws a panel's scenes with.

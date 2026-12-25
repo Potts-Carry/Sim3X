@@ -31,10 +31,10 @@ fn on_approach(key: &str, nm: f64) -> Flier {
         transition: None,
         activate: false,
     }));
-    let points = &flier.suite.fms.plan.legs;
+    let points = &flier.suite.fms.plan.points;
     let next = points
         .iter()
-        .position(|p| p.place().unwrap().distance_nm(FIELD) < nm);
+        .position(|p| p.point.at.distance_nm(FIELD) < nm);
     flier.send(Command::Plan(PlanCommand::ActivateLeg(next.unwrap())));
     flier.fly(0.2);
     flier

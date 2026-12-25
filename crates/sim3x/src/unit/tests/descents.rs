@@ -71,23 +71,22 @@ fn an_altitude_is_counted_from_a_waypoint_of_known_height_only() {
     };
     let reference = |act: &Act| matches!(act, Act::Open(Popup::Choices(choices)) if choices.title == "Reference");
     asked(&mut crew, "1000");
-    let plan = crew.flier.suite.fms.plan.clone();
-    let last = plan.points().last().unwrap();
-    assert!(last.elevation_ft.is_some());
+    let plan = crew.flier.suite.fms.plan.points.clone();
+    assert!(plan.last().unwrap().point.elevation_ft.is_some());
     crew.tap_on(reference);
     crew.tap_on(above);
     let target = path(&crew).unwrap().target_ft;
-    let field = last.elevation_ft.unwrap();
+    let field = plan.last().unwrap().point.elevation_ft.unwrap();
     assert!((target - field - 1_000.0).abs() < 0.1, "{target} {field}");
     // The first waypoint is a mark on the ground whose height nobody told.
-    let first = plan.points().next().unwrap();
-    assert!(first.elevation_ft.is_none());
+    let first = plan.first().unwrap();
+    assert!(first.point.elevation_ft.is_none());
     crew.tap_on(
         |act| matches!(act, Act::Open(Popup::Choices(choices)) if choices.title == "Waypoint"),
     );
-    crew.choose(&first.ident);
+    crew.choose(&first.point.ident);
     let profile = crew.flier.suite.vnav.profile.clone().unwrap();
-    assert_eq!(profile.waypoint, first.ident);
+    assert_eq!(profile.waypoint, first.point.ident);
     assert!(!profile.above_waypoint);
     crew.tap_on(reference);
     assert!(!crew.offers(above));

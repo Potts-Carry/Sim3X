@@ -42,12 +42,12 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 fn lateral(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let cdi = &scene.suite.nav.cdi;
     let Some(right) = cdi.right else { return };
-    let centre = pt(scene.at.centre.x, scene.at.centre.y + 144.6);
+    let centre = pt(scene.at.centre.x, scene.at.centre.y + 145.5);
     let plate = Rect::centred(centre, 200.0, 20.0);
     ui.canvas.rounded(plate, 5.0, Some(PLATE), None);
     for dot in [-2.0_f32, -1.0, 1.0, 2.0] {
         let at = pt(centre.x + dot * DOT_PX, centre.y);
-        ui.canvas.ring(at, 4.8, 1.2, Theme::WHITE);
+        ui.canvas.ring(at, 4.0, 1.5, Theme::WHITE);
     }
     let x = centre.x + (right as f32).clamp(-1.1, 1.1) * 2.0 * DOT_PX;
     let colour = if cdi.kind == SourceKind::Gps {

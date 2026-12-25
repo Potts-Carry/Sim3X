@@ -21,7 +21,7 @@ use super::{data_bar, eis, inset, level, notice, page, pfd, popup};
 /// Where the parts stand.
 pub(super) struct Panes {
     pub(super) engine: Rect,
-    pub(super) instruments: Rect,
+    instruments: Rect,
     pub(super) page: Option<Rect>,
 }
 
@@ -78,13 +78,11 @@ fn hint(unit: &DisplayUnit, knob: Knob, suite: &Suite, now_s: f64) -> [&'static 
         KnobJob::Page => match unit.state.popups.last() {
             Some(Popup::Pad(pad)) if matches!(pad.entry, Entry::Frequency(_)) => ["kHz", "MHz"],
             Some(Popup::Pad(_)) => ["Enter", "Cursor"],
-            Some(_) => ["Move Selector", "Move Selector"],
-            None if unit.changes_weather() => ["Zoom Map / Push Change Wx", "Select Page"],
+            Some(_) => ["Scroll", "Scroll"],
             None if unit.maps() => ["Zoom Map", "Select Page"],
-            None => [
-                unit.on_airport(suite).unwrap_or("Move Selector"),
-                "Select Page",
-            ],
+            None if unit.charted() => ["Zoom Chart", "Select Page"],
+            None if unit.on_charts_tab(suite) => ["Tab / Chart", "Select Page"],
+            None => ["Scroll", "Select Page"],
         },
     }
 }
@@ -168,18 +166,16 @@ fn compose(
         station: &station,
         volumes: view.state.volumes,
     };
-    p.pane(panes.engine);
-    p.scene(|ui| eis::draw(ui, view, panes.engine))?;
-    p.pane(bar);
-    p.scene(|ui| data_bar::draw(ui, suite, bar, look))?;
-    let emergency = Act::Open(Popup::Emergency);
     let [left, right] = hints;
     let hints = data_bar::Hints {
         left,
         right,
-        emergency_above: p.hits.iter().any(|hit| hit.action == emergency),
         now_s: view.now_s,
     };
+    p.pane(panes.engine);
+    p.scene(|ui| eis::draw(ui, view, panes.engine))?;
+    p.pane(bar);
+    p.scene(|ui| data_bar::draw(ui, suite, bar, look))?;
     p.pane(foot);
     p.scene(|ui| data_bar::status(ui, suite, foot, hints))?;
     let mut top_from = p.hits.len();
@@ -205,39 +201,17 @@ fn compose(
     let page = panes.page.map(|area| area.split_bottom(page::BAR_H).0);
     let page = page.unwrap_or(panes.instruments);
     p.pane(page);
-    if let Some(from) = over_page(p, view, page, windows)? {
-        top_from = from;
-    }
-    p.scene(|ui| notice::advise(ui, view, page))?;
-    Ok((projection, top_from))
-}
-
-/// The warnings over `page`, and over them the open `windows`. Returns where the regions of
-/// the one on top begin.
-fn over_page(
-    p: &mut Painter<'_>,
-    view: &View<'_>,
-    page: Rect,
-    windows: &[Popup],
-) -> Result<Option<usize>, GlassError> {
-    if windows.first().is_some_and(|open| !popup::is_page(open)) {
-        p.scene(|ui| popup::veil(ui, view))?;
-    }
     page::warn(p, view, page)?;
     if level::has_shortcut(view) {
         p.scene(|ui| level::shortcut(ui, view))?;
     }
-    let mut top_from = None;
-    for (index, open) in windows.iter().enumerate() {
-        // The window beneath is darkened as the page is.
-        if index > 0 && !popup::is_page(open) {
-            p.scene(|ui| popup::veil(ui, view))?;
-        }
-        top_from = Some(p.hits.len());
+    for open in windows {
+        top_from = p.hits.len();
         p.pane(page);
         p.scene(|ui| popup::draw(ui, view, open))?;
     }
-    Ok(top_from)
+    p.scene(|ui| notice::advise(ui, view, page))?;
+    Ok((projection, top_from))
 }
 
 fn instruments(
@@ -246,15 +220,17 @@ fn instruments(
     at: &pfd::Layout,
     baro_on_knob: bool,
 ) -> Result<(), GlassError> {
-    let host = view.state.host.terrain != HostTerrain::Absent;
+    let host = view.state.terrain != HostTerrain::Absent;
     let ahead = pfd::terrain_ahead(view.suite, at).filter(|_| host);
+    let synthetic = pfd::synthetic(view);
     let scene = pfd::Scene {
         suite: view.suite,
         db: view.db,
         cache: view.cache,
         at: *at,
         now_s: view.now_s,
-        synthetic: pfd::synthetic(view, at),
+        synthetic,
+        terrain_drawn: synthetic && ahead.is_some(),
         g_away: view.state.g_away,
         traffic_since_s: view.state.traffic_since_s,
         baro_on_knob,
@@ -307,26 +283,20 @@ fn startup(p: &mut Painter<'_>, view: &View<'_>) -> Result<usize, GlassError> {
     Ok(top_from)
 }
 
-/// Marks what the knob is on, or else the keys whose work it does.
+/// Marks what the knob is on.
 fn focus(unit: &mut DisplayUnit, frame: UnitFrame) -> Result<UnitFrame, GlassError> {
     let count = unit.focusable().count();
     if unit.state.focus.is_some_and(|at| at >= count) {
         unit.state.focus = None;
     }
     let at = unit.on_knob();
-    let on = at.and_then(|at| unit.focusable().nth(at).map(|hit| hit.rect));
-    let zoomed = unit.zoomed_by_ring();
-    if on.is_none() && zoomed.is_none() {
+    let Some(rect) = at.and_then(|at| unit.focusable().nth(at).map(|hit| hit.rect)) else {
         return Ok(frame);
-    }
+    };
     let mut p = Painter::over(&mut unit.buffers, frame);
     p.scene(|ui: &mut Ui<'_, '_, Act>| {
         ui.canvas.layer(LayerId::Annunciation);
-        if let Some(on) = on {
-            ui.canvas.frame(on.inset(-1.0), 3.0, Theme::CYAN);
-        } else if let Some(keys) = zoomed {
-            page::frame_keys(ui.canvas, keys);
-        }
+        ui.canvas.frame(rect.inset(-1.0), 3.0, Theme::CYAN);
     })?;
     Ok(p.frame)
 }

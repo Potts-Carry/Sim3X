@@ -1,25 +1,29 @@
-//! A flight plan as a list: its legs, two columns of figures about every leg, and their
+//! A flight plan as a list: its points, two columns of figures about every leg, and their
 //! sums. The active plan and those in memory look alike.
 
-use sim_glass::{Align, ButtonLook, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Align, ButtonLook, Point, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::navdata::ProcedureKind;
-use sim3x_avionics::suite::fms::{FlightPlan, Navigation, PlanLeg, PointOrigin};
+use sim3x_avionics::navdata::{FixRole, ProcedureKind};
+use sim3x_avionics::suite::fms::{FlightPlan, Navigation, PlanPoint, PointOrigin};
 
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, ListId, NumberFor, PlanWindow, PointFor, Popup, Tabs};
 use super::super::super::fields::{enroute, to_magnetic};
 use super::super::super::forms;
-use super::super::super::leg_name::{is_heading, leg_name, leg_part};
 use super::super::super::planning::Worked;
 use super::super::super::popup::{chooser, limit};
-use super::super::super::style::{bold, compass, distance};
+use super::super::super::style::{bold, compass, distance, plain};
 use super::super::super::symbols::{self, Ground};
-use super::lies::{Lies, PAGE, UNIT};
 
+/// Height of a row.
+const ROW_H: f32 = 54.0;
 /// Width of a column of figures.
-const COLUMN_W: f32 = 96.0;
+const COLUMN_W: f32 = 84.0;
+/// Width of the margin the arrow of the active leg stands in.
+const MARGIN_W: f32 = 26.0;
+/// Height of the strip of buttons over the list.
+const HEAD_H: f32 = 48.0;
 
 /// What a column of figures shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,7 +86,7 @@ struct Leg {
 /// A flight plan and what its figures are worked out with.
 pub(crate) struct Listed<'a> {
     plan: &'a FlightPlan,
-    /// Place of the active leg.
+    /// Place of the point the active leg ends at.
     active: Option<usize>,
     /// That leg is the final course, flown to from vectors.
     vectors: bool,
@@ -92,21 +96,16 @@ pub(crate) struct Listed<'a> {
     planned: bool,
     /// The plan may be changed here.
     open: bool,
-    lies: &'static Lies,
     legs: Vec<Leg>,
 }
 
 impl<'a> Listed<'a> {
     /// The plan being `worked` on: as it is flown, or as it lies in memory.
     pub(crate) fn of(worked: Worked, suite: &'a Suite) -> Option<Self> {
-        let mut listed = match worked.flown(suite) {
-            Some(flown) => Self::flown(flown, worked.is_open(suite), suite),
-            None => worked.plan(suite).map(Self::stored)?,
-        };
-        if worked == Worked::Navigator {
-            listed.lies = &UNIT;
+        match worked.flown(suite) {
+            Some(flown) => Some(Self::flown(flown, worked.is_open(suite), suite)),
+            None => worked.plan(suite).map(Self::stored),
         }
-        Some(listed)
     }
 
     /// A plan that is flown: on the ground worked out with what the pilot planned, in the
@@ -121,7 +120,7 @@ impl<'a> Listed<'a> {
             let flow = suite.engine.flow_gph(&suite.sensed.engine);
             (speed, flow.or(plan.fuel_gph))
         };
-        let guided = flown.guidance.map(|g| (g.shown_deg, g.distance_nm));
+        let guided = flown.guidance.map(|g| (g.course_deg, g.distance_nm));
         Self {
             plan,
             active: flown.active_index(),
@@ -130,7 +129,6 @@ impl<'a> Listed<'a> {
             flow_gph: flow_gph.filter(|gph| *gph > 0.0),
             planned: grounded,
             open,
-            lies: &PAGE,
             legs: legs(plan, flown.active_index(), guided),
         }
     }
@@ -145,7 +143,6 @@ impl<'a> Listed<'a> {
             flow_gph: plan.fuel_gph,
             planned: true,
             open: true,
-            lies: &PAGE,
             legs: legs(plan, None, None),
         }
     }
@@ -155,7 +152,7 @@ impl<'a> Listed<'a> {
         suite: &Suite,
         column: Column,
         leg: Leg,
-        planned: Option<&PlanLeg>,
+        point: Option<&PlanPoint>,
     ) -> (String, &'static str) {
         let hours = |nm: Option<f64>| nm.zip(self.speed_kt).map(|(nm, speed)| nm / speed);
         let time = |nm| {
@@ -183,7 +180,7 @@ impl<'a> Listed<'a> {
             Column::LegFuel => fuel(leg.nm),
             Column::TotalFuel => fuel(leg.total_nm),
             Column::Altitude => {
-                let at = planned.and_then(PlanLeg::limit).map(limit);
+                let at = point.and_then(|point| point.limit).map(limit);
                 (at.unwrap_or_else(|| "____".to_owned()), "")
             }
         }
@@ -192,21 +189,27 @@ impl<'a> Listed<'a> {
 
 /// The figures of every leg: a flown one has none, the active one counts from the
 /// aircraft, and without one all count from the start of the plan.
-fn legs(plan: &FlightPlan, active: Option<usize>, guided: Option<(f64, Option<f64>)>) -> Vec<Leg> {
+fn legs(plan: &FlightPlan, active: Option<usize>, guided: Option<(f64, f64)>) -> Vec<Leg> {
     let mut total = 0.0;
-    let figures = plan.figures().into_iter().enumerate();
-    figures
-        .map(|(index, lies)| {
+    let mut before: Option<&PlanPoint> = None;
+    plan.points
+        .iter()
+        .enumerate()
+        .map(|(index, point)| {
+            let from = before.replace(point);
             if active.is_some_and(|active| index < active) {
                 return Leg::default();
             }
-            let flown = guided.filter(|_| active == Some(index));
-            let nm = flown.map_or(lies.nm, |(_, nm)| nm);
-            total += nm.unwrap_or(0.0);
+            let between = from.map(|from| {
+                let (a, b) = (from.point.at, point.point.at);
+                (a.course_deg(b), a.distance_nm(b))
+            });
+            let flown = guided.filter(|_| active == Some(index)).or(between);
+            total += flown.map_or(0.0, |(_, nm)| nm);
             Leg {
-                course_deg: flown.map(|(course, _)| course).or(lies.course_deg),
-                nm,
-                total_nm: nm.map(|_| total),
+                course_deg: flown.map(|(course, _)| course),
+                nm: flown.map(|(_, nm)| nm),
+                total_nm: flown.map(|_| total),
             }
         })
         .collect()
@@ -220,90 +223,47 @@ pub(crate) fn draw(
     listed: &Listed<'_>,
     buttons: Vec<forms::Tile>,
 ) {
-    let lies = listed.lies;
-    let [head_h, row_h, foot_h] = lies.parts;
-    let (head, rest) = area.split_top(head_h);
-    over_list(ui, view, head, listed, buttons);
-    let (rows, foot) = rest.split_bottom(foot_h);
-    let legs = &listed.plan.legs;
-    let within = if lies.framed { 4.0 } else { 0.0 };
-    let window = Rect::new(area.x + within, rows.y, area.w - 2.0 * within, rows.h);
-    let place = (id, window, row_h);
-    let count = legs.len() + usize::from(listed.open);
-    forms::list(ui, view.state, place, count, |ui, index, cell| {
-        let cell = if lies.framed {
-            // The bar of the list has room beside the rows.
-            let cell = Rect::new(area.x, cell.y, area.w, cell.h);
-            let line = Rect::new(cell.x + 32.0, cell.y + 4.0, cell.w - 42.0, cell.h - 9.0);
-            ui.canvas.frame(line, 1.0, forms::ROUND_ROW);
-            cell
-        } else {
-            cell
-        };
-        if let Some(planned) = legs.get(index) {
-            row(ui, view, (cell, index), planned, listed);
-            return;
-        }
-        let [left, top, _, shorter] = lies.point;
-        let wide = cell.w - left - lies.beside + 9.0;
-        let button = Rect::new(cell.x + left, cell.y + top, wide, cell.h - shorter);
-        let act = Act::Enter(Entry::Point(PointFor::Insert(legs.len())));
-        ui.button(button, "Add Waypoint", ButtonLook::default(), act);
-    });
-    totals(ui, foot, view.suite, columns(view), listed);
-}
-
-/// How far the list on the page is drawn up to show the active leg, `index`, with the one
-/// before it, pixels.
-pub(crate) fn drawn_up(suite: &Suite, index: usize) -> f32 {
-    const IN_SIGHT: usize = 3;
-    let [_, row_h, _] = PAGE.parts;
-    let rows = Listed::of(Worked::Active, suite).map_or(0, |listed| {
-        listed.plan.legs.len() + usize::from(listed.open)
-    });
-    let last = rows.saturating_sub(IN_SIGHT);
-    index.saturating_sub(1).min(last) as f32 * row_h
-}
-
-/// The buttons over the list: those given, what the pilot plans with, and the two that say
-/// what the columns show.
-fn over_list(
-    ui: &mut Ui<'_, '_, Act>,
-    view: &View<'_>,
-    head: Rect,
-    listed: &Listed<'_>,
-    buttons: Vec<forms::Tile>,
-) {
+    let chosen = columns(view);
+    let (head, rest) = area.split_top(HEAD_H);
     let mut left = buttons;
     if listed.planned {
         left.extend(planned(listed.plan).map(|tile| tile.enabled(listed.open)));
     }
-    let [x, y, tall, pitch] = listed.lies.buttons;
-    let from = head.right() - COLUMN_W * 2.0;
-    let room = from - head.x - x;
-    let pitch = pitch.min(room / left.len().max(1) as f32);
-    for (index, mut tile) in left.into_iter().enumerate() {
-        tile.look = tile.look.sized(PageCaps::LABEL);
-        let at = head.x + x + index as f32 * pitch;
-        tile.draw(ui, Rect::new(at, head.y + y, pitch - 4.0, tall));
-    }
-    let chosen = columns(view);
+    let room = Rect::new(
+        head.x,
+        head.y + 2.0,
+        head.w - COLUMN_W * 2.0 - 6.0,
+        HEAD_H - 4.0,
+    );
+    let count = left.len().max(4);
+    forms::grid(ui, room, count, room.h, left);
+    let look = ButtonLook::default().sized(11.0);
     for (place, column) in chosen.into_iter().enumerate() {
-        let at = from + COLUMN_W * place as f32;
-        let button = Rect::new(at, head.y + y, COLUMN_W - 5.0, tall);
+        let x = area.right() - COLUMN_W * (2 - place) as f32;
+        let button = Rect::new(x + 2.0, head.y + 2.0, COLUMN_W - 4.0, HEAD_H - 4.0);
         let label = COLUMNS.get(column).map_or("", |(_, label)| *label);
-        let look = ButtonLook::default();
         ui.button(button, label, look, pick_column(chosen, place));
     }
-    if listed.lies.framed {
-        across(ui, head, head.bottom() - 1.0, Theme::FRAME);
-    }
-}
-
-/// A line over the whole width at `y`.
-fn across(ui: &mut Ui<'_, '_, Act>, area: Rect, y: f32, colour: Rgba8) {
-    let ends = [pt(area.x + 6.0, y), pt(area.right() - 5.0, y)];
-    ui.canvas.path(&ends, 1.5, colour);
+    let (rows, foot) = rest.split_bottom(26.0);
+    let points = &listed.plan.points;
+    let place = (id, rows, ROW_H);
+    forms::list(
+        ui,
+        view.state,
+        place,
+        points.len() + usize::from(listed.open),
+        |ui, index, cell| {
+            let cell = cell.inset(2.0);
+            if let Some(point) = points.get(index) {
+                row(ui, view, (cell, index), point, listed);
+                return;
+            }
+            let button = Rect::new(cell.x + MARGIN_W, cell.y, cell.w - MARGIN_W - 4.0, cell.h);
+            let act = Act::Enter(Entry::Point(PointFor::Insert(points.len())));
+            ui.button(button, "Add Waypoint", look.sized(13.0), act);
+        },
+    );
+    totals(ui, foot, view.suite, chosen, listed);
 }
 
 /// The speed and the fuel flow the pilot plans with.
@@ -312,7 +272,8 @@ fn planned(plan: &FlightPlan) -> [forms::Tile; 2] {
     let speed = plan.speed_kt.map(|kt| format!("{kt:.0}"));
     let tile = |name, value: Option<String>, (blank, unit), number| {
         let value = value.unwrap_or_else(|| String::from(blank));
-        let tile = forms::Tile::new(name, Act::Enter(Entry::Number(number)));
+        let mut tile = forms::Tile::new(name, Act::Enter(Entry::Number(number)));
+        tile.look = tile.look.sized(11.0);
         tile.value(format!("{value} {unit}"))
     };
     [
@@ -321,19 +282,25 @@ fn planned(plan: &FlightPlan) -> [forms::Tile; 2] {
     ]
 }
 
-/// The name of a leg's point, or for one of a procedure the name of that.
-fn named(plan: &FlightPlan, planned: &PlanLeg) -> String {
-    let loaded = match planned.origin {
+/// What a point is for in its approach.
+pub(crate) const fn role(role: FixRole) -> &'static str {
+    match role {
+        FixRole::Initial => "IA",
+        FixRole::Final => "FA",
+        FixRole::MissedApproachPoint => "MA",
+        FixRole::Missed => "MH",
+        FixRole::Enroute => "",
+    }
+}
+
+/// The name of a point, or for one of a procedure the name of that.
+fn named(plan: &FlightPlan, point: &PlanPoint) -> String {
+    let loaded = match point.origin {
         PointOrigin::Procedure(kind) => plan.procedure(kind),
         _ => None,
     };
     loaded.map_or_else(
-        || {
-            planned
-                .point()
-                .map(|point| point.name.clone())
-                .unwrap_or_default()
-        },
+        || point.point.name.clone(),
         |loaded| format!("{} - {}", loaded.airport, loaded.title),
     )
 }
@@ -341,10 +308,9 @@ fn named(plan: &FlightPlan, planned: &PlanLeg) -> String {
 /// The arrow at the active leg, with the letters of a final course flown from vectors.
 fn marker(ui: &mut Ui<'_, '_, Act>, at: Point, vectors: bool) {
     let tail = if vectors {
-        for (letter, down) in [("V", -13.0), ("T", 0.0), ("F", 13.0)] {
+        for (letter, down) in [("V", -11.0), ("T", 0.0), ("F", 11.0)] {
             let place = pt(at.x + 5.0, at.y + down);
-            ui.canvas
-                .text(place, bold(PageCaps::SMALL, Theme::WHITE), letter);
+            ui.canvas.text(place, bold(9.5, Theme::WHITE), letter);
         }
         at.x + 14.0
     } else {
@@ -368,57 +334,44 @@ fn row(
     ui: &mut Ui<'_, '_, Act>,
     view: &View<'_>,
     (cell, index): (Rect, usize),
-    planned: &PlanLeg,
+    point: &PlanPoint,
     listed: &Listed<'_>,
 ) {
     let active = listed.active == Some(index);
-    let [left, top, narrower, shorter] = listed.lies.point;
     if active {
-        let at = pt(cell.x + left - 31.0, cell.centre().y);
-        marker(ui, at, listed.vectors);
+        marker(ui, pt(cell.x, cell.centre().y), listed.vectors);
     }
     let body = Rect::new(
-        cell.x + left,
-        cell.y + top,
-        cell.w - left - narrower,
-        cell.h - shorter,
+        cell.x + MARGIN_W,
+        cell.y,
+        cell.w - MARGIN_W - COLUMN_W * 2.0,
+        cell.h,
     );
-    let [sign, name_at, called] = listed.lies.lettered;
-    let on = |place: Point| pt(body.x + place.x, body.y + place.y);
     ui.button_body(body, ButtonLook::default());
     if active {
         ui.canvas.frame(body, 2.5, Theme::CYAN);
     }
-    let place = (on(sign), 8.0);
-    if let Some(point) = planned.point() {
-        symbols::known(ui.canvas, view.db, place, point, Ground::Coloured);
-    }
-    let colour = match (active, is_heading(planned.leg())) {
-        (true, _) => Theme::MAGENTA,
-        (false, true) => Theme::WHITE,
-        (false, false) => Theme::CYAN,
-    };
-    let name = bold(PageCaps::VALUE, colour);
-    let next = listed.plan.legs.get(index.wrapping_add(1));
-    let part = leg_part(planned.leg(), next.map(PlanLeg::leg));
+    let place = (pt(body.x + 18.0, body.y + 17.0), 8.0);
+    symbols::known(ui.canvas, view.db, place, &point.point, Ground::Coloured);
+    let name = bold(14.0, if active { Theme::MAGENTA } else { Theme::CYAN });
     ui.canvas.runs(
-        on(name_at),
+        pt(body.x + 36.0, body.y + 17.0),
         Align::Left,
         &[
-            (name, &leg_name(view.suite, planned.leg())),
-            (name.sized(PageCaps::LABEL), "  "),
-            (name.sized(PageCaps::LABEL), &part),
+            (name, &point.point.ident),
+            (name.sized(10.5), "  "),
+            (name.sized(10.5), role(point.role)),
         ],
     );
-    ui.canvas.text_fitted(
-        on(called),
-        bold(PageCaps::ROW, Theme::WHITE).left(),
-        body.w - called.x - 8.0,
-        &named(listed.plan, planned),
+    ui.canvas.text_within(
+        pt(body.x + 36.0, body.y + 37.0),
+        plain(10.5, Theme::WHITE).left(),
+        body.w - 44.0,
+        &named(listed.plan, point),
     );
-    if let Some(at) = planned.limit() {
-        let right = pt(body.right() - 8.0, on(name_at).y);
-        let style = bold(PageCaps::LABEL, Theme::CYAN).right();
+    if let Some(at) = point.limit {
+        let right = pt(body.right() - 8.0, body.y + 17.0);
+        let style = bold(10.5, Theme::CYAN).right();
         ui.canvas.text(right, style, &limit(at));
     }
     ui.hit(body, Act::Open(Popup::Plan(PlanWindow::Point(index))));
@@ -426,10 +379,10 @@ fn row(
     let leg = listed.legs.get(index).copied().unwrap_or_default();
     for (place, column) in columns(view).into_iter().enumerate() {
         if let Some((column, _)) = COLUMNS.get(column) {
-            let shown = listed.figure(view.suite, *column, leg, Some(planned));
-            let x = cell.right() - COLUMN_W * (1 - place) as f32 - listed.lies.beside;
+            let shown = listed.figure(view.suite, *column, leg, Some(point));
+            let x = cell.right() - COLUMN_W * (1 - place) as f32 - 8.0;
             let at = pt(x, cell.centre().y);
-            forms::measured(ui, at, bold(PageCaps::TITLE, colour), (&shown.0, shown.1));
+            forms::measured(ui, at, bold(13.0, colour), (&shown.0, shown.1));
         }
     }
 }
@@ -441,17 +394,15 @@ fn totals(
     chosen: [usize; 2],
     listed: &Listed<'_>,
 ) {
-    let framed = listed.lies.framed;
-    let colour = if framed { Theme::FRAME } else { Theme::RULE };
-    across(ui, foot, foot.y, colour);
+    let (left, right) = (pt(foot.x, foot.y), pt(foot.right(), foot.y));
+    ui.canvas.line(left, right, 1.5, Theme::RULE);
     let y = foot.centre().y;
-    let style = bold(PageCaps::ROW, Theme::WHITE);
+    let style = bold(13.0, Theme::WHITE);
     ui.canvas
-        .text(pt(foot.x + foot.w * 0.38, y), style, "Total");
-    if listed.legs.is_empty() {
+        .text(pt(foot.x + foot.w * 0.35, y), style, "Total");
+    let Some(nm) = listed.legs.last().map(|leg| leg.total_nm) else {
         return;
-    }
-    let nm = listed.legs.iter().rev().find_map(|leg| leg.total_nm);
+    };
     let whole = Leg {
         course_deg: None,
         nm,
@@ -462,18 +413,13 @@ fn totals(
         let sums = |c: &Column| !matches!(c, Column::Course | Column::Altitude);
         if let Some(column) = column.filter(sums) {
             let shown = listed.figure(suite, column, whole, None);
-            let x = foot.right() - COLUMN_W * (1 - place) as f32 - listed.lies.beside;
-            forms::measured(
-                ui,
-                pt(x, y),
-                style.sized(PageCaps::TITLE),
-                (&shown.0, shown.1),
-            );
+            let x = foot.right() - COLUMN_W * (1 - place) as f32 - 8.0;
+            forms::measured(ui, pt(x, y), style, (&shown.0, shown.1));
         }
     }
 }
 
-/// Whether `planned` belongs to the approach.
-pub(crate) fn of_approach(planned: &PlanLeg) -> bool {
-    planned.origin == PointOrigin::Procedure(ProcedureKind::Approach)
+/// Whether `point` belongs to the approach.
+pub(crate) fn of_approach(point: &PlanPoint) -> bool {
+    point.origin == PointOrigin::Procedure(ProcedureKind::Approach)
 }

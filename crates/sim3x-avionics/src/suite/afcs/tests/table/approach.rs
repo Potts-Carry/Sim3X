@@ -317,15 +317,12 @@ fn a_glidepath_follows_its_satellite_course() {
             satellite,
             |f| {
                 f.altitude_ft = 1_500.0;
-                // Measured there before it is held.
-                f.fly(1.0);
                 approach(f);
                 let last = Some(FixRole::MissedApproachPoint);
-                let end = |f: &Flier| f.suite.fms.leg.as_ref().map(|leg| leg.to.role());
+                let end = |f: &Flier| f.suite.fms.leg.as_ref().map(|leg| leg.to.role);
                 assert!(f.fly_until(1_500.0, |f| end(f) == last));
                 f.send(Command::Plan(PlanCommand::Obs(Some(101.0))));
-                let up = |f: &Flier| f.suite.nav.vdi.and_then(|vdi| vdi.up);
-                assert!(f.fly_until(300.0, |f| up(f).is_some_and(|up| up < -0.1)));
+                f.fly(120.0);
             },
             "AP | GPS | ALT [GP]",
         ),
@@ -376,7 +373,7 @@ fn a_glidepath_follows_its_satellite_course() {
 
 fn flown_to(flier: &Flier) -> (String, FixRole) {
     let leg = flier.suite.fms.leg.as_ref().unwrap();
-    (leg.to.ident().to_owned(), leg.to.role())
+    (leg.to.point.ident.clone(), leg.to.role)
 }
 
 #[test]

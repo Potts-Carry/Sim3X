@@ -1,8 +1,7 @@
 //! Collects the scenes and maps of a frame, and what pressing each part of them does.
 
 use sim_glass::{
-    Canvas, CanvasBuffers, GlassError, HitRegion, Keep, MapView, Point, Rect, SceneSlot, Ui,
-    UnitFrame,
+    CanvasBuffers, GlassError, HitRegion, MapView, Point, Rect, SceneSlot, Ui, UnitFrame,
 };
 
 use super::act::Act;
@@ -42,8 +41,6 @@ pub(crate) struct Painter<'u> {
     pub(crate) frame: UnitFrame,
     /// The sheet drawn on.
     sheet: usize,
-    /// How soon what is drawn now goes when a frame is more than a renderer takes.
-    keep: Keep,
     pane: Pane,
     /// Why a part was crossed out.
     pub(crate) refused: Option<GlassError>,
@@ -62,7 +59,6 @@ impl<'u> Painter<'u> {
                 ..UnitFrame::default()
             },
             sheet: 0,
-            keep: Keep::Always,
             pane: Pane::new(SCREEN, 0),
             refused: None,
         }
@@ -76,7 +72,6 @@ impl<'u> Painter<'u> {
             pressed: None,
             frame,
             sheet: 1,
-            keep: Keep::Always,
             pane: Pane::new(SCREEN, 0),
             refused: None,
         }
@@ -90,15 +85,6 @@ impl<'u> Painter<'u> {
     /// Goes on with what stands in `rect`.
     pub(crate) const fn pane(&mut self, rect: Rect) {
         self.pane = Pane::new(rect, self.hits.len());
-    }
-
-    /// Lets what `draw` adds go as soon as `keep` says when a frame is more than a renderer
-    /// takes. What is drawn outside of this never goes.
-    pub(crate) fn keeping<T>(&mut self, keep: Keep, draw: impl FnOnce(&mut Self) -> T) -> T {
-        let before = std::mem::replace(&mut self.keep, keep);
-        let drawn = draw(self);
-        self.keep = before;
-        drawn
     }
 
     /// Adds a scene over what is drawn so far. If it cannot be drawn, the pane it is part
@@ -122,9 +108,7 @@ impl<'u> Painter<'u> {
         // What is not seen cannot be pressed.
         self.hits.truncate(self.pane.hits_from);
         let rect = self.pane.rect;
-        self.keeping(Keep::Always, |p| {
-            p.add(|ui| out_of_order::cross(ui.canvas, rect))
-        })
+        self.add(|ui| out_of_order::cross(ui.canvas, rect))
     }
 
     fn add(&mut self, draw: impl FnOnce(&mut Ui<'_, '_, Act>)) -> Result<(), GlassError> {
@@ -137,7 +121,6 @@ impl<'u> Painter<'u> {
             sheet.scenes.push(SceneSlot {
                 rect: SCREEN,
                 scene,
-                keep: self.keep,
             });
         }
         Ok(())
@@ -150,25 +133,6 @@ impl<'u> Painter<'u> {
                 ui.clip(rect, |ui| {
                     for (corners, colour) in part {
                         ui.canvas.polygon(corners, *colour);
-                    }
-                });
-            })?;
-        }
-        Ok(())
-    }
-
-    /// Draws `things` on what stands in `rect`, `each` to a scene.
-    pub(crate) fn in_parts<T>(
-        &mut self,
-        rect: Rect,
-        (things, each): (&[T], usize),
-        mut draw: impl FnMut(&mut Canvas<'_>, &T),
-    ) -> Result<(), GlassError> {
-        for part in things.chunks(each) {
-            self.scene(|ui| {
-                ui.clip(rect, |ui| {
-                    for thing in part {
-                        draw(ui.canvas, thing);
                     }
                 });
             })?;

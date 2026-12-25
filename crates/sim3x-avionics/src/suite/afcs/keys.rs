@@ -158,20 +158,13 @@ impl Afcs {
         Ok(())
     }
 
-    pub(super) fn engage(
-        &mut self,
-        situation: &Situation<'_>,
-        state: &State,
-    ) -> Result<(), Refusal> {
+    fn engage(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
         let servos = situation.sensed.servos;
         if !servos.available || servos.disconnect_held {
             return Err(Refusal::ServosUnavailable);
         }
         if self.testing {
             return Err(Refusal::PreflightTest);
-        }
-        if !state.is_within(situation.limits) {
-            return Err(DirectorRefusal::TooSteep.into());
         }
         self.turn_on(state);
         self.engaged = true;
@@ -193,7 +186,7 @@ impl Afcs {
     }
 
     /// Turns the director on in its default modes, if it is off.
-    pub(super) fn turn_on(&mut self, state: &State) {
+    fn turn_on(&mut self, state: &State) {
         if !self.director {
             self.director = true;
             self.clear_modes();
@@ -324,7 +317,7 @@ impl Afcs {
             }
             return self.navigate(situation, state);
         };
-        if !situation.nav.cdi.is_guided() {
+        if situation.nav.cdi.right.is_none() {
             return Err(Refusal::NoGuidance);
         }
         if situation.sensed.gps.is_none() {
@@ -414,7 +407,7 @@ impl Afcs {
                 reference.vs_fpm = turned.clamp(-VS_LIMIT_FPM, VS_LIMIT_FPM);
             }
             // Nose up is slower.
-            Vertical::Airspeed | Vertical::Glide => {
+            Vertical::Airspeed => {
                 let turned = reference.ias_kt - clicks;
                 reference.ias_kt = turned.clamp(limits.speed_kt[0], limits.speed_kt[1]);
             }

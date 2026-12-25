@@ -99,9 +99,8 @@ pub(super) fn found<'a>(view: &View<'a>, map: &MapProjection, at: LatLon) -> Vec
 /// The points at the pointer, the nearest first and each once.
 fn points<'a>(view: &View<'a>, apart: impl Fn(LatLon) -> f32) -> Vec<Feature<'a>> {
     let fms = &view.suite.fms;
-    let points = fms
-        .plan
-        .points()
+    let points = fms.plan.points.iter().map(|planned| &planned.point);
+    let points = points
         .chain(view.cache.around.points_shown())
         .chain(&fms.user_points);
     let mut near: Vec<(&NavPoint, f32)> = points
@@ -134,7 +133,7 @@ const fn point_kind(kind: PointKind) -> &'static str {
 }
 
 fn feet(ft: f64, datum: &str) -> String {
-    format!("{ft:.0}ft{datum}")
+    format!("{ft:.0}FT{datum}")
 }
 
 /// How far above or below the aircraft another flies, to the nearest hundred feet.
@@ -222,16 +221,16 @@ impl<'a> Feature<'a> {
         match self {
             Self::Traffic(track) => {
                 let traffic = &track.traffic;
-                let above = track.above_ft.map(|ft| format!("{ft:+.0}ft"));
+                let above = track.above_ft.map(|ft| format!("{ft:+.0}FT"));
                 let mut facts = vec![
                     (
                         "Relative Altitude",
-                        above.unwrap_or_else(|| "____ft".to_owned()),
+                        above.unwrap_or_else(|| "____FT".to_owned()),
                     ),
-                    ("Distance", format!("{}nm", distance(track.distance_nm))),
-                    ("Ground Speed", format!("{:.0}kt", traffic.ground_speed_kt)),
+                    ("Distance", format!("{}NM", distance(track.distance_nm))),
+                    ("Ground Speed", format!("{:.0}KT", traffic.ground_speed_kt)),
                 ];
-                facts.push(("Vertical Speed", format!("{:+.0}fpm", traffic.vs_fpm)));
+                facts.push(("Vertical Speed", format!("{:+.0}FPM", traffic.vs_fpm)));
                 facts
             }
             Self::Obstacle(obstacle) => vec![
@@ -251,10 +250,10 @@ impl<'a> Feature<'a> {
                 let [from, to] = &leg.ends;
                 let minimum = leg.minimum_ft.map(|ft| feet(ft, ""));
                 vec![
-                    ("MEA", minimum.unwrap_or_else(|| "_____ft".to_owned())),
+                    ("MEA", minimum.unwrap_or_else(|| "_____FT".to_owned())),
                     (
                         "Distance",
-                        format!("{}nm", distance(from.at.distance_nm(to.at))),
+                        format!("{}NM", distance(from.at.distance_nm(to.at))),
                     ),
                 ]
             }

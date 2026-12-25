@@ -128,9 +128,9 @@ fn cdi_scale(view: &View<'_>) -> Row {
     }
     let scales = [
         ("Auto", CdiScale::Auto),
-        ("0.25nm", CdiScale::Fixed(FlightPhase::Approach)),
-        ("1.25nm", CdiScale::Fixed(FlightPhase::Terminal)),
-        ("5.00nm", CdiScale::Fixed(FlightPhase::Enroute)),
+        ("0.25 NM", CdiScale::Fixed(FlightPhase::Approach)),
+        ("1.25 NM", CdiScale::Fixed(FlightPhase::Terminal)),
+        ("5.00 NM", CdiScale::Fixed(FlightPhase::Enroute)),
     ];
     let now = view.suite.fms.scale;
     let chosen = scales.iter().position(|(_, scale)| *scale == now);
@@ -214,7 +214,7 @@ pub(super) fn navigation(view: &View<'_>) -> Vec<Row> {
     )];
     if let Transition::Distance(nm) = transition {
         let entry = Entry::Number(NumberFor::TransitionDistance);
-        rows.push(Row::typed("Distance", format!("{nm:.2}nm"), entry));
+        rows.push(Row::typed("Distance", format!("{nm:.2} NM"), entry));
     }
     let shared = view.suite.fms.crossfill;
     let share = Act::Send(Command::Plan(PlanCommand::Crossfill(!shared)));

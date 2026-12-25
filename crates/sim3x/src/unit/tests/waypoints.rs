@@ -5,10 +5,10 @@ use super::ink::Ink;
 use crate::unit::Key;
 use crate::unit::act::waypoint_tab::{FREQUENCIES, RUNWAYS};
 use crate::unit::act::{Act, Entry, Page, PointFor, PointWindow, Popup, Tabs};
-use crate::unit::fields::to_magnetic;
+use crate::unit::fields::magnetic;
 use crate::unit::popup::{area, choose_radio};
 use crate::unit::position::written;
-use crate::unit::style::{compass, distance};
+use crate::unit::style::distance;
 use sim3x_avionics::demo::point;
 use sim3x_avionics::earth::wrap_180;
 use sim3x_avionics::navdata::{
@@ -286,15 +286,14 @@ fn an_intersection_tells_its_region_and_where_it_is() {
         .named("GAMMA", suite.sensed.gps.unwrap().at)
         .remove(0);
     let here = suite.sensed.gps.unwrap().at;
-    let bearing = compass(to_magnetic(suite, here.course_deg(gamma.at)));
-    let miles = distance(here.distance_nm(gamma.at));
-    let ink = Ink::of(crew.frame());
-    assert_eq!(ink.measured(&bearing, "°M"), 1);
-    assert_eq!(ink.measured(&miles, "NM"), 1);
-    // The letter of the hemisphere stands apart from the figures.
+    let away = format!(
+        "Brg {}   Dist {}NM",
+        magnetic(suite, here.course_deg(gamma.at)),
+        distance(here.distance_nm(gamma.at))
+    );
     let [north, west] = written(gamma.at, suite.settings.position);
-    let [north, west] = [&north, &west].map(|line| line[1..].trim_start().to_owned());
-    for text in ["Intersection", "XX", "Brg", "Dist", &north, &west] {
+    for text in ["Intersection", "XX", &away, &north, &west] {
+        let ink = Ink::of(crew.frame());
         let shown = ink.words.iter().filter(|word| word.text == text).count();
         assert_eq!(shown, 1, "{text}");
     }

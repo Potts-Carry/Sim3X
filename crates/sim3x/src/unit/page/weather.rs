@@ -1,32 +1,34 @@
 //! Weather received over the data link.
 
 mod choice;
-mod column;
 mod legend;
 mod pointed;
 mod product;
 mod reports;
-mod signs;
 mod sky;
 mod status;
 
-use sim_glass::{GlassError, MapProjection, PageCaps, Rect, Theme, pt};
+use sim_glass::{ButtonLook, GlassError, MapProjection, PageCaps, Rect, Theme, Ui, pt};
 
 use super::super::View;
-use super::super::act::{Act, HazardAct, HazardWindow, MapAct, Popup, Setup};
-use super::super::forms::Row;
+use super::super::act::{Act, HazardAct, HazardWindow, ListId, MapAct, Popup, Setup, Tabs};
+use super::super::forms::{self, Row};
 use super::super::painter::Painter;
 use super::super::style::bold;
 use super::chart_frame::{self, Framing};
 use super::{features, layers};
 use product::Product;
 
-pub(crate) use column::{next_product, turned_to_product};
-pub(crate) use legend::{draw as legend, size as legend_size};
+pub(crate) use legend::draw as legend;
 pub(crate) use pointed::{Pointed, pointed};
 pub(crate) use reports::{notices, report};
-pub(crate) use sky::{Ages, areas, ground, shown, symbols};
+pub(crate) use sky::{ages, areas, ground, shown, symbols};
 pub(crate) use status::{data_link_menu, products, stations};
+
+/// Width of the column of products.
+const COLUMN_W: f32 = 78.0;
+/// Height of a button in it.
+const BUTTON_H: f32 = 76.0;
 
 /// The page.
 pub(super) fn draw(
@@ -34,10 +36,15 @@ pub(super) fn draw(
     view: &View<'_>,
     area: Rect,
 ) -> Result<Option<MapProjection>, GlassError> {
-    let (rect, side) = area.split_left(area.w - column::WIDE);
-    p.scene(|ui| column::draw(ui, view, side))?;
+    let (rect, side) = area.split_left(area.w - COLUMN_W);
+    p.scene(|ui| column(ui, view, side))?;
     let suite = view.suite;
-    let framing = Framing::of_scale(rect, view.state.map.scale_nm());
+    let range_nm = view.state.map.range_nm();
+    let framing = Framing {
+        rect,
+        range_nm,
+        ahead: false,
+    };
     let Some(map) = chart_frame::frame(suite, &view.state.map, framing) else {
         p.scene(|ui| layers::no_position(ui.canvas, rect))?;
         return Ok(None);
@@ -46,17 +53,17 @@ pub(super) fn draw(
     p.scene(|ui| ui.hit(rect, Act::Map(MapAct::Look)))?;
     let products = shown(view, &map);
     ground(p, view, &map, &products)?;
-    let foot = features::left_h(view, rect.w);
-    let ages = Ages::of(view, &map, &products, foot, p.buffers.faces());
-    let room = layers::Room::beside(view, &map, super::map::plate_of(p, ages.as_ref()));
     p.scene(|ui| {
-        ui.clip(rect, |ui| areas(ui.canvas, view, &map, &products));
+        ui.clip(rect, |ui| {
+            areas(ui.canvas, view, &map, &products);
+            let room = layers::Room::on(view, &map);
+            layers::points(ui.canvas, view, &map, &room);
+        });
     })?;
-    layers::points(p, view, &map, &room)?;
     p.scene(|ui| {
         ui.clip(rect, |ui| {
             symbols(ui.canvas, view, &map, &products);
-            layers::plan(ui.canvas, view, &map, &room);
+            layers::plan(ui.canvas, view, &map);
             layers::ownship(ui.canvas, suite, &map);
             chart_frame::chrome(ui, view, &map);
             choice::draw(ui, view, rect, sky::chosen(view));
@@ -66,18 +73,41 @@ pub(super) fn draw(
                 let style = bold(PageCaps::ROW, Theme::YELLOW);
                 ui.canvas.text(at, style, "NO WEATHER DATA");
             }
-            if let Some(ages) = &ages {
-                ages.draw(ui.canvas);
-            }
+            ages(ui, view, &map, &products, features::left_h(view));
         });
     })?;
     Ok(Some(map))
+}
+
+/// The column of products, the present one lit.
+fn column(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, side: Rect) {
+    ui.canvas.fill(side, Theme::PANEL);
+    let chosen = sky::chosen(view);
+    let place = (ListId::Page, side, BUTTON_H);
+    let count = Product::ALL.len();
+    forms::list(ui, view.state, place, count, |ui, index, cell| {
+        let Some(product) = Product::ALL.get(index) else {
+            return;
+        };
+        let cell = cell.inset(2.0);
+        let look = ButtonLook::default().selected(*product == chosen);
+        ui.button_body(cell, look);
+        product.icon(ui.canvas, pt(cell.centre().x, cell.y + 21.0));
+        let words = Rect::new(cell.x, cell.y + 38.0, cell.w, 32.0);
+        ui.lines(words, product.label(), bold(PageCaps::SMALL, Theme::WHITE));
+        ui.hit(cell, Act::Tab(Tabs::Weather, index));
+    });
 }
 
 /// The row that lets the radar pictures of the last hour run, or stops them.
 fn animate(view: &View<'_>) -> Row {
     let on = view.state.hazards.animated;
     Row::switch("Animate Weather", on, Act::Hazard(HazardAct::Animate))
+}
+
+/// The row that opens the legend of `product`, or of the first there is.
+pub(super) fn legend_row(product: Option<Product>) -> Row {
+    Row::Button("Weather Legend".to_owned(), legend_act(product))
 }
 
 /// Opens the legend at `product`, or at the first there is.
@@ -89,10 +119,9 @@ pub(super) fn legend_act(product: Option<Product>) -> Act {
 
 /// The page's menu.
 pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
-    let legend = legend_act(Some(sky::chosen(view)));
     let open = |name: &str, popup| Row::Button(name.to_owned(), Act::Instead(popup));
     vec![
-        Row::Button("Weather Legend".to_owned(), legend),
+        legend_row(Some(sky::chosen(view))),
         animate(view),
         open("Set Up Map...", Popup::Setup(Setup::Map)),
         open("More Info...", Popup::Hazard(HazardWindow::WeatherInfo)),

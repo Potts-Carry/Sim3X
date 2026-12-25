@@ -111,8 +111,16 @@ pub(super) const SHOTS: &[Shot] = &[
         page(crew, Page::Plan);
     }),
     ("23-plan-direct-to", |crew| {
-        let points = crew.flier.suite.fms.plan.points();
-        let point = points.last().unwrap().clone();
+        let point = crew
+            .flier
+            .suite
+            .fms
+            .plan
+            .points
+            .last()
+            .unwrap()
+            .point
+            .clone();
         let direct = PlanCommand::DirectTo(Box::new(point), None);
         crew.flier.send(Command::Plan(direct));
         page(crew, Page::Plan);

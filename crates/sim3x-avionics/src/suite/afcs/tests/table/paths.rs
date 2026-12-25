@@ -277,19 +277,15 @@ fn a_glidepath_is_not_captured_while_the_needle_is_at_full_scale() {
     };
     assert!(flier.fly_until(1_500.0, near));
     // Set down beside the course, further than the needle can show.
-    flier.at = flier.at.moved(0.0, 1.3);
-    let (mut met, mut was_captured) = (false, false);
+    flier.at = flier.at.moved(0.0, 0.8);
+    let mut met = false;
     for _ in 0..600 {
         flier.fly(0.1);
         let right = flier.suite.nav.cdi.right.unwrap();
         let up = flier.suite.nav.vdi.and_then(|vdi| vdi.up).unwrap();
         met |= right.abs() >= 1.0 && up.abs() < 0.05;
         let captured = flier.suite.afcs.vertical == Vertical::Glidepath;
-        assert!(
-            was_captured || !captured || right.abs() < 1.0,
-            "p. 316, captured with the needle at {right}"
-        );
-        was_captured = captured;
+        assert!(!captured || right.abs() < 1.0, "p. 316, needle at {right}");
     }
     assert!(met, "the glidepath was crossed at full scale");
 }

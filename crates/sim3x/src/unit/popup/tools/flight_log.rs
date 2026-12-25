@@ -1,6 +1,6 @@
 //! The flight log, and the map of a flight in it.
 
-use sim_glass::{GlassError, PageCaps, Point, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, GlassError, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::Command;
@@ -9,21 +9,19 @@ use sim3x_avionics::suite::logs::LogCommand;
 use sim3x_avionics::suite::logs::flights::Flight;
 
 use super::super::super::View;
-use super::super::super::act::{Act, Popup, Tool};
+use super::super::super::act::{Act, ListId, Popup, Tool};
 use super::super::super::detail::Shows;
 use super::super::super::fields::{day, time_of_day};
 use super::super::super::forms::{self, Row};
 use super::super::super::page::{
-    Framing, cross_failed, flown, ground, looking_at, scale, small_map, zoom_buttons,
+    Framing, flown, ground, looking_at, scale, small_map, zoom_buttons,
 };
 use super::super::super::painter::Painter;
 use super::super::super::state::{BARS, RANGES_NM, Sight, State};
 use super::super::super::style::{bold, distance};
 
-/// Where the map is on the page: its corner and its size.
-const CHART: [[f32; 2]; 2] = [[10.0, 36.0], [540.0, 551.0]];
-/// Where the first line beneath the map begins.
-const FACTS: [f32; 2] = [10.0, 602.0];
+/// Height of the lines beneath the map.
+const FACTS: f32 = 100.0;
 /// The nearest a flight is looked at from when its window opens, nautical miles.
 const NEAREST_NM: f64 = 2.0;
 /// How much further than the flight the map shows.
@@ -50,11 +48,6 @@ pub(super) fn titled(suite: &Suite, flight: &Flight) -> String {
     format!("{}  {}", began(suite, flight), flight.route())
 }
 
-/// From one flight of the list to the next, pixels.
-const PITCH: f32 = 106.0;
-/// How far a flight is from the left and from the right side of the page, pixels.
-const ASIDE: [f32; 2] = [8.0, 14.0];
-
 /// The flights, the one under way first.
 pub(super) fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let suite = view.suite;
@@ -64,30 +57,27 @@ pub(super) fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         forms::nothing(ui, area, "No Flights");
         return;
     }
-    forms::kept(
-        ui,
-        view.state,
-        (area, ASIDE, PITCH),
-        count,
-        |ui, index, cell| {
-            let Some(flight) = log.listed(index) else {
-                return;
-            };
-            let y = cell.centre().y;
-            let style = bold(PageCaps::TITLE, Theme::WHITE);
-            let day = began(suite, flight);
-            ui.canvas.text(pt(cell.x + 7.0, y), style.left(), &day);
-            let route = flight.route();
-            ui.canvas.text(pt(cell.x + 152.0, y), style.left(), &route);
-            let lasted = hours(suite, flight.lasted_s);
-            ui.canvas.runs(
-                pt(cell.right() - 5.0, y),
-                sim_glass::Align::Right,
-                &[(style, &lasted), (style.sized(PageCaps::LABEL), " Hours")],
-            );
-            ui.hit(cell, Act::Open(Popup::Tool(Tool::FlightMap(index, 0))));
-        },
-    );
+    let place = (ListId::Popup, area, 52.0);
+    forms::list(ui, view.state, place, count, |ui, index, cell| {
+        let Some(flight) = log.listed(index) else {
+            return;
+        };
+        let cell = cell.inset(2.0);
+        ui.button_body(cell, ButtonLook::default());
+        let y = cell.centre().y;
+        let style = bold(PageCaps::ROW, Theme::WHITE);
+        let day = began(suite, flight);
+        ui.canvas.text(pt(cell.x + 12.0, y), style.left(), &day);
+        let route = flight.route();
+        ui.canvas.text(pt(cell.x + 140.0, y), style.left(), &route);
+        let lasted = hours(suite, flight.lasted_s);
+        ui.canvas.runs(
+            pt(cell.right() - 12.0, y),
+            sim_glass::Align::Right,
+            &[(style, &lasted), (style.sized(PageCaps::SMALL), " Hours")],
+        );
+        ui.hit(cell, Act::Open(Popup::Tool(Tool::FlightMap(index, 0))));
+    });
 }
 
 /// The menu of the list.
@@ -178,23 +168,25 @@ pub(crate) fn draw_flight_map(
     };
     let suite = view.suite;
     let flight = suite.logs.flights.listed(index);
-    let [corner, wide] = CHART;
-    let chart = area.part(corner, wide);
+    let (head, rest) = area.split_top(36.0);
+    let (chart, facts) = rest.split_bottom(FACTS);
     let seen = flight.and_then(|flight| look(flight, steps));
     let map = seen.map(|sight| {
-        let framing = Framing::of_scale(chart, sight.scale_nm);
+        let framing = Framing {
+            rect: chart,
+            range_nm: sight.reach_nm,
+            ahead: false,
+        };
         looking_at(sight.centre, 0.0, framing)
     });
     if let Some(map) = map {
         p.map(ground(view, "page", map));
     }
     p.scene(|ui| {
-        let window = area.inset(2.5);
-        let title = "Flight Log";
-        for part in area.around(window) {
-            ui.canvas.fill(part, Theme::BLACK);
-        }
-        ui.window_round(window, title, Some(Act::Nothing), |_| chart);
+        ui.hit(area, Act::Nothing);
+        ui.canvas.fill(head, Theme::WINDOW);
+        ui.lines(head, "Flight Log", bold(PageCaps::TITLE, Theme::WHITE));
+        ui.canvas.fill(facts, Theme::WINDOW);
         if map.is_none() {
             ui.canvas.fill(chart, Theme::BLACK);
         }
@@ -202,32 +194,30 @@ pub(crate) fn draw_flight_map(
             forms::nothing(ui, chart, "No such flight");
             return;
         };
-        let [x, y] = FACTS;
-        told(ui, suite, flight, pt(area.x + x, area.y + y));
+        if let Some(map) = map {
+            ui.clip(chart, |ui| small_map(ui.canvas, view, &map));
+            let zoom = |by: i32| {
+                let steps = steps.saturating_add(by).clamp(-20, 20);
+                Act::Instead(Popup::Tool(Tool::FlightMap(index, steps)))
+            };
+            zoom_buttons(ui, chart, [zoom(1), zoom(-1)]);
+            scale(ui, &map, Shows::on(view, &map).ground(), 0.0);
+        }
+        told(ui, suite, flight, facts.inset(8.0));
     })?;
-    let Some((flight, map)) = flight.zip(map) else {
-        return Ok(());
-    };
-    small_map(p, view, &map)?;
-    p.scene(|ui| {
-        let zoom = |by: i32| {
-            let steps = steps.saturating_add(by).clamp(-20, 20);
-            Act::Instead(Popup::Tool(Tool::FlightMap(index, steps)))
-        };
-        cross_failed(ui, view, chart);
-        zoom_buttons(ui, chart, [zoom(1), zoom(-1)]);
-        scale(ui, &map, Shows::on(view, &map).ground(), 0.0);
-    })?;
-    p.scene(|ui| ui.clip(chart, |ui| flown::flight(ui.canvas, &map, &flight.path)))
+    if let Some((flight, map)) = flight.zip(map) {
+        p.scene(|ui| ui.clip(chart, |ui| flown::flight(ui.canvas, &map, &flight.path)))?;
+    }
+    Ok(())
 }
 
 /// The lines beneath the map.
-fn told(ui: &mut Ui<'_, '_, Act>, suite: &Suite, flight: &Flight, from: Point) {
+fn told(ui: &mut Ui<'_, '_, Act>, suite: &Suite, flight: &Flight, area: Rect) {
     let clock = |utc: Option<f64>| {
         let known = utc.map(|utc| time_of_day(suite, utc).shown());
         known.map_or_else(
-            || ("__:__".to_owned(), String::new()),
-            |at| (at.text, at.unit.to_owned()),
+            || "__:__".to_owned(),
+            |at| format!("{}{}", at.text, at.unit),
         )
     };
     let to = if flight.to.is_empty() {
@@ -235,35 +225,29 @@ fn told(ui: &mut Ui<'_, '_, Act>, suite: &Suite, flight: &Flight, from: Point) {
     } else {
         &flight.to
     };
-    let nothing = String::new;
-    let times = vec![
+    let times = format!(
+        "{} - {}",
         clock(flight.began_utc_s),
-        (" - ".to_owned(), nothing()),
-        clock(flight.ended_utc_s),
+        clock(flight.ended_utc_s)
+    );
+    let left = [
+        ("Date", began(suite, flight)),
+        ("From", flight.from.clone()),
+        ("Hours", hours(suite, flight.lasted_s)),
+        ("Distance", format!("{} NM", distance(flight.distance_nm))),
     ];
-    let one = |value: String| vec![(value, nothing())];
-    let length = (distance(flight.distance_nm), "NM".to_owned());
-    // The line, where the name is and where the value begins.
-    let lines = [
-        (0.0, ("Date", 0.0), 95.0, one(began(suite, flight))),
-        (0.0, ("", 0.0), 293.0, times),
-        (1.0, ("From", 0.0), 95.0, one(flight.from.clone())),
-        (1.0, ("To", 279.0), 339.0, one(to.to_owned())),
-        (
-            2.0,
-            ("Hours", 0.0),
-            95.0,
-            one(hours(suite, flight.lasted_s)),
-        ),
-        (3.0, ("Distance", 0.0), 95.0, vec![length]),
+    let right = [("", times), ("To", to.to_owned())];
+    let columns = [
+        (area.x, 78.0, &left[..]),
+        (area.centre().x, 34.0, &right[..]),
     ];
-    let style = bold(PageCaps::ROW, Theme::WHITE).left();
-    for (row, (name, x), tab, value) in lines {
-        let y = from.y + row * 22.0;
-        ui.canvas.text(pt(from.x + x, y), style, name);
-        let mut at = pt(from.x + tab, y);
-        for (figure, unit) in &value {
-            at.x = forms::measured_from(ui, at, style, (figure, unit));
+    for (x, tab, lines) in columns {
+        for (row, (name, value)) in (0_u8..).zip(lines) {
+            let y = area.y + 10.0 + f32::from(row) * 21.0;
+            let name_style = bold(PageCaps::LABEL, Theme::LABEL).left();
+            ui.canvas.text(pt(x, y), name_style, name);
+            let value_style = bold(PageCaps::ROW, Theme::WHITE).left();
+            ui.canvas.text(pt(x + tab, y), value_style, value);
         }
     }
 }

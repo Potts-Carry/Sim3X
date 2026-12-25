@@ -1,11 +1,11 @@
 //! The readouts beside the instruments: what they say before anything is known or selected,
 //! the wind, the clock and the altimeter setting.
 
-use sim_glass::{Rect, Theme};
+use sim_glass::{Rect, Theme, pt};
 
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{Select, Setting};
-use sim3x_avionics::sensed::{Sensed, Standby};
+use sim3x_avionics::sensed::Standby;
 use sim3x_avionics::suite::selections::Selections;
 use sim3x_avionics::suite::settings::{TimeFormat, WindView};
 use sim3x_avionics::suite::timers::TimerCommand;
@@ -65,38 +65,12 @@ fn round_gauges_have_the_same_dashes_and_no_mark() {
     assert!(crew.words("_____").is_empty() && crew.reads("4500", Theme::CYAN));
 }
 
-/// Not faster than 20 knots the true airspeed says nothing. The indicated airspeed, which the
-/// tape shows from 30 knots on, does not decide that.
-#[test]
-fn a_true_airspeed_of_no_more_than_20_knots_has_dashes() {
-    for round_gauges in [false, true] {
-        let mut crew = full();
-        set_up(&mut crew, |pfd| pfd.round_gauges = round_gauges);
-        let mut shows = |fault: fn(&mut Sensed)| {
-            crew.flier.fault = fault;
-            crew.pass(0.5);
-            let label = crew.words("TAS ").into_iter().chain(crew.words("TAS"));
-            let at = label.last().unwrap().middle();
-            let beside = Rect::centred(at, 160.0, 12.0);
-            let words = words_in(&crew, beside, Theme::WHITE);
-            words[0].clone()
-        };
-        let slow = shows(|sensed| sensed.air.as_mut().unwrap().ias_kt = 15.0);
-        assert_eq!(slow, "___", "{round_gauges}");
-        let faster = shows(|sensed| sensed.air.as_mut().unwrap().ias_kt = 25.0);
-        assert!(faster.parse::<u32>().is_ok_and(|kt| kt > 20), "{faster}");
-    }
-}
-
-/// The arrowheads in the window of the wind, each from its tip.
+/// The arrowheads in the window of the wind: the corner that stands alone is the tip.
 fn heads(crew: &Crew) -> Vec<Mark> {
     let compass = layout().compass;
     let window = Rect::new(compass.x - 248.0, compass.y - 132.0, 92.0, 48.0);
     let mut marks = crew.painted_in(window, Theme::WHITE);
-    marks.retain(|mark| {
-        let within = mark.at.iter().all(|at| window.contains(*at));
-        mark.shape == Shape::Filled && mark.at.len() == 4 && within
-    });
+    marks.retain(|mark| mark.shape == Shape::Filled && mark.at.len() == 3);
     marks
 }
 
@@ -111,23 +85,24 @@ fn the_crosswind_stands_above_the_headwind_and_their_arrows_cross() {
         let wind = crew.flier.suite.flight.wind.unwrap();
         let kt = |value: f64| format!("{:.0}", value.abs());
         let (cross, head) = (wind.from_right_kt(heading), wind.head_kt(heading));
-        let at = |text: &str| {
+        let y = |text: &str| {
             let compass = layout().compass;
             let window = Rect::new(compass.x - 248.0, compass.y - 132.0, 92.0, 48.0);
             let words = crew.words(text).into_iter();
             let mut inside = words.filter(|word| window.contains(word.at[0]));
-            inside.next().unwrap().at[0]
+            inside.next().unwrap().at[0].y
         };
         assert_ne!(kt(cross), kt(head));
+        assert!(y(&kt(cross)) < y(&kt(head)), "{cross} {head}");
         let [vertical, level] = <[Mark; 2]>::try_from(heads(&crew)).unwrap();
         let tips = [vertical.at[0], level.at[0]];
         // A headwind points down the display, one from the right to the left.
         assert!((tips[0].x - tips[1].x).signum() == cross.signum() as f32);
         assert!((tips[0].y - tips[1].y).signum() == head.signum() as f32);
-        // Each value stands at its own arrow: beside the level one, under the other.
-        let (beside, under) = (at(&kt(cross)), at(&kt(head)));
-        assert!((beside.y - tips[1].y).abs() < 0.1 && beside.x > tips[1].x);
-        assert!(under.y > tips[0].y + 6.0 && under.y > beside.y);
+        // Both have the same middle, fourteen pixels behind each tip.
+        let middle = pt(tips[0].x, tips[1].y);
+        assert!(((tips[0].y - middle.y).abs() - 14.0).abs() < 0.1);
+        assert!(((tips[1].x - middle.x).abs() - 14.0).abs() < 0.1);
         [cross > 0.0, head > 0.0]
     };
     // The aircraft flies about east-northeast.
@@ -154,13 +129,13 @@ fn the_clock_in_the_bar_along_the_bottom_tells_the_second() {
         words.collect::<Vec<_>>()
     };
     let evening = 26.0 * 3_600.0 + 9.0 * 60.0 + 13.0;
-    assert_eq!(at(TimeFormat::Twelve, evening), ["00:00", "9:09:13pm"]);
+    assert_eq!(at(TimeFormat::Twelve, evening), ["9:09:13pm", "00:00"]);
     assert_eq!(
         at(TimeFormat::Twelve, 5.0 * 3_600.0),
-        ["00:00", "12:00:00am"]
+        ["12:00:00am", "00:00"]
     );
-    assert_eq!(at(TimeFormat::TwentyFour, evening), ["00:00", "21:09:13"]);
-    assert_eq!(at(TimeFormat::Utc, evening), ["00:00", "02:09:13"]);
+    assert_eq!(at(TimeFormat::TwentyFour, evening), ["21:09:13", "00:00"]);
+    assert_eq!(at(TimeFormat::Utc, evening), ["02:09:13", "00:00"]);
     assert!(crew.words("UTC").len() == 1 && crew.words("LCL").is_empty());
 }
 

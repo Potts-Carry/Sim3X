@@ -1,6 +1,6 @@
 //! The window that comes up when terrain or traffic threatens.
 
-use sim_glass::{GlassError, MapProjection, PageCaps, Point, Rect, Theme, Ui};
+use sim_glass::{GlassError, MapProjection, Point, Rect, Theme, Ui};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{AlertCommand, Command};
@@ -67,14 +67,14 @@ pub(crate) fn draw(p: &mut Painter<'_>, view: &View<'_>, body: Rect) -> Result<(
             ("Terrain", AlertCommand::SilenceTerrain)
         }
         Some(About::Traffic) => {
-            others(p, view.suite, inside)?;
+            p.scene(|ui| others(ui, view.suite, inside))?;
             ("Traffic", AlertCommand::SilenceTraffic)
         }
     };
     p.scene(|ui| {
         ui.canvas.fill(head, Theme::WINDOW);
         ui.canvas
-            .text(head.centre(), bold(PageCaps::LABEL, Theme::WHITE), title);
+            .text(head.centre(), bold(11.5, Theme::WHITE), title);
         ui.canvas.frame(window, 2.5, Theme::EDGE);
         ui.hit(window, Act::Send(Command::Alert(silence)));
     })
@@ -134,8 +134,8 @@ fn rings(ui: &mut Ui<'_, '_, Act>, map: &MapProjection, centre: Point) {
 }
 
 /// The traffic round the aircraft, as far out as the farthest that threatens.
-fn others(p: &mut Painter<'_>, suite: &Suite, inside: Rect) -> Result<(), GlassError> {
-    p.scene(|ui| ui.canvas.fill(inside, Theme::BLACK))?;
+fn others(ui: &mut Ui<'_, '_, Act>, suite: &Suite, inside: Rect) {
+    ui.canvas.fill(inside, Theme::BLACK);
     let threats = suite.hazards.traffic.iter();
     let farthest = threats
         .filter(|track| track.threat == Threat::Alert)
@@ -148,9 +148,12 @@ fn others(p: &mut Painter<'_>, suite: &Suite, inside: Rect) -> Result<(), GlassE
         // Room for what is lettered above one on the outer ring.
         radius: inside.h / 2.0 - 22.0,
         rings_nm: &rings,
+        size: 8.0,
         idents: false,
         relative: false,
         chosen: None,
     };
-    scope.draw(p, suite, inside).map(|_| ())
+    ui.clip(inside, |ui| {
+        scope.draw(ui.canvas, suite);
+    });
 }

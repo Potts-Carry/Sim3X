@@ -1,16 +1,16 @@
 //! Choosing a departure, an arrival or an approach.
 
-use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, Rect, Theme, Ui, pt};
 
-use sim3x_avionics::navdata::{ApproachGuidance, ProcedureKind, ProcedureLeg};
+use sim3x_avionics::navdata::{ApproachGuidance, ProcedureFix, ProcedureKind};
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit, StoredCommand};
 
 use super::super::View;
 use super::super::act::{Act, Entry, ListId, PointFor, Popup, Tabs};
 use super::super::forms::{self, Tile};
-use super::super::leg_name::{leg_name, leg_part};
+use super::super::page::role;
 use super::super::planning::Worked;
-use super::super::style::bold;
+use super::super::style::{bold, plain};
 
 const KINDS: [(ProcedureKind, &str); 3] = [
     (ProcedureKind::Approach, "Approach"),
@@ -50,9 +50,7 @@ pub(super) fn list(
     let (top, inside) = inside.split_top(50.0);
     let detail = view.cache.detail(airport);
     let named = detail.map_or("", |detail| detail.airport.point.name.as_str());
-    let look = ButtonLook::default()
-        .sized(PageCaps::ROW)
-        .coloured(Theme::CYAN);
+    let look = ButtonLook::default().sized(13.0).coloured(Theme::CYAN);
     let button = Rect::new(top.x, top.y, top.w, 44.0);
     let other = Act::Enter(Entry::Point(PointFor::Procedures(kind)));
     ui.button(button, &format!("{airport}  {named}"), look, other);
@@ -92,16 +90,16 @@ pub(super) fn list(
         let lit = loaded.is_some_and(|l| l.key == head.key && l.airport == airport);
         ui.button_body(cell, ButtonLook::default().selected(lit));
         let y = cell.centre().y;
-        ui.canvas.text_fitted(
+        ui.canvas.text_within(
             pt(cell.x + 12.0, y),
-            bold(PageCaps::ROW, Theme::WHITE).left(),
+            bold(13.5, Theme::WHITE).left(),
             cell.w - 130.0,
             &head.title,
         );
         if kind == ProcedureKind::Approach {
             ui.canvas.text(
                 pt(cell.right() - 12.0, y),
-                bold(PageCaps::LABEL, Theme::GREEN).right(),
+                plain(11.5, Theme::GREEN).right(),
                 guidance(head.guidance),
             );
         }
@@ -205,7 +203,7 @@ pub(super) fn one(
     let mut body = super::footer(ui, inside, foot);
     if worked == Worked::Active {
         let (rest, note) = body.split_bottom(24.0);
-        ui.lines(note, AT_THE_NAVIGATOR, bold(PageCaps::LABEL, Theme::YELLOW));
+        ui.lines(note, AT_THE_NAVIGATOR, plain(12.0, Theme::YELLOW));
         body = rest;
     }
     let (top, fixes) = body.split_top(64.0);
@@ -230,32 +228,26 @@ pub(super) fn one(
     path(ui, view, fixes, &legs);
 }
 
-/// The legs of a procedure, in order.
-fn path(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, legs: &[ProcedureLeg]) {
+/// The fixes of a procedure, in order.
+fn path(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, legs: &[ProcedureFix]) {
     let place = (ListId::Popup, area, 32.0);
     forms::list(ui, view.state, place, legs.len(), |ui, index, cell| {
-        let Some(ProcedureLeg { leg, .. }) = legs.get(index) else {
-            return;
-        };
-        let next = legs.get(index.wrapping_add(1)).map(|next| &next.leg);
+        let Some(leg) = legs.get(index) else { return };
         let y = cell.centre().y;
         ui.canvas.runs(
             pt(cell.x + 12.0, y),
             sim_glass::Align::Left,
             &[
-                (
-                    bold(PageCaps::ROW, Theme::WHITE),
-                    &leg_name(view.suite, leg),
-                ),
-                (bold(PageCaps::LABEL, Theme::LABEL), "  "),
-                (bold(PageCaps::LABEL, Theme::LABEL), &leg_part(leg, next)),
+                (bold(13.0, Theme::WHITE), &leg.point.ident),
+                (plain(10.0, Theme::LABEL), "  "),
+                (bold(10.0, Theme::LABEL), role(leg.role)),
             ],
         );
-        if let Some(limit) = leg.altitude {
+        if let Some(limit) = leg.limit {
             let text = super::plan::limit(limit);
             let right = pt(cell.right() - 12.0, y);
             ui.canvas
-                .text(right, bold(PageCaps::LABEL, Theme::WHITE).right(), &text);
+                .text(right, bold(12.0, Theme::WHITE).right(), &text);
         }
     });
 }

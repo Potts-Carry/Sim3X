@@ -60,14 +60,15 @@ impl Suite {
     }
 
     /// The avionics of `aircraft` as power is applied again, with what was kept.
-    ///
-    /// The flight plans are as they were. Their procedures are of the database they were last
-    /// flown with: [`look_up_plans`](Self::look_up_plans) has to follow, once it is known which
-    /// database is in force.
     #[must_use]
-    pub fn remembering(aircraft: Aircraft, memory: Memory) -> Self {
+    pub fn remembering(aircraft: Aircraft, memory: Memory, db: &dyn NavDb) -> Self {
         let mut suite = Self::new(aircraft);
-        suite.fms = Fms::remembering(suite.aircraft.navigators, memory.plans);
+        let (fms, lost) = Fms::remembering(suite.aircraft.navigators, memory.plans, db);
+        suite.fms = fms;
+        if lost {
+            let told = "Procedures not in the database were taken out of flight plans";
+            suite.alerts.tell(told, 0.0);
+        }
         suite.settings = started(memory.settings);
         suite.radios = Radios {
             transponder: memory
@@ -90,16 +91,6 @@ impl Suite {
         suite.proximity = memory.proximity.sound();
         suite.vnav.messages = memory.vertical_messages;
         suite
-    }
-
-    /// Takes the procedures of the flight plans as `db` has them, and tells the crew when one
-    /// is no longer in it. With a database that is not in force on the day of the flight this
-    /// would throw away what the crew has planned, and the memory would keep it so.
-    pub fn look_up_plans(&mut self, db: &dyn NavDb) {
-        if self.fms.look_up_again(db) {
-            let told = "Procedures not in the database were taken out of flight plans";
-            self.alerts.tell(told, self.sensed.uptime_s);
-        }
     }
 }
 

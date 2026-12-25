@@ -119,7 +119,7 @@ pub(super) fn select_altitude(flier: &mut Flier, ft: f64) {
     flier.send(Command::Select(Select::Altitude(ft)));
 }
 
-pub(super) fn choose(flier: &mut Flier, source: NavSource) {
+fn choose(flier: &mut Flier, source: NavSource) {
     flier.send(Command::Nav(NavCommand::Source(source)));
 }
 

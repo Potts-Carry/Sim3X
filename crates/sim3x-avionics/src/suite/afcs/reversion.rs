@@ -58,7 +58,8 @@ impl Afcs {
             Lateral::Heading => state.heading_deg.is_some(),
             Lateral::Track => state.track_deg.is_some(),
             Lateral::Gps => {
-                let past_final = situation.fms.past_final_fix();
+                let leg = situation.fms.leg.as_ref();
+                let past_final = leg.is_some_and(|leg| leg.to.role == FixRole::MissedApproachPoint);
                 // On the final approach only the localizer may lead to the runway.
                 let waits = nav.localizer_switch == LocalizerSwitch::Automatic && !past_final;
                 situation.fms.guidance.is_some() && (nav.cdi.kind == SourceKind::Gps || waits)
@@ -232,7 +233,7 @@ pub(super) fn localizer_ahead(situation: &Situation<'_>) -> bool {
 
 /// The guidance of the approach in the plan, until its missed approach begins.
 pub(super) fn approach_ahead(fms: &Fms) -> Option<ApproachGuidance> {
-    let missed = |leg: &ActiveLeg| leg.to.role() == FixRole::Missed;
+    let missed = |leg: &ActiveLeg| leg.to.role == FixRole::Missed;
     let loaded = fms
         .approach()
         .filter(|_| !fms.leg.as_ref().is_some_and(missed));

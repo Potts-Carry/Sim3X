@@ -3,7 +3,7 @@
 use indicate_instrument_scene::{PaintMode, Rgba8};
 
 use super::{Canvas, reach};
-use crate::{Point, Rect, Theme, polar, pt};
+use crate::{Point, Rect, Theme, polar};
 
 /// Bands a shaded rectangle is painted in.
 const SHADING_BANDS: u8 = 8;
@@ -11,8 +11,6 @@ const SHADING_BANDS: u8 = 8;
 const BAND_PX: f32 = 7.0;
 /// The most bands an area is shaded in.
 const MOST_BANDS: u8 = 40;
-/// Height of a band of the shine on a disc, pixels.
-const SHINE_PX: f32 = 3.0;
 /// Points that round one corner.
 const CORNER_POINTS: usize = 4;
 
@@ -31,43 +29,12 @@ impl Canvas<'_> {
 
     /// Fills a rectangle shaded from `top` to `bottom`.
     pub fn shade(&mut self, r: Rect, top: Rgba8, bottom: Rgba8) {
-        self.bands(r, |t| Theme::mix(top, bottom, t));
-    }
-
-    /// The same with light from above that fades fast at first and then slowly.
-    pub fn gloss(&mut self, r: Rect, top: Rgba8, bottom: Rgba8) {
-        self.bands(r, |t| Theme::mix(top, bottom, 1.0 - (1.0 - t).powi(2)));
-    }
-
-    /// Fills the upper part of a disc, as far down as `reach` of its height, with the same
-    /// light from above: the shine on a round key.
-    pub fn shine(&mut self, centre: Point, radius: f32, reach: f32, [top, ground]: [Rgba8; 2]) {
-        // Half the width of the disc `down` from its top.
-        let half = |down: f32| (down * (2.0 * radius - down)).max(0.0).sqrt();
-        let deep = 2.0 * radius * reach;
-        let count = (deep / SHINE_PX).ceil().clamp(1.0, f32::from(MOST_BANDS)) as u8;
-        for band in 0..count {
-            let [from, to] = [band, band + 1].map(|at| deep * f32::from(at) / f32::from(count));
-            let [upper, lower] = [half(from), half(to)];
-            let y = centre.y - radius;
-            let corners = [
-                pt(centre.x - upper, y + from),
-                pt(centre.x + upper, y + from),
-                pt(centre.x + lower, y + to),
-                pt(centre.x - lower, y + to),
-            ];
-            let faded = 1.0 - (1.0 - to / deep).powi(2);
-            self.polygon(&corners, Theme::mix(top, ground, faded));
-        }
-    }
-
-    fn bands(&mut self, r: Rect, colour: impl Fn(f32) -> Rgba8) {
         let count = (r.h / BAND_PX).clamp(f32::from(SHADING_BANDS), f32::from(MOST_BANDS));
         let bands = count.floor();
         for band in 0..bands as u8 {
             let t = f32::from(band);
             let slice = Rect::new(r.x, r.y + r.h * t / bands, r.w, r.h / bands);
-            self.fill(slice, colour(t / (bands - 1.0)));
+            self.fill(slice, Theme::mix(top, bottom, t / (bands - 1.0)));
         }
     }
 

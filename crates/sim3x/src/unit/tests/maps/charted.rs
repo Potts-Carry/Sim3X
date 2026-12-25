@@ -60,8 +60,8 @@ fn the_names_of_the_plan_stand_on_plates_the_one_flown_to_in_magenta() {
     let fms = &crew.flier.suite.fms;
     let active = fms.active_index().unwrap();
     let mut seen = 0;
-    for (index, planned) in fms.plan.legs.iter().enumerate() {
-        let named = |word: &&Word| word.text == planned.ident();
+    for (index, planned) in fms.plan.points.iter().enumerate() {
+        let named = |word: &&Word| word.text == planned.point.ident;
         let Some(word) = ink.words_in(map).find(named) else {
             continue;
         };

@@ -1,7 +1,7 @@
 //! Which navigator steers: every state against every event, and the same in flight.
 
 use super::{eastbound, idents, insert_airport};
-use crate::aircraft::{GlideControl, Navigators};
+use crate::aircraft::Navigators;
 use crate::command::{Command, NavCommand};
 use crate::demo::{Flier, point};
 use crate::navdata::{AltitudeLimit, FixRole, PointKind};
@@ -24,7 +24,7 @@ pub(super) fn plan(command: PlanCommand) -> Command {
     Command::Plan(command)
 }
 
-pub(in crate::suite) fn at_navigator(command: PlanCommand) -> Command {
+pub(super) fn at_navigator(command: PlanCommand) -> Command {
     Command::Navigator(NavigatorCommand::Plan(command))
 }
 
@@ -71,7 +71,6 @@ fn the_pilot_chooses_whatever_works() {
     let fitted = |external| Navigators {
         external,
         own_procedures: false,
-        emergency_glide: GlideControl::None,
     };
     for state in [External, Internal, Reverted] {
         for (health, external) in [
@@ -148,8 +147,8 @@ fn the_display_takes_over_from_a_navigator_that_fails() {
         // The same leg is flown on.
         assert_eq!(fms.active_index(), Some(1));
         let now = fms.guidance.unwrap();
-        assert!((now.shown_deg - before.shown_deg).abs() < 0.1);
-        assert!((now.across_nm.unwrap() - before.across_nm.unwrap()).abs() < 0.01);
+        assert!((now.course_deg - before.course_deg).abs() < 0.1);
+        assert!((now.across_nm - before.across_nm).abs() < 0.01);
         assert!(told(&flier, TOLD));
         assert_eq!(lines.map(|line| told(&flier, line)), expected);
         // The failed one cannot be chosen, and the crew hears why.
@@ -215,10 +214,7 @@ fn a_pilot_who_went_on_alone_keeps_the_lead() {
         flier.fly(6.0);
         let fms = &flier.suite.fms;
         assert_eq!(fms.steering, expected, "{way:?}");
-        assert_eq!(
-            fms.leg.as_ref().unwrap().to.point(),
-            flown.unwrap().to.point()
-        );
+        assert_eq!(fms.leg.as_ref().unwrap().to.point, flown.unwrap().to.point);
     }
 }
 
@@ -252,7 +248,7 @@ fn a_procedure_becomes_a_row_of_waypoints_in_the_displays_plan() {
         flier.fly(0.5);
         let theirs = flier.suite.fms.navigator.flown.clone();
         assert!(theirs.approach().is_some());
-        assert!(theirs.plan.legs.iter().any(|p| p.limit().is_some()));
+        assert!(theirs.plan.points.iter().any(|p| p.limit.is_some()));
         if reverts {
             flier.navigator = silent;
         } else {
@@ -260,12 +256,12 @@ fn a_procedure_becomes_a_row_of_waypoints_in_the_displays_plan() {
         }
         flier.fly(0.1);
         let fms = &flier.suite.fms;
-        let places = |points: &[super::super::PlanLeg]| -> alloc::vec::Vec<_> {
-            points.iter().map(|p| p.point().unwrap().clone()).collect()
+        let places = |points: &[super::super::PlanPoint]| -> alloc::vec::Vec<_> {
+            points.iter().map(|p| p.point.clone()).collect()
         };
-        assert_eq!(places(&fms.own.plan.legs), places(&theirs.plan.legs));
-        assert!(fms.own.plan.legs.iter().all(|p| p.limit().is_none()
-            && p.role() == FixRole::Enroute
+        assert_eq!(places(&fms.own.plan.points), places(&theirs.plan.points));
+        assert!(fms.own.plan.points.iter().all(|p| p.limit.is_none()
+            && p.role == FixRole::Enroute
             && p.origin == super::super::PointOrigin::Pilot));
         assert_eq!((fms.approach(), fms.final_path), (None, None));
         let leg = fms.leg.as_ref().unwrap();
@@ -334,7 +330,6 @@ fn a_flight_deck_may_have_one_navigator_that_flies_approaches() {
     aircraft.navigators = Navigators {
         external: false,
         own_procedures: true,
-        emergency_glide: GlideControl::None,
     };
     flier.suite = crate::suite::Suite::new(aircraft);
     flier.fly(1.0);

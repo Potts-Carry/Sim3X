@@ -71,7 +71,7 @@ fn pitches_lie_evenly_on_the_plain_sky_and_ground() {
         };
         for up in (-85..=85_i8).step_by(5).map(f32::from) {
             let (a, b) = (horizon.place(0.0, up), horizon.place(0.0, up + 5.0));
-            assert!(((a.x - b.x).hypot(a.y - b.y) - 31.9).abs() < 0.01);
+            assert!(((a.x - b.x).hypot(a.y - b.y) - 31.5).abs() < 0.01);
             let [_, back] = horizon.direction(horizon.place(70.0, up));
             assert!((back - up).abs() < 0.01, "{up} in {roll} {pitch}: {back}");
         }

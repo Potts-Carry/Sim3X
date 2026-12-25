@@ -12,12 +12,11 @@ use std::time::{Duration, Instant};
 use sim_glass_link::{Fetched, Found, LinkError, Station, search};
 use sim_glass_maps::Charts;
 use sim3x_avionics::Suite;
-use sim3x_avionics::aircraft::{c172s, c172s_with_glide};
 use sim3x_avionics::demo::Flier;
+use sim3x_avionics::sensed::failures::PlannedFailure;
 use sim3x_panel::{CrewAction, PROTOCOL, Panel, Received, Shown, Storage};
 use tracing::{info, warn};
 
-use crate::arguments::Arguments;
 use library::Library;
 
 /// How long a simulator has to answer a call.
@@ -111,18 +110,18 @@ pub(crate) struct Session {
     library: Library,
     /// The card of the demonstration; a simulator has its own.
     storage: Option<Storage>,
-    /// What the demonstration is to show.
-    arguments: Arguments,
+    /// What fails in the demonstration, and when.
+    failures: Vec<PlannedFailure>,
 }
 
 impl Session {
-    /// Calls the simulator used last, or looks for one that listens on `port`, unless the
-    /// `arguments` ask for the demonstration: in it alone it can fail anything and choose the
-    /// aircraft. What is to be kept is kept in `folder`.
-    pub(crate) fn begin(folder: PathBuf, port: u16, arguments: Arguments) -> Self {
+    /// Calls the simulator used last, or looks for one that listens on `port`. When there
+    /// are `failures` to show it flies the demonstration, in which alone it can fail
+    /// anything. What is to be kept is kept in `folder`.
+    pub(crate) fn begin(folder: PathBuf, port: u16, failures: Vec<PlannedFailure>) -> Self {
         let known = std::fs::read_to_string(folder.join(ADDRESS)).ok();
         let known = known.and_then(|text| text.trim().parse().ok());
-        let demonstrates = arguments.demonstrate();
+        let demonstrates = !failures.is_empty();
         let mut session = Self {
             library: Library::new(folder.join("data")),
             storage: Storage::open_blocking(&folder)
@@ -132,7 +131,7 @@ impl Session {
             port,
             number: 0,
             doing: known.map_or_else(|| look(port), |address| call(address, Otherwise::Look)),
-            arguments,
+            failures,
         };
         if demonstrates {
             session.demonstrate();
@@ -166,15 +165,10 @@ impl Session {
 
     /// Flies the demonstration.
     pub(crate) fn demonstrate(&mut self) {
-        let fitted = if self.arguments.emergency_glide {
-            c172s_with_glide
-        } else {
-            c172s
-        };
-        let mut flier = Box::new(Flier::touring_in(fitted("N12345")));
+        let mut flier = Box::new(Flier::touring());
         flier.standby = true;
         flier.fault = |sensed| sensed.demonstration = true;
-        for planned in &self.arguments.failures {
+        for planned in &self.failures {
             let from_s = flier.uptime_s + planned.after_s;
             flier.failures.fail_at(planned.failure, from_s);
         }

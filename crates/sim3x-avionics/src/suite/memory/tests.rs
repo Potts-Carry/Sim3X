@@ -7,23 +7,16 @@ use crate::aircraft::c172s;
 use crate::command::{Command, Setting};
 use crate::demo::{Flier, World, point};
 use crate::earth::LatLon;
-use crate::navdata::{EmptyNavDb, NavPoint, PointKind};
-use crate::suite::fms::{PlanCommand, PlanLeg, StoredCommand, UserCommand};
+use crate::navdata::{EmptyNavDb, PointKind};
+use crate::suite::fms::{PlanCommand, StoredCommand, UserCommand};
 use crate::suite::logs::flights::Flight;
 use crate::suite::proximity::ProximityPoint;
 use crate::suite::settings::{GMeterView, PressureUnit, Sensitivity};
 
 /// The power goes and comes back: the memory is a file in between.
 fn power_cycle(flier: &Flier, db: &dyn NavDb) -> Suite {
-    let mut suite = powered_on(flier);
-    suite.look_up_plans(db);
-    suite
-}
-
-/// The same, before it is known which database is in force.
-fn powered_on(flier: &Flier) -> Suite {
     let kept = postcard::to_stdvec(&flier.suite.memory()).unwrap();
-    Suite::remembering(c172s("N12345"), postcard::from_bytes(&kept).unwrap())
+    Suite::remembering(c172s("N12345"), postcard::from_bytes(&kept).unwrap(), db)
 }
 
 /// On the way to the field for the approach from the west, with a plan and a waypoint in
@@ -71,8 +64,8 @@ fn plans_waypoints_and_settings_are_there_when_the_power_comes_back() {
     let was = before.fms.guidance.unwrap();
     flier.fly(1.0);
     let now = flier.suite.fms.guidance.unwrap();
-    assert!((now.shown_deg - was.shown_deg).abs() < 1.0);
-    assert!((now.distance_nm.unwrap() - was.distance_nm.unwrap()).abs() < 0.3);
+    assert!((now.course_deg - was.course_deg).abs() < 1.0);
+    assert!((now.distance_nm - was.distance_nm).abs() < 0.3);
 }
 
 #[test]
@@ -167,7 +160,7 @@ fn a_plan_flown_to_its_end_is_gone_and_the_stored_ones_are_not() {
     let mut flier = Flier::touring();
     let save = PlanCommand::Stored(StoredCommand::Save(None));
     flier.send(Command::Plan(save));
-    let last = flier.suite.fms.plan.legs.len() - 1;
+    let last = flier.suite.fms.plan.points.len() - 1;
     flier.send(Command::Plan(PlanCommand::ActivateLeg(last)));
     flier.fly(1.0);
     // Still on the way there.
@@ -175,7 +168,7 @@ fn a_plan_flown_to_its_end_is_gone_and_the_stored_ones_are_not() {
         power_cycle(&flier, &flier.world).fms.plan,
         flier.suite.fms.plan
     );
-    let field = flier.suite.fms.plan.legs[last].place().unwrap();
+    let field = flier.suite.fms.plan.points[last].point.at;
     flier.at = LatLon::new(field.lat_deg + 0.005, field.lon_deg);
     flier.fly(1.0);
     // The power may fail on the final approach, too: the flight is not over.
@@ -191,7 +184,7 @@ fn a_plan_flown_to_its_end_is_gone_and_the_stored_ones_are_not() {
     };
     flier.fly(25.0);
     let after = power_cycle(&flier, &flier.world);
-    assert!(after.fms.plan.legs.is_empty());
+    assert!(after.fms.plan.points.is_empty());
     assert_eq!(after.fms.leg, None);
     assert_eq!(after.fms.stored.len(), 1);
 }
@@ -203,7 +196,7 @@ fn a_procedure_the_database_has_no_longer_is_taken_out_and_told() {
     for plan in [&after.fms.plan, &after.fms.stored[0]] {
         assert_eq!(plan.approach(), None);
         // The field the approach stood in the place of is the destination again.
-        assert_eq!(plan.legs.last().unwrap().ident(), "KTST");
+        assert_eq!(plan.points.last().unwrap().point.ident, "KTST");
     }
     let told = &after.alerts.messages[0].text;
     assert!(told.contains("not in the database"), "{told}");
@@ -212,35 +205,13 @@ fn a_procedure_the_database_has_no_longer_is_taken_out_and_told() {
     assert!(after.alerts.messages.is_empty());
 }
 
-/// The database a unit has at first may be of another cycle than the flight.
-#[test]
-fn until_the_plans_are_looked_up_they_are_kept_as_they_were() {
-    let flier = under_way();
-    let mut suite = powered_on(&flier);
-    assert_eq!(suite.fms.plan, flier.suite.fms.plan);
-    for _ in 0..50 {
-        suite.step(flier.suite.sensed.clone(), 0.1, &EmptyNavDb);
-    }
-    let (kept, was) = (suite.memory().plans, flier.suite.memory().plans);
-    assert_eq!(kept.navigator.plan, was.navigator.plan);
-    assert_eq!((kept.own, kept.stored), (was.own, was.stored));
-    let mut told = suite.alerts.messages.iter();
-    assert!(!told.any(|message| message.text.contains("Procedures")));
-    suite.look_up_plans(&flier.world);
-    assert_eq!(suite.fms.final_path, flier.suite.fms.final_path);
-}
-
 #[test]
 fn a_memory_that_was_damaged_harms_nothing() {
     let flier = under_way();
     let mut memory = flier.suite.memory();
     memory.plans.user_points[0].at.lat_deg = f64::NAN;
-    let place = |lat_deg, lon_deg| {
-        let at = LatLon { lat_deg, lon_deg };
-        PlanLeg::to(NavPoint::new(String::from("LOST"), PointKind::Fix, at))
-    };
-    memory.plans.stored[0].legs[0] = place(39.0, 1e300);
-    memory.plans.navigator.plan.legs[0] = place(f64::INFINITY, -75.0);
+    memory.plans.stored[0].points[0].point.at.lon_deg = 1e300;
+    memory.plans.navigator.plan.points[0].point.at.lat_deg = f64::INFINITY;
     memory.engine.flow_factor = f64::NAN;
     let around = ProximityPoint {
         point: point("ROUND", PointKind::User, 10.0, 9.0),
@@ -251,11 +222,10 @@ fn a_memory_that_was_damaged_harms_nothing() {
     endless.lasted_s = f64::INFINITY;
     memory.logs.flights.flights = vec![endless];
     memory.load.stations_lb.clear();
-    let mut suite = Suite::remembering(c172s("N12345"), memory);
-    suite.look_up_plans(&World::default());
+    let mut suite = Suite::remembering(c172s("N12345"), memory, &World::default());
     assert!(suite.fms.user_points.iter().all(|p| p.ident != "DOCK"));
     assert!(suite.fms.stored.is_empty());
-    assert_eq!((suite.fms.plan.legs.len(), &suite.fms.leg), (0, &None));
+    assert_eq!((suite.fms.plan.points.len(), &suite.fms.leg), (0, &None));
     let new = Suite::new(c172s("N12345"));
     assert_eq!(suite.engine, new.engine);
     assert_eq!(suite.load, new.load);

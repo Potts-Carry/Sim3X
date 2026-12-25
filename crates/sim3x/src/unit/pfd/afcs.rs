@@ -13,7 +13,7 @@ use sim3x_avionics::suite::afcs::{
 
 use super::super::act::{Act, Popup};
 use super::super::style::{MODE_BOTTOM, MODE_TOP, flash, flight};
-use super::{Layout, Scene};
+use super::Scene;
 
 #[cfg(test)]
 mod tests;
@@ -33,12 +33,7 @@ struct Letters {
 
 /// The letters of the box, and those for a row that is too long in the ones before. The
 /// narrow face comes before letters too low to be read at a glance.
-const LETTERS: [Letters; 5] = [
-    Letters {
-        face: FaceId::Flight,
-        cap: FlightCaps::VALUE,
-        least_gap: GAP,
-    },
+const LETTERS: [Letters; 4] = [
     Letters {
         face: FaceId::Flight,
         cap: FlightCaps::MARK,
@@ -63,15 +58,12 @@ const LETTERS: [Letters; 5] = [
 /// Room between two words, and between the words and the ends of their part.
 const GAP: f32 = 7.0;
 const EDGE: f32 = 4.0;
-/// Room between the box and the tape at each side.
-const BESIDE: f32 = 9.5;
 /// Height of the box and the radius of its lower corners.
 const TALL: f32 = 31.0;
 const CORNER: f32 = 7.0;
 /// Where the lateral and the vertical modes begin, as parts of the box: with an autopilot
-/// alone, beside a page and on the full screen, and where a yaw damper stands beside it.
-/// Beside a page each part has just the room that its longest row needs.
-const PARTS: [[f32; 2]; 3] = [[0.129, 0.507], [0.156, 0.50], [0.25, 0.60]];
+/// alone, and where a yaw damper stands beside it.
+const PARTS: [[f32; 2]; 2] = [[0.14, 0.53], [0.25, 0.60]];
 /// Where the active and the armed mode stand in a part that has room for a place of each.
 const PLACES: [f32; 2] = [0.27, 0.71];
 
@@ -119,13 +111,13 @@ impl<'a> Word<'a> {
 
 /// Draws it: it hangs from the upper edge between the two tapes.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
-    let bar = place(&scene.at);
+    let gap = scene.at.between_tapes();
+    let bar = Rect::new(gap.x + EDGE, scene.at.area.y, gap.w - 2.0 * EDGE, TALL);
     ui.canvas.layer(LayerId::Annunciation);
     ground(ui, bar);
     ui.hit(bar, Act::Open(Popup::ModeController));
     let afcs = &scene.suite.afcs;
-    let damped = scene.suite.aircraft.autopilot.fit.yaw_damper;
-    let parts = parts(bar, damped, scene.at.wide);
+    let parts = parts(bar, scene.suite.aircraft.autopilot.fit.yaw_damper);
     let [left, middle, right] = parts;
     if afcs.disconnect.is_some() || afcs.yaw_disconnect.is_some() {
         ui.hit(left, Act::Send(Command::Afcs(AfcsKey::Acknowledge)));
@@ -141,12 +133,6 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     }
 }
 
-/// Where the box is.
-fn place(at: &Layout) -> Rect {
-    let gap = at.between_tapes();
-    Rect::new(gap.x + BESIDE, at.area.y, gap.w - 2.0 * BESIDE, TALL)
-}
-
 /// The box itself: only its lower corners are round.
 fn ground(ui: &mut Ui<'_, '_, Act>, bar: Rect) {
     let window = Rect::new(bar.x - 1.0, bar.y, bar.w + 2.0, bar.h + 1.0);
@@ -160,13 +146,9 @@ fn ground(ui: &mut Ui<'_, '_, Act>, bar: Rect) {
 }
 
 /// The parts of the autopilot, of the lateral and of the vertical modes.
-fn parts(bar: Rect, yaw_damper: bool, wide: bool) -> [Rect; 3] {
-    let [beside_a_page, full, damped] = PARTS;
-    let [lateral, vertical] = match (yaw_damper, wide) {
-        (true, _) => damped,
-        (false, true) => full,
-        (false, false) => beside_a_page,
-    };
+fn parts(bar: Rect, yaw_damper: bool) -> [Rect; 3] {
+    let [alone, damped] = PARTS;
+    let [lateral, vertical] = if yaw_damper { damped } else { alone };
     let part =
         |from: f32, to: f32| Rect::new(bar.x + from * bar.w, bar.y, (to - from) * bar.w, bar.h);
     [
@@ -209,8 +191,8 @@ fn status(ui: &mut Ui<'_, '_, Act>, afcs: &Afcs, place: Rect, now_s: f64) {
 /// The director works without an autopilot to follow it.
 fn crossed(ui: &mut Ui<'_, '_, Act>, at: Point) {
     ui.canvas
-        .text(at, flight(FlightCaps::VALUE, Theme::YELLOW), "AP");
-    let (half_w, half_h) = (16.0, 10.0);
+        .text(at, flight(FlightCaps::MARK, Theme::YELLOW), "AP");
+    let (half_w, half_h) = (15.0, 9.0);
     for slope in [-1.0, 1.0] {
         ui.canvas.line(
             pt(at.x - half_w, at.y - slope * half_h),
@@ -247,7 +229,7 @@ fn vertical(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
     let shown = match afcs.vertical {
         Vertical::VerticalSpeed => afcs.flashing.reference_s > 0.0,
         Vertical::Altitude => nothing_armed,
-        Vertical::Airspeed | Vertical::Glide => true,
+        Vertical::Airspeed => true,
         _ => false,
     };
     if shown {
@@ -265,7 +247,7 @@ fn held(afcs: &Afcs) -> Piece<'static> {
     let held = &afcs.reference;
     let (value, unit) = match afcs.vertical {
         Vertical::VerticalSpeed => (format!("{:.0}", held.vs_fpm.abs()), "FPM"),
-        Vertical::Airspeed | Vertical::Glide => (format!("{:.0}", held.ias_kt), "KT"),
+        Vertical::Airspeed => (format!("{:.0}", held.ias_kt), "KT"),
         _ => (format!("{:.0}", held.altitude_ft), "FT"),
     };
     let moves = afcs.vertical == Vertical::VerticalSpeed && held.vs_fpm != 0.0;

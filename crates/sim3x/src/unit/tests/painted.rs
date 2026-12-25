@@ -4,8 +4,6 @@
 use indicate_instrument_scene::{Cmd, PaintMode, SceneCmds};
 use sim_glass::{Point, Rect, Rgba8, UnitFrame, pt};
 
-use crate::unit::style::UNIT_CELL;
-
 /// What a mark is.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Shape {
@@ -176,37 +174,9 @@ fn scene(bytes: &[u8], at: Rect) -> Vec<Mark> {
             }
             other => painted(&state, &other),
         };
-        for mark in painted.into_iter().filter(|mark| state.shows(mark)) {
-            if !found
-                .last_mut()
-                .is_some_and(|last| in_next_cell(last, &mark))
-            {
-                found.push(mark);
-            }
-        }
+        found.extend(painted.into_iter().filter(|mark| state.shows(mark)));
     }
     found
-}
-
-/// Whether `letter` stands in the cell after the last letter of the unit `word`, which it is
-/// then a part of.
-fn in_next_cell(word: &mut Mark, letter: &Mark) -> bool {
-    let (Shape::Word(before), Shape::Word(next)) = (&mut word.shape, &letter.shape) else {
-        return false;
-    };
-    let joined =
-        word.colour == letter.colour && follows((before, word.at[0]), (next, letter.at[0]));
-    if joined {
-        before.push_str(next);
-    }
-    joined
-}
-
-/// Whether the one letter `next` stands in the cell after the unit `word`.
-pub(super) fn follows((word, from): (&str, Point), (next, to): (&str, Point)) -> bool {
-    let cells = word.chars().count() as f32 * UNIT_CELL;
-    let level = (to.y - from.y).abs() < 0.01;
-    next.chars().count() == 1 && level && (to.x - from.x - cells).abs() < 0.01
 }
 
 fn painted(state: &State, command: &Cmd<'_>) -> Vec<Mark> {

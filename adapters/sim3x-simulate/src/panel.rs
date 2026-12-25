@@ -81,9 +81,10 @@ impl DeckPanel {
         // Every display has been shown since the last frame that this comes.
         if deck.suite().updates.restart {
             info!("the panel starts again with the databases that were installed");
-            deck.start_again();
-            // There may be charts among them.
-            self.drop_maps();
+            self.start_again(deck);
+        } else if deck.has_airports_of_another_time() {
+            info!("the panel starts again with the airports that are in force on this day");
+            self.start_again(deck);
         }
         let asked = self
             .aboard
@@ -93,6 +94,15 @@ impl DeckPanel {
             deck.command(command).ok();
         }
         self.elsewhere.step(deck, || self.aboard.directories());
+    }
+
+    /// Starts the avionics again with other databases.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_again(&mut self, deck: &mut FlightDeck) {
+        deck.start_again();
+        self.elsewhere.start_again(&self.aboard.directories());
+        // There may be charts among them.
+        self.drop_maps();
     }
 }
 

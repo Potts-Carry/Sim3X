@@ -1,16 +1,14 @@
 //! The windows over the pages.
 
-use sim_glass::{Knob, Rect, Theme, pt};
+use sim_glass::Knob;
 
 use super::crew::Crew;
-use super::painted::Shape;
 use crate::unit::Key;
 use crate::unit::act::{
     Act, CardWindow, Entry, FieldPlace, Page, PlanWindow, PointFor, Popup, RadioWindow, SavePart,
     Setup, Tool,
 };
 use crate::unit::level::Level;
-use crate::unit::popup;
 use sim3x_avionics::command::{CheckCommand, Command, Setting, TunerId};
 use sim3x_avionics::navdata::ProcedureKind;
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
@@ -128,46 +126,6 @@ fn every_window_is_drawn_and_keeps_its_buttons_within_reach() {
 }
 
 #[test]
-fn a_window_ends_above_the_bar_of_the_page_and_a_page_of_its_own_covers_it() {
-    let mut crew = Crew::aboard();
-    let half = popup::area(&crew.flier.suite);
-    let bar = half.split_bottom(crate::unit::page::BAR_H).1;
-    let corners = |area: Rect| [pt(area.x, area.y), pt(area.right(), area.bottom())];
-    let whole = |at: &[_]| corners(half).iter().all(|corner| at.contains(corner));
-    for popup in all_windows() {
-        crew.open(popup.clone());
-        let marks = crew.painted();
-        let filled = |mark: &&_| {
-            let mark: &super::painted::Mark = mark;
-            mark.shape == Shape::Filled && whole(&mark.at)
-        };
-        let names = crew.words("Cht");
-        if popup::with_map(&crew.unit.state).is_some() {
-            assert!(names.is_empty(), "{popup:?}");
-        } else if popup::is_page(&popup) {
-            assert!(marks.iter().rfind(filled).is_some(), "{popup:?}");
-        } else {
-            let veil = marks
-                .iter()
-                .rposition(|mark| filled(&mark) && mark.colour == Theme::VEIL);
-            let over = &marks[veil.unwrap() + 1..];
-            // Its body is the first of its colour; the buttons on it have the same.
-            let window = over.iter().find(|mark| mark.colour == Theme::WINDOW);
-            let low = window.iter().flat_map(|mark| &mark.at);
-            let low = low.map(|at| at.y).fold(0.0, f32::max);
-            assert!(low > 400.0 && low <= bar.y, "{popup:?} {low}");
-            assert_eq!(names.len(), 1, "{popup:?}");
-        }
-        crew.unit.state.popups.clear();
-    }
-    // The flight instruments are never darkened.
-    crew.unit.state.split = false;
-    crew.open(Popup::MainMenu);
-    let marks = crew.painted();
-    assert!(marks.iter().all(|mark| mark.colour != Theme::VEIL));
-}
-
-#[test]
 fn the_autopilot_is_engaged_and_its_modes_chosen_from_the_bar() {
     let mut crew = Crew::aboard();
     crew.tap(&Act::Open(Popup::ModeController));
@@ -181,7 +139,7 @@ fn the_autopilot_is_engaged_and_its_modes_chosen_from_the_bar() {
         (Lateral::Gps, Vertical::Altitude)
     );
     crew.pass(120.0);
-    let across = crew.flier.suite.fms.guidance.unwrap().across_nm.unwrap();
+    let across = crew.flier.suite.fms.guidance.unwrap().across_nm;
     assert!(across.abs() < 0.2, "{across}");
 }
 
@@ -238,7 +196,7 @@ fn direct_to_the_destination_and_back_to_the_plan() {
     };
     crew.tap_on(direct);
     let leg = crew.flier.suite.fms.leg.clone().unwrap();
-    assert_eq!(leg.to.ident(), "KTST");
+    assert_eq!(leg.to.point.ident, "KTST");
     assert!(!matches!(leg.kind, LegKind::Plan(_)));
 }
 

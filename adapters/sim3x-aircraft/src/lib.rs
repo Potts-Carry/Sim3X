@@ -24,7 +24,6 @@ mod satellites;
 mod standby;
 #[cfg(test)]
 mod tests;
-mod transponder;
 mod voice;
 
 pub use demand::{servo_demand, servos_told};

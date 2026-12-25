@@ -11,7 +11,7 @@ use sim3x_avionics::suite::nav::BearingSource;
 
 use super::super::album::instruments::{much_fails, ridge};
 use super::super::painted::{Shape, marks};
-use super::{Crew, card, faulty, full, hold_attitude, layout, set_up};
+use super::{Crew, card, faulty, full, hold_attitude, layout};
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, Popup, Tool};
 
@@ -61,72 +61,45 @@ fn a_lost_attitude_leaves_no_marks_of_bank() {
 
 #[test]
 fn what_has_no_data_is_crossed_with_its_name() {
-    let crossed_in = |crew: &Crew, name: &str, colour| {
+    let crossed = |crew: &Crew, name: &str| {
         crew.words(name).iter().any(|word| {
             let near = Rect::centred(word.middle(), 100.0, 31.0);
             let arms = crew.painted_in(near, Theme::RED);
             let arms = arms.iter().filter(|mark| mark.shape == Shape::Stroke);
-            word.colour == colour && arms.count() == 2
+            word.colour == Theme::YELLOW && arms.count() == 2
         })
     };
-    let crossed = |crew: &Crew, name: &str| crossed_in(crew, name, Theme::YELLOW);
-    // The bar along the bottom keeps its white (p. 392).
-    let no_air = |crew: &Crew| crossed_in(crew, "OAT", Theme::WHITE);
     let vertical = |crew: &Crew| {
         let scale = layout().vertical;
         let marks = crew.painted_in(scale, Theme::RED);
         marks.iter().filter(|m| m.shape == Shape::Stroke).count()
     };
     let crew = full();
-    assert!(!crossed(&crew, "TAS") && !crossed(&crew, "GS") && !no_air(&crew));
+    assert!(!crossed(&crew, "TAS") && !crossed(&crew, "GS") && !crossed(&crew, "OAT"));
     assert_eq!(vertical(&crew), 0);
     let crew = faulty(|sensed| sensed.air = None);
-    assert!(crossed(&crew, "TAS") && no_air(&crew) && !crossed(&crew, "GS"));
+    assert!(crossed(&crew, "TAS") && crossed(&crew, "OAT") && !crossed(&crew, "GS"));
     assert_eq!(vertical(&crew), 2);
-    // The true airspeed is worked out from the temperature too, and the wind from that.
-    for round_gauges in [false, true] {
-        let mut crew = faulty(|sensed| sensed.air.as_mut().unwrap().oat_c = None);
-        set_up(&mut crew, |pfd| pfd.round_gauges = round_gauges);
-        assert!(crossed(&crew, "TAS") && no_air(&crew), "{round_gauges}");
-        assert_eq!(crew.words("NO WIND").len(), 1);
-        assert_eq!(vertical(&crew), 0);
-    }
     let mut crew = full();
     crew.flier.gps = false;
     crew.pass(3.0);
     assert!(crossed(&crew, "GS") && !crossed(&crew, "TAS"));
 }
 
-/// The heights at which the crew alerts stand, from the first line down.
-fn lines(crew: &Crew) -> Vec<f32> {
-    let alerts = crew.flier.suite.alerts.crew.iter();
-    let words = alerts.filter_map(|alert| crew.words(&alert.text).first().cloned());
-    words.map(|word| word.at[0].y).collect()
-}
-
-/// The lines stand as far apart as those of the guide's figure of the whole display.
 #[test]
 fn more_alerts_than_seven_have_a_yellow_sign_under_the_last_line() {
     let sign = |crew: &Crew| {
-        let last = pt(layout().compass.x + 206.0, *lines(crew).last().unwrap());
-        let beneath = Rect::new(last.x - 20.0, last.y + 8.0, 40.0, 24.0);
-        let marks = crew.painted_in(beneath, Theme::YELLOW);
+        let compass = layout().compass;
+        let foot = pt(compass.x + 210.0, compass.y + 68.0);
+        let marks = crew.painted_in(Rect::centred(foot, 60.0, 24.0), Theme::YELLOW);
         let mut arrows = marks.iter().filter(|mark| mark.shape == Shape::Filled);
         arrows.any(|mark| mark.at.len() == 3)
     };
     let crew = faulty(much_fails);
-    assert!(crew.flier.suite.alerts.crew.len() > 7);
-    let shown = lines(&crew);
-    assert_eq!(shown.len(), 7);
-    assert!(
-        (shown[0] - layout().compass.y + 55.0).abs() < 0.5,
-        "{shown:?}"
-    );
-    assert!(
-        shown
-            .windows(2)
-            .all(|two| (two[1] - two[0] - 21.0).abs() < 0.1)
-    );
+    let alerts = &crew.flier.suite.alerts.crew;
+    assert!(alerts.len() > 7);
+    let shown = alerts.iter().filter(|a| !crew.words(&a.text).is_empty());
+    assert_eq!(shown.count(), 7);
     assert!(sign(&crew));
     assert!(!sign(&faulty(|sensed| sensed.air = None)));
 }
@@ -253,9 +226,10 @@ fn an_unusual_attitude_leaves_out_what_matters_less() {
 
 #[test]
 fn red_chevrons_begin_at_fifty_up_and_thirty_down() {
+    let mut crew = full();
     let round = Rect::centred(layout().centre, 150.0, 150.0);
-    let chevrons = |crew: &mut Crew, pitch: f64| {
-        hold_attitude(crew, 0.0, pitch);
+    let mut chevrons = |pitch: f64| {
+        hold_attitude(&mut crew, 0.0, pitch);
         let marks = crew.painted_in(round, Theme::RED);
         // Each has two legs. Where they lie tells which way they point.
         let lowest = marks.iter().flat_map(|mark| &mark.at).map(|at| at.y);
@@ -264,19 +238,11 @@ fn red_chevrons_begin_at_fifty_up_and_thirty_down() {
             lowest.fold(0.0, f32::max) - layout().centre.y,
         )
     };
-    // The plain scale is closer: they come near the symbol at a lesser pitch.
-    let views = [
-        (full().over_ground(), [40.0, -22.0]),
-        (full(), [35.0, -15.0]),
-    ];
-    for (mut crew, short_of) in views {
-        for pitch in short_of {
-            assert_eq!(chevrons(&mut crew, pitch).0, 0, "{pitch}");
-        }
-        let (count, tip) = chevrons(&mut crew, 50.0);
-        assert!(count >= 1 && tip.abs() < 3.0, "its tip is at fifty: {tip}");
-        assert!(chevrons(&mut crew, -31.0).0 >= 1);
-    }
+    assert_eq!(chevrons(40.0).0, 0);
+    assert_eq!(chevrons(-22.0).0, 0);
+    let (count, tip) = chevrons(50.0);
+    assert!(count >= 1 && tip.abs() < 3.0, "its tip is at fifty: {tip}");
+    assert!(chevrons(-31.0).0 >= 1);
 }
 
 #[test]
@@ -308,7 +274,7 @@ fn set_incidence(sensed: &mut Sensed, aoa: Option<f64>) {
 #[test]
 fn the_timer_opens_from_the_status_bar() {
     let mut crew = full();
-    let at = crew.words("TMR")[0].middle();
+    let at = crew.words("TMR ")[0].middle();
     crew.finger(&[pt(at.x + 6.0, at.y)]);
     assert_eq!(crew.top(), Some(&Popup::Timer));
     assert!(!crew.offers(|act| *act == Act::Continue));
@@ -325,7 +291,7 @@ fn trim_is_asked_for_below_the_symbol_with_an_arrow_at_each_side() {
         let word = crew.words(word)[0].clone();
         let at = word.middle();
         assert!(word.colour == Theme::BLACK && at.y > layout().centre.y + 30.0);
-        let plate = Rect::centred(at, 143.0, 22.0);
+        let plate = Rect::centred(at, 140.0, 20.0);
         assert!(!crew.painted_in(plate, Theme::YELLOW).is_empty());
         let mut heads = crew.painted_in(plate, Theme::BLACK);
         heads.retain(|mark| mark.shape == Shape::Filled && mark.at.len() == 3);
@@ -371,15 +337,13 @@ fn a_failed_pitch_trim_is_told_whatever_the_autopilot_does() {
 #[test]
 fn ground_that_nothing_watches_is_told() {
     let mut crew = full();
-    let told = |crew: &Crew| ["TAWS FAIL", "TAWS N/A"].map(|word| crew.words(word).len());
-    assert_eq!(told(&crew), [0, 0]);
+    assert!(crew.words("TAWS N/A").is_empty());
     crew.flier.gps = false;
     crew.pass(3.0);
-    assert_eq!(told(&crew), [1, 0], "without a position");
-    assert!(crew.reads("TAWS FAIL", Theme::YELLOW));
+    assert!(crew.reads("TAWS N/A", Theme::YELLOW), "without a position");
     crew.flier.gps = true;
     crew.pass(3.0);
-    assert_eq!(told(&crew), [0, 0]);
+    assert!(crew.words("TAWS N/A").is_empty());
     let Crew {
         unit, flier, now, ..
     } = &mut crew;

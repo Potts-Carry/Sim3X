@@ -195,20 +195,13 @@ fn shown(detail: MapDetail) -> Vec<String> {
 #[test]
 fn each_switch_takes_what_it_names_off_the_map() {
     let all = MapDetail::default();
-    let without = |switch: fn(&mut MapDetail) -> &mut bool| {
-        let mut detail = all;
-        *switch(&mut detail) = false;
-        detail
-    };
-    let table: [(&str, MapDetail, &[&str]); 6] = [
-        (
-            "topography",
-            without(|detail| &mut detail.topography),
-            &["heights", "slopes", "built-up", "states", "countries"],
-        ),
+    let table: [(&str, MapDetail, &[&str]); 5] = [
         (
             "small water",
-            without(|detail| &mut detail.small_water),
+            MapDetail {
+                small_water: false,
+                ..all
+            },
             &[
                 "small-rivers",
                 "river-names",
@@ -218,12 +211,18 @@ fn each_switch_takes_what_it_names_off_the_map() {
         ),
         (
             "water",
-            without(|detail| &mut detail.water),
+            MapDetail {
+                water: false,
+                ..all
+            },
             &["water", "rivers"],
         ),
         (
             "roads",
-            without(|detail| &mut detail.roads),
+            MapDetail {
+                roads: false,
+                ..all
+            },
             &[
                 "railways",
                 "railway-ties",
@@ -240,7 +239,10 @@ fn each_switch_takes_what_it_names_off_the_map() {
         ),
         (
             "places",
-            without(|detail| &mut detail.places),
+            MapDetail {
+                places: false,
+                ..all
+            },
             &[
                 "built-up",
                 "small-towns",
@@ -252,7 +254,10 @@ fn each_switch_takes_what_it_names_off_the_map() {
         ),
         (
             "borders",
-            without(|detail| &mut detail.borders),
+            MapDetail {
+                borders: false,
+                ..all
+            },
             &["state-borders", "national-borders"],
         ),
     ];

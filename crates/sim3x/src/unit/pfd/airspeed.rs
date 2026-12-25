@@ -1,6 +1,6 @@
 //! The airspeed tape.
 
-use sim_glass::{Align, Canvas, FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Align, FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::SpeedMarks;
@@ -8,54 +8,47 @@ use sim3x_avionics::suite::afcs::Vertical;
 
 use super::super::act::Act;
 use super::super::drum::{self, Window};
-use super::super::style::{PLATE, PLATE_EDGE, TAPE, flash, flight, unit};
-use super::corners::{self, ROUND, SHARP};
-use super::{Scene, framed};
+use super::super::style::{PLATE, PLATE_EDGE, TAPE, flash, flight};
+use super::Scene;
 
 /// Pixels a knot takes.
-const PX_PER_KT: f32 = 4.0;
+const PX_PER_KT: f32 = 4.05;
 /// Below this the airspeed is not known, knots; the scale begins with it.
 const ALIVE_KT: f64 = 30.0;
 /// Where the scale rests while there is no airspeed, knots.
 const RESTS_KT: f64 = 23.0;
-/// Height of the readouts at the ends of the tape.
-pub(super) const END_PX: f32 = 30.0;
 /// Width of the coloured ranges.
 const BAND_PX: f32 = 10.0;
-/// How wide the marks of the scale are.
-pub(super) const MARK_PX: f32 = 1.4;
-/// What the marks are drawn with across the coloured ranges: they lighten a colour and darken
-/// the white.
-const OVER_COLOUR: Rgba8 = Rgba8::rgba(255, 255, 255, 105);
-const OVER_WHITE: Rgba8 = Rgba8::rgba(0, 0, 0, 46);
 /// Height of a line of the reference speeds listed on the scale.
 const LISTED_PX: f32 = 17.0;
-
-/// The true airspeed: dashes while it is too low to say anything, none without what it is
-/// worked out from.
-pub(super) fn true_airspeed(suite: &Suite) -> Option<String> {
-    suite.flight.tas_kt?;
-    let telling = suite.flight.telling_tas_kt();
-    Some(telling.map_or_else(|| "___".to_owned(), |kt| format!("{kt:.0}")))
-}
 
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let tape = scene.at.airspeed;
     let suite = scene.suite;
     ui.canvas.layer(LayerId::Tapes);
     ui.canvas.fill(tape, TAPE);
+    // Slower than the scale begins, neither of the two speeds is known.
+    let alive = suite.sensed.air.is_some_and(|air| air.ias_kt >= ALIVE_KT);
+    let tas = suite.flight.tas_kt;
+    let tas = tas.map(|kt| {
+        if alive {
+            format!("{kt:.0}")
+        } else {
+            "___".to_owned()
+        }
+    });
     readout(
         ui,
-        Rect::new(tape.x, tape.y - END_PX, tape.w, END_PX),
+        Rect::new(tape.x, tape.y - 28.0, tape.w, 28.0),
         "TAS",
-        true_airspeed(suite),
+        tas,
         Theme::WHITE,
     );
     let ground = suite
         .sensed
         .gps
         .map(|fix| format!("{:.0}", fix.ground_speed_kt));
-    let below = Rect::new(tape.x, tape.bottom(), tape.w, END_PX);
+    let below = Rect::new(tape.x, tape.bottom(), tape.w, 28.0);
     readout(ui, below, "GS", ground, Theme::MAGENTA);
     let middle = scene.at.centre.y;
     let Some(air) = suite.sensed.air else {
@@ -81,13 +74,13 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
         for step in 0..18 {
             let kt = first + step * 5;
             let at = y(f64::from(kt));
-            let long = if kt % 10 == 0 { 16.0 } else { 13.0 };
-            mark(c, pt(edge, at), long - BAND_PX, speeds, f64::from(kt));
+            let long = if kt % 10 == 0 { 16.0 } else { 12.5 };
+            c.line(pt(edge - long, at), pt(edge, at), 1.5, Theme::WHITE);
             if kt % 10 == 0 {
                 let style = flight(FlightCaps::TAPE, Theme::WHITE)
                     .right()
                     .of(GroupId::Air);
-                c.text(pt(edge - 30.5, at), style, &kt.to_string());
+                c.text(pt(edge - 32.0, at), style, &kt.to_string());
             }
         }
     });
@@ -100,22 +93,6 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     }
     reference(ui, scene, &y);
     pointer(ui, scene, ias);
-}
-
-/// A mark of the scale at `kt`, which reaches `beyond` the coloured ranges.
-fn mark(c: &mut Canvas<'_>, end: Point, beyond: f32, speeds: &SpeedMarks, kt: f64) {
-    let part = |from: f32, wide: f32| Rect::new(from, end.y - MARK_PX / 2.0, wide, MARK_PX);
-    let ranges = end.x - BAND_PX;
-    c.fill(part(ranges - beyond, beyond), Theme::WHITE);
-    let half = BAND_PX / 2.0;
-    let flaps = (speeds.stall_flaps_kt..=speeds.full_flaps_kt).contains(&kt);
-    for (from, white) in [
-        (ranges, flaps),
-        (ranges + half, flaps && kt < speeds.stall_clean_kt),
-    ] {
-        let across = if white { OVER_WHITE } else { OVER_COLOUR };
-        c.fill(part(from, half), across);
-    }
 }
 
 /// The coloured ranges: from, to, colour, and whether it is only half as wide.
@@ -205,7 +182,7 @@ fn flags(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, y: &impl Fn(f64) -> f32) {
         if at < tape.y || at > tape.bottom() {
             continue;
         }
-        lettered(ui, pt(tape.right() + 4.5, at), flag.letter);
+        lettered(ui, pt(tape.right() + 3.0, at), flag.letter);
     }
 }
 
@@ -243,7 +220,7 @@ fn listed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 /// The airspeed the director holds, knots.
 pub(super) fn held_kt(suite: &Suite) -> Option<f64> {
     let afcs = &suite.afcs;
-    let holds = afcs.director && matches!(afcs.vertical, Vertical::Airspeed | Vertical::Glide);
+    let holds = afcs.director && afcs.vertical == Vertical::Airspeed;
     holds.then_some(afcs.reference.ias_kt)
 }
 
@@ -263,7 +240,7 @@ fn reference(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, y: &impl Fn(f64) -> f3
             pt(edge, at + 7.0),
         ];
         ui.canvas.polygon(&bug, Theme::CYAN);
-        let above = Rect::new(tape.x, tape.y - 50.0, 84.0, 18.0);
+        let above = Rect::new(tape.x, tape.y - 48.0, 84.0, 18.0);
         ui.canvas.rounded(above, 4.0, Some(PLATE), None);
         let text = format!("{held:.0}");
         let style = flight(FlightCaps::MARK, Theme::CYAN).of(GroupId::ApTargets);
@@ -293,23 +270,23 @@ fn pointer(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, ias: f64) {
     } else {
         (Theme::BLACK, Theme::WHITE)
     };
-    let body = corners::outline(&[
-        (pt(left, middle - 17.5), ROUND),
-        (pt(split, middle - 17.5), SHARP),
-        (pt(split, middle - 35.0), ROUND),
-        (pt(right, middle - 35.0), ROUND),
-        (pt(right, middle - 7.0), SHARP),
-        (pt(tape.right() - 7.5, middle), SHARP),
-        (pt(right, middle + 7.0), SHARP),
-        (pt(right, middle + 35.0), ROUND),
-        (pt(split, middle + 35.0), ROUND),
-        (pt(split, middle + 17.5), SHARP),
-        (pt(left, middle + 17.5), ROUND),
-    ]);
+    let body = [
+        pt(left, middle - 17.5),
+        pt(split, middle - 17.5),
+        pt(split, middle - 35.0),
+        pt(right, middle - 35.0),
+        pt(right, middle - 7.0),
+        pt(tape.right() - 8.5, middle),
+        pt(right, middle + 7.0),
+        pt(right, middle + 35.0),
+        pt(split, middle + 35.0),
+        pt(split, middle + 17.5),
+        pt(left, middle + 17.5),
+    ];
     ui.canvas.edged_polygon(&body, ground, 1.0, PLATE_EDGE);
     let style = flight(FlightCaps::READOUT, colour).of(GroupId::Air);
     let tail = Window {
-        at: Rect::new(split + 1.5, middle - 34.5, right - split - 1.5, 69.0),
+        at: Rect::new(split + 0.5, middle - 34.5, right - split - 1.0, 69.0),
         ground,
         shade_px: 14.0,
     };
@@ -318,7 +295,7 @@ fn pointer(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, ias: f64) {
         ui.canvas.text(pt(tape.x + 46.0, middle), dashes, "--");
         return;
     }
-    let head = Rect::new(left, middle - 17.0, split + 1.0 - left, 34.0);
+    let head = Rect::new(left, middle - 17.0, split - left, 34.0);
     drum::units(ui.canvas, head, &tail, style, ias);
 }
 
@@ -337,22 +314,22 @@ fn readout(
     end_plate(ui, plate, name == "TAS");
     let y = plate.centre().y;
     ui.canvas.text(
-        pt(plate.x + 3.0, y),
+        pt(plate.x + 4.0, y),
         flight(FlightCaps::LABEL, Theme::LABEL).left(),
         name,
     );
     let style = flight(FlightCaps::VALUE, colour).of(GroupId::Air);
     ui.canvas.runs(
-        pt(plate.right() - 4.0, y),
+        pt(plate.right() - 5.0, y),
         Align::Right,
-        &[(style, &value), (unit(colour), "KT")],
+        &[(style, &value), (flight(FlightCaps::UNIT, colour), "KT")],
     );
 }
 
 /// The flat plate at the end of a tape, `above` it or below: rounded where it ends and square
 /// where the tape begins.
 fn end_plate(ui: &mut Ui<'_, '_, Act>, plate: Rect, above: bool) {
-    let corner = framed::CORNER;
+    let corner = 5.0;
     let top = if above { plate.y } else { plate.y - corner };
     let whole = Rect::new(plate.x, top, plate.w, plate.h + corner);
     ui.canvas

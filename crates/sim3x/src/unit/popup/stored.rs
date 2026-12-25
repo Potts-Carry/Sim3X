@@ -1,6 +1,6 @@
 //! The flight plans in memory: their list, what can be done with one, and changing it.
 
-use sim_glass::{ButtonLook, PAGE_BAND, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::ProcedureKind;
@@ -13,19 +13,11 @@ use super::super::act::{Act, DraftAct, Entry, ListId, Page, PlanWindow, Popup, T
 use super::super::forms::{self, Row};
 use super::super::page::{Listed, plan_list};
 use super::super::planning::Worked;
-use super::super::style::{bold, distance};
-
-/// What stands in place of a plan that was deleted.
-const MISSING: &str = "No such flight plan";
+use super::super::style::{bold, distance, plain};
 
 fn send(command: StoredCommand) -> Act {
     Act::Send(Command::Plan(PlanCommand::Stored(command)))
 }
-
-/// From one plan of the list to the next and how far each is from the sides of the page,
-/// pixels: as in the log of the flights, of which page 360 has a figure.
-const PITCH: f32 = 106.0;
-const ASIDE: [f32; 2] = [8.0, 14.0];
 
 /// The list.
 pub(super) fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
@@ -34,29 +26,31 @@ pub(super) fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         forms::nothing(ui, area, "No Flight Plans");
         return;
     }
-    let (place, count) = ((area, ASIDE, PITCH), plans.len());
-    forms::kept(ui, view.state, place, count, |ui, index, cell| {
+    let place = (ListId::Popup, area, 56.0);
+    forms::list(ui, view.state, place, plans.len(), |ui, index, cell| {
         let Some(plan) = plans.get(index) else { return };
-        let (left, wide) = (cell.x + 7.0, cell.w - 14.0);
-        let title = bold(PageCaps::TITLE, Theme::CYAN).left();
+        let cell = cell.inset(2.0);
+        ui.button_body(cell, ButtonLook::default());
+        let (left, wide) = (cell.x + 12.0, cell.w - 24.0);
+        let title = bold(13.5, Theme::CYAN).left();
         ui.canvas
-            .text_fitted(pt(left, cell.centre().y - 13.0), title, wide, &plan.title());
-        let line = bold(PageCaps::LABEL, Theme::WHITE).left();
+            .text_within(pt(left, cell.y + 17.0), title, wide, &plan.title());
+        let line = plain(11.0, Theme::WHITE).left();
         ui.canvas
-            .text_fitted(pt(left, cell.centre().y + 13.0), line, wide, &summary(plan));
+            .text_within(pt(left, cell.y + 38.0), line, wide, &summary(plan));
         ui.hit(cell, Act::Open(Popup::Plan(PlanWindow::Options(index))));
     });
 }
 
 /// How long a plan is, and the approach saved with it.
 pub(super) fn summary(plan: &FlightPlan) -> String {
-    let count = plan.points().count();
+    let count = plan.points.len();
     let length = distance(plan.length_nm());
     let approach = plan
         .approach()
         .map(|loaded| format!("   {} {}", loaded.airport, loaded.title));
     format!(
-        "{count} waypoints   {length}nm{}",
+        "{count} waypoints   {length} NM{}",
         approach.unwrap_or_default()
     )
 }
@@ -86,8 +80,7 @@ pub(super) fn list_menu(view: &View<'_>) -> Vec<Row> {
 /// What can be done with the plan touched in the list.
 pub(super) fn options(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, index: usize) {
     let Some(plan) = view.suite.fms.stored.get(index) else {
-        let inside = ui.window(window, "Flight Plan", Some(Act::Nothing));
-        forms::nothing(ui, inside, MISSING);
+        missing(ui, window);
         return;
     };
     let inside = ui.window(window, &plan.title(), Some(Act::Nothing));
@@ -164,21 +157,21 @@ pub(super) fn plan_menu(view: &View<'_>, index: usize) -> Vec<Row> {
 /// One plan, to be changed: its name, what it is worked out with and its points.
 pub(super) fn editor(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, index: usize) {
     let Some(plan) = view.suite.fms.stored.get(index) else {
-        let body = ui.page(window, "Flight Plan", Act::Nothing);
-        forms::nothing(ui, body, MISSING);
+        missing(ui, window);
         return;
     };
-    let below = ui.page(window, "", Act::Nothing);
-    ui.canvas.fill(below, Theme::BENEATH);
-    let top = window.split_top(PAGE_BAND).0;
-    let name = Rect::centred(top.centre(), 325.0, 36.0);
-    let look = ButtonLook::default().coloured(Theme::CYAN);
+    let inside = ui.window(window, "", Some(Act::Nothing));
+    let (top, body) = inside.split_top(46.0);
+    let name = Rect::centred(top.centre(), top.w * 0.6, 40.0);
+    let look = ButtonLook::default().sized(13.5).coloured(Theme::CYAN);
     let enter = Act::Enter(Entry::Text(TextFor::PlanName));
     ui.button(name, &plan.title(), look, enter);
     if let Some(listed) = Listed::of(Worked::Stored(index), view.suite) {
-        let wide = below.w - 13.0;
-        let panel = Rect::new(below.x + 10.0, below.y + 9.0, wide, below.h - 19.0);
-        ui.panel(panel, Some(Theme::WINDOW));
-        plan_list(ui, view, (ListId::Popup, panel), &listed, Vec::new());
+        plan_list(ui, view, (ListId::Popup, body), &listed, Vec::new());
     }
+}
+
+fn missing(ui: &mut Ui<'_, '_, Act>, window: Rect) {
+    let inside = ui.window(window, "Flight Plan", Some(Act::Nothing));
+    forms::nothing(ui, inside, "No such flight plan");
 }

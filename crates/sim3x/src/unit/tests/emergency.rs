@@ -115,9 +115,7 @@ fn it_names_the_best_airport_with_its_runway_and_wind_and_tunes_its_frequency() 
     let runway = crew.flier.suite.glide.runway.clone().unwrap();
     let told = format!(
         "Runway {}   {:.0} x {:.0} ft   Hard Surface",
-        runway.ident.unwrap(),
-        runway.length_ft,
-        runway.width_ft.unwrap()
+        runway.ident, runway.length_ft, runway.width_ft
     );
     for text in [
         "Best Glide Airport",
@@ -136,16 +134,6 @@ fn it_names_the_best_airport_with_its_runway_and_wind_and_tunes_its_frequency() 
     let mut green = green.filter(|mark| mark.shape == Shape::Filled && mark.colour == Theme::GREEN);
     let name = crew.words(&best.name)[0].middle();
     assert!(green.any(|mark| (mark.middle().y - name.y).abs() < 2.0));
-}
-
-#[test]
-fn it_says_no_more_of_a_field_than_the_database_has() {
-    let mut crew = gliding();
-    let runway = crew.flier.suite.glide.runway.as_mut().unwrap();
-    (runway.ident, runway.width_ft, runway.hard) = (None, None, None);
-    runway.length_ft = 2_600.0;
-    crew.look();
-    assert_eq!(crew.lettered("Runway   2600 ft"), 1);
 }
 
 #[test]

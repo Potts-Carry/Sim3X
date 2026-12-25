@@ -33,15 +33,15 @@ fn arriving() -> Flier {
 fn an_approach_is_loaded_replaced_and_removed() {
     let mut flier = eastbound();
     flier.send(load("I09", Some("ALPHA"), false));
-    assert_eq!(flier.suite.fms.plan.legs.len(), 8);
+    assert_eq!(flier.suite.fms.plan.points.len(), 8);
     assert!(flier.suite.fms.final_path.is_some());
     flier.send(load("R09", None, false));
-    assert_eq!(flier.suite.fms.plan.legs.len(), 7);
+    assert_eq!(flier.suite.fms.plan.points.len(), 7);
     let title = flier.suite.fms.approach().map(|loaded| loaded.key.clone());
     assert_eq!(title.as_deref(), Some("R09"));
     flier.send(Command::Plan(PlanCommand::VectorsToFinal));
     let to = flier.suite.fms.leg.clone().unwrap().to;
-    assert_eq!(to.role(), FixRole::Final);
+    assert_eq!(to.role, FixRole::Final);
     let remove = PlanCommand::Edit(PlanEdit::RemoveProcedure(ProcedureKind::Approach));
     flier.send(Command::Plan(remove));
     assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL"]);
@@ -52,7 +52,7 @@ fn an_approach_takes_the_place_of_the_destination() {
     let mut flier = arriving();
     // A plan is called after its ends, whatever they are.
     let mut away = flier.suite.fms.plan.clone();
-    away.legs.reverse();
+    away.points.reverse();
     assert_eq!(away.title(), "KTST-ALPHA");
     flier.send(load("R09", None, false));
     let flown = ["ALPHA", "BRAVO", "CHARL", "INTER", "FINAL", "RW09", "MISSD"];
@@ -61,7 +61,7 @@ fn an_approach_takes_the_place_of_the_destination() {
     assert_eq!(plan.destination().unwrap().ident, "KTST");
     assert_eq!(plan.title(), "ALPHA-KTST");
     let landing = flier.suite.fms.landing().unwrap();
-    assert_eq!(flier.suite.fms.ahead()[landing].ident(), "RW09");
+    assert_eq!(flier.suite.fms.ahead()[landing].point.ident, "RW09");
     // Another approach takes the first one's place, and the airport comes back once.
     flier.send(load("I09", None, false));
     assert_eq!(idents(&flier), flown);
@@ -79,7 +79,7 @@ fn loading_leaves_the_leg_and_activating_flies_to_the_first_fix() {
     flier.send(load("R09", Some("ALPHA"), true));
     let leg = flier.suite.fms.leg.clone().unwrap();
     assert_eq!(leg.kind, LegKind::DirectToPlan(3));
-    assert_eq!(leg.to.role(), FixRole::Initial);
+    assert_eq!(leg.to.role, FixRole::Initial);
     assert!(flier.suite.fms.approach_active());
 }
 
@@ -90,13 +90,13 @@ fn an_approach_without_a_transition_is_flown_from_vectors() {
     let fms = &flier.suite.fms;
     assert!(fms.on_vectors());
     let leg = fms.leg.clone().unwrap();
-    assert_eq!(leg.to.ident(), "FINAL");
+    assert_eq!(leg.to.point.ident, "FINAL");
     // The final course reaches back beyond the fix, and the needle shows it.
-    assert!((fms.guidance.unwrap().shown_deg - 90.0).abs() < 0.5);
+    assert!((fms.guidance.unwrap().course_deg - 90.0).abs() < 0.5);
     flier.send(Command::Plan(PlanCommand::ActivateApproach));
     let fms = &flier.suite.fms;
     assert!(!fms.on_vectors() && fms.approach_active());
-    assert_eq!(fms.leg.clone().unwrap().to.ident(), "INTER");
+    assert_eq!(fms.leg.clone().unwrap().to.point.ident, "INTER");
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn loading_an_approach_ends_a_direct_to() {
     flier.send(load("R09", None, false));
     let leg = flier.suite.fms.leg.clone().unwrap();
     assert_eq!(leg.kind, LegKind::DirectToPlan(0));
-    assert_eq!(leg.to.ident(), "INTER");
+    assert_eq!(leg.to.point.ident, "INTER");
 }
 
 #[test]

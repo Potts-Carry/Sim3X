@@ -62,7 +62,7 @@ fn interval(setup: TrackSetup) -> Field {
     match setup.interval {
         TrackInterval::Distance(nm) => {
             let entry = Act::Enter(Entry::Number(NumberFor::TrackEvery));
-            choose(0).with(Amount::Typed(format!("{nm:.2}nm"), entry))
+            choose(0).with(Amount::Typed(format!("{nm:.2} NM"), entry))
         }
         TrackInterval::Time(seconds) => {
             let acts = steps(i64::from(seconds), INTERVAL_STEP_S, INTERVAL_S).map(|seconds| {
@@ -88,7 +88,7 @@ fn vector(setup: TrackSetup) -> Field {
         TrackVector::Off => choose(0),
         TrackVector::Distance(nm) => {
             let entry = Act::Enter(Entry::Number(NumberFor::VectorLength));
-            choose(1).with(Amount::Typed(format!("{nm:.2}nm"), entry))
+            choose(1).with(Amount::Typed(format!("{nm:.2} NM"), entry))
         }
         TrackVector::Time(seconds) => {
             let acts = steps(i64::from(seconds), STEP_S, VECTOR_S).map(|seconds| {

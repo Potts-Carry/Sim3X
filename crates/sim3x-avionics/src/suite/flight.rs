@@ -12,8 +12,8 @@ const TREND_S: f64 = 6.0;
 const TREND_TAU_S: f64 = 1.2;
 /// Time constant of the wind estimate, seconds.
 const WIND_TAU_S: f64 = 4.0;
-/// Up to here a true airspeed is too low to say anything, knots.
-const IDLE_TAS_KT: f64 = 20.0;
+/// Slowest true airspeed the wind is worked out at, knots.
+const WIND_MIN_TAS_KT: f64 = 30.0;
 
 /// The angles of attack the gauge changes at, shares of that of the stall.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,7 +78,7 @@ impl Wind {
 pub struct FlightData {
     /// Baro-corrected altitude, feet.
     pub altitude_ft: Option<f64>,
-    /// True airspeed, knots, while the temperature it is worked out from is measured.
+    /// True airspeed, knots.
     pub tas_kt: Option<f64>,
     /// Density altitude, feet.
     pub density_alt_ft: Option<f64>,
@@ -113,14 +113,20 @@ pub fn altimeter_for(pressure_ft: f64, indicated_ft: f64) -> f64 {
     super::selections::STANDARD_INHG / pow(ratio.max(0.5), 1.0 / 0.190_284)
 }
 
+/// Temperature of the standard atmosphere at a pressure altitude, Celsius.
+fn standard_c(pressure_ft: f64) -> f64 {
+    15.0 - 0.001_981_2 * pressure_ft
+}
+
 /// Air density as a fraction of the sea-level standard.
 fn density_ratio(pressure_ft: f64, oat_c: f64) -> f64 {
     let pressure = pow((1.0 - 6.875_59e-6 * pressure_ft).max(0.05), 5.255_88);
     pressure * 288.15 / (oat_c + 273.15).max(150.0)
 }
 
-fn true_airspeed_kt(air: &AirData) -> Option<f64> {
-    Some(air.ias_kt / sqrt(density_ratio(air.pressure_alt_ft, air.oat_c?)))
+fn true_airspeed_kt(air: &AirData) -> f64 {
+    let oat = air.oat_c.unwrap_or_else(|| standard_c(air.pressure_alt_ft));
+    air.ias_kt / sqrt(density_ratio(air.pressure_alt_ft, oat))
 }
 
 /// Share of a step of `dt_s` a filter of time constant `tau_s` takes.
@@ -139,7 +145,7 @@ impl FlightData {
         let air = sensed.air;
         self.last_fix = sensed.gps.or(self.last_fix);
         self.altitude_ft = air.map(|a| indicated_altitude_ft(a.pressure_alt_ft, baro_inhg));
-        self.tas_kt = air.as_ref().and_then(true_airspeed_kt);
+        self.tas_kt = air.as_ref().map(true_airspeed_kt);
         self.density_alt_ft = air.and_then(|a| {
             let ratio = density_ratio(a.pressure_alt_ft, a.oat_c?);
             Some(145_442.16 * (1.0 - pow(ratio, 0.234_969)))
@@ -171,12 +177,11 @@ impl FlightData {
     /// The wind is the ground velocity less the air velocity.
     fn step_wind(&mut self, sensed: &Sensed, dt_s: f64) {
         let heading = sensed.attitude.and_then(|a| a.heading_deg);
-        let tas = self.telling_tas_kt();
-        let (Some(tas), Some(heading), Some(fix)) = (tas, heading, sensed.gps) else {
+        let (Some(tas), Some(heading), Some(fix)) = (self.tas_kt, heading, sensed.gps) else {
             self.wind = None;
             return;
         };
-        if sensed.on_ground {
+        if tas < WIND_MIN_TAS_KT || sensed.on_ground {
             self.wind = None;
             return;
         }
@@ -195,12 +200,6 @@ impl FlightData {
                 toward_east_kt: was.toward_east_kt + (east - was.toward_east_kt) * share,
             },
         });
-    }
-
-    /// True airspeed, knots, while it is high enough to say anything.
-    #[must_use]
-    pub fn telling_tas_kt(&self) -> Option<f64> {
-        self.tas_kt.filter(|kt| *kt > IDLE_TAS_KT)
     }
 
     /// Drift of the aircraft: its track less its heading, degrees, right positive.

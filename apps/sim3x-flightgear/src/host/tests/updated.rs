@@ -103,7 +103,8 @@ fn a_database_on_the_card_is_flown_with_after_the_crew_has_installed_it() {
         // What still comes is of no use here.
         drop(together.station.latest_blocking(Duration::from_millis(40)));
     }
-    together.call_again();
+    let address = together.host.panel_address();
+    together.station = Station::connect_blocking(address, PROTOCOL, PATIENCE).unwrap();
     patiently(&mut together, |suite| !suite.updates.offered().is_empty());
     let updates = together.shown().updates;
     assert!(updates.waiting, "the card is still in");

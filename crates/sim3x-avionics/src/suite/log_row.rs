@@ -159,14 +159,14 @@ impl Suite {
         let selected = &self.selections;
         row.number("Selected heading", "deg mag", 0, Some(selected.heading_deg));
         row.number("Selected altitude", "ft", 0, selected.altitude_ft);
-        let to = self.fms.leg.as_ref().map(|leg| leg.to.ident().to_string());
+        let to = self.fms.leg.as_ref().map(|leg| leg.to.point.ident.clone());
         row.text("Active waypoint", to.unwrap_or_default());
         let guidance = self.fms.guidance;
         row.number(
             "Distance to waypoint",
             "NM",
             1,
-            guidance.and_then(|g| g.distance_nm),
+            guidance.map(|g| g.distance_nm),
         );
         row.number("CDI course", "deg mag", 0, Some(self.nav.cdi.course_deg));
         row.number("CDI deflection", "of full scale", 2, self.nav.cdi.right);
@@ -193,7 +193,8 @@ impl Suite {
         row.number("Fuel pressure", "psi", 1, engine.fuel_psi);
         row.number("Fuel left", "gal", 1, engine.fuel_left_gal);
         row.number("Fuel right", "gal", 1, engine.fuel_right_gal);
-        row.number("Fuel remaining", "gal", 1, self.engine.fuel_remaining());
+        let remaining = Some(self.engine.fuel_remaining_gal);
+        row.number("Fuel remaining", "gal", 1, remaining);
         row.number("Oil pressure", "psi", 0, engine.oil_psi);
         row.number("Oil temperature", "deg F", 0, engine.oil_f);
         for (number, cht) in (1_u8..).zip(engine.cht_f) {

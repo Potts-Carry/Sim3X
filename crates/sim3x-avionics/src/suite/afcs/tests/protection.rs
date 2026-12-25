@@ -52,45 +52,13 @@ fn it_watches_from_500_feet_up_and_no_longer_below_200() {
 
 /// The push against the pitch at `tas_kt`.
 fn at_speed(tas_kt: f64, fault: fn(&mut Sensed)) -> Option<Push> {
-    ias_and_push(tas_kt, fault).1
-}
-
-fn ias_and_push(tas_kt: f64, fault: fn(&mut Sensed)) -> (f64, Option<Push>) {
     let mut flier = cruise();
     flier.fly(1.0);
     flier.fault = fault;
     flier.hands = Some([0.0, 3.0]);
     flier.tas_kt = tas_kt;
-    flier.fly(0.05);
-    let push = flier.suite.afcs.protection.push().pitch;
-    (flier.suite.sensed.air.unwrap().ias_kt, push)
-}
-
-/// The airspeed the pushing begins at, between a true airspeed that is left alone and one
-/// that is pushed back.
-fn begins_at(mut free_kt: f64, mut pushed_kt: f64) -> f64 {
-    let mut found = 0.0;
-    for _ in 0..12 {
-        let between = f64::midpoint(free_kt, pushed_kt);
-        let (ias_kt, push) = ias_and_push(between, |_| {});
-        let side = if push.is_some() {
-            &mut pushed_kt
-        } else {
-            &mut free_kt
-        };
-        *side = between;
-        found = ias_kt;
-    }
-    found
-}
-
-#[test]
-fn pushing_begins_below_50_knots_and_past_the_speed_never_to_be_exceeded() {
-    let never_exceed = cruise().suite.aircraft.speeds.never_exceed_kt;
-    for (pushed_kt, begins) in [(40.0, 50.0), (190.0, never_exceed + 1.0)] {
-        let found = begins_at(110.0, pushed_kt);
-        assert!((found - begins).abs() < 0.1, "{found} {begins}");
-    }
+    flier.fly(0.1);
+    flier.suite.afcs.protection.push().pitch
 }
 
 #[test]
@@ -193,22 +161,6 @@ fn three_seconds_in_every_ten_never_level_it() {
             assert!(!flier.suite.afcs.engaged, "p. 285");
         }
     }
-}
-
-/// The guide of the standby instrument for the same autopilot, p. 67: without a height over
-/// the ground protection arms on the ground already, and only then.
-#[test]
-fn it_watches_at_once_while_no_height_is_known() {
-    let mut flier = banked(50.0);
-    flier.fly(0.1);
-    assert!(!flier.suite.afcs.protection.armed && !pushes(&flier));
-    flier.fault = without_height;
-    flier.fly(0.1);
-    assert!(flier.suite.afcs.protection.armed && pushes(&flier));
-    flier.fault = |_| {};
-    at_height(&mut flier, 50.0);
-    flier.fly(0.1);
-    assert!(!flier.suite.afcs.protection.armed && !pushes(&flier));
 }
 
 /// Whether the autopilot comes in when it is pushed for long enough: first at one height

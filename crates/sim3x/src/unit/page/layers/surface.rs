@@ -1,6 +1,6 @@
 //! Hold lines, hot spots and taxiway letters on the ground of an airport.
 
-use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme};
+use sim_glass::{Canvas, MapProjection, Point, Rect, Rgba8, Theme};
 
 use sim3x_avionics::navdata::{SurfaceKind, SurfacePart};
 
@@ -40,10 +40,10 @@ pub(crate) fn surface(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, 
     letters(c, map, room, parts);
 }
 
-/// The letters of the taxiways with a dark edge, where there is room, and those of one
+/// The letters of the taxiways on black plates, where there is room, and those of one
 /// taxiway only so often.
 fn letters(c: &mut Canvas<'_>, map: &MapProjection, room: &mut Room, parts: &[SurfacePart]) {
-    let style = bold(PageCaps::SMALL, Theme::WHITE);
+    let style = bold(11.0, Theme::WHITE);
     let mut placed: Vec<(&str, Point)> = Vec::new();
     let named = parts
         .iter()
@@ -59,9 +59,10 @@ fn letters(c: &mut Canvas<'_>, map: &MapProjection, room: &mut Room, parts: &[Su
         if !map.rect.contains(at) || placed.iter().any(near) || placed.len() >= MOST {
             continue;
         }
-        let plate = Rect::centred(at, c.width(style, &part.name) + 5.0, 14.0);
+        let plate = Rect::centred(at, c.width(style, &part.name) + 7.0, 15.0);
         if room.take(plate) {
-            c.rimmed_text(plate.centre(), style, (1.8, Theme::BLACK), &part.name);
+            c.fill(plate, Theme::BLACK);
+            c.text(plate.centre(), style, &part.name);
             placed.push((&part.name, at));
         }
     }

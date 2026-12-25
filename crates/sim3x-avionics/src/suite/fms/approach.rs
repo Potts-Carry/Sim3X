@@ -7,7 +7,7 @@ use crate::earth::{FEET_PER_NM, LatLon, wrap_180};
 use crate::navdata::{Airport, ApproachGuidance, FixRole, ProcedureKind, RunwayEnd};
 use crate::sensed::GpsFix;
 
-use super::{Navigation, PointOrigin};
+use super::{Navigation, PlanPoint, PointOrigin};
 
 /// Glide path angle where none is published, degrees.
 const DEFAULT_ANGLE_DEG: f64 = 3.0;
@@ -111,8 +111,7 @@ impl Navigation {
     /// that path guides.
     pub(in crate::suite) fn vertical_ahead(&self, fix: &GpsFix) -> Option<GlidepathSignal> {
         let to = &self.leg.as_ref()?.to;
-        let before = !self.on_final()
-            && to.role() != FixRole::Missed
+        let before = matches!(to.role, FixRole::Initial | FixRole::Enroute)
             && to.origin == PointOrigin::Procedure(ProcedureKind::Approach);
         if !self.has_glidepath() || !before || self.is_suspended() || self.downgraded {
             return None;
@@ -120,12 +119,11 @@ impl Navigation {
         self.final_path?.deviation(fix)
     }
 
-    /// Altitude of the published descent over `at` on the plan's leg `index`, feet; none
-    /// before the final segment, and where the approach has no vertical guidance or that has
-    /// been lost.
+    /// Altitude of the published descent over `at` on the leg that ends at `to`, feet; none
+    /// where the approach has no vertical guidance or that has been lost.
     #[must_use]
-    pub fn published_ft(&self, index: usize, at: LatLon) -> Option<f64> {
-        let inbound = self.plan.is_fixed(index);
+    pub fn published_ft(&self, to: &PlanPoint, at: LatLon) -> Option<f64> {
+        let inbound = matches!(to.role, FixRole::Final | FixRole::MissedApproachPoint);
         let slope = self.has_glidepath() && !self.downgraded
             || self
                 .approach()
@@ -142,6 +140,7 @@ impl Navigation {
 
     /// The glidepath was lost with the final approach fix behind.
     pub(in crate::suite) fn glidepath_lost(&self) -> bool {
-        self.downgraded && !self.is_suspended() && self.past_final_fix()
+        let past_final = |leg: &super::ActiveLeg| leg.to.role == FixRole::MissedApproachPoint;
+        self.downgraded && !self.is_suspended() && self.leg.as_ref().is_some_and(past_final)
     }
 }

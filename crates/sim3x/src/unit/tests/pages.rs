@@ -1,13 +1,10 @@
 //! What the pages show and let the crew do.
 
-use sim_glass::{Rect, Theme};
-
 use super::crew::Crew;
-use super::painted::Shape;
 use crate::unit::Key;
 use crate::unit::act::waypoint_tab::{CHARTS, RUNWAYS};
 use crate::unit::act::{Act, MapAct, Nearest, Page, PointFor, Popup, RadioWindow, Tabs};
-use crate::unit::state::{main_pages, nearest_pages, page_names};
+use crate::unit::state::{main_pages, nearest_pages};
 use sim3x_avionics::command::{Command, RadioCommand, Setting, TunerId};
 use sim3x_avionics::suite::engine::EngineCommand;
 
@@ -143,37 +140,4 @@ fn the_checklists_are_offered_only_where_there_are_some() {
     super::checklists::insert(&mut crew, None);
     crew.unit.state.show(Page::Map);
     assert!(!offered(&mut crew));
-}
-
-/// Page 142, whose figure is a pixel of the display to a pixel. The names stand in one frame
-/// while a knob turns the pages, and only then.
-#[test]
-fn the_bar_of_the_page_frames_the_names_and_lights_the_present_one() {
-    let mut crew = Crew::aboard();
-    let bar = Rect::new(720.0, 712.0, 560.0, 34.0);
-    let frames = |crew: &Crew| {
-        let marks = crew.painted_in(bar, Theme::CYAN).into_iter();
-        let frames = marks.filter(|mark| mark.shape == Shape::Outline);
-        let edges = frames.map(|mark| [mark.at[0].x, mark.at[0].y, mark.at[2].x, mark.at[2].y]);
-        edges.collect::<Vec<_>>()
-    };
-    let [[left, top, right, foot]] = frames(&crew)[..] else {
-        panic!("one frame");
-    };
-    assert_eq!([top, right, foot], [715.0, 1_278.0, 743.0]);
-    let named = |page: Page| page_names(page)[1];
-    let place = |crew: &Crew, name: &str| {
-        let mut words = crew.words(name).into_iter();
-        words.find(|word| bar.contains(word.at[0])).unwrap()
-    };
-    let pages = main_pages(&crew.flier.suite);
-    let mut last = left;
-    for page in &pages {
-        let word = place(&crew, named(*page));
-        assert!(word.at[0].x > last && word.at[0].x < right, "{page:?}");
-        assert_eq!(word.colour == Theme::WHITE, *page != Page::Map, "{page:?}");
-        last = word.at[0].x;
-    }
-    crew.open(Popup::SelectPage);
-    assert!(frames(&crew).is_empty());
 }

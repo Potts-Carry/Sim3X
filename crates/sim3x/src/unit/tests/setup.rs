@@ -12,7 +12,6 @@ use sim3x_avionics::suite::settings::{
 use super::bezel::set_display;
 use super::choosing::opens_list;
 use super::crew::Crew;
-use super::ink::Ink;
 use crate::unit::Key;
 use crate::unit::act::{
     Act, Entry, HazardAct, MapAct, NumberFor, Page, PointFor, Popup, Setup, Slider, Tool,
@@ -25,28 +24,11 @@ pub(super) fn drag_up(crew: &mut Crew) {
     crew.finger(&[list, pt(list.x, list.y - 100.0), pt(list.x, list.y - 700.0)]);
 }
 
-/// Drags the list on top until what `wanted` accepts is in sight: down to its head, then
-/// up again by less than what is in sight at once.
-pub(super) fn reach(crew: &mut Crew, wanted: impl Fn(&Act) -> bool) {
-    let drags = [2_000.0].into_iter().chain([-300.0; 12]);
-    for by in drags {
-        if crew.offers(&wanted) {
-            return;
-        }
-        let list = crew.place(|act| matches!(act, Act::Scroll(..))).unwrap();
-        crew.finger(&[list, pt(list.x, list.y + by / 2.0), pt(list.x, list.y + by)]);
-    }
-}
-
-/// Brings `act` into sight and touches it.
-fn tap(crew: &mut Crew, act: &Act) {
-    reach(crew, |other| other == act);
-    crew.tap(act);
-}
-
 /// Opens the row called `title` and takes the choice called `name`.
 pub(super) fn choose(crew: &mut Crew, title: &str, name: &str) {
-    reach(crew, |act| opens_list(act, title));
+    if !crew.offers(|act| opens_list(act, title)) {
+        drag_up(crew);
+    }
     crew.tap_on(|act| opens_list(act, title));
     let Some(Popup::Choices(choices)) = crew.top().cloned() else {
         panic!("{title} opened nothing");
@@ -158,7 +140,8 @@ fn a_picture_of_the_screen_is_asked_for_only_when_it_is_enabled() {
     let mut setup = display(&crew);
     setup.screenshots = false;
     let act = Act::Send(Command::Set(Setting::Display(setup)));
-    reach(&mut crew, |other| *other == act);
+    // It is the last row: the list is dragged up to it.
+    drag_up(&mut crew);
     crew.tap(&act);
     crew.hold(Key::Menu);
     assert!(!crew.unit.take_screenshot_request());
@@ -233,22 +216,9 @@ fn positions_are_written_as_the_pilot_chose() {
     crew.look();
     let shown = |crew: &Crew, setup: PositionSetup| {
         let here = crew.flier.suite.sensed.gps.unwrap().at;
-        let words = Ink::of(crew.frame()).words;
-        // The letter of the hemisphere stands apart from the figures, on the same line.
-        written(here, setup).iter().all(|line| {
-            let (letter, figures) = line.split_at(usize::from(line.starts_with(['N', 'W'])));
-            let mut found = words
-                .iter()
-                .filter(|word| word.text == figures.trim_start());
-            let (Some(place), None) = (found.next(), found.next()) else {
-                return false;
-            };
-            let level = |at: Point| at.y == place.at.y && at.x < place.at.x;
-            letter.is_empty()
-                || words
-                    .iter()
-                    .any(|word| word.text == letter && level(word.at))
-        })
+        written(here, setup)
+            .iter()
+            .all(|line| crew.lettered(line) == 1)
     };
     let usual = PositionSetup::default();
     assert!(shown(&crew, usual));
@@ -300,18 +270,15 @@ fn changing_tanks_is_called_for_by_time_and_by_what_was_burnt() {
     let put = |crew: &mut Crew, change: fn(&mut AlarmSetup)| {
         let mut changed = alarms(crew);
         change(&mut changed);
-        tap(crew, &Act::Send(Command::Set(Setting::Alarms(changed))));
+        crew.tap(&Act::Send(Command::Set(Setting::Alarms(changed))));
     };
     put(&mut crew, |alarms| alarms.fuel_tank_min = Some(30));
     put(&mut crew, |alarms| alarms.fuel_tank_min = Some(35));
     put(&mut crew, |alarms| alarms.fuel_tank_min = Some(30));
     put(&mut crew, |alarms| alarms.fuel_tank_gal = Some(5.0));
-    tap(&mut crew, &Act::Enter(Entry::Number(NumberFor::TankFuel)));
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::TankFuel)));
     crew.enter("7.5");
-    tap(
-        &mut crew,
-        &Act::Enter(Entry::Number(NumberFor::TankInterval)),
-    );
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::TankInterval)));
     crew.enter("45");
     let set = alarms(&crew);
     assert_eq!(
@@ -340,10 +307,7 @@ fn told_of_airspace(index: usize, class: AirspaceClass, on: bool) -> bool {
     crew.open(Popup::Setup(Setup::Airspace));
     let mut changed = others;
     changed.airspace[index] = on;
-    tap(
-        &mut crew,
-        &Act::Send(Command::Set(Setting::Alarms(changed))),
-    );
+    crew.tap(&Act::Send(Command::Set(Setting::Alarms(changed))));
     assert_eq!(alarms(&crew), changed);
     // What was told before the switch was touched does not count.
     crew.flier.suite.alerts.messages.clear();
@@ -402,7 +366,7 @@ fn the_small_lists_beside_the_compass_scroll_under_a_finger() {
             90.0,
             20.0 + 5.0 * f64::from(index),
         );
-        let end = crew.flier.suite.fms.plan.legs.len();
+        let end = crew.flier.suite.fms.plan.points.len();
         let insert = PlanEdit::Insert(end, Box::new(point));
         crew.flier.send(Command::Plan(PlanCommand::Edit(insert)));
     }

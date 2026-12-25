@@ -33,9 +33,8 @@ const fn until(auto_nm: f64, step: u8) -> Until {
 const LARGE_AIRPORTS: Until = until(120.0, 2);
 const MEDIUM_AIRPORTS: Until = until(30.0, 2);
 const SMALL_AIRPORTS: Until = until(8.0, 2);
-const AIRPORT_NAMES: Until = until(5.0, 2);
-const SMALL_AIRPORT_NAMES: Until = until(3.0, 2);
-const RUNWAYS: Until = until(0.8, DECLUTTERED);
+const AIRPORT_NAMES: Until = until(3.0, 2);
+const RUNWAYS: Until = until(1.2, DECLUTTERED);
 const RUNWAY_EXTENSIONS: Until = until(5.0, 2);
 const RUNWAY_NUMBERS: Until = until(5.0, 2);
 const VISUAL_POINTS: Until = until(5.0, 2);
@@ -141,13 +140,9 @@ impl Shows {
         self.airports_of(mark.size())
     }
 
-    /// Whether an airport has its name under its identifier.
-    pub(crate) fn airport_name(&self, mark: &AirportMark) -> bool {
-        let until = match mark.size() {
-            AirportSize::Large | AirportSize::Medium => AIRPORT_NAMES,
-            AirportSize::Small => SMALL_AIRPORT_NAMES,
-        };
-        !self.small && self.shows(Shown::Auto, until)
+    /// Whether airports have their names under their identifiers.
+    pub(crate) fn airport_names(&self) -> bool {
+        !self.small && self.shows(Shown::Auto, AIRPORT_NAMES)
     }
 
     /// Whether navaids of any kind are shown.

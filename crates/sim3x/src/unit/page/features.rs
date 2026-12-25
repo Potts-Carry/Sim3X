@@ -1,51 +1,53 @@
 //! The pointer on the map, and what is known of the thing it points at.
 
 mod found;
-mod strip;
 mod surface;
 
-use sim_glass::{ButtonLook, Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Align, ButtonLook, Canvas, MapProjection, Point, Rect, Rgba8, Theme, Ui, pt};
 
-use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::navdata::NavPoint;
 use sim3x_avionics::suite::hazards::TrafficTrack;
 
 use super::super::View;
-use super::super::act::{Act, MapAct};
+use super::super::act::{Act, MapAct, PointFor, Popup};
 use super::super::detail::Shows;
-use super::super::forms;
 use super::super::pad::place::unnamed;
-use super::super::style::bold;
+use super::super::popup::mark_here;
+use super::super::position::written;
+use super::super::style::{bold, compass, distance, plain};
 use super::super::symbols::{self, Ground};
 use super::picking;
 
 use found::Feature;
 pub(crate) use found::inside;
 
-/// Size of the button that sets the place a distance is measured from.
-const REFERENCE: [f32; 2] = [87.0, 94.0];
+/// Height of the strip along the foot of the map.
+const STRIP_H: f32 = 62.0;
 
-/// How much of the foot of a map `wide` pixels wide is taken while something is looked at
-/// or looked for.
-pub(super) fn strip_h(view: &View<'_>, wide: f32) -> f32 {
+/// Size of the button that sets the place a distance is measured from.
+const REFERENCE: [f32; 2] = [74.0, 64.0];
+
+/// How much of a map's foot is taken while something is looked at or looked for.
+pub(super) const fn strip_h(view: &View<'_>) -> f32 {
     if view.state.picking.is_some() {
         picking::STRIP_H
     } else if view.state.map.points() {
-        strip::height(wide)
+        STRIP_H
     } else {
         0.0
     }
 }
 
 /// The same at the left, where a button stands on the strip while a distance is measured.
-pub(super) fn left_h(view: &View<'_>, wide: f32) -> f32 {
+pub(super) const fn left_h(view: &View<'_>) -> f32 {
     let [_, button] = REFERENCE;
     let on_strip = if view.state.map.measuring {
         button + 8.0
     } else {
         0.0
     };
-    strip_h(view, wide) + on_strip
+    strip_h(view) + on_strip
 }
 
 /// The pointer and what it points at.
@@ -70,12 +72,18 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjectio
         measured(ui.canvas, [place(from), pointer], ground);
     }
     arrow(ui, pointer);
-    let (_, foot) = map.rect.split_bottom(strip::height(map.rect.w));
+    let strip = Rect::new(map.rect.x, map.rect.bottom() - STRIP_H, map.rect.w, STRIP_H);
+    ui.canvas.fill(strip, Theme::PANEL);
+    let edge = [pt(strip.x, strip.y), pt(strip.right(), strip.y)];
+    ui.canvas.path(&edge, 1.5, Theme::EDGE);
+    ui.hit(strip, Act::Nothing);
+    let (left, right) = strip.split_left(strip.w * 0.5);
+    name(ui, view, left.inset(4.0), (feature, features.len() > 1));
     let start = look.measured_from.or(here);
-    strip::draw(ui, view, foot, (feature, features.len() > 1), (start, on));
+    facts(ui, view, right.inset(4.0), start, on);
     if look.measuring {
         let [w, h] = REFERENCE;
-        let button = Rect::new(foot.x + 4.0, foot.y - h - 4.0, w, h);
+        let button = Rect::new(strip.x + 4.0, strip.y - h - 4.0, w, h);
         reference(ui, button, on);
     }
     // Zooming can leave the pointer beside the map.
@@ -135,8 +143,8 @@ fn light(
     let place = |at: LatLon| map.project(at.lat_deg, at.lon_deg);
     match feature {
         Feature::Airway(leg) => {
-            let ends = leg.ends.each_ref().map(|end| place(end.at));
-            symbols::line(c, ends, 3.0, ground.ink());
+            let [from, to] = leg.ends.each_ref().map(|end| place(end.at));
+            c.edged_line(from, to, 3.0, ground.ink());
         }
         Feature::Sky(part) if part.area.is_some() => {
             if let Some(area) = part.area {
@@ -170,27 +178,129 @@ fn measured(c: &mut Canvas<'_>, ends: [Point; 2], ground: Ground) {
 fn reference(ui: &mut Ui<'_, '_, Act>, button: Rect, on: LatLon) {
     const PIN: Rgba8 = Rgba8::rgb(96, 186, 236);
     ui.button_body(button, ButtonLook::default());
-    let at = pt(button.centre().x, button.y + 38.0);
-    ui.canvas.placed(at, 1.1, |c| {
+    let at = pt(button.centre().x, button.y + 22.0);
+    ui.canvas.placed(at, 0.7, |c| {
         c.line(pt(0.0, 2.0), pt(0.0, 13.0), 1.8, Theme::LABEL);
         c.line(pt(-7.0, 2.0), pt(7.0, 2.0), 3.0, PIN);
         c.fill(Rect::centred(pt(0.0, -4.0), 7.0, 10.0), PIN);
         c.line(pt(-6.0, -10.0), pt(6.0, -10.0), 3.0, PIN);
     });
-    let words = pt(button.centre().x, button.bottom() - 18.0);
-    ui.canvas
-        .text(words, bold(PageCaps::ROW, Theme::WHITE), "Set Ref");
+    let words = pt(button.centre().x, button.bottom() - 13.0);
+    ui.canvas.text(words, bold(12.0, Theme::WHITE), "Set Ref");
     ui.hit(button, Act::Map(MapAct::Reference(on)));
+}
+
+/// The kind and the name of the feature, between the arrows that turn to the others at the
+/// same place.
+fn name(
+    ui: &mut Ui<'_, '_, Act>,
+    view: &View<'_>,
+    cell: Rect,
+    (feature, more): (Option<&Feature<'_>>, bool),
+) {
+    const ARROW_W: f32 = 44.0;
+    let (back, rest) = cell.split_left(ARROW_W);
+    let (middle, on) = rest.split_left(rest.w - ARROW_W);
+    let colour = if more { Theme::GREEN } else { Theme::DISABLED };
+    for (button, side, by) in [(back, -1.0_f32, -1), (on, 1.0, 1)] {
+        ui.button_body(button, ButtonLook::default().enabled(more));
+        let at = button.centre();
+        let shape = [
+            pt(at.x + side * 7.0, at.y),
+            pt(at.x - side * 6.0, at.y - 10.0),
+            pt(at.x - side * 6.0, at.y + 10.0),
+        ];
+        ui.canvas.polygon(&shape, colour);
+        if more {
+            ui.hit(button, Act::Map(MapAct::TurnFeature(by)));
+        }
+    }
+    ui.button_body(middle, ButtonLook::default());
+    let (kind, words) = feature.map_or_else(|| ("Map", "No Feature".to_owned()), Feature::named);
+    let at = middle.centre();
+    let lines = [
+        (pt(at.x, middle.y + 16.0), bold(12.0, Theme::WHITE), kind),
+        (
+            pt(at.x, middle.y + 37.0),
+            bold(14.0, Theme::CYAN),
+            words.as_str(),
+        ),
+    ];
+    for (at, style, text) in lines {
+        ui.canvas.text_within(at, style, middle.w - 10.0, text);
+    }
+    let Some(feature) = feature else { return };
+    let act = match feature {
+        Feature::Point(point) => Act::Take(PointFor::Look, Box::new((*point).clone())),
+        Feature::Sky(part) => part.open(view.db),
+        _ => Act::Open(Popup::Feature(Box::new(feature.told()))),
+    };
+    ui.hit(middle, act);
+}
+
+/// Hours, minutes and seconds.
+fn time_to(seconds: f64) -> String {
+    let whole = seconds.max(0.0).round() as u64;
+    format!(
+        "{:02}:{:02}:{:02}",
+        whole / 3_600,
+        whole / 60 % 60,
+        whole % 60
+    )
+}
+
+/// Bearing, distance and time to the feature, and its place, which stores a waypoint when
+/// it is pressed.
+fn facts(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, start: Option<LatLon>, on: LatLon) {
+    let suite = view.suite;
+    let (words, button) = cell.split_left(cell.w * 0.5);
+    if let Some(start) = start {
+        let bearing = wrap_360(start.course_deg(on) - suite.flight.variation_deg);
+        let nm = start.distance_nm(on);
+        let speed = suite.sensed.gps.map_or(0.0, |fix| fix.ground_speed_kt);
+        let time = if speed > 5.0 {
+            time_to(nm / speed * 3_600.0)
+        } else {
+            "__:__:__".to_owned()
+        };
+        let (big, small) = (bold(13.0, Theme::WHITE), bold(8.5, Theme::WHITE));
+        let line = pt(words.x + 4.0, words.y + 16.0);
+        let (bearing, far) = (compass(bearing), distance(nm));
+        ui.canvas
+            .runs(line, Align::Left, &[(big, &bearing), (small, "°M")]);
+        let line = pt(words.right() - 8.0, words.y + 16.0);
+        ui.canvas
+            .runs(line, Align::Right, &[(big, &far), (small, "NM")]);
+        ui.canvas
+            .text(pt(words.centre().x, words.y + 37.0), big, &time);
+    }
+    ui.button_body(button, ButtonLook::default());
+    let elevation = view.db.terrain_ft(on);
+    let height = elevation.map_or_else(|| "___".to_owned(), |ft| format!("{ft:.0}"));
+    for (index, line) in (0_u8..).zip(written(on, view.suite.settings.position)) {
+        let at = pt(button.centre().x, button.y + 11.0 + f32::from(index) * 15.0);
+        ui.canvas.text(at, plain(11.5, Theme::CYAN), &line);
+    }
+    ui.canvas.runs(
+        pt(button.centre().x, button.y + 43.0),
+        Align::Centre,
+        &[
+            (bold(11.0, Theme::CYAN), &height),
+            (bold(8.0, Theme::CYAN), "FT "),
+            (bold(11.0, Theme::CYAN), "MSL"),
+        ],
+    );
+    ui.hit(button, mark_here(view, on));
 }
 
 /// The white box with what is known of the feature, clear of the pointer.
 fn balloon(ui: &mut Ui<'_, '_, Act>, rect: Rect, pointer: Point, lines: &[String]) {
-    const LINE: f32 = 19.0;
-    let style = bold(PageCaps::LABEL, Theme::BLACK);
+    const LINE: f32 = 16.0;
+    let style = bold(11.5, Theme::BLACK);
     let widest = (rect.w * 0.55).min(320.0);
     let mut text = Vec::new();
     for line in lines {
-        text.extend(forms::wrapped(ui, style, widest, line));
+        text.extend(super::super::forms::wrapped(ui, style, widest, line));
     }
     text.truncate(8);
     let widths = text.iter().map(|line| ui.canvas.width(style, line));
@@ -211,7 +321,7 @@ fn balloon(ui: &mut Ui<'_, '_, Act>, rect: Rect, pointer: Point, lines: &[String
             plate.centre().x,
             plate.y + 4.0 + (index as f32 + 0.5) * LINE,
         );
-        ui.canvas.text_fitted(at, style, widest, line);
+        ui.canvas.text_within(at, style, widest, line);
     }
 }
 

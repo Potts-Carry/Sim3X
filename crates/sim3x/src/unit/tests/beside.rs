@@ -113,8 +113,7 @@ fn direct_to_shows_the_way_there_beside_a_page_and_over_the_instruments() {
         if !split {
             crew.tap(&Act::ToggleSplit);
         }
-        let to = crew.flier.suite.fms.leg.clone().unwrap().to;
-        let to = to.point().unwrap();
+        let to = crew.flier.suite.fms.leg.clone().unwrap().to.point;
         crew.key(Key::DirectTo);
         assert_eq!(crew.top(), Some(&Popup::Direct));
         let map = ground(&crew);

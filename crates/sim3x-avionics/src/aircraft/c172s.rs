@@ -6,8 +6,8 @@
 //! from the aircraft's own papers.
 
 use super::{
-    Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, Gauge, GlideControl,
-    MassLayout, Navigators, ScaleBand, SpeedFlag, SpeedMarks, Station, StationKind,
+    Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, Gauge, MassLayout,
+    Navigators, ScaleBand, SpeedFlag, SpeedMarks, Station, StationKind,
 };
 use crate::checklists::{CheckItem, Checklist};
 use alloc::borrow::ToOwned;
@@ -340,8 +340,6 @@ pub fn c172s(registration: &str) -> Aircraft {
         ],
         glide_kt: 68.0,
         glide_ratio: 9.0,
-        // Its handbook names neither a least runway nor a greatest gust.
-        glide_limits: super::GlideLimits::default(),
         engine: engine(),
         fuel_capacity_gal: 53.0,
         fuel_tabs_gal: 35.0,
@@ -353,17 +351,11 @@ pub fn c172s(registration: &str) -> Aircraft {
         navigators: Navigators {
             external: true,
             own_procedures: false,
-            emergency_glide: GlideControl::None,
         },
         autopilot: AutopilotLimits {
-            // The supplement of the autopilot gives the fastest from the speed never to be
-            // exceeded: 10 knots less, and on again at 15 less. A pilot who flies by hand is
-            // pushed back at one more.
-            speed_kt: [60.0, 153.0],
-            recovered_speed_kt: [65.0, 148.0],
+            speed_kt: [70.0, 155.0],
             pitch_deg: [-15.0, 20.0],
             bank_deg: 30.0,
-            attitude_deg: [50.0, 75.0],
             takeoff_pitch_deg: 7.0,
             climb_kt: 74.0,
             fit: AutopilotFit {
@@ -375,18 +367,9 @@ pub fn c172s(registration: &str) -> Aircraft {
             },
             protected_bank_deg: [45.0, 30.0],
             protected_pitch_deg: [-15.0, 20.0],
-            protected_speed_kt: [50.0, 164.0],
+            protected_speed_kt: [52.0, 163.0],
         },
         mass: mass(),
         checklists,
     }
-}
-
-/// The same aircraft with another external navigator, which can steer an emergency glide,
-/// and a switch on its panel that asks for one.
-#[must_use]
-pub fn c172s_with_glide(registration: &str) -> Aircraft {
-    let mut aircraft = c172s(registration);
-    aircraft.navigators.emergency_glide = GlideControl::Switch;
-    aircraft
 }

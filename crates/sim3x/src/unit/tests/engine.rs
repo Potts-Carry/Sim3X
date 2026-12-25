@@ -1,13 +1,11 @@
 //! The engine strip, its page, the fuel computer and the crew alerts.
 
-mod shapes;
-
 use sim_glass::{Rect, Theme};
 
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::sensed::{EngineSensors, Sensed};
 use sim3x_avionics::suite::afcs::AfcsKey;
-use sim3x_avionics::suite::engine::{EngineCommand, EngineMonitor};
+use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::settings::{DataField, FuelField};
 
 use super::crew::Crew;
@@ -15,7 +13,6 @@ use super::painted::{Mark, Shape};
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, KeyCap, NumberFor, Page, Popup, Tabs, Tool};
 use crate::unit::eis::FAILED;
-use crate::unit::fields::value;
 
 fn on_page(tab: usize) -> Crew {
     let mut crew = Crew::aboard();
@@ -102,7 +99,7 @@ fn a_gauge_that_lost_its_sensor_is_crossed_on_dark_red_beside_its_name() {
     for (name, covered) in [
         ("MAN IN", true),
         ("RPM", true),
-        ("FUEL GPH", false),
+        ("GPH", false),
         ("OIL PSI", false),
         ("FUEL QTY", false),
         ("VOLTS", false),
@@ -151,19 +148,6 @@ fn what_the_fuel_is_good_for_stands_beside_it() {
     let economy = over_ground / suite.engine.flow_gph(sensors).unwrap();
     assert_eq!(crew.lettered(&format!("{economy:.1}")), 1, "{economy}");
     assert_eq!(crew.lettered("mpg"), 1);
-}
-
-#[test]
-fn the_fuel_over_the_destination_is_known_once_the_crew_told_what_is_in_the_tanks() {
-    let mut crew = Crew::aboard();
-    let shown = |crew: &Crew| {
-        let field = DataField::Fuel(FuelField::OverDestination);
-        value(&crew.flier.suite, field).text
-    };
-    assert!(shown(&crew).parse::<f64>().is_ok(), "{}", shown(&crew));
-    crew.flier.suite.engine = EngineMonitor::default();
-    crew.pass(0.5);
-    assert_eq!(shown(&crew), "___");
 }
 
 #[test]

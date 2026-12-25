@@ -17,13 +17,7 @@ use crate::grid::{Bounds, Grid, keep_nearest};
 /// How long the FAA lets a file stand before the next, days.
 const GOOD_FOR_DAYS: i64 = 56;
 
-/// Height above the ground from which an obstacle is in the database, feet. The FAA lists
-/// every pole beside a runway too, and those would cover the ground about each airport.
-/// They are left out here, so that the map, the view ahead, the profile and the alerts all
-/// know the same obstacles.
-const LEAST_HEIGHT_FT: f64 = 200.0;
-
-/// The obstacles of a file that are tall enough to be told.
+/// The obstacles of a file.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Obstacles {
     obstacles: Vec<Obstacle>,
@@ -36,16 +30,12 @@ impl Obstacles {
     /// Reads a file.
     pub(crate) fn read(text: &[u8]) -> Result<Self, NavDataError> {
         let lines = || text.split(|byte| *byte == b'\n');
-        let mut records = lines().filter_map(record).peekable();
-        // Records of low obstacles alone are a sound file with nothing to show.
-        if records.peek().is_none() {
+        let obstacles: Vec<Obstacle> = lines().filter_map(record).collect();
+        if obstacles.is_empty() {
             return Err(NavDataError::Obstacles {
                 lines: lines().count(),
             });
         }
-        let obstacles: Vec<Obstacle> = records
-            .filter(|obstacle| obstacle.height_ft >= LEAST_HEIGHT_FT)
-            .collect();
         Ok(Self {
             grid: Grid::new((0_u32..).zip(obstacles.iter().map(|obstacle| obstacle.at))),
             obstacles,

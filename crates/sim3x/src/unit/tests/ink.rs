@@ -1,7 +1,7 @@
 //! What a frame draws, read back out of its scenes in the screen's own pixels.
 
 use indicate_instrument_scene::{Cmd, FaceSlot, PaintMode, SceneCmds};
-use sim_glass::{Point, Rect, Rgba8, UnitFrame, is_rim, pt};
+use sim_glass::{Point, Rect, Rgba8, UnitFrame, pt};
 
 /// A chain of lines.
 #[derive(Debug, Clone)]
@@ -19,8 +19,6 @@ pub(super) struct Word {
     pub(super) size: f32,
     pub(super) face: FaceSlot,
     pub(super) colour: Rgba8,
-    /// The colour of the edge round its letters.
-    pub(super) edge: Option<Rgba8>,
 }
 
 /// Something filled with a colour.
@@ -33,10 +31,6 @@ pub(super) struct Fill {
     pub(super) colour: Rgba8,
     /// How many corners it has; none for a disc.
     pub(super) corners: usize,
-    /// The first of its corners.
-    pub(super) first: Point,
-    /// How many of the frame's lines were drawn before it, and so lie beneath it.
-    pub(super) lines_before: usize,
 }
 
 /// A circle drawn as a line.
@@ -90,42 +84,6 @@ fn fills(mode: PaintMode) -> bool {
 }
 
 impl Ink {
-    /// How often `figure` stands beside its unit, whichever way that is written.
-    pub(super) fn figures(&self, figure: &str, unit: &str) -> usize {
-        match unit.chars().count() {
-            0 => self.count(figure),
-            2 => self.measured(figure, unit),
-            _ => {
-                let stands = |words: &&[Word]| {
-                    let [after, word] = words else {
-                        return false;
-                    };
-                    let foot = |word: &Word| word.at.y + word.size / 2.0;
-                    let level = (foot(word) - foot(after)).abs() < 0.01;
-                    let named = after.text == unit.to_lowercase();
-                    level && word.at.x < after.at.x && word.text == figure && named
-                };
-                self.words.windows(2).filter(stands).count()
-            }
-        }
-    }
-
-    /// How often `figure` is lettered with the two letters of its unit beside it, the first
-    /// over the second. The degree sign is a ring as large as a small letter.
-    pub(super) fn measured(&self, figure: &str, unit: &str) -> usize {
-        let unit = unit.replace('°', "o");
-        let stands = |words: &&[Word]| {
-            let [upper, lower, word] = words else {
-                return false;
-            };
-            let beside = upper.at.x == lower.at.x && word.at.x < upper.at.x;
-            let over = upper.at.y < word.at.y && word.at.y < lower.at.y;
-            let written = format!("{}{}", upper.text, lower.text);
-            beside && over && word.text == figure && written.eq_ignore_ascii_case(&unit)
-        };
-        self.words.windows(3).filter(stands).count()
-    }
-
     /// The ink of every scene of `frame`.
     pub(super) fn of(frame: &UnitFrame) -> Self {
         let mut ink = Self::default();
@@ -146,7 +104,6 @@ impl Ink {
             width: 0.0,
             face: FaceSlot::DEFAULT,
         };
-        let mut rim = None;
         let mut saved = Vec::new();
         for command in SceneCmds::new(scene).unwrap() {
             match command.unwrap() {
@@ -162,21 +119,13 @@ impl Ink {
                 Cmd::Polyline { points } => self.lines.push(pen.line(points.iter())),
                 Cmd::Text {
                     x, y, text, size, ..
-                } => {
-                    let word = Word {
-                        text: text.to_owned(),
-                        at: pen.place([x, y]),
-                        size,
-                        face: pen.face,
-                        colour: pen.fill,
-                        edge: None,
-                    };
-                    if is_rim(pen.face) {
-                        rim = Some(word);
-                    } else {
-                        self.word(word, rim.take());
-                    }
-                }
+                } => self.word(Word {
+                    text: text.to_owned(),
+                    at: pen.place([x, y]),
+                    size,
+                    face: pen.face,
+                    colour: pen.fill,
+                }),
                 Cmd::FillColor { color } => pen.fill = color,
                 Cmd::Polygon { mode, points } if fills(mode) => {
                     let edge: Vec<_> = points.iter().collect();
@@ -200,12 +149,19 @@ impl Ink {
         }
     }
 
-    /// Takes a word, and the `rim` beneath it: the same word at the same place.
-    fn word(&mut self, mut word: Word, rim: Option<Word>) {
-        if let Some(rim) = rim {
-            let of = |word: &Word| (word.text.clone(), word.at, word.size);
-            assert_eq!(of(&rim), of(&word), "a rim without its letters");
-            word.edge = Some(rim.colour);
+    /// Takes a word. The edge round its letters is the word itself, lettered beneath it a
+    /// little to every side.
+    fn word(&mut self, word: Word) {
+        const EDGE_PX: f32 = 2.0;
+        let is_edge = |under: &Word| {
+            let off = (under.at.x - word.at.x).hypot(under.at.y - word.at.y);
+            off < EDGE_PX && off > 0.0 && under.text == word.text && under.size == word.size
+        };
+        let kept = self.words.iter().rposition(|under| !is_edge(under));
+        let edges = self.words.split_off(kept.map_or(0, |last| last + 1));
+        // The edge is drawn whole or not at all.
+        if edges.len() < 8 {
+            self.words.extend(edges);
         }
         self.words.push(word);
     }
@@ -226,8 +182,6 @@ impl Ink {
             over: Rect::new(low.x, low.y, high.x - low.x, high.y - low.y),
             colour: pen.fill,
             corners,
-            first: edge[0],
-            lines_before: self.lines.len(),
         });
     }
 

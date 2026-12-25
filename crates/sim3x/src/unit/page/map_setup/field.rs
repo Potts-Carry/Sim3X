@@ -1,7 +1,7 @@
 //! A setting of the map as it stands in the window: its name, what is chosen, and how much
 //! of it where the choice has an amount.
 
-use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::command::Command;
 
@@ -10,11 +10,11 @@ use super::super::super::forms;
 use super::super::super::style::bold;
 
 /// Height of a setting, pixels.
-pub(super) const TALL: f32 = 125.0;
+pub(super) const TALL: f32 = 84.0;
 /// Height of its buttons, pixels.
-const BUTTON: f32 = 76.0;
-/// Room round its buttons, pixels.
-const GAP: f32 = 6.0;
+const BUTTON: f32 = 48.0;
+/// The line round it.
+const EDGE: Rgba8 = Rgba8::rgb(62, 67, 72);
 
 /// How much of what is chosen.
 #[derive(Debug, Clone)]
@@ -66,19 +66,17 @@ impl Field {
 
     /// Draws it in `cell`: the choice at the right, its amount left of it.
     pub(super) fn draw(self, ui: &mut Ui<'_, '_, Act>, cell: Rect) {
-        ui.canvas.frame(cell, 1.0, forms::ROUND_ROW);
-        let name = pt(cell.x + 5.0, cell.y + 16.5);
+        ui.canvas.frame(cell, 1.0, EDGE);
+        let name = pt(cell.x + 8.0, cell.y + 15.0);
         let style = bold(PageCaps::ROW, Theme::WHITE).left();
         ui.canvas
             .text_fitted(name, style, cell.w - 16.0, &self.choices.title);
-        let (_, foot) = cell.split_bottom(BUTTON + GAP);
-        let wide = (foot.w - 3.0 * GAP) / 2.0;
-        let half = Rect::new(foot.x + GAP, foot.y, wide, BUTTON);
-        let right = Rect::new(foot.right() - GAP - wide, foot.y, wide, BUTTON);
+        let (_, foot) = cell.split_bottom(BUTTON + 4.0);
+        let half = Rect::new(foot.x + 4.0, foot.y, foot.w / 2.0 - 8.0, BUTTON);
+        let right = Rect::new(foot.centre().x + 4.0, foot.y, half.w, BUTTON);
         match &self.amount {
             Some(Amount::Typed(shown, act)) => {
-                forms::valued(
-                    ui,
+                ui.button(
                     half,
                     shown,
                     ButtonLook::default().sized(PageCaps::ROW),

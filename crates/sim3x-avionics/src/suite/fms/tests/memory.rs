@@ -56,7 +56,7 @@ fn a_stored_plan_is_made_and_changed_without_the_active_one() {
     flier.send(stored(StoredCommand::Edit(1, PlanEdit::Speed(Some(120.0)))));
     let titles = flier.suite.fms.stored.iter().map(|plan| plan.title());
     assert!(titles.eq(["KTST-KFAR", "KFAR-KTST"]));
-    assert_eq!(flier.suite.fms.stored[0].legs.len(), 3);
+    assert_eq!(flier.suite.fms.stored[0].points.len(), 3);
     assert_eq!(flier.suite.fms.stored[1].speed_kt, Some(120.0));
     assert_eq!(flier.suite.fms.plan, active);
     flier.send(stored(StoredCommand::DeleteAll));
@@ -72,8 +72,8 @@ fn the_memory_and_a_plan_have_their_limits() {
     let more = flier.ask(stored(StoredCommand::New));
     assert_eq!(more, Err(Refusal::MemoryFull));
     let mut plan = flier.suite.fms.plan.clone();
-    let turns = plan.legs.clone();
-    plan.legs = turns.iter().cycle().take(300).cloned().collect();
+    let turns = plan.points.clone();
+    plan.points = turns.iter().cycle().take(300).cloned().collect();
     let full = PlanCommand::Replace(Box::new(plan));
     assert_eq!(flier.ask(Command::Plan(full)), Ok(()));
     let insert = PlanEdit::Insert(0, Box::new(point("MORE", PointKind::Fix, 0.0, 5.0)));
@@ -123,7 +123,7 @@ fn stopping_navigation_takes_the_plan_away() {
     flier.send(Command::Plan(PlanCommand::DirectTo(far, None)));
     flier.send(Command::Plan(PlanCommand::Clear));
     let fms = &flier.suite.fms;
-    assert!(fms.plan.legs.is_empty() && fms.leg.is_none());
+    assert!(fms.plan.points.is_empty() && fms.leg.is_none());
     flier.fly(1.0);
     assert_eq!(flier.suite.fms.guidance, None);
 }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::sharing::Apart;
 use super::{
     ActiveLeg, CdiScale, FlightPlan, Fms, Here, MAX_STORED, MAX_USER, Navigation, NavigatorUnit,
-    PlanLeg, PlanSource, RECENT, Steering, Transition, WidestScale,
+    PlanSource, RECENT, Steering, Transition,
 };
 use crate::aircraft::Navigators;
 use crate::earth::LatLon;
@@ -46,8 +46,6 @@ pub struct PlanMemory {
     pub scale: CdiScale,
     /// When a leg gives way to the next.
     pub transition: Transition,
-    /// The widest full scale of the external navigator.
-    pub widest: WidestScale,
 }
 
 impl FlightPlan {
@@ -55,7 +53,7 @@ impl FlightPlan {
     fn is_sound(&self) -> bool {
         let known = |value: Option<f64>| value.is_none_or(f64::is_finite);
         self.checked().is_ok()
-            && self.legs.iter().all(PlanLeg::is_sound)
+            && self.points.iter().all(|p| p.point.at.is_on_earth())
             && known(self.fuel_gph)
             && known(self.speed_kt)
     }
@@ -66,7 +64,7 @@ impl KeptPlan {
         if !self.plan.is_sound() {
             return Self::default();
         }
-        let sound = |leg: &ActiveLeg| leg.from.is_none_or(LatLon::is_on_earth) && leg.to.is_sound();
+        let sound = |leg: &ActiveLeg| leg.from.is_on_earth() && leg.to.point.at.is_on_earth();
         Self {
             leg: self.leg.filter(sound),
             ..self
@@ -95,7 +93,7 @@ impl Navigation {
     /// What is kept of it when the power goes with the aircraft on the ground at `landed`.
     /// A plan that has been flown to its end is not.
     fn kept(&self, landed: Option<LatLon>) -> KeptPlan {
-        let end = self.leg.as_ref().and_then(|leg| leg.to.place());
+        let end = self.leg.as_ref().map(|leg| leg.to.point.at);
         let near = landed
             .zip(end)
             .is_some_and(|(here, end)| here.distance_nm(end) < ARRIVED_NM);
@@ -108,24 +106,29 @@ impl Navigation {
         }
     }
 
-    /// Takes the procedures of its plan as the present database has them. Tells whether one
-    /// is no longer in it.
-    fn look_up_again(&mut self, db: &dyn NavDb) -> bool {
-        let was_flying = self.active_index();
-        let end = was_flying.and_then(|index| self.plan.legs.get(index).cloned());
-        let legs = self.plan.legs.clone();
-        let lost = self.plan.look_up_again(db);
+    /// Goes on from what was `kept`, with the procedures as the present database has them.
+    /// Tells whether one is no longer in it.
+    fn remembering(unit: Self, kept: KeptPlan, db: &dyn NavDb) -> (Self, bool) {
+        let mut flown = Self {
+            plan: kept.plan,
+            leg: kept.leg,
+            ..unit
+        };
+        let was_flying = flown.active_index();
+        let end = was_flying.and_then(|index| flown.plan.points.get(index).cloned());
+        let points = flown.plan.points.clone();
+        let lost = flown.plan.look_up_again(db);
         let nowhere = Here {
             at: None,
             variation_deg: 0.0,
         };
-        if self.plan.legs == legs {
+        if flown.plan.points == points {
             // The leg stands as it was flown, from where it was begun.
-            self.final_path = self.final_path_from(db);
+            flown.final_path = flown.final_path_from(db);
         } else {
-            self.settle(end.as_ref(), was_flying, nowhere, db);
+            flown.settle(end.as_ref(), was_flying, nowhere, db);
         }
-        lost
+        (flown, lost)
     }
 }
 
@@ -149,24 +152,30 @@ impl Fms {
             crossfill: self.crossfill,
             scale: self.scale,
             transition: self.transition,
-            widest: self.navigator.widest,
         }
     }
 
-    /// Goes on from what was kept, as it was kept.
-    pub(in crate::suite) fn remembering(fitted: Navigators, memory: PlanMemory) -> Self {
-        let memory = memory.sound();
-        let unit = |source, kept: KeptPlan| Navigation {
-            plan: kept.plan,
-            leg: kept.leg,
-            ..Navigation::of(source, fitted)
+    /// Goes on from what was kept. Tells whether a procedure is no longer in the present
+    /// database: it is no longer in the plans either.
+    pub(in crate::suite) fn remembering(
+        fitted: Navigators,
+        memory: PlanMemory,
+        db: &dyn NavDb,
+    ) -> (Self, bool) {
+        let mut memory = memory.sound();
+        let kept = |source, plan| {
+            let unit = Navigation::of(source, fitted);
+            Navigation::remembering(unit, plan, db)
         };
-        Self {
-            own: unit(PlanSource::Internal, memory.own),
-            navigator: NavigatorUnit::with(
-                unit(PlanSource::Navigator, memory.navigator),
-                memory.widest,
-            ),
+        let (own, own_lost) = kept(PlanSource::Internal, memory.own);
+        let (flown, lost) = kept(PlanSource::Navigator, memory.navigator);
+        let mut lost = own_lost || lost;
+        for plan in &mut memory.stored {
+            lost |= plan.look_up_again(db);
+        }
+        let fms = Self {
+            own,
+            navigator: NavigatorUnit::with(flown),
             steering: Steering::first(memory.source, fitted),
             crossfill: memory.crossfill,
             stored: memory.stored,
@@ -175,17 +184,7 @@ impl Fms {
             scale: memory.scale,
             transition: memory.transition,
             ..Self::fitted(fitted)
-        }
-    }
-
-    /// Takes the procedures of all plans as the present database has them. Tells whether one
-    /// is no longer in it: it is no longer in the plans either.
-    pub(in crate::suite) fn look_up_again(&mut self, db: &dyn NavDb) -> bool {
-        let mut lost = self.own.look_up_again(db);
-        lost |= self.navigator.flown.look_up_again(db);
-        for plan in &mut self.stored {
-            lost |= plan.look_up_again(db);
-        }
-        lost
+        };
+        (fms, lost)
     }
 }

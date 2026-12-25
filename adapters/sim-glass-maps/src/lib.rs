@@ -13,7 +13,6 @@
 mod attribution;
 mod camera;
 mod charts;
-mod clock;
 mod error;
 mod ground;
 mod maps;
@@ -28,5 +27,4 @@ mod vectors;
 pub use charts::{ChartArchive, Charts};
 pub use error::{ChartError, GlassMapError};
 pub use maps::GlassMaps;
-pub use palette::{ground_colours, ground_colours_ahead};
 pub use sources::{MapSources, Pacing};

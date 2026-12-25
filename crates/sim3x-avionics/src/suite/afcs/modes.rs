@@ -81,8 +81,6 @@ pub enum Vertical {
     VerticalSpeed,
     /// Holds an airspeed.
     Airspeed,
-    /// Holds the airspeed of a glide without the engine, down to the ground.
-    Glide,
     /// Follows a descent.
     Profile,
     /// Follows a satellite glidepath.
@@ -108,7 +106,6 @@ impl Vertical {
             Self::Altitude => "ALT",
             Self::VerticalSpeed => "VS",
             Self::Airspeed => "IAS",
-            Self::Glide => "GLD",
             Self::Profile => "VNAV",
             Self::Glidepath => "GP",
             Self::Glideslope => "GS",

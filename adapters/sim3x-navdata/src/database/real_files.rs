@@ -4,31 +4,23 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use sim3x_avionics::Suite;
-use sim3x_avionics::demo::Flier;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    AirportCriteria, AirportMark, AirspaceClass, AirwayLevel, ApproachGuidance, FixRole, NavDb,
-    NavPoint, NavaidKind, PointKind, ProcedureKind, ProcedureLeg, Site, Surface, WantedSurface,
+    AirportMark, AirspaceClass, AirwayLevel, ApproachGuidance, FixRole, NavDb, NavaidKind,
+    PointKind, ProcedureFix, ProcedureKind, Site, Surface,
 };
 
 use super::Sim3xNavDb;
-use crate::Parts;
-
-mod places;
 
 const WILMINGTON: LatLon = LatLon::new(39.6787, -75.6066);
-const DALLAS: LatLon = LatLon::new(32.897, -97.038);
 const PHILADELPHIA: LatLon = LatLon::new(39.8721, -75.2407);
 
-fn directories() -> Vec<PathBuf> {
+fn open() -> Sim3xNavDb {
     // Fails when a subscriber is set, which then shows the log just as well.
     tracing_subscriber::fmt().with_test_writer().try_init().ok();
-    std::env::var_os("SIM3X_NAVDATA_DIRS").map_or_else(
+    let directories: Vec<PathBuf> = std::env::var_os("SIM3X_NAVDATA_DIRS").map_or_else(
         || {
             vec![
                 concat!(
@@ -39,11 +31,7 @@ fn directories() -> Vec<PathBuf> {
             ]
         },
         |list| std::env::split_paths(&list).collect(),
-    )
-}
-
-fn open() -> Sim3xNavDb {
-    let directories = directories();
+    );
     let start = Instant::now();
     let db = Sim3xNavDb::open(&directories);
     tracing::info!("load: {:.1?}", start.elapsed());
@@ -85,18 +73,15 @@ fn check_approaches(db: &Sim3xNavDb) {
             let fixes = db.procedure("KILG", &head.key, transition);
             let line: Vec<String> = fixes
                 .iter()
-                .map(|ProcedureLeg { leg, .. }| {
-                    let ident = leg.fix().map_or("", |fix| &fix.ident);
-                    format!("{ident} {:?} {:?}", leg.role, leg.altitude)
-                })
+                .map(|fix| format!("{} {:?} {:?}", fix.point.ident, fix.role, fix.limit))
                 .collect();
             tracing::info!("KILG {} {transition:?}: {}", head.title, line.join("; "));
-            let count = |role| fixes.iter().filter(|fix| fix.leg.role == role).count();
+            let count = |role| fixes.iter().filter(|fix| fix.role == role).count();
             assert_eq!(count(FixRole::Final), 1);
             assert_eq!(count(FixRole::MissedApproachPoint), 1);
             assert!(count(FixRole::Missed) >= 1);
             if let Some(name) = transition {
-                assert_eq!(fixes[0].leg.fix().unwrap().ident, name);
+                assert_eq!(fixes[0].point.ident, name);
                 assert!(count(FixRole::Initial) >= 1);
             }
         }
@@ -211,20 +196,6 @@ fn measure(db: &Sim3xNavDb) {
     time("nearest 25 airports", || {
         db.nearest(PointKind::Airport, WILMINGTON, 25).len()
     });
-    let long = AirportCriteria {
-        surface: WantedSurface::HardOnly,
-        runway_ft: 8_000.0,
-        ..AirportCriteria::default()
-    };
-    let ocean = LatLon::new(33.0, -45.0);
-    for (what, at) in [("Dallas", DALLAS), ("the ocean", ocean)] {
-        time(&format!("nearest hard 8,000 ft, {what}"), || {
-            db.nearest_airports(at, &long, 15).len()
-        });
-        time(&format!("every hard 8,000 ft, {what}"), || {
-            db.nearest_airports(at, &long, usize::MAX).len()
-        });
-    }
     time("airspaces within 30 nm", || {
         db.airspaces(WILMINGTON, 30.0).len()
     });
@@ -262,106 +233,6 @@ fn a_real_cycle_has_the_delaware_valley() {
     measure(&db);
 }
 
-/// Works a glide out over real airports and obstacles, and says how long the step takes in
-/// which the avionics look around.
-#[test]
-#[ignore = "needs a cycle of compiled navigation data; see SIM3X_NAVDATA_DIRS"]
-fn a_glide_over_a_real_city_ends_on_a_long_runway() {
-    let asked = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&asked);
-    let ground = move |_: LatLon| {
-        counted.fetch_add(1, Ordering::Relaxed);
-        Some(500.0)
-    };
-    let db = Sim3xNavDb::from_parts_that_read(Parts::find(&directories()).with_terrain(ground));
-    let mut flier = Flier::touring();
-    flier.fly(1.0);
-    let los_angeles = LatLon::new(33.95, -118.2);
-    for (what, at) in [("Dallas", DALLAS), ("Los Angeles", los_angeles)] {
-        let mut sensed = flier.suite.sensed.clone();
-        let fix = sensed.gps.as_mut().expect("a position");
-        (fix.at, fix.altitude_ft) = (at, 12_000.0);
-        let mut suite = Suite::new(flier.suite.aircraft.clone());
-        let mut step = || {
-            let (before, start) = (asked.load(Ordering::Relaxed), Instant::now());
-            suite.step(sensed.clone(), 0.05, &db);
-            (start.elapsed(), asked.load(Ordering::Relaxed) - before)
-        };
-        let (looked, heights) = step();
-        let (between, _) = step();
-        let glide = &suite.glide;
-        let reach = glide.ring.iter().map(|end| end.distance_nm(at));
-        let near = db.airports_within(at, reach.fold(0.0, f64::max));
-        let best = glide.best.as_ref().map(|best| best.ident.as_str());
-        tracing::info!(best, runway = ?glide.runway, near = near.len(), heights, "{what}");
-        tracing::info!("{what}: {looked:.1?} with a look around, {between:.1?} without");
-        let runway = glide.runway.as_ref().expect("a runway in reach");
-        assert!(
-            runway.hard == Some(true) && runway.length_ft > 10_000.0,
-            "{runway:?}"
-        );
-    }
-}
-
-/// Looks for the best airport of a glide at places half a degree apart over the lower 48
-/// states, from as high as takes the aircraft 17 miles and once around.
-#[test]
-#[ignore = "needs a cycle of compiled navigation data; see SIM3X_NAVDATA_DIRS"]
-fn fields_that_are_not_surveyed_help_where_there_is_no_other() {
-    const REACH_NM: f64 = 17.0;
-    let parts = Parts::find(&directories()).with_terrain(|_: LatLon| Some(0.0));
-    // The real ones stand on real hills, far above this flat ground.
-    let parts = Parts {
-        obstacles: None,
-        ..parts
-    };
-    let db = Sim3xNavDb::from_parts_that_read(parts);
-    let mut flier = Flier::touring();
-    flier.fly(1.0);
-    let (mut without, mut fields, mut helped, mut hard) = (0, 0, 0, 0);
-    for (south, west) in (0..46).flat_map(|south| (0..110).map(move |west| (south, west))) {
-        let at = LatLon::new(
-            26.0 + f64::from(south) * 0.5,
-            -124.0 + f64::from(west) * 0.5,
-        );
-        let surveyed = db.airports_within(at, REACH_NM);
-        let near = db.landings_within(at, REACH_NM);
-        // One that lies high may be out of reach.
-        let low = |field: &NavPoint| field.elevation_ft.is_some_and(|ft| ft < 500.0);
-        let long = |field: &NavPoint| {
-            field.elevation_ft.is_none() && field.longest_runway_ft.is_some_and(|ft| ft >= 1_500.0)
-        };
-        if surveyed.is_empty() {
-            without += usize::from(!db.landings_within(at, 60.0).is_empty());
-            fields += usize::from(near.iter().any(long));
-        }
-        let mut sensed = flier.suite.sensed.clone();
-        let fix = sensed.gps.as_mut().expect("a position");
-        (fix.at, fix.altitude_ft) = (at, 13_000.0);
-        let mut suite = Suite::new(flier.suite.aircraft.clone());
-        suite.step(sensed, 0.05, &db);
-        let Some(best) = &suite.glide.best else {
-            assert!(!near.iter().any(long), "nothing at {at:?}");
-            continue;
-        };
-        let known = db.airport(&best.ident).expect("the airport");
-        let known = !known.runways.is_empty();
-        let passed = surveyed.iter().any(low) && !known;
-        assert!(!passed, "{} at {at:?}", best.ident);
-        let runway = suite.glide.runway.as_ref().expect("a runway");
-        helped += usize::from(!known);
-        hard += usize::from(!known && runway.hard == Some(true));
-    }
-    tracing::info!(
-        without,
-        fields,
-        helped,
-        hard,
-        "fields that are not surveyed"
-    );
-    assert!(helped >= fields && fields > 100);
-}
-
 #[test]
 #[ignore = "needs a cycle of compiled navigation data; see SIM3X_NAVDATA_DIRS"]
 fn every_procedure_of_a_real_cycle_can_be_flown() {
@@ -395,95 +266,12 @@ fn every_procedure_of_a_real_cycle_can_be_flown() {
     assert!(broken.is_empty());
 }
 
-/// The fixes of a procedure, once where legs behind each other end at one.
-fn points(legs: &[ProcedureLeg]) -> Vec<NavPoint> {
-    let mut points: Vec<_> = legs.iter().filter_map(|to| to.point.clone()).collect();
-    points.dedup_by(|b, a| a.ident == b.ident);
-    points
-}
-
-/// Gives the fixes of the pack the places of the `published` ones, and counts those that are
-/// another place of the same name. The pack has a station where its distance equipment is,
-/// which can be some hundred feet beside it.
-fn put_right(pack: &mut [NavPoint], published: &[NavPoint], airport: LatLon) -> u32 {
-    let mut elsewhere = 0_u32;
-    for point in pack {
-        let Some(fix) = published.iter().find(|fix| fix.ident == point.ident) else {
-            continue;
-        };
-        let apart_nm = fix.at.distance_nm(point.at);
-        if apart_nm < 0.1 {
-            point.at = fix.at;
-        } else if apart_nm > 100.0 {
-            // No two fixes of one procedure lie so far apart.
-            assert!(airport.distance_nm(fix.at) < airport.distance_nm(point.at));
-            tracing::info!("the pack has {} at {:?}", point.ident, point.at);
-            *point = fix.clone();
-            elsewhere = elsewhere.wrapping_add(1);
-        }
-    }
-    elsewhere
-}
-
-fn names(points: &[NavPoint]) -> String {
-    let named = points.iter().map(|point| point.ident.as_str());
-    named.collect::<Vec<_>>().join(" ")
-}
-
-#[test]
-#[ignore = "needs a cycle of compiled navigation data; see SIM3X_NAVDATA_DIRS"]
-fn the_published_legs_go_by_the_fixes_of_the_pack() {
-    let db = open();
-    let (mut ways, mut unreadable, mut others) = (0_u32, 0_u32, 0_u32);
-    let mut elsewhere = 0_u32;
-    for airport in db.airports.records() {
-        let ident = airport.ids.primary.to_string();
-        let heads = db.procedures(&ident);
-        let Some(at) = db.airport(&ident).map(|airport| airport.point.at) else {
-            assert!(heads.is_empty(), "{ident}");
-            continue;
-        };
-        for head in &heads {
-            let ways_in = head.transitions.iter().map(|name| Some(name.as_str()));
-            for transition in ways_in.chain([None]) {
-                ways = ways.wrapping_add(1);
-                let name = format!("{ident} {} {transition:?}", head.key);
-                let legs = match db.legs(&ident, &head.key, transition) {
-                    Ok(legs) => legs,
-                    Err(error) => {
-                        tracing::info!("{name}: {error}");
-                        unreadable = unreadable.wrapping_add(1);
-                        continue;
-                    }
-                };
-                let is_whole = head.kind != ProcedureKind::Approach || is_whole_approach(&legs);
-                assert!(is_whole, "{name}");
-                assert_eq!(db.procedure(&ident, &head.key, transition), legs, "{name}");
-                let row = db.row_of_fixes(&ident, &head.key, transition);
-                let (mut fixes, legs) = (points(&row), points(&legs));
-                let misplaced = put_right(&mut fixes, &legs, at);
-                elsewhere = elsewhere.wrapping_add(misplaced);
-                if fixes != legs {
-                    tracing::info!("{name}: {} {}", names(&fixes), names(&legs));
-                    others = others.wrapping_add(1);
-                    // A way in that turns back leaves out what it does not come by.
-                    fixes.retain(|fix| legs.contains(fix));
-                    assert_eq!(fixes, legs, "{name}");
-                }
-            }
-        }
-    }
-    tracing::info!(ways, unreadable, others, elsewhere, "legs");
-    assert!(ways > 30_000);
-    assert!(unreadable * 5_000 < ways && others * 500 < ways && elsewhere * 5_000 < ways);
-}
-
 /// Whether `fixes` come to one final fix, then to one missed approach point, and have
 /// nothing but the missed approach after it.
-fn is_whole_approach(fixes: &[ProcedureLeg]) -> bool {
+fn is_whole_approach(fixes: &[ProcedureFix]) -> bool {
     let places = |role| {
         let numbered = fixes.iter().enumerate();
-        let of_role = numbered.filter(move |(_, fix)| fix.leg.role == role);
+        let of_role = numbered.filter(move |(_, fix)| fix.role == role);
         of_role.map(|(place, _)| place).collect::<Vec<_>>()
     };
     let (finals, points) = (places(FixRole::Final), places(FixRole::MissedApproachPoint));

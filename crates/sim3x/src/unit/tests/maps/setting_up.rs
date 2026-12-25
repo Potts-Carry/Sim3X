@@ -1,6 +1,6 @@
 //! What the map's setup changes, set as a crew sets it: through the window.
 
-use sim_glass::{MapContent, MapDetail, PageCaps, Rect, Rgba8, Theme, pt};
+use sim_glass::{MapContent, MapDetail, Rect, Rgba8, Theme, pt};
 
 use super::super::album::{set_map, show_page};
 use super::super::choosing::opens_list;
@@ -105,7 +105,7 @@ fn every_tab_sets_what_it_names() {
         (0, "Orientation", "Track Up", |map| {
             map.orientation == MapOrientation::TrackUp
         }),
-        (0, "North Up Above", "50nm", |map| {
+        (0, "North Up Above", "50 NM", |map| {
             map.north_up_above_nm == Some(50.0)
         }),
         (0, "Detail Level", "Least", |map| {
@@ -113,7 +113,7 @@ fn every_tab_sets_what_it_names() {
         }),
         (1, "Map Type", "IFR", |map| map.map_type == MapType::Ifr),
         (2, "Track Log", "Hide", |map| !map.track_log),
-        (3, "Small Airports", "20nm", |map| {
+        (3, "Small Airports", "20 NM", |map| {
             map.airports.small == Shown::UpTo(20)
         }),
         (3, "Visual Rpt Points", "Off", |map| {
@@ -126,10 +126,10 @@ fn every_tab_sets_what_it_names() {
         (5, "Class C/TCA", "Off", |map| {
             map.airspaces.class_c == Shown::Off
         }),
-        (5, "MOA (Military)", "80nm", |map| {
+        (5, "MOA (Military)", "80 NM", |map| {
             map.airspaces.military == Shown::UpTo(80)
         }),
-        (5, "Altitude Labels", "120nm", |map| {
+        (5, "Altitude Labels", "120 NM", |map| {
             map.airspaces.labels == Shown::UpTo(120)
         }),
     ];
@@ -225,7 +225,7 @@ fn the_detail_level_moves_the_range_at_which_features_go() {
 #[test]
 fn a_feature_is_shown_as_far_as_the_range_it_is_set_to() {
     let mut crew = Crew::aboard();
-    choose(&mut crew, 4, "Intersections", "8nm");
+    choose(&mut crew, 4, "Intersections", "8 NM");
     for (nm, there) in [(3.0, true), (8.0, true), (12.0, false)] {
         range(&mut crew, nm);
         assert_eq!(names(&crew, "BRAVO"), there, "{nm} NM");
@@ -245,12 +245,10 @@ fn letters_beside_airports_are_as_large_as_they_are_set() {
     };
     let sizes = ["Small", "Medium", "Large"].map(|name| {
         choose(&mut crew, 3, "Text Size", name);
-        // The letters beside stations have a setting of their own.
-        assert_eq!(size(&crew, "XMI"), PageCaps::SMALL);
+        assert!((size(&crew, "XMI") - 10.0).abs() < 0.01);
         size(&crew, "KABL")
     });
-    let steps = [PageCaps::UNIT, PageCaps::SMALL, PageCaps::ROW];
-    assert_eq!(sizes, steps);
+    assert!(sizes[0] < sizes[1] && sizes[1] < sizes[2], "{sizes:?}");
 }
 
 #[test]
@@ -261,7 +259,7 @@ fn each_class_of_airspace_is_shown_or_not_by_itself() {
     assert_eq!(shown(&crew), [true, true]);
     choose(&mut crew, 5, "Class D", "Off");
     assert_eq!(shown(&crew), [true, false]);
-    choose(&mut crew, 5, "Restricted", "2nm");
+    choose(&mut crew, 5, "Restricted", "2 NM");
     assert_eq!(shown(&crew), [false, false]);
     range(&mut crew, 2.0);
     crew.unit

@@ -6,10 +6,8 @@ use sim_glass::{Align, ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, NavCommand};
 use sim3x_avionics::navdata::ProcedureKind;
-use sim3x_avionics::suite::emergency_glide::GlideCommand;
 use sim3x_avionics::suite::fms::{
     Answer, Navigation, NavigatorCommand, NavigatorMessage, NavigatorUnit, PlanCommand, PlanSource,
-    WidestScale,
 };
 use sim3x_avionics::suite::nav::NavSource;
 
@@ -37,7 +35,6 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let (told, rest) = screen.split_top(28.0);
     annunciations(ui, told, view.suite);
     let rest = messages(ui, rest, unit);
-    let rest = offered(ui, rest, view.suite);
     let body = super::footer(ui, rest, keys(view, &unit.flown));
     if let Some(listed) = Listed::of(Worked::Navigator, view.suite) {
         plan_list(ui, view, (ListId::Popup, body), &listed, Vec::new());
@@ -59,24 +56,19 @@ fn casing(ui: &mut Ui<'_, '_, Act>, window: Rect) -> Rect {
     glass.inset(6.0)
 }
 
-/// What the unit gives the needle, the phase of the flight with the scale the crew has set,
-/// and what keeps the plan from going on by itself.
+/// What the unit gives the needle, the phase of the flight, and what keeps the plan from
+/// going on by itself.
 fn annunciations(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) {
-    let unit = &suite.fms.navigator;
-    let flown = &unit.flown;
+    let flown = &suite.fms.navigator.flown;
     let y = area.centre().y;
     let style = bold(PageCaps::ROW, Theme::MAGENTA);
-    let phase = flown.guidance.map_or("", |_| flown.unit_phase_name());
-    let scale = match unit.widest {
-        WidestScale::Auto => String::new(),
-        set => format!("   {}", scale_name(set)),
-    };
+    let phase = flown.guidance.map_or("", |_| flown.phase_name());
     let given = if needle(suite) == Some(RECEIVER) {
         (bold(PageCaps::ROW, Theme::GREEN), "VLOC   ")
     } else {
         (style, "GPS   ")
     };
-    let runs = [given, (style, phase), (style, scale.as_str())];
+    let runs = [given, (style, phase)];
     ui.canvas.runs(pt(area.x + 8.0, y), Align::Left, &runs);
     let halted = if flown.is_suspended() {
         "SUSP"
@@ -112,42 +104,6 @@ fn messages(ui: &mut Ui<'_, '_, Act>, area: Rect, unit: &NavigatorUnit) -> Rect 
         rest = below;
     }
     rest
-}
-
-/// The airport that has come within reach of a glide that goes to none. Touching it has the
-/// unit steer there.
-fn offered(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) -> Rect {
-    let Some(airport) = suite.offered_airport() else {
-        return area;
-    };
-    let (band, rest) = area.split_top(MESSAGE_H);
-    let look = ButtonLook::default().sized(PageCaps::ROW);
-    let act = Act::Send(Command::EmergencyGlide(GlideCommand::FlyOffered));
-    let name = format!("Glide To {}", airport.ident);
-    ui.button(band.inset(2.0), &name, look.coloured(Theme::CYAN), act);
-    rest
-}
-
-fn scale_name(scale: WidestScale) -> String {
-    match scale {
-        WidestScale::Auto => "Auto".to_owned(),
-        set => format!("{:.1} NM", set.nm()),
-    }
-}
-
-/// The widest scale of the needle, in the menu of the unit.
-pub(super) fn scale_row(suite: &Suite) -> Row {
-    let scales = [
-        WidestScale::Auto,
-        WidestScale::Enroute,
-        WidestScale::Terminal,
-        WidestScale::Approach,
-    ];
-    let now = suite.fms.navigator.widest;
-    let chosen = scales.iter().position(|scale| *scale == now);
-    let set = |scale| Act::SendClose(Command::Navigator(NavigatorCommand::Scale(scale)));
-    let options = scales.map(|scale| (scale_name(scale), set(scale)));
-    Row::choice("CDI Scale", chosen.unwrap_or(0), options.to_vec())
 }
 
 /// The keys at the foot of the unit.
@@ -187,8 +143,8 @@ fn needle_key(suite: &Suite) -> Tile {
     Tile::new("CDI", act).enabled(other.is_some())
 }
 
-/// The key that holds the course of the leg and lets it go. On a leg along no such course it
-/// stops the plan instead, and it lets one go on that waits.
+/// The key that holds the course of the leg and lets it go, and that lets a plan go on
+/// which has stopped at the missed approach point.
 fn hold_key(view: &View<'_>, flown: &Navigation) -> Tile {
     let worked = Worked::Navigator;
     let send = |command| Act::Send(worked.command(command));
@@ -196,9 +152,6 @@ fn hold_key(view: &View<'_>, flown: &Navigation) -> Tile {
         return Tile::new("SUSP", send(PlanCommand::Resume)).lamp(true);
     }
     let held = flown.obs_deg().is_some();
-    if flown.leg.is_some() && !held && !flown.takes_a_course() {
-        return Tile::new("SUSP", send(PlanCommand::Suspend));
-    }
     let course = worked.course(view.suite).filter(|_| !flown.on_vectors());
     let act = match course {
         _ if held => send(PlanCommand::Obs(None)),
@@ -235,7 +188,10 @@ pub(super) fn received(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, 
     let long = super::stored::summary(plan);
     ui.canvas
         .text_fitted(count.centre(), small, count.w - 20.0, &long);
-    let points = plan.points().map(|point| point.ident.as_str());
+    let points = plan
+        .points
+        .iter()
+        .map(|planned| planned.point.ident.as_str());
     let points: Vec<_> = points.collect();
     let lines = forms::wrapped(ui, small, route.w - 20.0, &points.join("  "));
     let shown = lines.get(..3).unwrap_or(&lines);

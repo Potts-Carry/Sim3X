@@ -29,32 +29,14 @@ fn range(crew: &Crew) -> usize {
 
 /// Puts the aircraft `nm` from the active waypoint.
 fn go(crew: &mut Crew, nm: f64) {
-    let to = crew
-        .flier
-        .suite
-        .fms
-        .leg
-        .as_ref()
-        .unwrap()
-        .to
-        .place()
-        .unwrap();
+    let to = crew.flier.suite.fms.leg.as_ref().unwrap().to.point.at;
     crew.flier.at = to.moved(270.0, nm);
     crew.pass(0.5);
 }
 
 /// Whether the active waypoint is on the map.
 fn shows_waypoint(crew: &Crew) -> bool {
-    let to = crew
-        .flier
-        .suite
-        .fms
-        .leg
-        .as_ref()
-        .unwrap()
-        .to
-        .place()
-        .unwrap();
+    let to = crew.flier.suite.fms.leg.as_ref().unwrap().to.point.at;
     let map = projection(crew);
     map.rect.contains(on_screen(&map, to))
 }
@@ -121,9 +103,6 @@ fn a_range_the_crew_sets_holds_until_the_next_waypoint() {
 #[test]
 fn a_range_the_crew_sets_holds_until_an_alert() {
     let mut crew = guided();
-    // Farther from the airport beside its way: near a runway nothing is said of the ground.
-    crew.flier.at = crew.flier.at.moved(180.0, 5.0);
-    crew.pass(1.0);
     let chosen = range(&crew);
     zoom_out(&mut crew, 2);
     crew.pass(1.0);

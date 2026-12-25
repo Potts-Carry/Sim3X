@@ -79,7 +79,7 @@ fn a_flight_plan_is_exported_deleted_and_imported_again() {
     let after = &crew.flier.suite.fms.stored;
     assert_eq!(after.len(), 1);
     let points = |plan: &sim3x_avionics::suite::fms::FlightPlan| {
-        let points = plan.legs.iter().map(|p| p.point().unwrap().clone());
+        let points = plan.points.iter().map(|p| p.point.clone());
         points.collect::<Vec<_>>()
     };
     assert_eq!(points(&after[0]), points(&before[0]));

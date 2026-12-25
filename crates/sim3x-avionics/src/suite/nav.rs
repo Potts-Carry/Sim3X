@@ -19,13 +19,8 @@ const VOR_FULL_DEG: f64 = 10.0;
 pub const LOCALIZER_FULL_DEG: f64 = 2.5;
 /// Full-scale deviation of a glide slope, degrees.
 pub const GLIDESLOPE_FULL_DEG: f64 = 0.7;
-/// Distance assumed to a station when neither distance measuring nor the database tells how
-/// far it is, nautical miles. Near such a station a few metres look like half a mile.
+/// Distance assumed to a station without distance measuring, nautical miles.
 const ASSUMED_DISTANCE_NM: f64 = 10.0;
-
-/// A localizer the database has farther away than this is another one of the same name than
-/// the one that is heard, nautical miles.
-const LOCALIZER_HEARD_NM: f64 = 100.0;
 
 /// What the course needle follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -97,24 +92,14 @@ pub struct Cdi {
     pub flag: Option<ToFrom>,
     /// Distance off the course, nautical miles, right positive.
     pub across_nm: Option<f64>,
-    /// Distance to the station of a receiver's course, nautical miles, where it is known.
-    pub station_nm: Option<f64>,
-    /// The plan has no line here to be on one side of: the course is a heading to fly.
-    pub on_heading: bool,
 }
 
 impl Cdi {
-    /// There is something to follow: a line, or a heading.
-    #[must_use]
-    pub const fn is_guided(&self) -> bool {
-        self.right.is_some() || self.on_heading
-    }
-
     /// The course there is to show, degrees magnetic: a receiver's is the pilot's own, that
     /// of a plan is known only while the plan is being followed.
     #[must_use]
     pub fn course(&self) -> Option<f64> {
-        (self.kind != SourceKind::Gps || self.is_guided()).then_some(self.course_deg)
+        (self.kind != SourceKind::Gps || self.right.is_some()).then_some(self.course_deg)
     }
 }
 
@@ -190,8 +175,6 @@ pub struct Nav {
     pub bearings: [Bearing; 2],
     /// The change of the source to the localizer of the approach being flown.
     pub localizer_switch: LocalizerSwitch,
-    /// How far the station of each receiver is, nautical miles, where that is known.
-    ranges_nm: [Option<f64>; 2],
 }
 
 impl Nav {
@@ -217,7 +200,6 @@ impl Nav {
         airports: Airports<'_>,
     ) {
         self.switch_to_localizer(sensed, fms);
-        let ranges_nm = self.ranges_nm;
         let mut received = |receiver: usize| {
             let signal = sensed.nav.get(receiver).and_then(Option::as_ref);
             // A localizer has one course; its needle is slewed to it.
@@ -225,8 +207,7 @@ impl Nav {
                 selections.set_course(receiver, course_deg);
             }
             let course = selections.course_deg.get(receiver).copied();
-            let station_nm = ranges_nm.get(receiver).copied().flatten();
-            receiver_cdi(signal, course.unwrap_or(360.0), station_nm)
+            receiver_cdi(signal, course.unwrap_or(360.0))
         };
         (self.cdi, self.ahead) = match self.source {
             NavSource::Gps => {
@@ -248,15 +229,6 @@ impl Nav {
             BearingSource::NearestAirport => toward_airport(airports.nearest, here, variation),
             BearingSource::BestAirport => toward_airport(airports.best, here, variation),
         });
-    }
-
-    /// Finds how far the stations of the receivers are.
-    pub(super) fn range(&mut self, sensed: &Sensed, db: &dyn NavDb) {
-        for (range_nm, signal) in self.ranges_nm.iter_mut().zip(&sensed.nav) {
-            *range_nm = signal
-                .as_ref()
-                .and_then(|signal| station_nm(signal, sensed, db));
-        }
     }
 
     /// Tells how far the stations are that the pointers point at: as for everything else they
@@ -352,37 +324,18 @@ fn gps_cdi(fms: &Fms, variation: f64) -> Cdi {
     let scale = guidance.full_scale_nm;
     Cdi {
         kind: SourceKind::Gps,
-        course_deg: wrap_360(guidance.shown_deg - variation),
-        right: guidance.across_nm.map(|right_nm| -right_nm / scale),
-        // On a heading there is no line to be on one side of, and no point to come to.
-        flag: guidance.across_nm.map(|_| {
-            if guidance.to {
-                ToFrom::To
-            } else {
-                ToFrom::From
-            }
+        course_deg: wrap_360(guidance.course_deg - variation),
+        right: Some(-guidance.across_nm / scale),
+        flag: Some(if guidance.to {
+            ToFrom::To
+        } else {
+            ToFrom::From
         }),
-        across_nm: guidance.across_nm,
-        station_nm: None,
-        on_heading: guidance.heading.is_some(),
+        across_nm: Some(guidance.across_nm),
     }
 }
 
-/// How far the station of `signal` is: as distance measuring has it, or by satellite from the
-/// place the database has for the antenna of a localizer.
-fn station_nm(signal: &NavSignal, sensed: &Sensed, db: &dyn NavDb) -> Option<f64> {
-    let by_satellite = || {
-        let here = sensed.gps?.at;
-        let antenna = match signal.guidance {
-            NavGuidance::Localizer { .. } => db.localizer(&signal.ident, here)?,
-            NavGuidance::Vor { .. } => return None,
-        };
-        Some(here.distance_nm(antenna)).filter(|nm| *nm < LOCALIZER_HEARD_NM)
-    };
-    signal.dme_nm.or_else(by_satellite)
-}
-
-fn receiver_cdi(signal: Option<&NavSignal>, course_deg: f64, station_nm: Option<f64>) -> Cdi {
+fn receiver_cdi(signal: Option<&NavSignal>, course_deg: f64) -> Cdi {
     let Some(signal) = signal else {
         return Cdi {
             kind: SourceKind::Vor,
@@ -390,7 +343,7 @@ fn receiver_cdi(signal: Option<&NavSignal>, course_deg: f64, station_nm: Option<
             ..Cdi::default()
         };
     };
-    let distance = station_nm.unwrap_or(ASSUMED_DISTANCE_NM);
+    let distance = signal.dme_nm.unwrap_or(ASSUMED_DISTANCE_NM);
     let across = |right_deg: f64| Some(-sin(right_deg.to_radians()) * distance);
     match signal.guidance {
         NavGuidance::Vor { radial_deg } => {
@@ -406,8 +359,6 @@ fn receiver_cdi(signal: Option<&NavSignal>, course_deg: f64, station_nm: Option<
                 right: Some(right_deg / VOR_FULL_DEG),
                 flag: Some(flag),
                 across_nm: across(right_deg),
-                station_nm,
-                ..Cdi::default()
             }
         }
         NavGuidance::Localizer { right_deg, .. } => Cdi {
@@ -416,8 +367,6 @@ fn receiver_cdi(signal: Option<&NavSignal>, course_deg: f64, station_nm: Option<
             right: Some(right_deg / LOCALIZER_FULL_DEG),
             flag: Some(ToFrom::To),
             across_nm: across(right_deg),
-            station_nm,
-            ..Cdi::default()
         },
     }
 }
@@ -427,9 +376,9 @@ fn toward_waypoint(fms: &Fms, variation: f64) -> Bearing {
         return Bearing::default();
     };
     Bearing {
-        bearing_deg: guidance.bearing_deg.map(|deg| wrap_360(deg - variation)),
-        ident: leg.to.ident().to_owned(),
-        distance_nm: guidance.distance_nm,
+        bearing_deg: Some(wrap_360(guidance.bearing_deg - variation)),
+        ident: leg.to.point.ident.clone(),
+        distance_nm: Some(guidance.distance_nm),
     }
 }
 

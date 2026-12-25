@@ -61,12 +61,6 @@ fn a_card_turned_by_the_track_says_so_in_magenta() {
     let track = crew.flier.suite.flight.track_deg.unwrap();
     let words = format!("TRK {track:03.0}°");
     assert!(crew.reads(&words, Theme::MAGENTA));
-    // The needle has the same colour: nothing of it may shine through the figure.
-    let figure = crew.words(&words).remove(0).at[0];
-    let mut beneath = crew.painted();
-    beneath.truncate(beneath.iter().position(|mark| mark.at == [figure]).unwrap());
-    beneath.retain(|mark| mark.covers(figure) && mark.shape == Shape::Filled);
-    assert_eq!(beneath.last().unwrap().colour, Theme::BLACK);
     assert!(dashes(&crew, Theme::MAGENTA) >= 6 && dashes(&crew, Theme::WHITE) < 3);
     // The heading is back, and the figure over the card is the heading again.
     crew.flier.fault = |_| {};
@@ -126,11 +120,30 @@ fn the_scale_has_two_decimals_and_the_phase_stands_right() {
         .send(Command::Plan(PlanCommand::Source(PlanSource::Internal)));
     crew.pass(0.5);
     assert!(crew.reads("INT", Theme::CYAN) && crew.reads("VFR", Theme::MAGENTA));
-    assert!(crew.reads("1.25", Theme::MAGENTA) && crew.reads("NM", Theme::MAGENTA));
+    assert!(crew.reads("1.25NM", Theme::MAGENTA));
     let wide = CdiScale::Fixed(FlightPhase::Enroute);
     crew.flier.send(Command::Plan(PlanCommand::Scale(wide)));
     crew.pass(0.5);
-    assert!(crew.reads("5.00", Theme::MAGENTA));
+    assert!(crew.reads("5.00NM", Theme::MAGENTA));
+}
+
+#[test]
+fn the_words_lie_over_the_dots_of_the_scale() {
+    let crew = full();
+    let painted = crew.painted();
+    let word = painted
+        .iter()
+        .position(|mark| mark.shape == Shape::Word("GPS".to_owned()));
+    let word = word.unwrap();
+    let at = painted[word].middle();
+    let ground = &painted[word - 1];
+    let around = |mark: &super::super::painted::Mark| {
+        let (left, right) = mark.at.iter().fold((f32::MAX, f32::MIN), |(l, r), at| {
+            (l.min(at.x), r.max(at.x))
+        });
+        left < at.x && right > at.x
+    };
+    assert!(ground.shape == Shape::Filled && ground.colour.a > 220 && around(ground));
 }
 
 #[test]
@@ -146,7 +159,7 @@ fn a_distance_off_the_course_has_two_decimals() {
     let (held, centre) = (held.unwrap().middle(), layout().compass);
     assert!(held.x > centre.x && held.y > centre.y, "in the lower right");
     let across = crew.flier.suite.nav.cdi.across_nm.unwrap().abs();
-    assert!(crew.reads(&format!("XTK {across:.2} "), Theme::MAGENTA));
+    assert!(crew.reads(&format!("{across:.2}"), Theme::MAGENTA));
 }
 
 #[test]
@@ -183,11 +196,8 @@ fn the_bearing_windows_name_the_source_and_the_distance() {
     assert_eq!(words(right), [format!("{far:.1}"), "NM".to_owned()]);
     // The hollow arrow points toward what it names.
     let arrow = crew.painted_in(right, Theme::CYAN);
-    let arrow = arrow.iter().filter(|mark| mark.shape == Shape::Stroke);
-    let corners: Vec<_> = arrow.flat_map(|mark| &mark.at).collect();
-    let tip = corners.iter().map(|at| at.x).fold(0.0, f32::max);
-    let end = corners.iter().filter(|at| at.x == tip);
-    assert_eq!(end.count(), 1, "it ends in its tip on that side");
+    let arrow = arrow.iter().find(|mark| mark.shape == Shape::Outline);
+    let tip = arrow.unwrap().at.iter().map(|at| at.x).fold(0.0, f32::max);
     assert!(tip < crew.words(&crew.flier.suite.nav.bearings[1].ident)[0].at[0].x);
 }
 
@@ -231,7 +241,7 @@ fn a_course_is_held_only_after_the_pilot_said_yes_and_entered_it() {
     assert_eq!(held(&crew), Some(95.0));
     crew.tap(&Act::Key(crate::unit::act::KeyCap::Enter));
     let suite = &crew.flier.suite;
-    let bearing = suite.fms.guidance.unwrap().bearing_deg.unwrap() - suite.flight.variation_deg;
+    let bearing = suite.fms.guidance.unwrap().bearing_deg - suite.flight.variation_deg;
     assert!((held(&crew).unwrap() - bearing.rem_euclid(360.0)).abs() < 1.0);
     crew.tap(&Act::Enter(Entry::Obs(Worked::Active)));
     let release = Command::Plan(PlanCommand::Obs(None));
@@ -334,7 +344,7 @@ fn the_accelerometer_marks_its_extremes_in_white_until_reset() {
     let recorded = |crew: &Crew| crew.flier.suite.flight.g_extremes.unwrap();
     assert!(recorded(&crew)[1] > 1.9);
     let marks = |crew: &Crew| {
-        let dial = Rect::centred(layout().compass, 280.0, 280.0);
+        let dial = Rect::centred(layout().compass, 262.0, 262.0);
         let marks = crew.painted_in(dial, Theme::WHITE);
         let shapes = marks.iter().filter(|m| m.shape == Shape::Filled);
         shapes.filter(|mark| mark.at.len() == 3).count()

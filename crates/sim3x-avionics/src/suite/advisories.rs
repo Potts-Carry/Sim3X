@@ -7,7 +7,6 @@ use libm::{atan, tan};
 use serde::{Deserialize, Serialize};
 
 use crate::earth::wrap_180;
-use crate::legs::KT2_PER_NM;
 use crate::sensed::GpsFix;
 
 use super::alerts::Alerts;
@@ -110,12 +109,13 @@ impl Advisories {
         alarms: &AlarmSetup,
     ) -> Option<Turn> {
         let guidance = progress.fms.guidance?;
-        let now = progress.fms.leg.as_ref()?.to.ends_at()?;
-        let next = progress.fms.next_leg()?.figures(Some(now.at), true);
-        let ident = &now.ident;
+        let [now, next, ..] = progress.fms.ahead() else {
+            return None;
+        };
+        let ident = &now.point.ident;
         let due = match alarms.next_waypoint {
             NextWaypointAlarm::Off => return None,
-            NextWaypointAlarm::Distance(nm) => guidance.ahead_nm? <= nm,
+            NextWaypointAlarm::Distance(nm) => guidance.distance_nm <= nm,
             NextWaypointAlarm::Time(s) => guidance.ete_s.is_some_and(|ete| ete <= f64::from(s)),
         };
         // Announced once, it holds until the turn is over, however the speed changes.
@@ -125,13 +125,14 @@ impl Advisories {
         if !due {
             return None;
         }
-        let course = next.course_deg?;
+        let course = now.point.at.course_deg(next.point.at);
         let magnetic = compass(course - progress.variation_deg);
         // The bank that turns in no more room than the leg leaves.
         let turn = wrap_180(course - guidance.course_deg).abs().min(150.0);
-        let radius = next.nm? / tan((turn / 2.0).to_radians()).max(0.05);
+        let length = now.point.at.distance_nm(next.point.at);
+        let radius = length / tan((turn / 2.0).to_radians()).max(0.05);
         let speed = fix.ground_speed_kt;
-        let bank = atan(speed * speed / (KT2_PER_NM * radius.max(0.05)));
+        let bank = atan(speed * speed / (68_625.0 * radius.max(0.05)));
         Some(Turn {
             ident: ident.clone(),
             text: format!("Next DTK {magnetic:03.0}°"),
@@ -148,6 +149,6 @@ fn arrival(progress: &Progress<'_>, alarms: &AlarmSetup) -> Option<String> {
     if progress.fms.landing().is_some_and(|last| last > 0) {
         return None;
     }
-    let last = progress.fms.leg.as_ref()?.to.ends_at()?;
-    (guidance.ahead_nm? <= within).then(|| last.ident.clone())
+    let last = &progress.fms.leg.as_ref()?.to.point.ident;
+    (guidance.distance_nm <= within).then(|| last.clone())
 }

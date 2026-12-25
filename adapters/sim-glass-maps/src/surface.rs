@@ -9,7 +9,6 @@ use sim_maplibre::{
 
 use crate::{
     GlassMapError, MapSources, Pacing, camera,
-    clock::Clock,
     ground::{self, Ground},
     style::{self, Subject},
 };
@@ -33,9 +32,7 @@ pub(crate) struct Map {
     drawn_at: Option<Duration>,
     /// When tiles were last on their way into the picture.
     busy_at: Duration,
-    /// When a frame last asked for it, and which.
     asked_at: Duration,
-    asked_in: u64,
     /// What its pictures have shown of the ground, on a map of the ground ahead.
     ground: Ground,
 }
@@ -50,7 +47,7 @@ pub(crate) struct Common<'a> {
     pub(crate) scale: f64,
     /// Whether the vector tiles can be drawn.
     pub(crate) vectors: bool,
-    pub(crate) clock: &'a Clock,
+    pub(crate) now: Duration,
 }
 
 impl Common<'_> {
@@ -121,9 +118,8 @@ impl Map {
             vectors,
             drawn: None,
             drawn_at: None,
-            busy_at: common.clock.now(),
-            asked_at: common.clock.now(),
-            asked_in: common.clock.frame(),
+            busy_at: common.now,
+            asked_at: common.now,
             ground: Ground::default(),
         })
     }
@@ -134,11 +130,6 @@ impl Map {
 
     pub(crate) const fn asked_at(&self) -> Duration {
         self.asked_at
-    }
-
-    /// The number of the frame that last asked for it.
-    pub(crate) const fn asked_in(&self) -> u64 {
-        self.asked_in
     }
 
     pub(crate) const fn drawn_at(&self) -> Option<Duration> {
@@ -158,10 +149,9 @@ impl Map {
         }
     }
 
-    /// Notes that the frame of `clock` asks for `view`; whether this map can draw it.
-    pub(crate) fn asked(&mut self, view: &MapView, clock: &Clock) -> bool {
-        self.asked_at = clock.now();
-        self.asked_in = clock.frame();
+    /// Notes that a frame at `now` asks for `view`; whether this map can draw it.
+    pub(crate) fn asked(&mut self, view: &MapView, now: Duration) -> bool {
+        self.asked_at = now;
         matches!(
             (&view.content, self.subject),
             (MapContent::TopDown(_), Subject::Above(_))
@@ -180,16 +170,11 @@ impl Map {
             })
     }
 
-    /// Brings the picture up to `view`. When that fails there is no picture any more: the last
-    /// one is of another moment, or of another chart, and nothing in it tells so.
+    /// Brings the picture up to `view`. One that cannot be drawn shows no ground that counts.
     pub(crate) fn draw(&mut self, view: &MapView, common: Common<'_>) -> Result<(), GlassMapError> {
         let drawn = self.bring_up_to(view, common);
         if drawn.is_err() {
-            self.drawn = None;
-            self.drawn_at = None;
             self.ground = Ground::default();
-            // The engine may have begun to draw over it, and would take it for whole.
-            self.surface.invalidate();
         }
         drawn
     }
@@ -210,15 +195,15 @@ impl Map {
         self.surface.resize(width, height).map_err(engine)?;
         let view_drawn = Some((view.content, view.rect));
         if self.surface.awaits_tiles() {
-            self.busy_at = common.clock.now();
+            self.busy_at = common.now;
         }
         let shortest = match view.content {
             MapContent::TopDown(_) | MapContent::Chart(_) => common.pacing.top_down,
             MapContent::Conformal(_) => common.pacing.conformal,
         };
         if let Some(at) = self.drawn_at {
-            let stood = common.clock.now().saturating_sub(at);
-            let early = stood < shortest;
+            let stood = common.now.saturating_sub(at);
+            let early = common.now >= at && stood < shortest;
             let stands = stood < STANDS_FOR && self.drawn == view_drawn && self.settled();
             if early || stands {
                 return Ok(());
@@ -226,7 +211,7 @@ impl Map {
         }
         self.render(view, size, common)?;
         self.drawn = view_drawn;
-        self.drawn_at = Some(common.clock.now());
+        self.drawn_at = Some(common.now);
         Ok(())
     }
 
@@ -237,7 +222,7 @@ impl Map {
         size: [u32; 2],
         common: Common<'_>,
     ) -> Result<(), GlassMapError> {
-        let (id, now) = (&view.id, common.clock.now());
+        let (id, now) = (&view.id, common.now);
         let engine = |source| GlassMapError::Engine {
             id: id.clone(),
             source,
@@ -292,7 +277,7 @@ impl Map {
         self.subject = subject;
         self.vectors = vectors;
         self.drawn = None;
-        self.busy_at = common.clock.now();
+        self.busy_at = common.now;
         self.ground = Ground::default();
         Ok(())
     }

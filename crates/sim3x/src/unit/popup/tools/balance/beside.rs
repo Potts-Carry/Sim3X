@@ -6,25 +6,17 @@ use super::super::super::super::View;
 use super::super::super::super::act::{Act, ListId};
 use super::super::super::super::forms;
 use super::super::super::super::style::bold;
-use super::{ASIDE, Carried, DOWN, FOOT, LINE, Scale};
+use super::{Carried, Scale};
 
-/// From one station to the next, height of its frame, and of the button in it, pixels.
-const PITCH: f32 = 98.0;
-const FRAME: f32 = 90.0;
-const BUTTON: [f32; 2] = [219.0, 80.0];
-/// How far the button is from the right end and beneath the top of its frame.
-const FROM: [f32; 2] = [5.0, 5.0];
+/// Height of a station.
+const TALL: f32 = 72.0;
 
 /// The empty aircraft, then every station.
-pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: f64) {
+pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, fuel_gal: f64) {
     let suite = view.suite;
     let layout = &suite.aircraft.mass;
     let scale = Scale::new(suite);
-    let area = panel.part(
-        [ASIDE, DOWN],
-        [panel.w - ASIDE - 5.0, panel.h - DOWN - FOOT],
-    );
-    let place = (ListId::Popup, area, PITCH);
+    let place = (ListId::Popup, area, TALL);
     let count = layout.stations.len() + 1;
     let placed = |arm_in: f64, lb: f64| {
         let mut told = vec![format!("Arm {arm_in:+.1}")];
@@ -34,10 +26,9 @@ pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, f
         told
     };
     forms::list(ui, view.state, place, count, |ui, line, cell| {
-        let cell = Rect::new(area.x, cell.y + 3.0, panel.w - 2.0 * ASIDE, FRAME);
+        let cell = cell.inset(2.0);
         ui.canvas.frame(cell, 1.0, Theme::RULE);
-        let ([wide, tall], [aside, down]) = (BUTTON, FROM);
-        let button = Rect::new(cell.right() - aside - wide, cell.y + down, wide, tall);
+        let button = Rect::new(cell.right() - 190.0, cell.y + 5.0, 184.0, cell.h - 10.0);
         let Some(index) = line.checked_sub(1) else {
             told(
                 ui,
@@ -46,11 +37,7 @@ pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, f
                 &placed(layout.empty_arm_in, layout.empty_lb),
             );
             let weight = scale.weight(layout.empty_lb);
-            let style = bold(PageCaps::ROW, Theme::WHITE);
-            for (side, words) in [(-0.5, "Aircraft Empty"), (0.5, weight.as_str())] {
-                let at = pt(button.centre().x, cell.centre().y + side * LINE);
-                ui.canvas.text(at, style, words);
-            }
+            named(ui, button, "Aircraft Empty", (&weight, Theme::WHITE));
             return;
         };
         let Some(station) = layout.stations.get(index) else {
@@ -72,19 +59,20 @@ pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, f
 }
 
 fn told(ui: &mut Ui<'_, '_, Act>, cell: Rect, ink: Rgba8, lines: &[String]) {
-    let first = cell.centre().y - (lines.len() as f32 - 1.0) * LINE / 2.0;
+    const APART: f32 = 19.0;
+    let first = cell.centre().y - (lines.len() as f32 - 1.0) * APART / 2.0;
     for (row, line) in lines.iter().enumerate() {
-        let at = pt(cell.x + 9.0, first + row as f32 * LINE);
-        ui.canvas.text(at, bold(PageCaps::ROW, ink).left(), line);
+        let at = pt(cell.x + 10.0, first + row as f32 * APART);
+        ui.canvas.text(at, bold(PageCaps::LABEL, ink).left(), line);
     }
 }
 
 /// A name over a value.
 fn named(ui: &mut Ui<'_, '_, Act>, area: Rect, name: &str, (value, ink): (&str, Rgba8)) {
     let middle = area.centre();
-    let style = bold(PageCaps::ROW, Theme::WHITE);
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
     ui.canvas
-        .text_fitted(pt(middle.x, middle.y - 23.0), style, area.w - 10.0, name);
-    let at = pt(middle.x, middle.y + 10.5);
+        .text_fitted(pt(middle.x, middle.y - 12.0), style, area.w - 10.0, name);
+    let at = pt(middle.x, middle.y + 13.0);
     ui.canvas.text(at, style.coloured(ink), value);
 }

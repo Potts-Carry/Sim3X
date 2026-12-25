@@ -15,10 +15,14 @@ pub(super) fn rows(view: &View<'_>) -> Vec<Row> {
     let setup = &view.suite.settings.data_bar;
     let mut rows = radios(setup);
     rows.extend(audio(setup));
-    rows.extend([timer(setup), most_fields(setup)]);
+    rows.extend([
+        timer(setup),
+        most_fields(setup),
+        Row::Heading("Data Fields"),
+    ]);
     for (index, field) in setup.fields.iter().enumerate() {
         rows.push(Row::Value(
-            format!("Data Field {}", index + 1),
+            format!("Field {}", index + 1),
             field.title().to_owned(),
             Act::Open(Popup::Field(FieldPlace::Bar(index))),
         ));

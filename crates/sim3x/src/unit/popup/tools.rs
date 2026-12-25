@@ -6,11 +6,12 @@ mod messages;
 mod proximity;
 mod track_log;
 
-use sim_glass::{PAGE_BAND, Rect, Ui};
+use sim_glass::{PageCaps, Rect, Theme, Ui, pt};
 
 use super::super::View;
 use super::super::act::{Act, Tabs, Tool};
 use super::super::forms::{self, Row};
+use super::super::style::bold;
 use super::super::symbols::{self, Sign};
 use super::{card, cleaning, crew_alerts, databases, fuel_flow, menus, stored, user_points};
 
@@ -35,31 +36,12 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, tool
         Tool::SaveTrack(_) => ("Save Active Track", Vec::new()),
         Tool::SavedTrack(_) => ("Saved Track", Vec::new()),
     };
-    let sign = sign(tool);
-    let inside = if !is_page(tool) {
-        ui.window(window, title, Some(Act::Nothing))
-    } else {
-        let lettered = if sign.is_some() { "" } else { title };
-        let body = ui.page(window, lettered, Act::Nothing);
-        let to_the_edge = matches!(
-            tool,
-            Tool::WeightBalance
-                | Tool::FlightLog
-                | Tool::TrackLog
-                | Tool::StoredPlans
-                | Tool::Databases
-        );
-        if to_the_edge {
-            body
-        } else {
-            body.inset(super::MARGIN)
-        }
-    };
-    if let Some(sign) = sign {
-        let band = window.split_top(PAGE_BAND).0;
-        forms::titled(ui, band, title, sign.wide(), |canvas, at| {
-            symbols::sign(canvas, at, sign);
-        });
+    let inside = ui.window(window, title, Some(Act::Nothing));
+    if let Some(sign) = sign(tool) {
+        // The title is lettered in the middle of its bar.
+        let bar = Rect::new(window.x, window.y, window.w, 34.0).centre();
+        let wide = ui.canvas.width(bold(PageCaps::TITLE, Theme::WHITE), title);
+        symbols::sign(ui.canvas, pt(bar.x - wide / 2.0 - 18.0, bar.y), 10.0, sign);
     }
     let body = super::footer(ui, inside, tiles);
     match tool {
@@ -78,14 +60,6 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, tool
         Tool::FlowCalibration => fuel_flow::draw(ui, view, body),
         Tool::Cleaning { .. } | Tool::UpdateDatabases => {}
     }
-}
-
-/// Whether a tool has a page of its own. The others and their menu are windows over the page.
-pub(super) const fn is_page(tool: Tool) -> bool {
-    !matches!(
-        tool,
-        Tool::More | Tool::FlowCalibration | Tool::SaveTrack(_) | Tool::SavedTrack(_)
-    )
 }
 
 /// The sign before the title of a tool that has one.

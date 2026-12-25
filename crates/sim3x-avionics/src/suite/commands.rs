@@ -15,7 +15,6 @@ use libm::round;
 
 use super::Suite;
 use super::afcs::AfcsKey;
-use super::emergency_glide::Ending;
 use super::flight::altimeter_for;
 use super::fms::{Fms, NavigatorCommand, PlanCommand, PointOrigin};
 use super::messages::Notice;
@@ -68,7 +67,6 @@ impl Suite {
             Command::Plan(plan) => return self.command_plan(plan, db),
             Command::Navigator(navigator) => return self.command_navigator(navigator, db),
             Command::Afcs(key) => return self.press(key),
-            Command::EmergencyGlide(glide) => return self.command_glide(glide, db),
             Command::Check(check) => return self.check(check),
             Command::Load(load) => return self.load.command(load),
             Command::Databases(databases) => return self.updates.command(databases),
@@ -83,7 +81,7 @@ impl Suite {
             }
             Command::Alert(AlertCommand::SeeMessages) => self.alerts.see_messages(),
             Command::Alert(AlertCommand::SilenceTerrain) => {
-                self.hazards.silence_terrain();
+                self.hazards.terrain_silenced = self.hazards.terrain.is_some();
             }
             Command::Alert(AlertCommand::SilenceTraffic) => {
                 self.hazards.traffic_silenced = self.hazards.traffic_alert().is_some();
@@ -95,10 +93,6 @@ impl Suite {
             }
             Command::Set(setting) => self.set(setting),
             Command::MemoryFull(full) => self.status.memory_full = full,
-            Command::MemoryLost => {
-                let told = Notice::MemoryLost.text();
-                self.alerts.tell(told, self.sensed.uptime_s);
-            }
         }
         Ok(())
     }
@@ -128,8 +122,8 @@ impl Suite {
         let on_approach = fms
             .leg
             .as_ref()
-            .is_some_and(|leg| leg.to.origin == origin && leg.to.role() != FixRole::Missed);
-        let steers = self.nav.cdi.is_guided();
+            .is_some_and(|leg| leg.to.origin == origin && leg.to.role != FixRole::Missed);
+        let steers = self.nav.cdi.right.is_some();
         if on_approach && steers && fms.fly_missed(self.here()).is_ok() {
             self.fms = fms;
             self.navigate();
@@ -145,8 +139,6 @@ impl Suite {
 
     /// Changes a copy of the plan, which is kept if all of it could be done.
     fn command_plan(&mut self, plan: PlanCommand, db: &dyn NavDb) -> Result<(), Refusal> {
-        self.may_change_plan(&plan)?;
-        let direct = matches!(plan, PlanCommand::DirectTo(..));
         let long = matches!(&plan, PlanCommand::Receive(plan) if plan.is_too_long());
         let mut fms = self.fms.clone();
         fms.command(plan, self.here(), db)?;
@@ -154,9 +146,6 @@ impl Suite {
         if long {
             let told = Notice::RouteTruncated.text();
             self.alerts.tell(told, self.sensed.uptime_s);
-        }
-        if direct {
-            self.end_glide(Ending::ElsewhereBound, db);
         }
         Ok(())
     }
@@ -166,27 +155,15 @@ impl Suite {
         command: NavigatorCommand,
         db: &dyn NavDb,
     ) -> Result<(), Refusal> {
-        if let NavigatorCommand::Plan(plan) = &command {
-            self.may_change_plan(plan)?;
-        }
-        let direct = matches!(command, NavigatorCommand::Plan(PlanCommand::DirectTo(..)));
-        if let NavigatorCommand::Plan(PlanCommand::DirectTo(point, _)) = &command
-            && self.glides_on_to(point, db)
-        {
-            return Ok(());
-        }
         let mut fms = self.fms.clone();
         fms.command_navigator(command, self.flight.variation_deg, db)?;
         self.go_on_along(fms);
-        if direct {
-            self.end_glide(Ending::ElsewhereBound, db);
-        }
         Ok(())
     }
 
     /// Takes the plans as the pilot has now made them. The director must not follow another
     /// navigator than it was told to.
-    pub(super) fn go_on_along(&mut self, fms: Fms) {
+    fn go_on_along(&mut self, fms: Fms) {
         let switched = fms.source != self.fms.source && self.nav.source == NavSource::Gps;
         self.fms = fms;
         self.check_descent();
@@ -203,7 +180,7 @@ impl Suite {
         let flown = |ident: &str| {
             let leg_end = self.fms.leg.as_ref().map(|leg| &leg.to);
             let mut ahead = self.fms.ahead().iter().chain(leg_end);
-            ahead.any(|leg| leg.ends_at().is_some_and(|end| end.ident == ident))
+            ahead.any(|p| p.point.ident == ident)
         };
         let profile = self.vnav.profile.as_ref();
         if profile.is_some_and(|profile| !flown(&profile.waypoint)) {

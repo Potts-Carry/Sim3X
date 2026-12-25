@@ -6,7 +6,6 @@ mod messages;
 mod needles;
 mod outcomes;
 mod proximity;
-mod unmeasured;
 mod validity;
 
 use super::Suite;

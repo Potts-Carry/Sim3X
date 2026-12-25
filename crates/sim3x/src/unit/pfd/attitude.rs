@@ -14,7 +14,7 @@ use super::{chevrons, director, incidence, outside, roll, scale, symbol};
 mod tests;
 
 /// Pixels a degree of pitch takes on the plain sky and ground.
-const PLAIN_PX_PER_DEG: f32 = 6.38;
+const PLAIN_PX_PER_DEG: f32 = 6.3;
 /// Farthest from the nose a pitch is still placed, degrees: a right angle away has no place
 /// in a flat view, and this is far outside it already.
 const FARTHEST_DEG: f32 = 85.0;
@@ -111,7 +111,7 @@ pub(super) fn behind(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&E
         ball(ui, &horizon);
         return;
     }
-    if !scene.synthetic {
+    if !scene.terrain_drawn {
         sky_and_ground(ui, at.area, &horizon);
     }
     edge_band(ui, scene, &horizon, eye);
@@ -136,7 +136,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye
     let horizon = Horizon::of(at.centre, &attitude, eye);
     ui.canvas.layer(LayerId::Attitude);
     chevrons::draw(ui, scene, &horizon);
-    scale::draw(ui, &horizon, at.wide);
+    scale::draw(ui, &horizon);
     ui.canvas.layer(LayerId::Guidance);
     roll::draw(ui, scene, horizon.roll);
     let usual = !super::unusual(scene.suite);
@@ -144,7 +144,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye
         director::draw(ui, scene, &horizon);
     }
     incidence::draw(ui, scene);
-    symbol::draw(ui, at.centre, at.wide);
+    symbol::draw(ui, at.centre);
     if let Some(eye) = eye.filter(|_| usual) {
         outside::flight_path(ui, scene, eye);
     }
@@ -162,7 +162,7 @@ fn without(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     }
     ui.canvas.layer(LayerId::Guidance);
     roll::draw(ui, scene, 0.0);
-    symbol::draw(ui, at.centre, at.wide);
+    symbol::draw(ui, at.centre);
     if level_sought {
         aligning(ui, scene);
         return;
@@ -220,6 +220,7 @@ fn edge_band(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, horizon: &Horizon, eye
     let ups = corners.map(|corner| horizon.direction(corner)[1]);
     let highest = ups.into_iter().fold(f32::MIN, f32::max);
     let lowest = ups.into_iter().fold(f32::MAX, f32::min);
+    let relief = eye.filter(|_| scene.terrain_drawn);
     let covered = |eye: &Eye| {
         let above = corners
             .iter()
@@ -247,7 +248,7 @@ fn edge_band(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, horizon: &Horizon, eye
     };
     let [below_modes, at_foot] = BAND_PX;
     let far = 2.0 * area.w;
-    let (colour, from, to) = if highest < 0.0 || eye.is_some_and(covered) {
+    let (colour, from, to) = if highest < 0.0 || relief.is_some_and(covered) {
         (Theme::SKY_LOW, below_modes - edge(0.0), -far)
     } else if lowest > 0.0 {
         (Theme::GROUND_FAR, edge(180.0) - at_foot, far)

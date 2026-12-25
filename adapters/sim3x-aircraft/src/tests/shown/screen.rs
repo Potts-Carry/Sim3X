@@ -133,12 +133,9 @@ impl Screen {
     }
 
     /// Touches a tab of the page, whose name begins with `name`. A tab further down is drawn
-    /// up first, by as many strokes as a crew needs for it.
+    /// up first.
     pub(crate) fn tab(&mut self, name: &str, aboard: Aboard<'_>) {
-        for _ in 0..3 {
-            if self.words(TABS).contains(&name) {
-                break;
-            }
+        if !self.words(TABS).contains(&name) {
             self.finger([pt(1_240.0, 680.0), pt(1_240.0, 80.0)], aboard);
         }
         self.tap(self.place_of(name, TABS), aboard);

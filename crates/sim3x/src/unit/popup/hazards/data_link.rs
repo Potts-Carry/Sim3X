@@ -7,11 +7,12 @@ use sim3x_avionics::sensed::{ReceiverState, TrafficService, WeatherProduct};
 
 use super::super::super::View;
 use super::super::super::act::Act;
-use super::super::super::forms;
 use super::super::super::style::bold;
 
 /// Height of a line.
 const LINE_H: f32 = 23.0;
+/// Size of the lettering.
+const SIZE: f32 = 13.0;
 /// Bars of the signal of the ground station.
 const BARS: u8 = 4;
 
@@ -53,11 +54,6 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     for (name, value) in receiver(suite) {
         fact(ui, row(LINE_H), name, &value);
     }
-    let pressure = row(LINE_H);
-    fact(ui, pressure, "Pressure Altitude", "");
-    let right = pt(pressure.right(), pressure.centre().y);
-    let style = bold(PageCaps::LABEL, Theme::WHITE);
-    forms::measured(ui, right, style, (&pressure_altitude(suite), "FT"));
     let signal = row(LINE_H);
     fact(ui, signal, "Ground Uplink Signal", "");
     bars(ui.canvas, signal, strongest(suite));
@@ -79,13 +75,13 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
 
 /// A name on the left and what it stands at on the right.
 fn fact(ui: &mut Ui<'_, '_, Act>, cell: Rect, name: &str, value: &str) {
-    let style = bold(PageCaps::LABEL, Theme::WHITE);
+    let style = bold(SIZE, Theme::WHITE);
     let y = cell.centre().y;
     ui.canvas.text(pt(cell.x, y), style.left(), name);
     ui.canvas.text(pt(cell.right(), y), style.right(), value);
 }
 
-fn receiver(suite: &Suite) -> [(&'static str, String); 3] {
+fn receiver(suite: &Suite) -> [(&'static str, String); 4] {
     let sensed = &suite.sensed;
     let status = match sensed.data_link.state {
         ReceiverState::Operating => "Connected",
@@ -99,19 +95,16 @@ fn receiver(suite: &Suite) -> [(&'static str, String); 3] {
     } else {
         "Not Valid"
     };
+    let altitude = sensed.air.map_or_else(
+        || "_____".to_owned(),
+        |air| format!("{:.0} FT", air.pressure_alt_ft),
+    );
     [
         ("Device", "ADS-B Transponder".to_owned()),
         ("Status", status.to_owned()),
         ("GPS Position", position.to_owned()),
+        ("Pressure Altitude", altitude),
     ]
-}
-
-fn pressure_altitude(suite: &Suite) -> String {
-    let air = suite.sensed.air;
-    air.map_or_else(
-        || "_____".to_owned(),
-        |air| format!("{:.0}", air.pressure_alt_ft),
-    )
 }
 
 fn traffic(suite: &Suite) -> [(&'static str, &'static str); 2] {

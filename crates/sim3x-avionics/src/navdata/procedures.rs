@@ -6,7 +6,6 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use super::NavPoint;
-use crate::legs::{Fix, Leg};
 
 /// What a terminal procedure is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,27 +102,13 @@ pub enum FixRole {
     Missed,
 }
 
-/// A leg of a procedure.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ProcedureLeg {
-    /// How it is flown, and what ends it.
-    pub leg: Leg,
-    /// What the database has of the point at its fix.
-    pub point: Option<NavPoint>,
-}
-
-impl ProcedureLeg {
-    /// Straight to `point` from the one before.
-    #[must_use]
-    pub fn to(point: NavPoint, role: FixRole) -> Self {
-        let mut leg = Leg::track(Fix {
-            ident: point.ident.clone(),
-            at: point.at,
-        });
-        leg.role = role;
-        Self {
-            leg,
-            point: Some(point),
-        }
-    }
+/// One flyable leg of a procedure.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProcedureFix {
+    /// The point the leg ends at.
+    pub point: NavPoint,
+    /// Its altitude limit.
+    pub limit: Option<AltitudeLimit>,
+    /// What it is for.
+    pub role: FixRole,
 }

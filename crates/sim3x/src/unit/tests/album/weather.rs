@@ -6,13 +6,17 @@ use sim3x_avionics::suite::settings::Shown;
 use super::super::crew::Crew;
 use super::{Shot, map_setup, set_map};
 use crate::unit::Key;
-use crate::unit::act::{HazardAct, HazardWindow, MapAct, Page, Popup, Tabs, WeatherChoice};
+use crate::unit::act::{HazardAct, HazardWindow, ListId, MapAct, Page, Popup, Tabs, WeatherChoice};
 
 /// The weather page at the product of this place in its column, at this place of the ranges.
 fn product(crew: &mut Crew, index: usize, range: usize) {
-    crew.unit.turn_to_tab(Tabs::Weather, index);
+    crew.unit.state.tabs.insert(Tabs::Weather, index);
     crew.unit.state.map.range = range;
     crew.unit.state.show(Page::Weather);
+    if index > 8 {
+        // The lower end of the column.
+        crew.unit.state.scroll_by(ListId::Page, 1_000.0, 380);
+    }
     crew.pass(0.5);
 }
 
@@ -151,6 +155,9 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("40-weather-information", |crew| {
         window(crew, HazardWindow::WeatherInfo)
+    }),
+    ("41-menu-map-more", |crew| {
+        window(crew, HazardWindow::MapMore)
     }),
     ("41-menu-map-setup", |crew| {
         map_setup(crew, 5);

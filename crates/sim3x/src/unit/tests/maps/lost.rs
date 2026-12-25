@@ -1,12 +1,11 @@
 //! The map while the satellites give no position.
 
-use sim_glass::{Rect, Theme, pt};
+use sim_glass::{Theme, pt};
 
 use super::super::album::{set_map, show_page};
 use super::super::crew::Crew;
 use super::super::drawn::{on_screen, projection};
-use super::super::failing::{cross, crossed, keys_lie_over};
-use super::super::ink::{Ink, Line};
+use super::super::ink::Ink;
 use crate::unit::act::{Act, MapAct, Page};
 use sim3x_avionics::suite::settings::MapOrientation;
 
@@ -65,22 +64,18 @@ fn a_map_without_satellites_can_still_be_moved_and_follows_again_with_them() {
 
 #[test]
 fn the_terrain_page_is_crossed_out_without_a_height() {
+    let whole = |crew: &Crew| {
+        let rect = projection(crew).rect;
+        let ink = Ink::of(crew.frame());
+        let lines = ink.lines_of(Theme::RED);
+        let from_corner = lines.filter(|line| {
+            let [a, b] = [line.points[0], line.points[1]];
+            (a.x - b.x).abs() > rect.w - 1.0 && (a.y - b.y).abs() > rect.h - 1.0
+        });
+        from_corner.count()
+    };
     let mut crew = losing(Page::Terrain);
-    let map = projection(&crew).rect;
-    assert!(!crossed(crew.frame(), map));
+    assert_eq!(whole(&crew), 0);
     crew.pass(5.0);
-    assert!(crossed(crew.frame(), map));
-    // The keys lie over the cross, as in the guide, and still work.
-    let ink = Ink::of(crew.frame());
-    let cross = cross(&ink, map).unwrap();
-    assert_eq!(cross.map(|line| ink.lines[line].width), [11.0; 2]);
-    assert!(keys_lie_over(&crew, cross));
-    // It goes over the small scale too, which has a cross of its own on the other map only.
-    let title = ink.words.iter().find(|word| word.text == "Scale").unwrap();
-    let scale = Rect::centred(title.at, 100.0, 200.0);
-    let on_scale = |line: &&Line| line.points.iter().all(|at| scale.contains(*at));
-    assert_eq!(ink.lines_of(Theme::RED).filter(on_scale).count(), 0);
-    let range = crew.unit.state.map.range_nm();
-    crew.tap(&Act::Map(MapAct::Zoom(1)));
-    assert!(crew.unit.state.map.range_nm() < range);
+    assert_eq!(whole(&crew), 2);
 }

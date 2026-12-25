@@ -1,7 +1,7 @@
 //! The published charts of an airport's terminal procedures.
 
 use sim_glass::{
-    Canvas, Chart, ChartView, GlassError, MapContent, MapProjection, MapView, PageCaps, Rect,
+    ButtonLook, Canvas, Chart, ChartView, GlassError, MapContent, MapProjection, MapView, Rect,
     Rgba8, Theme, Ui, pt,
 };
 
@@ -18,13 +18,9 @@ use super::super::super::style::bold;
 use super::super::super::symbols;
 use super::super::chart_frame::night;
 use super::super::chart_frame::zoom_buttons;
-use super::Frame;
 
-/// Between the panel's line and what is in it, pixels.
-const ASIDE: f32 = 7.0;
-/// Height of the button with the chart's name, and where the chart begins beneath the
-/// panel's top.
-const NAME: [f32; 2] = [69.0, 79.5];
+/// Height of the button with the chart's name.
+const NAME_H: f32 = 48.0;
 /// Pixels round the world at the zoom the map engine counts from.
 const WORLD_PX: f64 = 512.0;
 /// How far ahead of the aircraft its nose is looked for on the chart, nautical miles.
@@ -51,7 +47,7 @@ pub(super) fn expanded<'a>(view: &View<'a>, point: Option<&NavPoint>) -> Option<
     let look = &view.state.chart;
     let airport = point.filter(|point| point.kind == PointKind::Airport)?;
     let is_open =
-        look.expanded && view.state.host.charts && view.state.tab(Tabs::Waypoint) == CHARTS;
+        look.expanded && view.state.charts_drawn && view.state.tab(Tabs::Waypoint) == CHARTS;
     is_open.then(|| charts(view, airport).get(look.chosen))?
 }
 
@@ -59,38 +55,28 @@ pub(super) fn expanded<'a>(view: &View<'a>, point: Option<&NavPoint>) -> Option<
 pub(super) fn draw(
     p: &mut Painter<'_>,
     view: &View<'_>,
-    frame: &Frame<'_>,
+    area: Rect,
     point: &NavPoint,
 ) -> Result<(), GlassError> {
     let charts = charts(view, point);
-    let inside = frame.panel.inset(ASIDE);
     let Some(chart) = charts.get(view.state.chart.chosen) else {
-        return p.scene(|ui| {
-            frame.draw(ui, view, None);
-            not_available(ui, inside);
-        });
+        return p.scene(|ui| not_available(ui, area));
     };
-    let drawn = view.state.host.charts;
-    let [tall, from] = NAME;
-    let (head, _) = inside.split_top(tall);
-    let (_, body) = inside.split_top(from - ASIDE);
+    let (head, body) = area.split_top(NAME_H);
     p.scene(|ui| {
-        frame.draw(ui, view, drawn.then_some(body));
-        name(ui, head, charts, view.state.chart.chosen);
+        ui.canvas.fill(head, Theme::PANEL);
+        name(ui, head.inset(4.0), charts, view.state.chart.chosen);
     })?;
-    if drawn {
+    if view.state.charts_drawn {
         page(p, view, body, chart)
     } else {
         p.scene(|ui| not_available(ui, body))
     }
 }
 
-/// The banner that stands where the chart would.
 fn not_available(ui: &mut Ui<'_, '_, Act>, area: Rect) {
-    let banner = Rect::centred(area.centre(), 259.0, 79.0);
-    ui.canvas
-        .rounded(banner, 3.0, Some(Theme::BLACK), Some((1.0, forms::GROUP)));
-    let style = bold(PageCaps::TITLE, Rgba8::rgb(192, 192, 192));
+    ui.canvas.fill(area, Theme::BLACK);
+    let style = bold(17.0, Rgba8::rgb(166, 168, 172));
     ui.canvas.text(area.centre(), style, "Chart Not Available");
 }
 
@@ -221,38 +207,21 @@ fn not_shown(c: &mut Canvas<'_>, area: Rect) {
     }
 }
 
-/// The key that gives the chart the whole page, with four arrows away from one another,
-/// or takes it back, with the arrows toward one another. The chart is seen through it.
+/// The button that gives the chart the whole page, with four arrows away from one another,
+/// or takes it back, with the arrows toward one another.
 fn expand_button(ui: &mut Ui<'_, '_, Act>, area: Rect, expanded: bool) {
-    const ARROW: Rgba8 = Rgba8::rgb(168, 218, 236);
-    const GROUND: Rgba8 = Rgba8::rgba(0, 0, 0, 148);
-    // Width and height, and the middle of the arrows from the lower left corner.
-    const KEY: [f32; 2] = [73.0, 71.0];
-    const MIDDLE: [f32; 2] = [34.0, 31.5];
-    // From an arrow's point, as it is drawn toward the upper left.
-    const SHAPE: [[f32; 2]; 7] = [
-        [0.0, 0.0],
-        [15.5, 0.0],
-        [10.1, 5.6],
-        [15.8, 11.3],
-        [11.3, 15.8],
-        [5.6, 10.1],
-        [0.0, 15.5],
-    ];
-    let [wide, tall] = KEY;
-    let key = area.part([0.0, area.h - tall], [wide, tall]);
-    ui.canvas.fill(key, GROUND);
-    let inner = Rect::new(key.x + 1.0, key.y + 1.0, key.w - 2.0, key.h - 2.0);
-    ui.canvas
-        .frame(inner, 2.0, Theme::with_alpha(Theme::BLACK, 60));
-    let [x, up] = MIDDLE;
-    let at = pt(area.x + x, area.bottom() - up);
-    // How far the points are from the middle, and which way the rest of the arrow is.
-    let (from, way) = if expanded { (4.0, 1.0) } else { (19.8, -1.0) };
+    const ARROW: Rgba8 = Rgba8::rgb(120, 214, 232);
+    let place = Rect::new(area.x + 6.0, area.bottom() - 52.0, 46.0, 46.0);
+    ui.button_body(place, ButtonLook::default());
+    let at = place.centre();
     for (x, y) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-        let arrow =
-            SHAPE.map(|[a, b]| pt(at.x + x * (from + way * a), at.y + y * (from + way * b)));
-        ui.canvas.edged_polygon(&arrow, ARROW, 1.4, Theme::BLACK);
+        // Of an arrow turned about, the point is where the tail else is.
+        let along = |far: f32| if expanded { 20.0 - far } else { far };
+        let from = |a: f32, b: f32| pt(at.x + x * along(a), at.y + y * along(b));
+        ui.canvas
+            .path(&[from(4.0, 4.0), from(12.0, 12.0)], 3.0, ARROW);
+        let head = [from(16.0, 16.0), from(6.5, 16.0), from(16.0, 6.5)];
+        ui.canvas.polygon(&head, ARROW);
     }
-    ui.hit(key, Act::Chart(ChartAct::Expand));
+    ui.hit(place.inset(-4.0), Act::Chart(ChartAct::Expand));
 }

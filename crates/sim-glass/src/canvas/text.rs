@@ -1,6 +1,6 @@
 //! Lettering: where a run sits, what it is made of, and the claim a numeral carries.
 
-use indicate_instrument_scene::{Anchor, FaceSlot, HAlign, Rgba8, VAlign};
+use indicate_instrument_scene::{Anchor, HAlign, Rgba8, VAlign};
 use indicate_instrument_state::GroupId;
 
 use super::Canvas;
@@ -32,9 +32,6 @@ pub struct Text {
     /// The state group a numeral reports. A panel that is held to Indicate's provenance
     /// rules claims every numeral; a page's text claims nothing.
     pub group: Option<GroupId>,
-    /// The width of the cell in whose middle each letter stands, pixels, or zero where the
-    /// letters stand as the face has them.
-    pub cell: f32,
 }
 
 impl Text {
@@ -47,16 +44,6 @@ impl Text {
             colour,
             align: Align::Centre,
             group: None,
-            cell: 0.0,
-        }
-    }
-
-    /// The same lettering with each letter in a cell `width` wide.
-    #[must_use]
-    pub const fn in_cells(self, width: f32) -> Self {
-        Self {
-            cell: width,
-            ..self
         }
     }
 
@@ -104,16 +91,8 @@ impl Canvas<'_> {
     /// Letters `text` with the middle of its capitals at `at`. A character the face lacks
     /// is lettered `?`.
     pub fn text(&mut self, at: Point, style: Text, text: &str) {
-        self.letter(at, (style, style.face.slot()), text);
-    }
-
-    /// Letters `text` in the face of `slot`, which has the letters of `style`'s own.
-    fn letter(&mut self, at: Point, (style, slot): (Text, FaceSlot), text: &str) {
         if text.is_empty() {
             return;
-        }
-        if style.cell > 0.0 {
-            return self.letter_in_cells(at, (style, slot), text);
         }
         let known;
         let text = if text.chars().all(|ch| self.faces.has(style.face, ch)) {
@@ -122,7 +101,7 @@ impl Canvas<'_> {
             known = self.replaced(style.face, text);
             &known
         };
-        self.set_face(slot);
+        self.set_face(style.face);
         self.set_fill(style.colour);
         let anchor = Anchor {
             h: match style.align {
@@ -138,42 +117,27 @@ impl Canvas<'_> {
         });
     }
 
-    fn letter_in_cells(&mut self, at: Point, (style, slot): (Text, FaceSlot), text: &str) {
-        let whole = self.width(style, text);
-        let mut middle = style.cell / 2.0
-            + match style.align {
-                Align::Left => at.x,
-                Align::Centre => at.x - whole / 2.0,
-                Align::Right => at.x - whole,
-            };
-        let one = Text {
-            align: Align::Centre,
-            cell: 0.0,
-            ..style
-        };
-        for ch in text.chars() {
-            let at = crate::pt(middle, at.y);
-            self.letter(at, (one, slot), ch.encode_utf8(&mut [0; 4]));
-            middle += style.cell;
-        }
-    }
-
     /// Letters `text` as [`Self::text`] does, with an edge `width` wide in `edge` round each
-    /// letter, so it reads over anything. In a face that has no rims the letters stand
-    /// without one, and [`CanvasBuffers::rimless`](super::CanvasBuffers::rimless) names it:
-    /// a word that is harder to read is no reason to lose the page.
+    /// letter, so it reads over anything.
     pub fn rimmed_text(&mut self, at: Point, style: Text, (width, edge): (f32, Rgba8), text: &str) {
-        let Some([rim, letters]) = style.face.rim(width / style.size) else {
-            *self.rimless = Some(style.face);
-            self.text(at, style, text);
-            return;
-        };
+        let slant = width * std::f32::consts::FRAC_1_SQRT_2;
         let beneath = Text {
             group: None,
             ..style.coloured(edge)
         };
-        self.letter(at, (beneath, rim), text);
-        self.letter(at, (style, letters), text);
+        for (x, y) in [
+            (width, 0.0),
+            (-width, 0.0),
+            (0.0, width),
+            (0.0, -width),
+            (slant, slant),
+            (-slant, slant),
+            (slant, -slant),
+            (-slant, -slant),
+        ] {
+            self.text(crate::pt(at.x + x, at.y + y), beneath, text);
+        }
+        self.text(at, style, text);
     }
 
     /// Letters `text` with an edge of the colour `edge`, so that it reads on any ground. Only
@@ -192,7 +156,6 @@ impl Canvas<'_> {
                 face,
                 align: Align::Centre,
                 group: None,
-                cell: 0.0,
                 ..style.coloured(edge)
             };
             for (start, ch) in text.char_indices() {
@@ -215,9 +178,6 @@ impl Canvas<'_> {
 
     /// The width `text` takes in `style`, pixels.
     pub fn width(&mut self, style: Text, text: &str) -> f32 {
-        if style.cell > 0.0 {
-            return style.cell * text.chars().count() as f32;
-        }
         let known = self.replaced(style.face, text);
         match self.faces.width(style.face, style.size, &known) {
             Ok(width) => width,

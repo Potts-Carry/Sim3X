@@ -8,9 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use super::{AirData, Attitude, EngineSensors, GpsFix, NavGuidance, NavSignal, Sensed};
 
-/// Beyond these a pressure altitude is no altitude at all, feet. They are wider than any
-/// limit of a function that goes by the altitude, so that each ends at its own.
-const ALTITUDES_FT: core::ops::RangeInclusive<f64> = -2_000.0..=100_000.0;
 /// Oldest attitude still flown on, seconds.
 const ATTITUDE_S: f64 = 0.25;
 /// Oldest air data still shown, seconds.
@@ -62,7 +59,7 @@ impl AirData {
         keep(&mut self.oat_c, -100.0, 100.0);
         keep(&mut self.aoa, -2.0, 3.0);
         let sound = within(self.ias_kt, 0.0, 600.0)
-            && ALTITUDES_FT.contains(&self.pressure_alt_ft)
+            && within(self.pressure_alt_ft, -2_000.0, 60_000.0)
             && within(self.vs_fpm, -30_000.0, 30_000.0);
         sound.then_some(self)
     }

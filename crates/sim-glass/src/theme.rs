@@ -28,22 +28,15 @@ impl Theme {
     /// The unit's own background.
     pub const PANEL: Rgba8 = Rgba8::rgb(14, 16, 18);
     /// A window's body.
-    pub const WINDOW: Rgba8 = Rgba8::rgb(38, 42, 45);
-    /// What the panels of a page stand on, and the strip of its buttons.
-    pub const BENEATH: Rgba8 = Rgba8::rgb(52, 61, 73);
-    /// Over what lies beneath a window: it leaves a white a third of its brightness. Light is
-    /// mixed, not the numbers of a colour, so little of it is let through.
-    pub const VEIL: Rgba8 = Rgba8::rgba(0, 0, 0, 229);
+    pub const WINDOW: Rgba8 = Rgba8::rgb(24, 27, 30);
     /// A window's or button's edge.
     pub const EDGE: Rgba8 = Rgba8::rgb(122, 130, 137);
-    /// The line round a panel of a page and round a map on it.
-    pub const FRAME: Rgba8 = Rgba8::rgb(184, 189, 193);
     /// Dividers and unlit outlines.
     pub const RULE: Rgba8 = Rgba8::rgb(74, 80, 86);
-    /// The light on the top of a button and of the title of a window.
-    pub const BUTTON_TOP: Rgba8 = Rgba8::rgb(81, 85, 88);
-    /// What it fades into: a button is of the colour of the window it is on.
-    pub const BUTTON_BOTTOM: Rgba8 = Self::WINDOW;
+    /// The top of a button's shading.
+    pub const BUTTON_TOP: Rgba8 = Rgba8::rgb(70, 76, 82);
+    /// The bottom of a button's shading.
+    pub const BUTTON_BOTTOM: Rgba8 = Rgba8::rgb(20, 23, 26);
     /// The top of a pressed or selected button's shading.
     pub const LIT_TOP: Rgba8 = Rgba8::rgb(40, 168, 214);
     /// The bottom of a pressed or selected button's shading.

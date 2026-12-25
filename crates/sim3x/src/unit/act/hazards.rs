@@ -47,6 +47,8 @@ pub(crate) enum HazardWindow {
     DataLinkMenu,
     /// The ground stations it hears.
     Stations,
+    /// More of the map's menu.
+    MapMore,
     /// The menu of the map's setup.
     SetupMenu,
     /// Everything there is to something on a map.

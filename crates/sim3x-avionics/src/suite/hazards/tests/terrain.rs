@@ -7,7 +7,7 @@ use crate::suite::alerts::{AlertLevel, Sound};
 use crate::suite::fms::{PlanCommand, PlanEdit, UserCommand};
 use crate::suite::settings::{CautionElevation, HazardSetup, LookAhead, Sensitivity, TerrainSetup};
 
-pub(super) fn set_up(flier: &mut Flier, terrain: TerrainSetup) {
+fn set_up(flier: &mut Flier, terrain: TerrainSetup) {
     flier.send(Command::Set(Setting::Hazards(HazardSetup {
         terrain,
         ..HazardSetup::default()
@@ -30,7 +30,7 @@ fn toward_a_tower(miles: f64, below_ft: f64) -> Flier {
     flier
 }
 
-pub(super) fn alert(flier: &Flier) -> Option<HazardAlert> {
+fn alert(flier: &Flier) -> Option<HazardAlert> {
     flier.suite.hazards.terrain
 }
 
@@ -183,25 +183,19 @@ fn a_silenced_alert_speaks_again_when_it_grows_worse() {
 #[test]
 fn an_approach_flown_well_is_not_cautioned_against() {
     let mut flier = Flier::at(270.0, 9.0, 90.0);
-    down_the_glide_path(&mut flier, |flier| {
-        let above = flier.altitude_ft - FIELD_FT;
-        assert_eq!(alert(flier), None, "{above} ft up");
-    });
-}
-
-/// Flies an ordinary approach of three degrees to the airport in the east, and calls `look`
-/// each second.
-pub(super) fn down_the_glide_path(flier: &mut Flier, mut look: impl FnMut(&mut Flier)) {
+    flier.altitude_ft = FIELD_FT + 2_900.0;
+    flier.hands = Some([0.0, -1.2]);
     let above = |f: &Flier| f.altitude_ft - FIELD_FT;
-    let path = |f: &Flier| f.at.distance_nm(FIELD) * 318.0 + 50.0;
-    flier.altitude_ft = FIELD_FT + path(flier);
+    let mut lowest = f64::INFINITY;
     while flier.at.distance_nm(FIELD) > 0.8 {
-        let off = (above(flier) - path(flier)) / 60.0;
+        let path = flier.at.distance_nm(FIELD) * 318.0 + 50.0;
+        let off = (above(&flier) - path) / 60.0;
         flier.hands = Some([0.0, -1.0 - off.clamp(-3.0, 4.0)]);
         flier.fly(1.0);
-        look(flier);
+        lowest = lowest.min(above(&flier));
+        assert_eq!(alert(&flier), None, "{} ft up", above(&flier));
     }
-    assert!(above(flier) < 500.0, "{}", above(flier));
+    assert!(lowest < 500.0, "{lowest}");
 }
 
 /// Terrain and obstacles that cannot be read right are no ground for an alert or a call.
@@ -367,24 +361,9 @@ fn the_place_of_a_warning_is_where_the_ground_is_met() {
     flier.altitude_ft = 700.0;
     flier.fly(3.0);
     let at = flier.suite.hazards.terrain.unwrap().at.unwrap();
-    let ground = |at| flier.world.terrain_ft(at).unwrap();
-    assert!(
-        ground(at) > flier.altitude_ft,
-        "{} {}",
-        ground(at),
-        flier.altitude_ft
-    );
-    // On the track, and nothing before it stands as high but for the last step.
-    let fix = flier.suite.sensed.gps.unwrap();
-    let met = at.about(fix.at, fix.track_deg);
-    assert!(met.across_nm.abs() < 0.001, "{met:?}");
-    let on_track = |nm: f64| ground(fix.at.moved(fix.track_deg, nm));
-    let first = (0..500).map(|step| f64::from(step) * 0.01);
-    let first = first
-        .into_iter()
-        .find(|nm| on_track(*nm) > flier.altitude_ft);
-    let late = met.along_nm - first.unwrap();
-    assert!((-0.01..=0.05).contains(&late), "{late} NM behind the first");
+    let ground = flier.world.terrain_ft(at).unwrap();
+    assert!(ground > flier.altitude_ft, "{ground} {}", flier.altitude_ft);
+    assert!(at.distance_nm(flier.at) > 0.3, "not beneath the aircraft");
 }
 
 #[test]

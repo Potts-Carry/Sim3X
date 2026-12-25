@@ -4,7 +4,7 @@ use super::*;
 use crate::command::{Setting, VnavCommand};
 use crate::navdata::{Database, Edition, NavDb, NavPoint};
 use crate::sensed::{Fault, FaultKind, Unit};
-use crate::suite::fms::{FlightPlan, PlanEdit, PlanLeg, StoredCommand};
+use crate::suite::fms::{FlightPlan, PlanEdit, StoredCommand};
 use crate::suite::logs::LogCommand;
 use crate::suite::logs::track::{TRACK_KEPT, TRACKS_SAVED, TrackCommand, TrackPart};
 use crate::suite::receiver::{GpsCommand, GpsState};
@@ -355,12 +355,12 @@ fn a_waypoint_the_database_no_longer_has_is_told() {
     flier.fly(6.0);
     assert!(!held(&flier, "Aviation waypoint"));
     let plan = FlightPlan {
-        legs: flier.suite.fms.plan.legs.clone(),
+        points: flier.suite.fms.plan.points.clone(),
         ..FlightPlan::default()
     };
     let with = |place: NavPoint| {
         let mut plan = plan.clone();
-        plan.legs[0] = PlanLeg::to(place);
+        plan.points[0].point = place;
         plan
     };
     flier.suite.fms.stored = vec![with(gone.clone())];

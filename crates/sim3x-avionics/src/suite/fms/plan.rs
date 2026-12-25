@@ -1,4 +1,4 @@
-//! The flight plan: its legs, where they came from and the procedures in it.
+//! The flight plan: its points, where they came from and the procedures in it.
 
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
@@ -7,13 +7,48 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
-use crate::earth::LatLon;
 use crate::navdata::{
-    ApproachGuidance, NavDb, NavPoint, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
+    AltitudeLimit, ApproachGuidance, FixRole, NavPoint, PointKind, ProcedureFix, ProcedureHead,
+    ProcedureKind,
 };
 
-use super::approach::runway_end;
-use super::{LegFigures, PlanLeg, PointOrigin};
+/// Where a point of the plan came from.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum PointOrigin {
+    /// The pilot entered it.
+    #[default]
+    Pilot,
+    /// An airway put it there.
+    Airway(String),
+    /// A terminal procedure put it there.
+    Procedure(ProcedureKind),
+}
+
+/// A point of the plan.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanPoint {
+    /// The point.
+    pub point: NavPoint,
+    /// The altitude it is crossed at.
+    pub limit: Option<AltitudeLimit>,
+    /// What it is for in its procedure.
+    pub role: FixRole,
+    /// Where it came from.
+    pub origin: PointOrigin,
+}
+
+impl PlanPoint {
+    /// A point the pilot entered.
+    #[must_use]
+    pub const fn new(point: NavPoint) -> Self {
+        Self {
+            point,
+            limit: None,
+            role: FixRole::Enroute,
+            origin: PointOrigin::Pilot,
+        }
+    }
+}
 
 /// A terminal procedure in the plan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,20 +67,12 @@ pub struct LoadedProcedure {
     pub transition: Option<String>,
     /// The runway it serves.
     pub runway: Option<String>,
-    /// The true course of that runway, degrees.
-    pub runway_deg: Option<f64>,
     /// The destination an approach stands in the place of.
-    pub replaced: Option<Box<PlanLeg>>,
+    pub replaced: Option<Box<PlanPoint>>,
 }
 
 impl LoadedProcedure {
-    pub(super) fn of(
-        airport: &str,
-        head: &ProcedureHead,
-        transition: Option<String>,
-        db: &dyn NavDb,
-    ) -> Self {
-        let course_of = |runway: &str| Some(runway_end(&db.airport(airport)?, runway)?.course_deg);
+    pub(super) fn of(airport: &str, head: &ProcedureHead, transition: Option<String>) -> Self {
         Self {
             airport: airport.to_owned(),
             key: head.key.clone(),
@@ -54,7 +81,6 @@ impl LoadedProcedure {
             guidance: head.guidance,
             transition,
             runway: head.runway.clone(),
-            runway_deg: head.runway.as_deref().and_then(course_of),
             replaced: None,
         }
     }
@@ -65,8 +91,8 @@ impl LoadedProcedure {
 pub struct FlightPlan {
     /// The pilot's name for it; without one it is called by its ends.
     pub name: Option<String>,
-    /// Its legs in order.
-    pub legs: Vec<PlanLeg>,
+    /// Its points in order.
+    pub points: Vec<PlanPoint>,
     /// The procedures in it.
     pub procedures: Vec<LoadedProcedure>,
     /// The fuel flow the pilot planned it with, gallons an hour.
@@ -76,61 +102,18 @@ pub struct FlightPlan {
 }
 
 impl FlightPlan {
-    /// Straight from one of `points` to the next.
-    #[must_use]
-    pub fn through(points: impl IntoIterator<Item = NavPoint>) -> Self {
-        Self {
-            legs: points.into_iter().map(PlanLeg::to).collect(),
-            ..Self::default()
-        }
-    }
-
-    /// The points of its legs in order, one at which several legs follow each other once.
-    pub fn points(&self) -> impl DoubleEndedIterator<Item = &NavPoint> + Clone {
-        self.named().map(|(_, point)| point)
-    }
-
-    /// Its [points](Self::points), each with the index of the first leg there.
-    fn named(&self) -> impl DoubleEndedIterator<Item = (usize, &NavPoint)> + Clone {
-        let legs = self.legs.iter().enumerate();
-        legs.filter_map(|(index, leg)| {
-            let before = index.checked_sub(1).and_then(|index| self.legs.get(index));
-            let before = before.and_then(PlanLeg::point);
-            leg.point()
-                .filter(|point| before.is_none_or(|before| !is_at(before, point)))
-                .map(|point| (index, point))
-        })
-    }
-
-    /// Which of its [points](Self::points) the leg `index` is flown to, counted from zero:
-    /// the one it ends at, or the next where it ends at none. None behind the last.
-    #[must_use]
-    pub fn point_flown_to(&self, index: usize) -> Option<usize> {
-        let leg = self.legs.get(index)?;
-        let begun = self
-            .named()
-            .take_while(|(first, _)| *first <= index)
-            .count();
-        match leg.ends_at() {
-            Some(_) => begun.checked_sub(1),
-            None => (begun < self.named().count()).then_some(begun),
-        }
-    }
-
     /// The plan's title: its name, or its first and last points.
     #[must_use]
     pub fn title(&self) -> String {
         if let Some(name) = &self.name {
             return name.clone();
         }
-        let mut points = self.points();
-        let first = points.next();
-        let last = self.replaced_destination().or(points.next_back());
-        match (first, last) {
-            (Some(first), Some(last)) if self.legs.len() > 1 => {
-                format!("{}-{}", first.ident, last.ident)
+        let last = self.replaced_destination().or(self.points.last());
+        match (self.points.first(), last) {
+            (Some(first), Some(last)) if self.points.len() > 1 => {
+                format!("{}-{}", first.point.ident, last.point.ident)
             }
-            (Some(only), _) => only.ident.clone(),
+            (Some(only), _) => only.point.ident.clone(),
             _ => "Empty".to_owned(),
         }
     }
@@ -138,36 +121,26 @@ impl FlightPlan {
     /// The airport the plan ends at, also while an approach stands in its place.
     #[must_use]
     pub fn destination(&self) -> Option<&NavPoint> {
-        let airport = |point: &&NavPoint| point.kind == PointKind::Airport;
+        let airport = |p: &&PlanPoint| p.point.kind == PointKind::Airport;
         self.replaced_destination()
-            .or_else(|| self.points().rfind(airport))
+            .or_else(|| self.points.iter().rev().find(airport))
+            .map(|p| &p.point)
     }
 
     /// The end of the plan that the approach stands in the place of.
-    fn replaced_destination(&self) -> Option<&NavPoint> {
+    fn replaced_destination(&self) -> Option<&PlanPoint> {
         let approach = self.procedure(ProcedureKind::Approach)?;
-        approach.replaced.as_ref()?.point()
-    }
-
-    /// Course and length of every leg as it lies in the plan.
-    #[must_use]
-    pub fn figures(&self) -> Vec<LegFigures> {
-        let mut from: Option<LatLon> = None;
-        let mut ended = true;
-        let mut figures = |leg: &PlanLeg| {
-            let figures = leg.figures(from, ended);
-            let end = leg.known_end();
-            ended = end.is_some();
-            from = end.or(from);
-            figures
-        };
-        self.legs.iter().map(&mut figures).collect()
+        approach.replaced.as_deref()
     }
 
     /// Length of the whole plan, nautical miles.
     #[must_use]
     pub fn length_nm(&self) -> f64 {
-        self.figures().iter().filter_map(|leg| leg.nm).sum()
+        self.points
+            .iter()
+            .zip(self.points.iter().skip(1))
+            .map(|(a, b)| a.point.at.distance_nm(b.point.at))
+            .sum()
     }
 
     /// The procedure of `kind` in the plan.
@@ -176,85 +149,83 @@ impl FlightPlan {
         self.procedures.iter().find(|loaded| loaded.kind == kind)
     }
 
-    pub(super) fn insert(&mut self, index: usize, legs: Vec<PlanLeg>) {
-        let at = index.min(self.legs.len());
-        self.legs.splice(at..at, legs);
-        // A point that follows itself makes a leg without a course. The legs of a procedure
-        // stay whole: each procedure can be taken out without the others.
-        self.legs.dedup_by(|b, a| {
-            let is_loose = |leg: &PlanLeg| !matches!(leg.origin, PointOrigin::Procedure(_));
-            let is_double = a.point().zip(b.point()).is_some_and(|(a, b)| is_at(a, b));
-            is_loose(a) && is_loose(b) && is_double
-        });
+    pub(super) fn insert(&mut self, index: usize, points: Vec<PlanPoint>) {
+        let at = index.min(self.points.len());
+        self.points.splice(at..at, points);
+        // A point that follows itself makes a leg without a course.
+        self.points
+            .dedup_by(|b, a| a.point.ident == b.point.ident && a.point.at == b.point.at);
     }
 
     /// Takes a procedure out; the airport an approach stood in for comes back at the end.
     pub(super) fn remove_procedure(&mut self, kind: ProcedureKind) {
         let taken = self.procedures.iter().position(|p| p.kind == kind);
         let taken = taken.map(|index| self.procedures.remove(index));
-        self.legs
-            .retain(|leg| leg.origin != PointOrigin::Procedure(kind));
+        self.points
+            .retain(|p| p.origin != PointOrigin::Procedure(kind));
         if let Some(airport) = taken.and_then(|loaded| loaded.replaced) {
-            self.insert(self.legs.len(), alloc::vec![*airport]);
+            self.insert(self.points.len(), alloc::vec![*airport]);
         }
     }
 
-    /// Puts `legs` where a procedure of its kind belongs: a departure after the airport it
+    /// Puts `fixes` where a procedure of its kind belongs: a departure after the airport it
     /// leaves, an arrival before the airport or the approach it leads to, and an approach at
     /// the end, in the place of the airport the plan ends at.
-    pub(super) fn load(&mut self, mut loaded: LoadedProcedure, legs: Vec<ProcedureLeg>) {
+    pub(super) fn load(&mut self, mut loaded: LoadedProcedure, fixes: Vec<ProcedureFix>) {
         let kind = loaded.kind;
         self.remove_procedure(kind);
-        let legs: Vec<PlanLeg> = legs
+        let points: Vec<PlanPoint> = fixes
             .into_iter()
-            .map(|leg| PlanLeg::published(leg, kind))
+            .map(|fix| PlanPoint {
+                point: fix.point,
+                limit: fix.limit,
+                role: fix.role,
+                origin: PointOrigin::Procedure(kind),
+            })
             .collect();
-        let served = |leg: &PlanLeg| leg.ident() == loaded.airport;
         let at = match kind {
-            ProcedureKind::Departure => {
-                let left = self.legs.iter().position(served);
-                left.map_or(0, |index| index + 1)
-            }
+            ProcedureKind::Departure => self
+                .points
+                .iter()
+                .position(|p| p.point.ident == loaded.airport)
+                .map_or(0, |index| index + 1),
             ProcedureKind::Arrival => {
                 let approach = PointOrigin::Procedure(ProcedureKind::Approach);
-                let begins = self.legs.iter().position(|leg| leg.origin == approach);
+                let begins = self.points.iter().position(|p| p.origin == approach);
+                let served = |p: &PlanPoint| p.point.ident == loaded.airport;
                 begins
-                    .or_else(|| self.legs.iter().rposition(served))
-                    .unwrap_or(self.legs.len())
+                    .or_else(|| self.points.iter().rposition(served))
+                    .unwrap_or(self.points.len())
             }
             ProcedureKind::Approach => {
-                let last = self.legs.last().and_then(PlanLeg::point);
-                if last.is_some_and(|point| point.kind == PointKind::Airport) {
-                    loaded.replaced = self.legs.pop().map(Box::new);
+                let ends = |p: &PlanPoint| p.point.kind == PointKind::Airport;
+                if self.points.last().is_some_and(ends) {
+                    loaded.replaced = self.points.pop().map(Box::new);
                 }
-                self.legs.len()
+                self.points.len()
             }
         };
-        self.insert(at, legs);
+        self.insert(at, points);
         self.procedures.push(loaded);
     }
 
     /// The plan flown the other way, without its procedures.
     #[must_use]
     pub fn inverted(&self) -> Self {
-        let mut legs: Vec<PlanLeg> = self
-            .legs
+        let mut points: Vec<PlanPoint> = self
+            .points
             .iter()
-            .filter(|leg| !matches!(leg.origin, PointOrigin::Procedure(_)))
+            .filter(|p| !matches!(p.origin, PointOrigin::Procedure(_)))
             .cloned()
             .collect();
-        legs.reverse();
-        for leg in &mut legs {
-            leg.set_limit(None);
+        points.reverse();
+        for point in &mut points {
+            point.limit = None;
         }
         Self {
-            legs,
+            points,
             procedures: Vec::new(),
             ..self.clone()
         }
     }
-}
-
-pub(super) fn is_at(a: &NavPoint, b: &NavPoint) -> bool {
-    a.ident == b.ident && a.at == b.at
 }

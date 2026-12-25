@@ -1,10 +1,10 @@
 //! A part of the screen that cannot be drawn, and the rest that can.
 
-use sim_glass::{HitRegion, Point, Rect, Theme, UnitFrame, UnitInput, pt};
+use sim_glass::{HitRegion, Rect, Theme, UnitFrame, UnitInput};
 
 use super::crew::Crew;
 use super::ink::Ink;
-use crate::unit::act::{Act, MapAct, Page, Popup};
+use crate::unit::act::{Act, Page, Popup};
 use crate::unit::painter::SCREEN;
 use crate::unit::screen::panes;
 use crate::unit::{Key, page};
@@ -18,40 +18,19 @@ fn next(crew: &mut Crew) -> UnitFrame {
 }
 
 /// Whether a red cross goes from corner to corner of `pane`.
-pub(super) fn crossed(frame: &UnitFrame, pane: Rect) -> bool {
-    cross(&Ink::of(frame), pane).is_some()
-}
-
-/// The two lines of the red cross from corner to corner of `pane`, by their places among the
-/// lines of `ink`.
-pub(super) fn cross(ink: &Ink, pane: Rect) -> Option<[usize; 2]> {
-    let near = |a: Point, b: Point| (a.x - b.x).abs() < 12.0 && (a.y - b.y).abs() < 12.0;
-    let between = |from: Point, to: Point| {
-        ink.lines.iter().position(|line| {
-            let ends = line.points.first().zip(line.points.last());
-            let goes = ends.is_some_and(|(first, last)| near(*first, from) && near(*last, to));
-            goes && line.colour == Theme::RED
-        })
-    };
-    let (left, right) = (pane.x, pane.right());
-    Some([
-        between(pt(left, pane.y), pt(right, pane.bottom()))?,
-        between(pt(right, pane.y), pt(left, pane.bottom()))?,
-    ])
-}
-
-/// Whether the keys that zoom the map of a page lie over `lines` of the frame `crew` last saw.
-pub(super) fn keys_lie_over(crew: &Crew, lines: [usize; 2]) -> bool {
-    let ink = Ink::of(crew.frame());
-    [1, -1].into_iter().all(|steps| {
-        let key = crew.place(|act| *act == Act::Map(MapAct::Zoom(steps)));
-        let key = key.unwrap();
-        let mut discs = ink.fills.iter().filter(|fill| {
-            let off = (fill.at.x - key.x).hypot(fill.at.y - key.y);
-            fill.corners == 0 && off < 1.0
-        });
-        let first = discs.next().unwrap();
-        lines.iter().all(|line| *line < first.lines_before)
+fn crossed(frame: &UnitFrame, pane: Rect) -> bool {
+    let near = |a: f32, b: f32| (a - b).abs() < 12.0;
+    let ink = Ink::of(frame);
+    let mut lines = ink.lines.iter().filter(|line| line.colour == Theme::RED);
+    lines.any(|line| {
+        let ends = [line.points.first(), line.points.last()];
+        let [Some(from), Some(to)] = ends else {
+            return false;
+        };
+        near(from.x, pane.x)
+            && near(from.y, pane.y)
+            && near(to.x, pane.right())
+            && near(to.y, pane.bottom())
     })
 }
 

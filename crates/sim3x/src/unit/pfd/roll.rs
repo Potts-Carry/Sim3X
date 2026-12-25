@@ -8,7 +8,7 @@ use super::super::act::Act;
 use super::Scene;
 
 /// Radius of the scale.
-const RADIUS: f32 = 127.7;
+const RADIUS: f32 = 127.0;
 /// How wide its lines are, pixels.
 const LINE_PX: f32 = 1.6;
 
