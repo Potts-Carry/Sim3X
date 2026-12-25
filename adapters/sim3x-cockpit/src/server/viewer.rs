@@ -5,6 +5,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use super::locked;
+use super::pieces::Pieces;
 use crate::wire;
 use crate::{CockpitError, Said};
 
@@ -111,7 +112,7 @@ impl Viewer {
                     .unwrap_or_else(PoisonError::into_inner);
             };
             drop(outbox);
-            let to = &mut &self.stream;
+            let to = &mut Pieces(&self.stream);
             match next {
                 Next::Picture(rgba) => wire::write_picture(to, self.wants, &rgba)?,
                 Next::Same => wire::write_same(to)?,

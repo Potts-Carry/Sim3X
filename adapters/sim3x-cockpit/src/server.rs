@@ -1,5 +1,6 @@
 //! The panel's end: sends the pictures, and hears what the crew does.
 
+mod pieces;
 #[cfg(test)]
 mod tests;
 mod viewer;
