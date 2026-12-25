@@ -90,10 +90,16 @@ fn the_sign_of_an_airport_comes_is_named_and_goes() {
         let boards = crew.painted_in(view(), BOARD).len();
         (boards > 0, !crew.words("KTST").is_empty())
     };
-    assert_eq!(seen(16.0), (false, false));
-    assert_eq!(seen(14.0), (true, false));
-    assert_eq!(seen(7.5), (true, true));
-    assert_eq!(seen(4.0), (false, false));
+    for (nm, sign, name) in [
+        (15.3, false, false),
+        (14.7, true, false),
+        (8.3, true, false),
+        (7.7, true, true),
+        (4.8, true, true),
+        (4.2, false, false),
+    ] {
+        assert_eq!(seen(nm), (sign, name), "{nm}");
+    }
 }
 
 #[test]

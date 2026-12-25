@@ -1,5 +1,6 @@
 //! The flight instruments as a crew reads and works them.
 
+mod ahead;
 mod attitude;
 mod card;
 mod climb;
@@ -7,6 +8,7 @@ mod compass;
 mod flashing;
 mod ground;
 mod left_out;
+mod limits;
 mod measures;
 mod outside;
 mod readouts;
