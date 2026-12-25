@@ -2,7 +2,7 @@
 
 use std::net::UdpSocket;
 
-use sim3x_avionics::command::{RadioCommand, Select, TunerId};
+use sim3x_avionics::command::{Select, TunerId};
 use sim3x_avionics::suite::afcs::AfcsKey;
 
 use super::*;
@@ -95,11 +95,10 @@ fn a_second_flightgear_is_left_alone_while_the_first_flies() {
     let line = together.flightgear.line().replace("39.1", "51.1");
     let send = |to| other.send_to(line.as_bytes(), to).unwrap();
     send(together.host.records_address());
-    assert_eq!(
-        together.host.step_blocking(together.now).unwrap(),
-        Stepped::Alone
-    );
-    assert!(together.host.suite().afcs.engaged);
+    // The next record of the first is behind it, and so the host has had both.
+    together.frame();
+    let suite = together.host.suite();
+    assert!(suite.afcs.engaged && suite.sensed.gps.unwrap().at.lat_deg < 51.0);
     together.wait(1.5);
     send(together.host.records_address());
     assert_eq!(together.step(), Stepped::Heard, "the first is gone");
@@ -131,6 +130,7 @@ fn a_flightgear_started_again_finds_the_avionics_switched_on_anew() {
 #[test]
 fn a_pause_stops_the_avionics_and_not_the_crew() {
     let mut together = with_the_autopilot();
+    together.read_card();
     let before = together.shown();
     for _ in 0..100 {
         together.flightgear.send();
@@ -141,14 +141,8 @@ fn a_pause_stops_the_avionics_and_not_the_crew() {
         );
     }
     assert_eq!(together.shown(), before);
-    let turn = Command::Select(Select::Heading(200.0));
-    together.press(turn);
-    let began = Instant::now();
-    while together.host.suite().selections.heading_deg != 200.0 {
-        assert!(began.elapsed() < PATIENCE);
-        together.flightgear.send();
-        together.step();
-    }
+    together.press(Command::Select(Select::Heading(200.0)));
+    assert_eq!(together.host.suite().selections.heading_deg, 200.0);
     together.frame();
     assert!(
         together.host.suite().afcs.engaged,

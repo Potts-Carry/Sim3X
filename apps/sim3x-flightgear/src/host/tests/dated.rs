@@ -36,11 +36,8 @@ fn begin(together: &mut Together, day: &'static str) {
     together.start_flightgear();
     together.flightgear.aircraft.clock_s = 0.5;
     together.flightgear.aircraft.day = day;
+    // With other airports the unit lets its devices go, and they call again.
     together.fly(0.2);
-    // With other airports the unit has let its devices go.
-    if together.station.ended().is_some() {
-        together.call_again();
-    }
 }
 
 /// Ends the program as its user does.

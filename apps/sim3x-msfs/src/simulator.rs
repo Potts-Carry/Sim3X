@@ -93,12 +93,16 @@ impl Simulator for Msfs {
     type Settings = Settings;
     type Error = HostError;
 
-    fn next_blocking(&mut self, _deaf: bool) -> Result<Heard<Box<Record>>, HostError> {
+    fn next_blocking(
+        &mut self,
+        now: Instant,
+        _deaf: bool,
+    ) -> Result<Heard<Box<Record>>, HostError> {
         let Some(line) = &mut self.line else {
             self.call_blocking();
             return Ok(Heard::Nothing);
         };
-        let news = line.next_blocking();
+        let news = line.next_blocking(now);
         Ok(match self.ended(news) {
             Some(News::Record(record)) => Heard::Record(record),
             Some(News::Paused) => Heard::Paused,

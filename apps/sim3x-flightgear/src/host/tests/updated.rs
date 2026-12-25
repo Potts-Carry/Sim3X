@@ -1,6 +1,6 @@
 //! Databases on the card of the unit.
 
-use sim3x_avionics::command::{RadioCommand, TunerId};
+use sim3x_avionics::command::TunerId;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::suite::updates::{DatabaseCommand, Standing, UpdateOutcome};
 
@@ -23,8 +23,13 @@ fn has_areas(host: &Host) -> bool {
     areas.is_some_and(|one| one.effective == "23-DEC-2026")
 }
 
-fn press(together: &Together, command: DatabaseCommand) {
-    together.press(Command::Databases(command));
+/// Presses a key of the page for databases, at a device that shows the avionics as they are.
+/// The unit may start again at once and let the device go, and nothing can be sent behind this
+/// key then: what comes of it is waited for.
+fn press(together: &mut Together, command: DatabaseCommand) {
+    drop(together.shown());
+    let key = CrewAction::Command(Command::Databases(command));
+    together.station.send(&key).unwrap();
 }
 
 /// Installs all that is newer on the card, `file` as the last.

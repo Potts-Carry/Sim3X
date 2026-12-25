@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use sim3x_avionics::command::{RadioCommand, Select, TunerId};
+use sim3x_avionics::command::{Select, TunerId};
 use sim3x_avionics::earth::wrap_180;
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
@@ -64,13 +64,11 @@ fn the_pilot_has_the_controls_while_the_autopilot_is_off() {
     assert_eq!(together.moved, 0);
     together.press(Command::Afcs(AfcsKey::Autopilot));
     together.until(5, |suite| suite.afcs.engaged);
-    // On a busy computer the key may have come after the last frame.
-    together.fly(1.0);
     let held = Yoke {
         disconnect: true,
         trim: 0,
     };
-    together.station.send(&CrewAction::Hold(held)).unwrap();
+    together.act(&[CrewAction::Hold(held)]);
     together.until(5, |suite| !suite.afcs.engaged);
     let moved = together.moved;
     assert!(moved > 0, "the autopilot had them");
@@ -84,7 +82,7 @@ fn the_pilot_has_the_controls_while_the_autopilot_is_off() {
         disconnect: false,
         trim: 1,
     };
-    together.station.send(&CrewAction::Hold(nose_up)).unwrap();
+    together.act(&[CrewAction::Hold(nose_up)]);
     together.until(5, |suite| suite.sensed.servos.trim_switch);
     together.fly(1.0);
     let trimmed = together
@@ -137,16 +135,26 @@ fn it_keeps_what_the_unit_knows_when_it_is_told_to_stop() {
             .spawn(run)
             .unwrap()
     };
-    let station: Station<Received, CrewAction> =
-        Station::connect_blocking(panel, PROTOCOL, PATIENCE).unwrap();
-    // It keeps its memory now and then, and has done so before it is first shown.
-    assert!(station.latest_blocking(PATIENCE).is_some());
-    let tune = Command::Radio(RadioCommand::Active(TunerId::Com(0), 124_350));
-    station.send(&CrewAction::Command(tune)).unwrap();
-    let began = Instant::now();
-    let tuned = |shown: Received| shown.suite.radios.com[0].active_khz == 124_350;
-    while !station.latest_blocking(PATIENCE).is_some_and(tuned) {
+    let mut station = calling(panel);
+    let tune = CrewAction::Command(Command::Radio(RadioCommand::Active(
+        TunerId::Com(0),
+        124_350,
+    )));
+    let (began, mut said) = (Instant::now(), false);
+    loop {
         assert!(began.elapsed() < PATIENCE, "{:?}", station.ended());
+        if station.ended().is_some() {
+            station = calling(panel);
+            said = false;
+        }
+        let Some(shown) = station.latest_blocking(Duration::from_millis(40)) else {
+            continue;
+        };
+        if shown.suite.radios.com[0].active_khz == 124_350 {
+            break;
+        }
+        // It keeps its memory now and then, and has done so before it is first shown.
+        said = said || station.send(&tune).is_ok();
     }
     stop.store(true, Ordering::SeqCst);
     running.join().unwrap().unwrap();

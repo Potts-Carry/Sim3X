@@ -103,7 +103,7 @@ impl Simulator for Fake {
     type Settings = f64;
     type Error = Failed;
 
-    fn next_blocking(&mut self, _: bool) -> Result<Heard<Moment>, Failed> {
+    fn next_blocking(&mut self, _: Instant, _: bool) -> Result<Heard<Moment>, Failed> {
         let mut said = self.0.borrow_mut();
         if said.is_gone {
             return Err(Failed::Gone);

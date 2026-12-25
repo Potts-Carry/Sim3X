@@ -8,13 +8,15 @@ mod pushed;
 mod unpowered;
 mod updated;
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use sim_glass_link::Station;
 use sim3x_avionics::Suite;
-use sim3x_avionics::command::Command;
+use sim3x_avionics::command::{Command, RadioCommand};
 use sim3x_avionics::sensed::failures::PlannedFailure;
+use sim3x_avionics::suite::updates::DatabaseSlot;
 use sim3x_panel::{CrewAction, PROTOCOL, Received};
 use tempfile::TempDir;
 
@@ -57,7 +59,7 @@ impl Together {
             ..arguments(&folder, &inputs)
         };
         let host = Host::open_blocking(&arguments).unwrap();
-        let station = Station::connect_blocking(host.panel_address(), PROTOCOL, PATIENCE).unwrap();
+        let station = calling(host.panel_address());
         let arguments = Arguments {
             records: host.records_address(),
             ..arguments
@@ -77,7 +79,7 @@ impl Together {
     /// The device calls the host again, as a tablet does that was let go.
     fn call_again(&mut self) {
         let address = self.host.panel_address();
-        self.station = Station::connect_blocking(address, PROTOCOL, PATIENCE).unwrap();
+        self.station = calling(address);
     }
 
     /// Starts FlightGear anew, with the same command.
@@ -140,10 +142,14 @@ impl Together {
     }
 
     /// What the device shows once it shows the avionics as they are, with nothing more
-    /// coming from FlightGear.
+    /// coming from FlightGear. A device that was let go, or whose link has ended because the
+    /// computer had no time for it, calls again as a real one does.
     fn shown(&mut self) -> Box<Suite> {
         let began = Instant::now();
         while began.elapsed() < PATIENCE {
+            if self.station.ended().is_some() {
+                self.call_again();
+            }
             self.host.step_blocking(self.now).unwrap();
             let shown = self.station.latest_blocking(Duration::from_millis(40));
             if let Some(shown) = shown.filter(|shown| *shown.suite == *self.host.suite()) {
@@ -156,8 +162,52 @@ impl Together {
         )
     }
 
-    fn press(&self, command: Command) {
-        self.station.send(&CrewAction::Command(command)).unwrap();
+    /// Waits until the unit knows what is on its card, which it reads beside the flight.
+    fn read_card(&mut self) {
+        let began = Instant::now();
+        while self.host.suite().updates.slot == DatabaseSlot::Unknown {
+            assert!(began.elapsed() < PATIENCE, "the card was never read");
+            self.host.step_blocking(self.now).unwrap();
+        }
+    }
+
+    /// The crew does `actions` at the device, and the host has them when this returns. The
+    /// flight stands still meanwhile, or it would depend on the computer how far it went. Behind
+    /// them comes one that shows when it is there: the passengers' intercom is of no interest
+    /// here.
+    fn act(&mut self, actions: &[CrewAction]) {
+        let volume = |suite: &Suite| suite.radios.audio.intercom_volume[2];
+        let other = if volume(self.host.suite()) == 0.25 {
+            0.75
+        } else {
+            0.25
+        };
+        let last = CrewAction::Command(Command::Radio(RadioCommand::Intercom(2, other)));
+        let began = Instant::now();
+        let (mut said, mut is_new) = (false, false);
+        while volume(self.host.suite()) != other {
+            assert!(began.elapsed() < PATIENCE, "the host never heard the crew");
+            if self.station.ended().is_some() {
+                // The crew does it again, unless the avionics now shown have it already.
+                self.call_again();
+                said = false;
+                is_new = true;
+            }
+            if is_new {
+                is_new = self
+                    .station
+                    .latest_blocking(Duration::from_millis(40))
+                    .is_none();
+            } else if !said {
+                let mut all = actions.iter().chain([&last]);
+                said = all.all(|action| self.station.send(action).is_ok());
+            }
+            self.host.step_blocking(self.now).unwrap();
+        }
+    }
+
+    fn press(&mut self, command: Command) {
+        self.act(&[CrewAction::Command(command)]);
     }
 }
 
@@ -182,4 +232,16 @@ fn started(folder: &TempDir, arguments: &Arguments, inputs: &Arc<Inputs>) -> Sta
     let data = folder.path().join("for-flightgear");
     install_blocking(&data).unwrap();
     StandIn::start(&command_line(&data, arguments), Arc::clone(inputs))
+}
+
+/// A device that calls the host at `address` until it answers, as a real one does: on a busy
+/// computer the first call may be given up before that.
+fn calling(address: SocketAddr) -> Station<Received, CrewAction> {
+    let began = Instant::now();
+    loop {
+        match Station::connect_blocking(address, PROTOCOL, PATIENCE) {
+            Err(_) if began.elapsed() < PATIENCE => {}
+            answered => return answered.unwrap(),
+        }
+    }
 }

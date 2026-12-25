@@ -1,6 +1,6 @@
 //! What a simulator has to offer for the avionics to fly in its aircraft.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sim_glass_link::LinkError;
 use sim3x_avionics::Suite;
@@ -93,13 +93,19 @@ pub trait Simulator {
     /// Why the flight deck does not run beside it.
     type Error: From<LinkError> + From<StorageError>;
 
-    /// Waits for what comes next, for [`PATIENCE`] at most. `deaf` is whether nothing of use
-    /// has come for longer than a frame may take, so that another sender may have its turn.
+    /// Waits for what comes next, for [`PATIENCE`] at most. It is `now` as this begins, and by
+    /// no other clock is a silence of the simulator to be measured: the avionics go by this one
+    /// too. `deaf` is whether nothing of use has come for longer than a frame may take, so that
+    /// another sender may have its turn.
     ///
     /// # Errors
     ///
     /// When nothing can be received any more.
-    fn next_blocking(&mut self, deaf: bool) -> Result<Heard<RecordOf<Self>>, Self::Error>;
+    fn next_blocking(
+        &mut self,
+        now: Instant,
+        deaf: bool,
+    ) -> Result<Heard<RecordOf<Self>>, Self::Error>;
 
     /// Puts the controls there. The servos have them from now on.
     fn send_controls(&mut self, controls: &ControlsOf<Self>);
