@@ -43,7 +43,7 @@ pub(crate) struct StandIn {
     pub(crate) clock_s: f64,
     pub(crate) altitude_ft: f64,
     pub(crate) latitude_deg: f64,
-    longitude_deg: f64,
+    pub(crate) longitude_deg: f64,
     /// True heading, degrees.
     pub(crate) heading_deg: f64,
     pub(crate) roll_deg: f64,
