@@ -65,6 +65,10 @@ The program runs the avionics and draws nothing; `sim3x-display` shows and works
 what can fail. A joystick button works the yoke through the properties `/sim3x/yoke/disconnect` (`1` while
 held) and `/sim3x/yoke/trim` (`1` nose up, `-1` nose down, `0` let go).
 
+The avionics live on the bus of the aircraft, `/systems/electrical/volts`. Below 9 volts the servos let go at
+once, and after half a second the panel is dark. When the power is back the avionics start anew, with the
+autopilot off. An aircraft that does not have the property is taken to have power.
+
 ## Licence
 
 Copyright (C) 2026 Fang Luo. AGPL-3.0-or-later, see [LICENSE](LICENSE). It comes without any warranty.
