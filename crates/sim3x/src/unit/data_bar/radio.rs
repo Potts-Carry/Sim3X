@@ -1,6 +1,6 @@
 //! A radio on the bar.
 
-use sim_glass::{Align, PageCaps, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
@@ -17,7 +17,7 @@ use super::{BarLook, halves, three_lines};
 struct Dress<'a> {
     /// Marks left and right of its name.
     marks: [&'a str; 2],
-    /// A mark right of `STBY`.
+    /// A mark at the right edge of the standby frequency's box.
     monitored: &'a str,
     /// Colour of the active frequency.
     active: Rgba8,
@@ -147,13 +147,9 @@ fn radio(
     ui.canvas.text(pt(active.x + 5.0, y), green.left(), left);
     ui.canvas
         .text(pt(active.right() - 4.0, y), green.right(), right);
-    let monitored = [(white, "STBY"), (green, " "), (green, dress.monitored)];
-    let shown = monitored.get(..if dress.monitored.is_empty() { 1 } else { 3 });
-    ui.canvas.runs(
-        pt(standby.centre().x, y),
-        Align::Centre,
-        shown.unwrap_or_default(),
-    );
+    ui.canvas.text(pt(standby.centre().x, y), white, "STBY");
+    let edge = pt(standby.right() - 4.0, y);
+    ui.canvas.text(edge, green.right(), dress.monitored);
     let sides = [
         (active, tuner.active_khz, dress.active),
         (standby, tuner.standby_khz, Theme::CYAN),
