@@ -6,6 +6,9 @@ use sim3x_avionics::navdata::{NEAREST_NM, NavDb, NavPoint, PointKind};
 
 use super::{Cache, NEAR_S};
 
+#[cfg(test)]
+mod tests;
+
 /// The runway of a large airport is at least this long, feet.
 const LARGE_FT: f64 = 6_000.0;
 

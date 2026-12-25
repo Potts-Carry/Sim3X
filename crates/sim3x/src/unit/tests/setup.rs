@@ -406,6 +406,15 @@ fn the_small_lists_beside_the_compass_scroll_under_a_finger() {
     }
     assert!(!crew.unit.state.split, "dragging opens nothing");
     assert!(crew.lettered(last) > 0);
+    let airports = &crew.unit.cache.airports;
+    let farthest = airports.last().unwrap().point.ident.clone();
+    assert_eq!(crew.lettered(&farthest), 0, "beneath the edge");
+    let list = crew.place(|act| matches!(act, Act::Take(PointFor::Look, _)));
+    let list = list.unwrap();
+    for _ in 0..3 {
+        crew.finger(&[list, pt(list.x, list.y - 60.0), pt(list.x, list.y - 340.0)]);
+    }
+    assert!(!crew.unit.state.split && crew.lettered(&farthest) > 0);
     // A touch on an airport opens it.
     crew.tap_on(|act| matches!(act, Act::Take(PointFor::Look, _)));
     assert_eq!(

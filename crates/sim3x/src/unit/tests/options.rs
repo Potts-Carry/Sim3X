@@ -37,6 +37,10 @@ fn a_touch_of_the_compass_opens_the_options_beside_the_map_and_without_it() {
         let lowest = lowest.reduce(|low, at| if at.y > low.y { at } else { low });
         crew.finger(&[lowest.unwrap()]);
         assert_eq!(crew.top(), Some(&Popup::PfdOptions), "split: {split}");
+        let more = |act: &Act| *act == Act::Instead(Popup::Setup(Setup::Pfd));
+        assert!(crew.is_called(more, "More"));
+        crew.tap_on(more);
+        assert_eq!(crew.top(), Some(&Popup::Setup(Setup::Pfd)));
         crew.key(Key::Back);
         crew.hold(Key::Back);
     }

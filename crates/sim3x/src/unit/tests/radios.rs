@@ -10,6 +10,9 @@ use crate::unit::act::{
 };
 use crate::unit::level::Level;
 use sim3x_avionics::command::{Command, RadioCommand, Setting, TunerId};
+use sim3x_avionics::demo::FIELD;
+use sim3x_avionics::navdata::NavDb;
+use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanLeg};
 use sim3x_avionics::suite::radios::{Band, TransponderMode, Tuner, UserFrequencyCommand};
 
 const COM: TunerId = TunerId::Com(0);
@@ -221,6 +224,42 @@ fn an_airport_is_typed_to_find_its_frequencies() {
     crew.enter("KTST");
     let wanted = RadioWindow::Airport(COM, "KTST".to_owned());
     assert_eq!(crew.top(), Some(&Popup::Radio(wanted)));
+}
+
+#[test]
+fn the_airports_of_the_plan_and_no_other_are_offered_by_the_plan() {
+    let mut crew = Crew::aboard();
+    let of_plan = |crew: &mut Crew, idents: &[&str]| {
+        let world = &crew.flier.world;
+        let points = idents
+            .iter()
+            .map(|ident| world.named(ident, FIELD).remove(0));
+        let legs = points.map(PlanLeg::to).collect();
+        let plan = FlightPlan {
+            legs,
+            ..FlightPlan::default()
+        };
+        crew.flier
+            .send(Command::Plan(PlanCommand::Replace(Box::new(plan))));
+        crew.unit.state.popups.clear();
+        crew.open(Popup::Radio(RadioWindow::Find(COM)));
+        crew.tap(&Act::Tab(Tabs::Find, 2));
+        let mut offered: Vec<String> = Vec::new();
+        for hit in &crew.unit.hits {
+            if let Act::Open(Popup::Radio(RadioWindow::Airport(COM, ident))) = &hit.action {
+                offered.push(ident.clone());
+            }
+        }
+        offered
+    };
+    assert_eq!(
+        of_plan(&mut crew, &["KELM", "VPBRG", "KTST"]),
+        ["KELM", "KTST"]
+    );
+    assert_eq!(
+        of_plan(&mut crew, &["KCOL", "TSV", "KELM"]),
+        ["KCOL", "KELM"]
+    );
 }
 
 #[test]

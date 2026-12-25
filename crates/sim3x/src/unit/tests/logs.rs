@@ -1,16 +1,19 @@
 //! The flight log and the track log.
 
+use sim_glass::Theme;
+
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::suite::logs::LogCommand;
-use sim3x_avionics::suite::logs::track::{TrackCommand, TrackLog};
-use sim3x_avionics::suite::logs::trail::TrailPoint;
+use sim3x_avionics::suite::logs::track::{TRACK_KEPT, TrackCommand, TrackLog};
+use sim3x_avionics::suite::logs::trail::{Trail, TrailPoint};
 use sim3x_avionics::suite::settings::{
     RecordMode, TrackColour, TrackInterval, TrackSetup, TrackVector,
 };
 
 use super::choosing::asks;
 use super::crew::Crew;
+use super::ink::Ink;
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, NumberFor, Page, Popup, SavePart, Setup, TextFor, Tool};
 use crate::unit::popup::flight_look;
@@ -65,6 +68,16 @@ fn the_flight_log_lists_date_route_and_hours() {
     assert_eq!(crew.lettered("15-JAN-27"), 2);
     assert_eq!(crew.lettered(" Hours"), 2);
     assert_eq!(crew.lettered("0:02"), 0);
+    // Tenths of an hour: 24 minutes and one hour and 12.
+    let kept = crew.flier.suite.logs.flights.clone();
+    let log = &mut crew.flier.suite.logs.flights;
+    let mut long = log.flights[0].clone();
+    (log.flights[0].lasted_s, long.lasted_s) = (1_440.0, 4_320.0);
+    log.flights.push(long);
+    crew.look();
+    let ink = Ink::of(crew.frame());
+    assert_eq!([ink.count("0.4"), ink.count("1.2")], [1, 1]);
+    crew.flier.suite.logs.flights = kept;
     let minutes = Act::SendClose(Command::Log(LogCommand::HoursAndMinutes(true)));
     crew.menu(|act| *act == minutes);
     assert_eq!(crew.top(), Some(&Popup::Tool(Tool::FlightLog)));
@@ -112,6 +125,29 @@ fn the_active_track_is_saved_named_coloured_shown_and_deleted() {
     crew.pass(60.0);
     from_main_menu(&mut crew, Tool::TrackLog);
     assert_eq!(crew.lettered("Active Track Memory Used"), 1);
+    // The bar has a part for every twentieth of the memory.
+    let recorded = track(&crew).active.clone();
+    let place = recorded.points().next().unwrap();
+    for (quarters, lit) in [(0, 0), (1, 5), (2, 10), (4, 20)] {
+        let mut active = Trail::default();
+        for _ in 0..TRACK_KEPT / 4 * quarters {
+            active.push(place);
+        }
+        crew.flier.suite.logs.track.active = active;
+        crew.look();
+        let ink = Ink::of(crew.frame());
+        let name = ink
+            .words
+            .iter()
+            .find(|word| word.text.starts_with("Active Track"));
+        let row = name.unwrap().at.y;
+        let parts = ink.fills.iter().filter(|fill| {
+            fill.colour == Theme::GREEN && fill.at.x > 720.0 && (fill.at.y - row).abs() < 5.0
+        });
+        assert_eq!(parts.count(), lit, "{quarters} quarters");
+    }
+    crew.flier.suite.logs.track.active = recorded;
+    crew.look();
     assert_eq!(crew.lettered("No Saved Tracks"), 1);
     let window = Act::Instead(Popup::Tool(Tool::SaveTrack(SavePart::Entire)));
     crew.menu(|act| *act == window);

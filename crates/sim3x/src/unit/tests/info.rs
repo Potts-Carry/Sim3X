@@ -2,11 +2,14 @@
 
 use sim_glass::Theme;
 
+use sim3x_avionics::command::Command;
 use sim3x_avionics::demo::point;
 use sim3x_avionics::earth::{LatLon, wrap_180};
 use sim3x_avionics::navdata::PointKind;
+use sim3x_avionics::suite::engine::EngineCommand;
+use sim3x_avionics::suite::fms::{PlanCommand, UserCommand};
 use sim3x_avionics::suite::receiver::GpsState;
-use sim3x_avionics::suite::settings::{DataField, FlightField, PlaceField, PlanField};
+use sim3x_avionics::suite::settings::{DataField, FlightField, FuelField, PlaceField, PlanField};
 
 use super::choosing::{asks, opens_list};
 use super::crew::Crew;
@@ -103,10 +106,22 @@ fn the_position_is_told_from_a_landmark_of_the_pilots_choice() {
     let mut crew = on_the_page();
     let kind = |crew: &Crew| crew.unit.cache.landmark.as_ref().map(|point| point.kind);
     assert_eq!(kind(&crew), Some(PointKind::Airport));
-    from_menu(&mut crew, |act| opens_list(act, "Nearest Type"));
-    crew.choose("VOR");
-    crew.pass(1.0);
-    assert_eq!(kind(&crew), Some(PointKind::Vor));
+    let stored = point("BARN", PointKind::User, 200.0, 12.0);
+    let store = PlanCommand::User(UserCommand::Store(Box::new(stored)));
+    crew.flier.send(Command::Plan(store));
+    for (name, of) in [
+        ("Airport", PointKind::Airport),
+        ("NDB", PointKind::Ndb),
+        ("Intersection", PointKind::Fix),
+        ("City", PointKind::City),
+        ("Waypoint", PointKind::User),
+        ("VOR", PointKind::Vor),
+    ] {
+        from_menu(&mut crew, |act| opens_list(act, "Nearest Type"));
+        crew.choose(name);
+        crew.pass(1.0);
+        assert_eq!(kind(&crew), Some(of), "{name}");
+    }
     assert_eq!(crew.lettered("From ELMWOOD (ELM):"), 1);
 }
 
@@ -162,6 +177,11 @@ fn a_large_airport_is_the_landmark_behind_any_number_of_small_ones() {
     crew.flier.world.more.extend(small);
     crew.pass(6.0);
     assert_eq!(crew.unit.cache.landmark, Some(large));
+    // Without a large one it is a station, however many small ones there are.
+    crew.flier.world.more.retain(|point| !point.towered);
+    crew.pass(6.0);
+    let landmark = crew.unit.cache.landmark.as_ref();
+    assert_eq!(landmark.unwrap().kind, PointKind::Vor);
 }
 
 #[test]
@@ -245,6 +265,42 @@ fn the_fields_of_the_sun_and_the_weather_are_chosen_from_the_list() {
             "{field:?} {named}"
         );
     }
+}
+
+/// The climb is that of the satellites. What is left of the fuel, what was used of it and how
+/// long it lasts are counted from the flow, without a reserve.
+#[test]
+fn the_fields_of_the_climb_and_of_the_fuel_are_what_their_names_say() {
+    let mut crew = Crew::aboard();
+    let engine = |command| Command::Engine(command);
+    crew.flier.send(engine(EngineCommand::FuelRemaining(20.0)));
+    crew.flier.send(engine(EngineCommand::ResetUsed));
+    let shown = |crew: &Crew, field| {
+        let shown = fields::value(&crew.flier.suite, field);
+        [shown.text, shown.unit.to_owned()]
+    };
+    // Two gallons a minute.
+    crew.flier.fault = |sensed| {
+        sensed.engine.fuel_flow_gph = Some(120.0);
+        sensed.gps.as_mut().unwrap().vertical_fpm = 420.0;
+        sensed.air.as_mut().unwrap().vs_fpm = -300.0;
+    };
+    crew.pass(150.0);
+    for (field, wanted) in [
+        (
+            DataField::Flight(FlightField::VerticalSpeed),
+            ["420", "FPM"],
+        ),
+        (DataField::Fuel(FuelField::Remaining), ["15.0", "GAL"]),
+        (DataField::Fuel(FuelField::Used), ["5.0", "GAL"]),
+        (DataField::Fuel(FuelField::Endurance), ["07:30", ""]),
+    ] {
+        assert_eq!(shown(&crew, field), wanted, "{field:?}");
+    }
+    crew.flier.fault = |sensed| sensed.engine.fuel_flow_gph = Some(10.0);
+    crew.pass(0.1);
+    let endurance = shown(&crew, DataField::Fuel(FuelField::Endurance));
+    assert_eq!(endurance, ["1+30", ""]);
 }
 
 #[test]
