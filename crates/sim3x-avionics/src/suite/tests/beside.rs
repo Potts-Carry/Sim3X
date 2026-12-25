@@ -147,13 +147,16 @@ fn the_suite_steps_with_its_own_units_as_it_does_alone() {
     let flier = Flier::touring();
     let (mut alone, mut lent) = (flier.suite.clone(), flier.suite);
     let bytes = |suite: &Suite| postcard::to_allocvec(suite).unwrap();
-    let (mut replied, mut dark, mut silent) = (0, 0, 0);
+    let (mut done, mut replied, mut dark, mut silent) = (0, 0, 0, 0);
     for (at, sensed) in losses().into_iter().enumerate() {
         if at % 100 == 5 {
-            for suite in [&mut alone, &mut lent] {
+            // Now and then nobody is there to do it: both say so.
+            let [one, other] = [&mut alone, &mut lent].map(|suite| {
                 let ident = Command::Radio(RadioCommand::Ident);
-                assert_eq!(suite.command(ident, &flier.world), Ok(()));
-            }
+                suite.command(ident, &flier.world)
+            });
+            assert_eq!(one, other, "step {at}");
+            done += usize::from(one.is_ok());
         }
         silent += usize::from(sensed.units.transponder.is_some());
         alone.step(sensed.clone(), 0.2, &flier.world);
@@ -162,6 +165,6 @@ fn the_suite_steps_with_its_own_units_as_it_does_alone() {
         replied += usize::from(alone.radios.transponder.replied());
         dark += usize::from(!alone.status.display.is_on());
     }
-    assert!(replied > 0 && dark > 0 && silent > 0);
+    assert!(done > 0 && replied > 0 && dark > 0 && silent > 0);
     assert!(alone.status.display.is_on(), "it came back");
 }
