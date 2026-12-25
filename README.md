@@ -135,10 +135,14 @@ stock Cessna 172 SP with the glass cockpit. No file of the aircraft is changed. 
 3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the plugin, in no window. It is heard only
    with `SIM3X_DISPLAY_SOUND=on`.
 
-The knobs and keys around the screen work those of the panel that are like them. The screen, the knobs and the keys of
-the panel are meant to be worked with the mouse, but nobody has done so in X-Plane yet: it is not proven. When the panel's program ends, X-Plane's own instrument comes back. The
-plugin and the program talk on port 46430 of this computer; `--cockpit IP:PORT` and the variable `SIM3X_COCKPIT_PORT`
-of X-Plane choose another.
+The knobs and keys around the screen work those of the panel that are like them. The mouse works the screen, the
+knobs and the keys of the panel, in the 3D cockpit and in X-Plane's enlarged view of the instrument. Its wheel over the
+screen turns the knob for the map. In the 3D cockpit X-Plane tells of the mouse only where the aircraft was made for it;
+for others the plugin finds the screen from the files of the aircraft. This was tried with the stock Cessna. It does not
+work with several monitors as one picture. X-Plane's log has a line about each.
+
+When the panel's program ends, X-Plane's own instrument comes back. The plugin and the program talk on port 46430 of
+this computer; `--cockpit IP:PORT` and the variable `SIM3X_COCKPIT_PORT` of X-Plane choose another.
 
 If the avionics are killed with the autopilot engaged, the plugin takes its servos off the controls after two
 seconds, provided the panel was on the screen until then.

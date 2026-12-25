@@ -17,6 +17,8 @@
 //! `cargo test -p sim3x-xplane-plugin --features plugin` loads it into a stand-in for X-Plane.
 
 #[cfg(all(windows, feature = "plugin"))]
+mod aim;
+#[cfg(all(windows, feature = "plugin"))]
 mod entry;
 #[cfg(all(windows, feature = "plugin"))]
 mod gl;

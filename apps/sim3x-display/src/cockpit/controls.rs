@@ -4,10 +4,24 @@
 //! would, so nothing can be done from the cockpit that cannot be done on the panel.
 
 use sim_glass::{Point, pt};
+use sim3x::face::SCREEN;
 use sim3x_cockpit::Control;
 
 /// The height of the knobs and keys below the screen.
 const BELOW: f32 = 1_056.0;
+
+/// Two corners of the glass on the panel's face, opposite to each other.
+pub(super) const fn glass() -> [Point; 2] {
+    [
+        pt(SCREEN.x, SCREEN.y),
+        pt(SCREEN.x + SCREEN.w, SCREEN.y + SCREEN.h),
+    ]
+}
+
+/// Whether a pixel is on what has these corners, the upper left and the lower right.
+pub(super) fn is_between([[left, top], [right, bottom]]: [[f64; 2]; 2], [x, y]: [f64; 2]) -> bool {
+    (left..right).contains(&x) && (top..bottom).contains(&y)
+}
 
 /// A place on the panel's face where a finger takes hold of `control`.
 pub(super) const fn place_of(control: Control) -> Point {

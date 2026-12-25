@@ -14,7 +14,7 @@
 
 #[cfg(test)]
 mod loaded {
-    use std::ffi::{c_char, c_int, c_void};
+    use std::ffi::{CString, c_char, c_int, c_void};
     use std::net::Ipv4Addr;
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
@@ -47,7 +47,7 @@ mod loaded {
         plugin: Option<Library>,
         xplm: Library,
         opengl: Library,
-        _folder: tempfile::TempDir,
+        folder: tempfile::TempDir,
     }
 
     macro_rules! call {
@@ -85,7 +85,7 @@ mod loaded {
                 plugin: Some(plugin),
                 xplm,
                 opengl,
-                _folder: folder,
+                folder,
             }
         }
 
@@ -116,6 +116,30 @@ mod loaded {
 
         fn click(&self, status: c_int) -> c_int {
             call!(self.xplm, b"stand_in_click", (c_int) -> c_int, status)
+        }
+
+        fn wheel(&self, clicks: c_int) -> c_int {
+            call!(self.xplm, b"stand_in_wheel", (c_int) -> c_int, clicks)
+        }
+
+        /// Puts the mouse on the desktop, and X-Plane does not say what it is over.
+        fn pointer(&self, x: c_int, y: c_int) {
+            call!(self.xplm, b"stand_in_pointer", (c_int, c_int) -> (), x, y);
+        }
+
+        /// The user's aircraft has its screen on a wall 0.4 m wide and 0.3 m high, a metre
+        /// before the eye and in the middle of what it sees.
+        fn own_aircraft(&self) {
+            let folder = self.folder.path();
+            let object = "VT -0.2 -0.15 0 0 0 1 0 0\nVT 0.2 -0.15 0 0 0 1 1 0\n\
+                VT 0.2 0.15 0 0 0 1 1 1\nVT -0.2 0.15 0 0 0 1 0 1\nIDX10 0 1 2 0 2 3\n\
+                ATTR_cockpit_device G1000_PFD1 1 1 1\nTRIS 0 6\n";
+            std::fs::create_dir(folder.join("objects")).unwrap();
+            std::fs::write(folder.join("objects/wall.obj"), object).unwrap();
+            let file = folder.join("own.acf");
+            std::fs::write(&file, "P _obja/0/_v10_att_file_stl wall.obj\n").unwrap();
+            let file = CString::new(file.to_str().unwrap()).unwrap();
+            call!(self.xplm, b"stand_in_file", (*const c_char) -> (), file.as_ptr());
         }
 
         fn aircraft(&self, fitted: bool, volts: f32) {
@@ -199,6 +223,7 @@ mod loaded {
             xplane.frame()
         });
         touches(&xplane, &mut server, &picture);
+        cockpit(&xplane, &mut server, &picture);
         keys(&xplane, &server);
         aircraft(&xplane, &mut server, &picture);
 
@@ -253,6 +278,43 @@ mod loaded {
         assert_eq!(heard(server, 3), expected);
         xplane.frame();
         assert_eq!(xplane.click(1), -1);
+        server.show(Some(picture));
+    }
+
+    /// The mouse on a screen in the 3D cockpit of which X-Plane does not tell.
+    fn cockpit(xplane: &XPlane, server: &mut Server, picture: &[u8]) {
+        // The window is 1280 by 800, so the screen is 320 by 240 around its middle.
+        xplane.pointer(640, 400);
+        xplane.frame();
+        assert_eq!(xplane.click(1), -1, "nobody knows where the screen is");
+        xplane.own_aircraft();
+        xplane.aircraft(true, 1.0);
+        for beside in [[478, 400], [802, 400], [640, 278], [640, 522]] {
+            let [x, y] = beside;
+            xplane.pointer(x, y);
+            xplane.frame();
+            assert_eq!((xplane.click(1), xplane.wheel(1)), (-1, -1), "{x}, {y}");
+        }
+        xplane.pointer(560, 460);
+        xplane.frame();
+        assert_eq!((xplane.click(1), xplane.click(3)), (1, 1));
+        assert_eq!(xplane.wheel(-2), 1);
+        let near = |at: [f32; 2]| (at[0] - 256.0).abs() <= 2.0 && (at[1] - 192.0).abs() <= 2.0;
+        let said = heard(server, 3);
+        assert!(
+            matches!(said.as_slice(), [
+                Heard::Said(Said::Touch { phase: Phase::Down, at: down }),
+                Heard::Said(Said::Touch { phase: Phase::Up, at: up }),
+                Heard::Said(Said::Wheel { at: wheel, rows: -2.0 }),
+            ] if near(*down) && near(*up) && near(*wheel)),
+            "{said:?}"
+        );
+        let log = xplane.log();
+        let told = log.matches("the mouse wheel is turned in the 3D cockpit, by -2");
+        assert_eq!(told.count(), 1, "{log}");
+        assert!(log.contains("the mouse is on the screen in the 3D cockpit"));
+        xplane.pointer(0, 0);
+        xplane.frame();
         server.show(Some(picture));
     }
 

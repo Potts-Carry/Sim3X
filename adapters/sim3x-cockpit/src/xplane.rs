@@ -3,6 +3,7 @@
 //! X-Plane has a command for each. The plugin takes those named here while the panel is on the
 //! screen, and leaves all others to X-Plane.
 
+pub mod screen;
 pub mod servos;
 
 use crate::{Control, Said, Worked};

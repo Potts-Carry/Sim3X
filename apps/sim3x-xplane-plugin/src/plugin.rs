@@ -8,6 +8,7 @@ use sim3x_cockpit::xplane::Keys;
 use sim3x_cockpit::xplane::servos::{DEFLECTIONS, OVERRIDE, Watch};
 use sim3x_cockpit::{DEFAULT_PORT, Glass, Hand, Phase, Said, Screen, Tally};
 
+use crate::aim::Aim;
 use crate::entry;
 use crate::gl::{self, Texture};
 use crate::raw::{COMMAND_BEGIN, COMMAND_END, MOUSE_DOWN, MOUSE_DRAG, MOUSE_UP};
@@ -56,7 +57,11 @@ pub(crate) struct Plugin {
     servos: Option<Servos>,
     window_shown: bool,
     linked: bool,
+    aim: Option<Aim>,
     mouse_found: bool,
+    mouse_aimed: bool,
+    /// Where the mouse wheel was turned already.
+    wheel_found: Vec<&'static str>,
     drawn: Tally,
     filled: Tally,
     asked: Option<Instant>,
@@ -97,7 +102,10 @@ impl Plugin {
             servos: Servos::of(sim),
             window_shown: false,
             linked: false,
+            aim: Aim::at(sim, SIZE),
             mouse_found: false,
+            mouse_aimed: false,
+            wheel_found: Vec::new(),
             drawn: Tally::default(),
             filled: Tally::default(),
             asked: None,
@@ -156,9 +164,9 @@ impl Plugin {
 
     /// Goes on, once for every frame.
     ///
-    /// X-Plane tells a plugin of clicks on a screen in the 3D cockpit only where the aircraft
-    /// was made for it, but it always says whether the mouse is over the screen. As long as it
-    /// is, a window nobody sees takes the clicks, below every other window.
+    /// X-Plane tells a plugin of the mouse on a screen in the 3D cockpit only where the aircraft
+    /// was made for it. In others a click there opens an enlarged view. So as long as the mouse
+    /// is over the screen, a window nobody sees takes the clicks, below every other window.
     pub(crate) fn step(&mut self) {
         let shown = self.is_shown();
         self.point(shown);
@@ -234,16 +242,23 @@ impl Plugin {
 
     /// Notes where the mouse is on the screen, if it is `shown` and has power.
     fn point(&mut self, shown: bool) {
-        let under = (shown && self.device.is_powered())
-            .then(|| self.device.under_mouse())
-            .flatten();
-        if let (Some([x, y]), false) = (under, self.mouse_found) {
+        let lit = shown && self.device.is_powered();
+        let told = lit.then(|| self.device.under_mouse()).flatten();
+        if let (Some([x, y]), false) = (told, self.mouse_found) {
             self.mouse_found = true;
             self.sim.log(&format!(
                 "X-Plane tells of the mouse on the screen: {x}, {y}"
             ));
         }
-        self.hand.point(under);
+        let aim = self.aim.as_mut().filter(|_| lit && told.is_none());
+        let aimed = aim.and_then(Aim::texel);
+        if let (Some([x, y]), false) = (aimed, self.mouse_aimed) {
+            self.mouse_aimed = true;
+            self.sim.log(&format!(
+                "the mouse is on the screen in the 3D cockpit: {x}, {y}"
+            ));
+        }
+        self.hand.point(told.or(aimed));
     }
 
     fn lift(&mut self, phase: Phase) {
@@ -296,7 +311,17 @@ impl Plugin {
     pub(crate) fn wheel(&mut self, rows: c_int) {
         let shown = self.is_shown();
         self.point(shown);
+        self.tell_wheel("in the 3D cockpit", rows);
         self.say(self.hand.turn_wheel(rows));
+    }
+
+    /// Tells the log of the first turn of the mouse wheel in each place.
+    pub(crate) fn tell_wheel(&mut self, place: &'static str, rows: c_int) {
+        if !self.wheel_found.contains(&place) {
+            self.wheel_found.push(place);
+            self.sim
+                .log(&format!("the mouse wheel is turned {place}, by {rows}"));
+        }
     }
 
     /// Takes the mouse wheel at a texel of the screen, where X-Plane tells of it, and says
@@ -306,6 +331,7 @@ impl Plugin {
             return false;
         }
         self.hand.point(Some(texel));
+        self.tell_wheel("on X-Plane's enlarged screen", rows);
         self.say(self.hand.turn_wheel(rows));
         true
     }
@@ -332,6 +358,9 @@ impl Plugin {
     /// Lets go of the screen when another aircraft comes.
     pub(crate) fn change_aircraft(&mut self) {
         self.lift(Phase::Cancel);
+        if let Some(aim) = &mut self.aim {
+            aim.forget();
+        }
     }
 }
 
