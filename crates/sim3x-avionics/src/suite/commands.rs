@@ -18,6 +18,8 @@ use super::afcs::AfcsKey;
 use super::emergency_glide::Ending;
 use super::flight::altimeter_for;
 use super::fms::{Fms, NavigatorCommand, PlanCommand, PointOrigin};
+use super::logs::LogCommand;
+use super::logs::track::TrackCommand;
 use super::messages::Notice;
 use super::nav::{NavSource, SourceKind};
 
@@ -75,6 +77,11 @@ impl Suite {
             Command::Check(check) => return self.check(check),
             Command::Load(load) => return self.load.command(load),
             Command::Databases(databases) => return self.updates.command(databases),
+            Command::Log(LogCommand::Track(TrackCommand::Export(index))) => {
+                let track = self.logs.track.saved.get(index);
+                let title = &track.ok_or(Refusal::NoSuchItem)?.name;
+                return self.fms.card.export_track(index, title);
+            }
             Command::Log(log) => return self.logs.command(log, self.sensed.utc_s),
             Command::Proximity(proximity) => return self.proximity.command(proximity),
             Command::Gps(gps) => return self.receiver.command(gps),
@@ -154,6 +161,7 @@ impl Suite {
         let mut fms = self.fms.clone();
         fms.command(plan, self.here(), db)?;
         let transferred = fms.card.has_transferred_since(&self.fms.card);
+        let long = long || fms.card.has_cut_since(&self.fms.card);
         self.go_on_along(fms);
         if transferred {
             let told = Notice::TransferComplete.text();

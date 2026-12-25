@@ -219,7 +219,7 @@ impl Storage {
     /// Goes on with the card alone, for avionics that are to forget.
     pub fn card_blocking(&mut self, suite: &Suite) -> Option<Command> {
         let card = &mut self.card;
-        let files = card.step_blocking(&suite.fms.card, || suite.fms.card_text());
+        let files = card.step_blocking(&suite.fms.card, || suite.card_text());
         let files = files.or_else(|| self.checklists.step_blocking(suite));
         files.or_else(|| {
             let databases = self.databases.step_blocking(&suite.updates);

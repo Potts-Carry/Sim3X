@@ -148,6 +148,10 @@ pub(super) const SHOTS: &[Shot] = &[
         save_a_track(crew);
         tool(crew, Tool::SavedTrack(0));
     }),
+    ("51-saved-track-menu", |crew| {
+        save_a_track(crew);
+        menu(crew, Tool::SavedTrack(0));
+    }),
     ("51-tracks-on-the-map", |crew| {
         save_a_track(crew);
         track(crew, TrackCommand::Clear);
