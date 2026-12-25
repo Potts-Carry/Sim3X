@@ -110,6 +110,44 @@ fn the_position_is_told_from_a_landmark_of_the_pilots_choice() {
     assert_eq!(crew.lettered("From ELMWOOD (ELM):"), 1);
 }
 
+/// In the figure the aircraft is 2.9 NM west of the airport, and the bearing beside it is the
+/// one from there to the aircraft.
+#[test]
+fn the_position_is_told_as_seen_from_the_landmark() {
+    let mut crew = on_the_page();
+    from_menu(&mut crew, |act| opens_list(act, "Nearest Type"));
+    crew.choose("VOR");
+    crew.pass(1.0);
+    let landmark = crew.unit.cache.landmark.clone().unwrap();
+    crew.flier.fault = |sensed| {
+        if let Some(fix) = &mut sensed.gps {
+            fix.accuracy_ft = 23.0;
+        }
+    };
+    let variation_deg = crew.flier.suite.flight.variation_deg;
+    for (true_deg, direction) in [(225.0, "SW"), (90.0, "E"), (337.0, "NW"), (338.0, "N")] {
+        // The landmark is looked for every few seconds, in which the aircraft moves on.
+        for seconds in [6.0, 0.05] {
+            crew.flier.at = landmark.at.moved(true_deg, 4.5);
+            crew.pass(seconds);
+        }
+        assert_eq!(crew.unit.cache.landmark.as_ref(), Some(&landmark));
+        let ink = Ink::of(crew.frame());
+        assert_eq!(ink.figures("23", "FT"), 1);
+        assert_eq!(ink.figures("4.5", "NM"), 1);
+        let bearing = format!("{:03.0}", true_deg - variation_deg);
+        assert_eq!(ink.figures(&bearing, "°M"), 1, "{bearing}");
+        let title = ink.words.iter().find(|word| word.text.starts_with("From "));
+        let row = title.unwrap().at.y + 26.2;
+        let beside = ink
+            .words
+            .iter()
+            .filter(|word| (word.at.y - row).abs() < 0.5);
+        let told: Vec<&str> = beside.map(|word| word.text.as_str()).collect();
+        assert!(told.contains(&direction), "{direction}: {told:?}");
+    }
+}
+
 #[test]
 fn a_large_airport_is_the_landmark_behind_any_number_of_small_ones() {
     let mut crew = on_the_page();

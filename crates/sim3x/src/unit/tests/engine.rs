@@ -1,5 +1,6 @@
 //! The engine strip, its page, the fuel computer and the crew alerts.
 
+mod pointers;
 mod shapes;
 
 use sim_glass::{Rect, Theme};
@@ -48,10 +49,14 @@ fn the_fuel_is_set_by_the_gallon_and_typed() {
 
     let used = |crew: &Crew| crew.flier.suite.engine.fuel_used_gal;
     let before = used(&crew);
-    crew.tap_on(|act| match act {
-        Act::Send(Command::Engine(EngineCommand::FuelUsed(gal))) => *gal > before,
+    let turn = |act: &Act, more: bool, now: f64| match act {
+        Act::Send(Command::Engine(EngineCommand::FuelUsed(gal))) => (*gal > now) == more,
         _ => false,
-    });
+    };
+    crew.tap_on(|act| turn(act, true, before));
+    crew.tap_on(|act| turn(act, true, before + 1.0));
+    assert!((used(&crew) - before - 2.0).abs() < 0.05);
+    crew.tap_on(|act| turn(act, false, before + 2.0));
     assert!((used(&crew) - before - 1.0).abs() < 0.05);
     crew.tap(&Act::Send(Command::Engine(EngineCommand::ResetUsed)));
     assert!(used(&crew) < 0.05);

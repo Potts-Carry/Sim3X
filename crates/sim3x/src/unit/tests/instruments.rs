@@ -15,6 +15,7 @@ mod source;
 mod status;
 mod tapes;
 mod warnings;
+mod which_way;
 
 use sim_glass::Rect;
 
