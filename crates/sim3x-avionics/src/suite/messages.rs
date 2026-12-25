@@ -19,6 +19,8 @@ use super::fms::{Fms, PlanCommand, PlanLeg, PointOrigin};
 use super::receiver::GpsState;
 use super::status::AhrsInput;
 
+/// The autopilot's message that a descent waits for the crew.
+const SELECT_LOWER: &str = "VNAV Unavailable - Select altitude for descent";
 /// A point of a stored plan this far from the database's has moved, nautical miles.
 const MOVED_NM: f64 = 0.1;
 
@@ -255,6 +257,9 @@ impl Suite {
         causes.extend(self.installed.missing.iter().map(|database| {
             Cause::system(format!("{display} {} database missing", database.name()))
         }));
+        if self.afcs.waits_for_lower_altitude(&self.situation()) {
+            causes.push(Cause::new(SELECT_LOWER));
+        }
         causes.extend(self.near_circles());
         causes.extend(self.advisories.causes());
         causes.extend(self.hazards.airspace_causes());

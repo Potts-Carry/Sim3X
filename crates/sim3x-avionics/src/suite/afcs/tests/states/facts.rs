@@ -52,6 +52,10 @@ pub(super) enum Fact {
     FreeDescent,
     /// The selected altitude is far enough below for a descent.
     Room,
+    /// The crew holds a course to a waypoint.
+    CourseHeld,
+    /// The final approach fix is behind and the missed approach point ahead.
+    PastFinal,
     /// The altitude of the descent comes before the selected one.
     TargetFirst,
     /// The installation has a key to level, a track mode, a takeoff mode, and flies the

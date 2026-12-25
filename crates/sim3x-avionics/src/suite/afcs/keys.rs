@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use super::capture::within_a_dot;
 use super::laws::State;
 use super::modes::held_bank;
-use super::reversion::course_of;
 use super::{Afcs, ArmedDescent, Disconnect, FLASH_S, Lateral, Situation, Vertical};
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::sensed::GpsFix;
@@ -368,29 +367,6 @@ impl Afcs {
     /// The glide slope or glidepath of an approach is being flown or waited for.
     const fn on_approach_path(&self) -> bool {
         self.path_armed.is_some() || self.vertical.is_approach_path()
-    }
-
-    /// Arms the descent, which is captured where it begins.
-    fn descend(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
-        if self.vertical == Vertical::Profile {
-            self.select_vertical(Vertical::Pitch, state);
-            return Ok(());
-        }
-        if self.descent_armed.take().is_some() {
-            return Ok(());
-        }
-        if self.vertical.is_approach_path() {
-            return Err(DirectorRefusal::OnApproachPath.into());
-        }
-        situation.vnav.path.ok_or(Refusal::NoVerticalProfile)?;
-        // A course that is only armed does not lead along the descent yet.
-        if course_of(Vertical::Profile, situation).is_some_and(|course| self.lateral != course) {
-            return Err(DirectorRefusal::NotOnGps.into());
-        }
-        self.turn_on(state);
-        self.descent_armed = Some(ArmedDescent::InScale);
-        self.flashing.lost_vertical = None;
-        Ok(())
     }
 
     fn takeoff_go_around(&mut self, situation: &Situation<'_>, state: &State) {

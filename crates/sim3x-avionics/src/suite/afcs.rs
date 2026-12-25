@@ -5,6 +5,7 @@
 //! The aircraft's own control law moves the surfaces.
 
 mod capture;
+mod descent;
 mod emergency;
 mod keys;
 mod laws;

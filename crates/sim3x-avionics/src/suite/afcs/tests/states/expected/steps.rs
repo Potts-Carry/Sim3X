@@ -4,7 +4,7 @@
 use super::super::super::super::{ArmedDescent, Lateral, Vertical};
 use super::super::facts::Fact::{self, *};
 use super::super::facts::Facts;
-use super::{Alert, LOC, Modes, course_given, course_of};
+use super::{Alert, LOC, Modes, barred, course_given, course_of};
 use Lateral::{BackCourse, GoAround, Gps, Heading as Hdg, Level, Roll, Takeoff, Track as Trk, Vor};
 use Vertical::{Glidepath, Glideslope, Pitch, Profile};
 
@@ -55,6 +55,19 @@ fn armed_vertical_needs(mode: Vertical) -> &'static [&'static [Fact]] {
     }
 }
 
+/// A vertical mode can stay as it is, by what is there and by what bars it. A descent ends
+/// too where the selected altitude is not below the aircraft (supplement, section 4).
+fn vertical_stays(mode: Vertical, facts: Facts) -> bool {
+    let barred = mode == Profile && (barred(facts).is_some() || !facts.has(Room));
+    !barred && given(facts, vertical_needs(mode))
+}
+
+/// The same of an armed one. A descent waits for a lower selected altitude.
+fn armed_vertical_stays(mode: Vertical, facts: Facts) -> bool {
+    let barred = mode == Profile && barred(facts).is_some();
+    !barred && given(facts, armed_vertical_needs(mode))
+}
+
 fn given(facts: Facts, needs: &[&[Fact]]) -> bool {
     needs
         .iter()
@@ -68,7 +81,7 @@ pub(in super::super) fn sourceless(modes: Modes, facts: Facts) -> bool {
     let paths = [modes.path_armed, descent];
     lateral.is_some_and(|mode| !given(facts, armed_lateral_needs(mode)))
         || paths.into_iter().flatten().any(|path| {
-            !given(facts, armed_vertical_needs(path))
+            !armed_vertical_stays(path, facts)
                 || course_of(path, facts).is_some_and(|course| !modes.on(course))
         })
 }
@@ -117,10 +130,10 @@ fn loses(mut modes: Modes, facts: Facts) -> Modes {
         }
         modes.lateral = Roll;
     }
-    let keeps = |mode: Vertical| given(facts, armed_vertical_needs(mode));
+    let keeps = |mode: Vertical| armed_vertical_stays(mode, facts);
     modes.path_armed = modes.path_armed.filter(|path| keeps(*path));
     modes.descent_armed = modes.descent_armed.filter(|_| keeps(Profile));
-    if !given(facts, vertical_needs(modes.vertical)) {
+    if !vertical_stays(modes.vertical, facts) {
         // The descent may be met again, but not where it was given up (p. 314).
         if modes.vertical == Profile && keeps(Profile) {
             modes.descent_armed = Some(ArmedDescent::Crossing);

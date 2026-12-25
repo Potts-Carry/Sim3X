@@ -1,13 +1,15 @@
 //! The table of keys. A row names the page of the guide it comes from; the first row of a
 //! key that fits holds.
 
-use super::super::super::super::{AfcsKey, ArmedDescent, Lateral, Vertical};
+use super::super::super::super::{AfcsKey, Lateral, Vertical};
 use super::super::facts::Fact::*;
 use super::super::facts::Facts;
 use super::{Alert, LOC, Modes, course_given};
 use crate::refusal::{DirectorRefusal, Refusal};
 use Lateral::{GoAround, Gps, Heading as Hdg, Level, Roll, Takeoff, Track as Trk};
-use Vertical::{Glidepath, Glideslope, Pitch, Profile};
+use Vertical::{Glidepath, Glideslope, Pitch};
+
+mod descent;
 
 /// What a key does.
 enum Does {
@@ -339,43 +341,6 @@ const KEYS: &[Row] = &[
         always,
         Does::Changes(|m, _| chooses(m, Vertical::Airspeed)),
     ),
-    row(AfcsKey::VerticalNav, 303, no_air, NO_DATA),
-    row(
-        AfcsKey::VerticalNav,
-        302,
-        |m, _| m.vertical == Profile,
-        Does::Changes(|m, _| m.vertical = Pitch),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        302,
-        |m, _| m.descent_armed.is_some(),
-        Does::Changes(|m, _| m.descent_armed = None),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        84,
-        |m, _| matches!(m.vertical, Glidepath | Glideslope),
-        refuses(DirectorRefusal::OnApproachPath),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        313,
-        |_, f| !f.has(DescentAhead) || !f.has(Position),
-        Does::Refuses(Refusal::NoVerticalProfile),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        84,
-        |m, f| !f.has(FreeDescent) && m.lateral != Gps,
-        refuses(DirectorRefusal::NotOnGps),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        313,
-        always,
-        Does::Changes(|m, _| (m.director, m.descent_armed) = (true, Some(ArmedDescent::InScale))),
-    ),
     // The references.
     row(AfcsKey::Wheel(0), 303, no_attitude, NO_DATA),
     row(AfcsKey::Wheel(0), 296, off, refuses(DirectorRefusal::Off)),
@@ -455,9 +420,8 @@ pub(in super::super) fn pressed(
     modes: Modes,
     facts: Facts,
 ) -> Option<(u16, Result<Modes, Refusal>)> {
-    let row = KEYS
-        .iter()
-        .find(|row| same_key(row.key, key) && (row.when)(&modes, facts))?;
+    let mut rows = KEYS.iter().chain(descent::KEY);
+    let row = rows.find(|row| same_key(row.key, key) && (row.when)(&modes, facts))?;
     let after = match row.does {
         Does::Refuses(why) => Err(why),
         Does::Changes(change) => {

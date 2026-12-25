@@ -6,15 +6,11 @@
 //! the pilot answers.
 
 use crate::navdata::{ApproachGuidance, FixRole};
-use crate::suite::fms::{ActiveLeg, Fms, PlanSource};
+use crate::suite::fms::{ActiveLeg, Fms};
 use crate::suite::nav::{LocalizerSwitch, NavSource, SourceKind, VerticalKind};
-use crate::suite::vnav::VnavPath;
 
 use super::laws::State;
-use super::{Afcs, AfcsKey, ArmedDescent, FLASH_S, Lateral, Situation, Vertical};
-
-/// A descent is given up this far from its path while the aircraft is too fast, feet.
-const PROFILE_LOST_FT: f64 = 200.0;
+use super::{Afcs, AfcsKey, ArmedDescent, FLASH_S, Lateral, Situation, Vertical, descent};
 
 impl Afcs {
     /// Ends every mode whose source has gone.
@@ -82,14 +78,10 @@ impl Afcs {
             Vertical::Glideslope => {
                 situation.sensed.gps.is_some() && signal(VerticalKind::Glideslope)
             }
-            Vertical::Profile => {
-                let far = |path: VnavPath| {
-                    path.above_ft
-                        .is_some_and(|above| above.abs() > PROFILE_LOST_FT)
-                };
-                let hurried = self.is_too_fast(situation, state.air.as_ref());
-                situation.vnav.following() && !(hurried && situation.vnav.path.is_some_and(far))
-            }
+            Vertical::Profile => state
+                .air
+                .as_ref()
+                .is_some_and(|air| self.follows_descent(situation, air)),
             _ => true,
         }
     }
@@ -106,7 +98,7 @@ impl Afcs {
         let path = self.path_armed;
         self.path_armed = path.filter(|_| has_air && path == given);
         let descent = self.descent_armed;
-        self.descent_armed = descent.filter(|_| has_air && descent_ahead(situation));
+        self.descent_armed = descent.filter(|_| has_air && descent::is_ahead(situation));
         let descent = descent.map(|_| Vertical::Profile);
         for (mode, waits) in [
             (descent, self.descent_armed.is_some()),
@@ -143,7 +135,7 @@ impl Afcs {
         self.reference.pitch_deg = state.pitch_deg;
         self.altitude_armed = state.air.map(|_| Vertical::SelectedCapture);
         // The descent may be met again, but not where it was just given up.
-        if lost == Vertical::Profile && state.air.is_some() && descent_ahead(situation) {
+        if lost == Vertical::Profile && state.air.is_some() && descent::is_ahead(situation) {
             self.descent_armed = Some(ArmedDescent::Crossing);
         }
     }
@@ -251,20 +243,12 @@ pub(super) fn approach_ahead(fms: &Fms) -> Option<ApproachGuidance> {
     loaded.map(|loaded| loaded.guidance)
 }
 
-/// The descent of the plan may still be captured: it is asked for, and nothing says that its
-/// end has been passed.
-fn descent_ahead(situation: &Situation<'_>) -> bool {
-    let vnav = situation.vnav;
-    vnav.profile.is_some() && (vnav.path.is_some() || situation.fms.guidance.is_none())
-}
-
-/// The lateral mode that `path` is flown with, where it needs one. A descent of the external
-/// navigator's plan follows its course; one of the display's own plan goes with any.
+/// The lateral mode that `path` is flown with, where it needs one.
 pub(super) fn course_of(path: Vertical, situation: &Situation<'_>) -> Option<Lateral> {
     match path {
         Vertical::Glideslope => Some(Lateral::Localizer),
         Vertical::Glidepath => Some(Lateral::Gps),
-        Vertical::Profile if situation.fms.source == PlanSource::Navigator => Some(Lateral::Gps),
+        Vertical::Profile => descent::course(situation),
         _ => None,
     }
 }

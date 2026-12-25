@@ -113,6 +113,14 @@ pub enum DirectorRefusal {
     NotOnGps,
     /// The path of an approach is being flown, and no other descent goes on from there.
     OnApproachPath,
+    /// A descent is not flown on the ground.
+    OnGround,
+    /// A descent is not flown while the needle follows a receiver.
+    SourceNotGps,
+    /// A descent is not flown while the crew holds a course to a waypoint.
+    CourseHeld,
+    /// A descent is not flown from the final approach fix to the missed approach point.
+    PastFinalFix,
     /// The autopilot does not take the controls from so steep an attitude.
     TooSteep,
 }
@@ -134,6 +142,10 @@ impl DirectorRefusal {
             Self::NoPath => "No glideslope or glidepath here",
             Self::NotOnGps => "VNAV needs GPS as the lateral mode",
             Self::OnApproachPath => "No VNAV on the approach path",
+            Self::OnGround => "No VNAV on the ground",
+            Self::SourceNotGps => "VNAV needs GPS as the source",
+            Self::CourseHeld => "No VNAV while OBS holds a course",
+            Self::PastFinalFix => "No VNAV past the final approach fix",
             Self::TooSteep => "Attitude too steep for autopilot",
         }
     }
