@@ -59,7 +59,8 @@ fn looks_in(crew: &mut Crew, part: Part, word: &str) -> Vec<(Rgba8, Option<Rgba8
             panic!("{word} stands {} times at {part:?}", words.len());
         };
         let around = Rect::centred(mark.middle(), 44.0, 24.0);
-        let behind = [Theme::RED, Theme::YELLOW].into_iter().find(|colour| {
+        let plates = [Theme::RED, Theme::YELLOW, Theme::GREEN, Theme::WHITE];
+        let behind = plates.into_iter().find(|colour| {
             let painted = crew.painted_in(around, *colour);
             painted.iter().any(|mark| mark.shape == Shape::Filled)
         });
@@ -214,4 +215,89 @@ fn a_descent_is_white_until_its_path_is_met_and_green_on_it() {
     crew.pass(11.0);
     let seen = looks_in(&mut crew, Part::Vertical, "VNAV");
     assert_eq!(seen, [(Theme::GREEN, None)]);
+}
+
+/// Page 349, whose figure has black letters on a white plate.
+#[test]
+fn the_test_of_the_servos_is_told_in_black_on_white() {
+    let mut crew = full();
+    crew.flier.uptime_s = 1.0;
+    crew.pass(0.1);
+    let seen = looks(&mut crew, "PFT");
+    assert_eq!(seen, [(Theme::BLACK, Some(Theme::WHITE))]);
+    crew.pass(10.0);
+    assert!(crew.words("PFT").is_empty());
+}
+
+/// Pages 302, 308 and 309: a mode that came by itself flashes in green for ten seconds. The
+/// altitude has no figure while it is captured, as in the figure, and has one while it is
+/// held.
+#[test]
+fn an_altitude_flashes_in_green_as_it_is_captured_and_as_it_is_held() {
+    let mut crew = full();
+    crew.flier.send(Command::Select(Select::Altitude(3_600.0)));
+    crew.flier.thrust += 1.0;
+    let climb = [
+        AfcsKey::Autopilot,
+        AfcsKey::VerticalSpeed,
+        AfcsKey::Wheel(6),
+    ];
+    for key in climb {
+        press(&mut crew, key);
+    }
+    let in_mode = |crew: &mut Crew, mode: Vertical| {
+        let mode = move |flier: &Flier| flier.suite.afcs.vertical == mode;
+        assert!(crew.flier.fly_until(300.0, mode));
+    };
+    let figures = |crew: &Crew| {
+        let part = place(crew, Part::Vertical);
+        let mut words = crew.words("3600");
+        words.retain(|mark| part.contains(mark.middle()));
+        words.len()
+    };
+    in_mode(&mut crew, Vertical::SelectedCapture);
+    let seen = looks_in(&mut crew, Part::Vertical, "ALTS");
+    in_turn(&seen, "ALTS", Theme::BLACK, Theme::GREEN);
+    let seen = looks_in(&mut crew, Part::Vertical, "ALT");
+    assert!(seen.iter().all(|(letters, _)| *letters == Theme::WHITE));
+    assert_eq!(figures(&crew), 0);
+    in_mode(&mut crew, Vertical::Altitude);
+    let seen = looks_in(&mut crew, Part::Vertical, "ALT");
+    in_turn(&seen, "ALT", Theme::BLACK, Theme::GREEN);
+    assert_eq!(figures(&crew), 1);
+    crew.pass(10.0);
+    let seen = looks_in(&mut crew, Part::Vertical, "ALT");
+    assert_eq!(seen, [(Theme::GREEN, None)]);
+}
+
+/// Pages 303 and 349: in yellow whichever of the two parts it stood in.
+#[test]
+fn a_vertical_mode_that_lost_its_data_flashes_in_yellow() {
+    let mut crew = full();
+    press(&mut crew, AfcsKey::Director);
+    press(&mut crew, AfcsKey::VerticalSpeed);
+    crew.flier.fault = |sensed| sensed.air = None;
+    crew.pass(0.2);
+    let seen = looks_in(&mut crew, Part::Vertical, "VS");
+    in_turn(&seen, "VS", Theme::BLACK, Theme::YELLOW);
+    crew.pass(10.0);
+    let seen = looks_in(&mut crew, Part::Vertical, "PIT");
+    assert_eq!(seen, [(Theme::GREEN, None)]);
+}
+
+/// Page 317: they are lettered as the lateral and as the vertical mode.
+#[test]
+fn takeoff_and_going_around_stand_in_both_parts() {
+    for (on_ground, name) in [(true, "TO"), (false, "GA")] {
+        let mut crew = full();
+        if on_ground {
+            crew.flier.fault = |sensed| sensed.on_ground = true;
+        }
+        crew.pass(0.2);
+        press(&mut crew, AfcsKey::TakeoffGoAround);
+        for part in [Part::Lateral, Part::Vertical] {
+            let seen = looks_in(&mut crew, part, name);
+            assert_eq!(seen, [(Theme::GREEN, None)], "{name} at {part:?}");
+        }
+    }
 }

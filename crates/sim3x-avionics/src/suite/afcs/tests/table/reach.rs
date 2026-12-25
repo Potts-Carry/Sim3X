@@ -5,6 +5,8 @@ use super::vertical::{descending, past_the_start};
 use super::*;
 use crate::demo::{STEP_S, antenna};
 use crate::navdata::FixRole;
+use crate::suite::fms::PlanSource;
+use crate::suite::nav::VerticalKind;
 
 /// Full scale of a station is ten degrees, and of a localizer two and a half: a dot is half
 /// of it. Within one the key follows the course at once, beyond it the mode is armed.
@@ -110,4 +112,56 @@ fn a_fast_descent_is_given_up_beyond_two_hundred_feet_from_its_path() {
         let given_up = "AP | GPS | VNAV! PIT [ALTV] [VNAV]";
         assert_eq!(shown(sign * 0.25, 205.0..270.0), given_up);
     }
+}
+
+fn descend_to(flier: &mut Flier, altitude_ft: f64) {
+    flier.send(Command::Vnav(VnavCommand::Set(Some(VnavProfile {
+        waypoint: "BRAVO".to_owned(),
+        rate_fpm: 500.0,
+        altitude_ft,
+        above_waypoint: false,
+        before_nm: 0.0,
+    }))));
+}
+
+/// Section 4 of 190-02291-02: a descent never climbs to its altitude, neither to one that was
+/// above the aircraft from the start nor to one that is raised above it on the way down.
+#[test]
+fn a_descent_to_an_altitude_above_the_aircraft_is_never_flown() {
+    let level: fn() -> Flier = || descent(1_500.0);
+    for (from, flown_before) in [(level, false), (descending, true)] {
+        let mut flier = from();
+        let flown = |flier: &Flier| flier.suite.afcs.vertical == Vertical::Profile;
+        assert_eq!(flown(&flier), flown_before);
+        let begun_ft = flier.altitude_ft;
+        descend_to(&mut flier, begun_ft + 600.0);
+        // To beyond the waypoint it is for.
+        while flier.suite.fms.leg.as_ref().map(|leg| leg.to.ident()) != Some("KTST") {
+            flier.fly(1.0);
+            assert!(!flown(&flier), "{flown_before}");
+            assert!(flier.altitude_ft < begun_ft + 30.0, "{flown_before}");
+        }
+    }
+}
+
+/// Page 315: a glidepath needs an external navigator. The display goes on along the same
+/// approach without one, though not down.
+#[test]
+fn the_plan_of_the_display_has_no_glidepath_to_arm() {
+    let mut flier = Flier::at(270.0, 36.0, 90.0);
+    flier.altitude_ft = 2_000.0;
+    select_altitude(&mut flier, 5_000.0);
+    load(&mut flier, "R09");
+    flier.send(Command::Plan(PlanCommand::ActivateApproach));
+    flier.fly(0.2);
+    approach(&mut flier);
+    assert_eq!(status_box(&flier), "AP | GPS | ALT [GP]");
+    flier.navigator = |sensed| sensed.navigator.fix = None;
+    flier.fly(11.0);
+    assert_eq!(flier.suite.fms.source, PlanSource::Internal);
+    press(&mut flier, &[AfcsKey::Approach]);
+    flier.fly(0.1);
+    assert_eq!(status_box(&flier), "AP | GPS | ALT");
+    let vdi = flier.suite.nav.vdi;
+    assert!(vdi.is_none_or(|vdi| vdi.kind != VerticalKind::Glidepath));
 }

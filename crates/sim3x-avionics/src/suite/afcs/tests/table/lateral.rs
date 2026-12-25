@@ -73,6 +73,27 @@ fn a_course_is_followed_until_its_source_is_gone() {
 }
 
 #[test]
+fn a_lost_course_is_armed_again_from_beside_it() {
+    check(&[row(
+        "navigation again more than a dot beside the course",
+        303,
+        on_course,
+        |f| {
+            nav(f);
+            f.gps = false;
+            f.fly(0.5);
+            f.gps = true;
+            f.at = f.at.moved(0.0, 4.0);
+            f.fly(0.5);
+            assert_eq!(status_box(f), "AP | GPS! ROL | PIT [ALTS]");
+            press(f, &[AfcsKey::Nav]);
+            f.fly(0.1);
+        },
+        "AP | [GPS] ROL | PIT [ALTS]",
+    )]);
+}
+
+#[test]
 fn a_station_is_followed_until_it_is_gone() {
     check(&[
         row(

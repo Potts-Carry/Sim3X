@@ -6,6 +6,7 @@ use sim3x_avionics::Command;
 use sim3x_avionics::command::{NavCommand, RadioCommand, Select, TunerId};
 use sim3x_avionics::demo::{FIELD, Flier, VARIATION_DEG, VOR_KHZ};
 use sim3x_avionics::navdata::NavDb;
+use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::fms::PlanCommand;
 use sim3x_avionics::suite::nav::{BearingSource, NavSource};
 use sim3x_avionics::suite::settings::KnobAction;
@@ -95,6 +96,39 @@ fn the_selected_heading_is_cyan_and_the_course_has_the_colour_of_its_source() {
     assert_eq!(beside(&crew, "101°"), (false, Theme::MAGENTA));
     follow_localizer(&mut crew);
     assert_eq!(beside(&crew, "101°"), (false, Theme::GREEN));
+}
+
+/// Page 320: the box has the selected track, and its name, while a track is flown.
+#[test]
+fn the_box_of_the_selected_heading_is_that_of_the_track_while_one_is_flown() {
+    let mut crew = full();
+    crew.flier.send(Command::Select(Select::Heading(123.0)));
+    let compass = layout().compass;
+    let left = Rect::new(compass.x - 170.0, compass.y - 172.0, 120.0, 34.0);
+    let named = |crew: &Crew| {
+        let mut names = Vec::new();
+        for name in ["HDG", "TRK"] {
+            let words = crew.words(name);
+            names.extend(
+                words
+                    .iter()
+                    .any(|word| left.contains(word.at[0]))
+                    .then_some(name),
+            );
+        }
+        let figures = crew.words("123°");
+        assert!(figures.iter().any(|word| left.contains(word.at[0])));
+        names
+    };
+    for (key, name) in [
+        (AfcsKey::Director, "HDG"),
+        (AfcsKey::Track, "TRK"),
+        (AfcsKey::Heading, "HDG"),
+    ] {
+        crew.flier.send(Command::Afcs(key));
+        crew.pass(0.1);
+        assert_eq!(named(&crew), [name], "{key:?}");
+    }
 }
 
 /// Pages 56 and 57: the knob of the instruments turns the heading and its press takes the

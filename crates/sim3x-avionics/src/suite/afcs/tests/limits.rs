@@ -110,3 +110,24 @@ fn protection_is_turned_off_by_five_seconds_of_the_button_in_the_air() {
         "on the ground the button does nothing to it"
     );
 }
+
+/// A shorter push only interrupts it (p. 285): the force is away while the button is held and
+/// there again after it, as often as that is done.
+#[test]
+fn a_shorter_push_of_the_button_only_interrupts_protection() {
+    let mut flier = cruise();
+    flier.hands = Some([55.0, 3.0]);
+    flier.roll_deg = 55.0;
+    let pushes = |flier: &Flier| flier.suite.afcs.protection.push().active();
+    flier.fly(1.0);
+    assert!(pushes(&flier));
+    for time in 0..3 {
+        flier.servos.disconnect_held = true;
+        flier.fly(4.5);
+        assert!(!pushes(&flier), "held for the {time}. time");
+        flier.servos.disconnect_held = false;
+        flier.fly(0.5);
+        assert!(pushes(&flier), "let go for the {time}. time");
+        assert!(flier.suite.afcs.protection.enabled);
+    }
+}

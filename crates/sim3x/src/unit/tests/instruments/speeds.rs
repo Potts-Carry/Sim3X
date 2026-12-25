@@ -225,3 +225,47 @@ fn what_the_director_holds_is_a_cyan_bug_on_its_scale_and_a_figure_in_the_box() 
         assert_eq!(arrow_up(&crew), up);
     }
 }
+
+/// Page 3-7 of 190-01754-01: in amber, while the autopilot flies away from the limit.
+#[test]
+fn the_limits_of_the_speed_are_told_in_yellow_while_the_autopilot_keeps_to_them() {
+    let words = |crew: &mut Crew, word: &str| {
+        let mut seen = Vec::new();
+        for _ in 0..12 {
+            crew.pass(0.1);
+            let words = crew.words(word);
+            seen.extend(words.iter().map(|mark| mark.colour));
+        }
+        seen.dedup();
+        seen
+    };
+    // Sixty knots, and ten below the speed never to exceed, 163.
+    type Fault = fn(&mut Sensed);
+    let cases: [(Fault, [bool; 2]); 4] = [
+        (|sensed| ias(sensed, 59.0), [true, false]),
+        (|sensed| ias(sensed, 90.0), [false, false]),
+        (|sensed| ias(sensed, 152.0), [false, false]),
+        (|sensed| ias(sensed, 154.0), [false, true]),
+    ];
+    for (fault, told) in cases {
+        for engaged in [true, false] {
+            let mut crew = full();
+            let key = if engaged {
+                AfcsKey::Autopilot
+            } else {
+                AfcsKey::Director
+            };
+            crew.flier.send(Command::Afcs(key));
+            crew.flier.fault = fault;
+            crew.pass(1.0);
+            for (word, told) in ["MIN SPEED", "MAX SPEED"].into_iter().zip(told) {
+                let wanted: &[_] = if told && engaged {
+                    &[Theme::YELLOW]
+                } else {
+                    &[]
+                };
+                assert_eq!(words(&mut crew, word), wanted, "{word} {told} {engaged}");
+            }
+        }
+    }
+}

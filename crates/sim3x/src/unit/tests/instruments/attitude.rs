@@ -320,3 +320,32 @@ fn the_plain_view_shows_nothing_of_what_is_outside() {
     assert_eq!(rings(&held(true, 0.0, 2.0)), 1);
     assert_eq!(rings(&held(false, 0.0, 2.0)), 0);
 }
+
+/// Pages 303 and 304.
+#[test]
+fn the_bars_are_hollow_by_hand_solid_with_the_autopilot_and_gone_without_attitude() {
+    let mut crew = held(true, 0.0, 0.0);
+    let shapes = |crew: &Crew| {
+        let mut sides: Vec<(bool, Shape)> = Vec::new();
+        for cue in cues(crew) {
+            sides.push((cue.middle().x > layout().centre.x, cue.shape));
+        }
+        sides.sort_by_key(|(right, _)| *right);
+        sides
+    };
+    assert_eq!(shapes(&crew), []);
+    crew.flier.send(Command::Afcs(AfcsKey::Director));
+    crew.pass(0.2);
+    let hollow = shapes(&crew);
+    assert_eq!(hollow.len(), 2, "{hollow:?}");
+    assert!(hollow.iter().all(|(_, shape)| *shape != Shape::Filled));
+    crew.flier.hands = None;
+    crew.flier.fault = |_| {};
+    crew.flier.send(Command::Afcs(AfcsKey::Autopilot));
+    crew.pass(0.2);
+    let solid = [(false, Shape::Filled), (true, Shape::Filled)];
+    assert_eq!(shapes(&crew), solid);
+    crew.flier.fault = |sensed| sensed.attitude = None;
+    crew.pass(0.2);
+    assert_eq!(shapes(&crew), []);
+}
