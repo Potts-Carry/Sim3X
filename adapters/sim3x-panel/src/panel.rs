@@ -75,6 +75,21 @@ impl Panel {
         })
     }
 
+    /// Goes on as it was on another graphics device, when the one before is lost. What drew
+    /// its maps went with that one, so it waits for others.
+    ///
+    /// # Errors
+    ///
+    /// When the lettering cannot be read, or the device cannot draw it.
+    pub async fn move_to(&mut self, device: &wgpu::Device) -> Result<(), PanelError> {
+        let faces = Faces::load()?;
+        for view in [&mut self.face_view, &mut self.screen_view] {
+            *view = UnitView::new(device, faces, view.size()).await?;
+        }
+        self.drop_maps();
+        Ok(())
+    }
+
     /// Goes on from the start-up page, which the crew passed before.
     pub fn pass_startup(&mut self) {
         self.display.pass_startup();

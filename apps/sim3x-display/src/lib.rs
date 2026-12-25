@@ -14,6 +14,7 @@ mod arguments;
 mod error;
 mod notice;
 mod places;
+mod recovery;
 mod session;
 mod sound;
 mod stage;
