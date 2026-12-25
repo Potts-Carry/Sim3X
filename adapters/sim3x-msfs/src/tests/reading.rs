@@ -102,6 +102,7 @@ fn the_receivers_give_a_localizer_and_a_range() {
         ("NAV LOCALIZER:1", 17.0),
         ("NAV RADIAL ERROR:1", 2.0),
         ("NAV GS FLAG:1", 1.0),
+        // As the simulator says it 0.3 degrees below the beam.
         ("NAV GLIDE SLOPE ERROR:1", -0.3),
         ("NAV HAS NAV:2", 1.0),
         ("NAV HAS LOCALIZER:2", 0.0),
@@ -119,7 +120,7 @@ fn the_receivers_give_a_localizer_and_a_range() {
     let expected = NavGuidance::Localizer {
         course_deg: 17.0,
         right_deg: 2.0,
-        up_deg: Some(-0.3),
+        up_deg: Some(0.3),
     };
     assert_eq!(localizer.guidance, expected);
     assert_eq!(localizer.dme_nm, None);
