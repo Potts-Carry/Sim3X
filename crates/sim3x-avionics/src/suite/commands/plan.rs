@@ -1,0 +1,92 @@
+//! Changes to the flight plan and at the external navigator.
+
+use crate::navdata::NavDb;
+use crate::refusal::{PlanRefusal, Refusal};
+use crate::suite::Suite;
+use crate::suite::emergency_glide::Ending;
+use crate::suite::fms::{Fms, Here, NavigatorCommand, PlanCommand};
+use crate::suite::messages::Notice;
+use crate::suite::nav::NavSource;
+
+impl Suite {
+    pub(in crate::suite) fn here(&self) -> Here {
+        Here {
+            at: self.sensed.gps.map(|fix| fix.at),
+            variation_deg: self.flight.variation_deg,
+        }
+    }
+
+    /// Changes a copy of the plan, which is kept if all of it could be done.
+    pub(in crate::suite) fn command_plan(
+        &mut self,
+        plan: PlanCommand,
+        db: &dyn NavDb,
+    ) -> Result<(), Refusal> {
+        self.may_change_plan(&plan)?;
+        let direct = matches!(plan, PlanCommand::DirectTo(..));
+        let long = matches!(&plan, PlanCommand::Receive(plan) if plan.is_too_long());
+        let mut fms = self.fms.clone();
+        fms.command(plan, self.here(), db)?;
+        let transferred = fms.card.has_transferred_since(&self.fms.card);
+        let long = long || fms.card.has_cut_since(&self.fms.card);
+        self.go_on_along(fms);
+        if transferred {
+            let told = Notice::TransferComplete.text();
+            self.alerts.tell(told, self.sensed.uptime_s);
+        }
+        if long {
+            let told = Notice::RouteTruncated.text();
+            self.alerts.tell(told, self.sensed.uptime_s);
+        }
+        if direct {
+            self.end_glide(Ending::ElsewhereBound, db);
+        }
+        Ok(())
+    }
+
+    pub(in crate::suite) fn command_navigator(
+        &mut self,
+        command: NavigatorCommand,
+        db: &dyn NavDb,
+    ) -> Result<(), Refusal> {
+        if !self.aircraft.navigators.external {
+            return Err(PlanRefusal::NavigatorOff.into());
+        }
+        if let NavigatorCommand::Plan(plan) = &command {
+            self.may_change_plan(plan)?;
+        }
+        let direct = matches!(command, NavigatorCommand::Plan(PlanCommand::DirectTo(..)));
+        if let NavigatorCommand::Plan(PlanCommand::DirectTo(point, _)) = &command
+            && self.glides_on_to(point, db)
+        {
+            return Ok(());
+        }
+        let mut fms = self.fms.clone();
+        fms.command_navigator(command, self.flight.variation_deg, db)?;
+        self.go_on_along(fms);
+        if direct {
+            self.end_glide(Ending::ElsewhereBound, db);
+        }
+        Ok(())
+    }
+
+    /// Takes the plans as the pilot has now made them. The director must not follow another
+    /// navigator than it was told to.
+    pub(in crate::suite) fn go_on_along(&mut self, fms: Fms) {
+        let switched = fms.source != self.fms.source && self.nav.source == NavSource::Gps;
+        let on_approach = self.fms.approach_active() && !self.fms.on_missed();
+        self.fms = fms;
+        self.check_descent();
+        // The missed approach is flown by satellite, whatever led down the approach (navigator's
+        // guide, "Automatic CDI Source Selection & Missed Approaches").
+        if on_approach && self.fms.on_missed() {
+            self.show(NavSource::Gps, None);
+        }
+        if switched {
+            self.navigate();
+            let mut afcs = self.afcs.clone();
+            afcs.source_chosen(NavSource::Gps, &self.situation());
+            self.afcs = afcs;
+        }
+    }
+}

@@ -1,5 +1,7 @@
 //! What the unit remembers while it has no power.
 
+mod plan;
+mod settings;
 #[cfg(test)]
 mod tests;
 
@@ -15,10 +17,11 @@ use super::load::Load;
 use super::logs::Logs;
 use super::proximity::Proximity;
 use super::radios::Radios;
-use super::settings::{DisplaySetup, FuelUsedReset, GMeterView, Settings};
+use super::settings::{FuelUsedReset, Settings};
 use super::tanks::TankTimer;
 use crate::aircraft::Aircraft;
-use crate::navdata::NavDb;
+
+use settings::started;
 
 /// The words for lost memory. The guide of the display has none; these are the external
 /// navigator's.
@@ -162,28 +165,4 @@ impl Suite {
         }
         suite
     }
-
-    /// Takes the procedures of the flight plans as `db` has them, and tells the crew when one
-    /// is no longer in it. With a database that is not in force on the day of the flight this
-    /// would throw away what the crew has planned, and the memory would keep it so.
-    pub fn look_up_plans(&mut self, db: &dyn NavDb) {
-        if self.fms.look_up_again(db) {
-            let told = "Procedures not in the database were taken out of flight plans";
-            self.alerts.tell(told, self.sensed.uptime_s);
-        }
-    }
-}
-
-/// The settings a unit starts with: the light, the traffic alerts and the common altimeter
-/// setting are as when it was new, whatever they were, and the accelerometer has given the
-/// compass its place back.
-fn started(kept: Settings) -> Settings {
-    let mut settings = kept;
-    settings.display.backlight = DisplaySetup::default().backlight;
-    settings.hazards.traffic.alerts = true;
-    settings.pfd.baro_sync = true;
-    if settings.pfd.g_meter == GMeterView::On {
-        settings.pfd.g_meter = GMeterView::Auto;
-    }
-    settings
 }
