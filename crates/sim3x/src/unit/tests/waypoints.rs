@@ -3,6 +3,7 @@
 use sim_glass::Theme;
 
 use super::crew::Crew;
+use super::fitted::alone::alone;
 use super::ink::Ink;
 use crate::unit::Key;
 use crate::unit::act::waypoint_tab::{FREQUENCIES, RUNWAYS};
@@ -369,7 +370,7 @@ fn a_frequency_that_is_only_called_or_only_heard_says_so() {
 
 #[test]
 fn an_approach_is_selected_from_the_menu_of_the_page_of_its_airport() {
-    let mut crew = Crew::aboard();
+    let mut crew = alone();
     let approaches = |ident: &str| Popup::Procedures {
         airport: ident.to_owned(),
         kind: ProcedureKind::Approach,

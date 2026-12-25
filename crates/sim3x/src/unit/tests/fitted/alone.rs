@@ -5,9 +5,10 @@ use sim3x_avionics::Command;
 use sim3x_avionics::aircraft::{GlideControl, Navigators, OwnProcedures};
 use sim3x_avionics::command::{RadioCommand, TunerId};
 use sim3x_avionics::navdata::ProcedureKind;
-use sim3x_avionics::suite::fms::{PlanCommand, PlanLeg};
+use sim3x_avionics::suite::fms::{PlanCommand, PlanLeg, StoredCommand};
 
 use super::super::crew::Crew;
+use super::super::waypoints::look_up;
 use super::aboard;
 use crate::unit::Key;
 use crate::unit::act::{Act, Choices, HazardWindow, Page, PlanWindow, Popup, Setup};
@@ -172,6 +173,36 @@ fn with_an_external_navigator_no_frequency_is_offered() {
     crew.open(Popup::Plan(PlanWindow::Navigator));
     crew.open(approach("I09"));
     assert!(!crew.offers(offered));
+}
+
+/// The menus that lead to the approaches of the field, each opened over what it is of.
+const LEADING: [(&str, fn(&mut Crew)); 4] = [
+    ("the waypoint", |crew| look_up(crew, "KTST")),
+    ("direct to", |crew| crew.key(Key::DirectTo)),
+    ("the charts", |crew| crew.unit.state.show(Page::Charts)),
+    ("a stored plan", |crew| {
+        let save = PlanCommand::Stored(StoredCommand::Save(None));
+        crew.flier.send(Command::Plan(save));
+        crew.open(Popup::Plan(PlanWindow::Stored(0)));
+    }),
+];
+
+/// The display loads none then, and the way to them is at the controls of the navigator.
+#[test]
+fn with_an_external_navigator_no_menu_of_the_display_selects_an_approach() {
+    let leads = |act: &Act| matches!(act, Act::Instead(Popup::Procedures { .. }));
+    for (name, bring) in LEADING {
+        for (mut crew, offered) in [(alone(), true), (Crew::aboard(), false)] {
+            bring(&mut crew);
+            crew.look();
+            crew.key(Key::Menu);
+            assert_eq!(crew.offers(leads), offered, "{name}");
+        }
+    }
+    let mut crew = Crew::aboard();
+    crew.at_navigator();
+    crew.key(Key::Menu);
+    assert!(crew.offers(leads));
 }
 
 /// What the window of options `row` offers.

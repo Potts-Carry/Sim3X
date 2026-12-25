@@ -200,7 +200,8 @@ fn the_best_airport_in_a_glide_stands_over_the_nearest() {
 #[test]
 fn the_approach_of_another_airport_is_reached_from_the_window() {
     let mut crew = Crew::aboard();
-    crew.key(Key::DirectTo);
+    crew.at_navigator();
+    crew.tap(&Act::Open(Popup::Direct));
     crew.key(Key::Menu);
     crew.tap_on(|act| matches!(act, Act::Instead(Popup::Procedures { .. })));
     let what = PointFor::Procedures(ProcedureKind::Approach);
