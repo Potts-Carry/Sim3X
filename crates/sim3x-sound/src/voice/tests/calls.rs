@@ -18,7 +18,11 @@ use super::{Say, phrases};
 
 /// The words of the calls and what a mouth does for each, by hand from a dictionary. The R of
 /// "vertical", of "failure" and of "emergency" is part of a vowel.
-const WORDS: [(&str, &str); 39] = [
+const WORDS: [(&str, &str); 43] = [
+    ("active", "K T V"),
+    ("altitude", "L T T D"),
+    ("disabled", "D S B L D"),
+    ("low", "L"),
     ("ahead", "H D"),
     ("airport", "R P R T"),
     ("airports", "R P R T S"),
@@ -62,7 +66,7 @@ const WORDS: [(&str, &str); 39] = [
 
 /// The calls, as the guide of the display has them. The words of the end of an emergency
 /// glide are the navigator's, and "airspeed" is said twice after the autopilot's own guide.
-const CALLS: [(Sound, &str); 26] = [
+const CALLS: [(Sound, &str); 29] = [
     (Sound::Minimums, "minimums minimums"),
     (Sound::EngagingAutopilot, "engaging autopilot"),
     (Sound::FiveHundred, "five hundred"),
@@ -88,6 +92,9 @@ const CALLS: [(Sound, &str); 26] = [
     (Sound::NoAirports, "no airports within glide range"),
     (Sound::DisconnectAutopilot, "disconnect autopilot"),
     (Sound::ApproachingAirport, "approaching airport"),
+    (Sound::GlideActive, "emergency glide active"),
+    (Sound::GlideDisabled, "emergency glide disabled"),
+    (Sound::GlideTooLow, "emergency glide disabled low altitude"),
     (Sound::GlideCancelled, "emergency glide canceled"),
     (
         Sound::GlideFailed,
