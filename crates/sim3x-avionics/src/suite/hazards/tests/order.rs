@@ -413,9 +413,10 @@ fn a_caution_that_comes_back_after_a_while_is_told_at_once() {
 #[test]
 fn a_warning_that_comes_back_never_waits() {
     let [caution, warning] = CAUTION_AND_WARNING;
+    // The silenced look is already one second after the last audible caution.
     let back = [false, true, true, true, true, true, true];
     for (given_at, wanted) in [
-        (caution, [0, 0, 0, 0, 0, 0, 1]),
+        (caution, [0, 0, 0, 0, 0, 1, 0]),
         (warning, [0, 1, 1, 1, 1, 1, 1]),
     ] {
         let mut flier = far_from_any_airport();
@@ -423,7 +424,7 @@ fn a_warning_that_comes_back_never_waits() {
         flier.send(Command::Alert(AlertCommand::SilenceTerrain));
         assert_eq!(coming_and_going(&mut flier, given_at, &[true]), [0]);
         let given = coming_and_going(&mut flier, given_at, &back);
-        assert_eq!(given[1..], wanted[1..], "{given_at:?}");
+        assert_eq!(given, wanted, "{given_at:?}");
     }
 
     let mut flier = far_from_any_airport();
