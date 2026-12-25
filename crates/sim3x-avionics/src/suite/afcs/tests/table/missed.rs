@@ -5,8 +5,10 @@ use alloc::string::String;
 use super::approach::{approach, approach_from_afar, inbound, satellite};
 use super::*;
 use crate::navdata::FixRole;
+use crate::refusal::Refusal;
 use crate::suite::fms::NavigatorCommand;
 use crate::suite::nav::SourceKind;
+use crate::suite::tests::beside::StandIn;
 
 /// The leg being flown: where it ends, and what that is on the approach.
 fn flown_to(flier: &Flier) -> (String, FixRole) {
@@ -177,5 +179,25 @@ fn going_around_flies_the_missed_approach_only_with_a_source_that_is_received() 
         let after = flown_to(&flier);
         assert_eq!(after.1 == FixRole::Missed, missed, "{what}: {after:?}");
         assert_eq!(after == before, !missed, "{what}: {after:?}");
+    }
+}
+
+/// The director goes around whether the navigator flies its missed approach or refuses.
+#[test]
+fn a_navigator_that_refuses_the_missed_approach_does_not_keep_the_director_from_going_around() {
+    for refuses in [None, Some(Refusal::UnitFailed)] {
+        let mut flier = by_radio();
+        let before = flown_to(&flier);
+        let mut units = StandIn::navigator_answering(refuses);
+        let key = Command::Afcs(AfcsKey::TakeoffGoAround);
+        let done = flier.suite.command_with(key, &flier.world, &mut units);
+        assert_eq!((done, &units.asks[..]), (Ok(()), &["change"][..]));
+        assert_eq!(flier.suite.afcs.vertical, Vertical::GoAround);
+        let (role, source) = (flown_to(&flier).1, flier.suite.nav.source);
+        if refuses.is_none() {
+            assert_eq!((role, source), (FixRole::Missed, NavSource::Gps));
+        } else {
+            assert_eq!((role, source), (before.1, NavSource::Vloc(0)));
+        }
     }
 }

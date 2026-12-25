@@ -2,13 +2,13 @@
 
 use alloc::collections::BTreeSet;
 use alloc::string::String;
-use alloc::vec::Vec;
 
 use crate::navdata::{NavPoint, PointKind};
 use crate::refusal::{PlanRefusal, Refusal};
+use crate::suite::beside::Beside;
 
 use super::command::UserCommand;
-use super::{ActiveLeg, Fms, Navigation, PlanLeg};
+use super::{ActiveLeg, Fms, Here, Navigation, PlanLeg, PlanRequest};
 
 /// Waypoints the memory holds.
 pub const MAX_USER: usize = 3_000;
@@ -24,10 +24,21 @@ impl Navigation {
             self.go_on_along(leg);
         }
     }
+
+    /// The same, and in its plan too.
+    pub(super) fn move_point(&mut self, ident: &str, point: &NavPoint) {
+        self.move_end(ident, point);
+        lead_to(&mut self.plan.legs, ident, point);
+    }
 }
 
 impl Fms {
-    pub(super) fn user_command(&mut self, command: UserCommand) -> Result<(), Refusal> {
+    pub(super) fn user_command(
+        &mut self,
+        command: UserCommand,
+        here: Here,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
         match command {
             UserCommand::Store(point) => {
                 let point = named(*point)?;
@@ -37,7 +48,9 @@ impl Fms {
                 }
                 self.user_points.push(point);
             }
-            UserCommand::Change(ident, point) => self.change_user(&ident, named(*point)?)?,
+            UserCommand::Change(ident, point) => {
+                self.change_user(&ident, named(*point)?, here, beside)?;
+            }
             UserCommand::Delete(ident) => {
                 self.user(&ident)?;
                 self.user_points.retain(|kept| kept.ident != ident);
@@ -51,23 +64,25 @@ impl Fms {
         place.ok_or(Refusal::NoSuchWaypoint)
     }
 
-    /// Changes a waypoint where it is stored, and in every plan.
-    fn change_user(&mut self, ident: &str, point: NavPoint) -> Result<(), Refusal> {
+    /// Changes a waypoint where it is stored, and in every plan. That it is stored so does not
+    /// depend on the navigator.
+    fn change_user(
+        &mut self,
+        ident: &str,
+        point: NavPoint,
+        here: Here,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
         let place = self.user(ident)?;
         if point.ident != ident && self.user(&point.ident).is_ok() {
             return Err(PlanRefusal::WaypointExists.into());
         }
-        let units = [&mut self.own, &mut self.navigator.flown];
-        let mut plans: Vec<_> = self.stored.iter_mut().collect();
-        for unit in units {
-            unit.move_end(ident, &point);
-            plans.push(&mut unit.plan);
+        let request = PlanRequest::MovePoint(ident, &point);
+        self.navigator.ask(request, here, beside).ok();
+        self.own.move_point(ident, &point);
+        for plan in &mut self.stored {
+            lead_to(&mut plan.legs, ident, &point);
         }
-        plans
-            .into_iter()
-            .flat_map(|plan| &mut plan.legs)
-            .filter(|leg| is_to_user(leg, ident))
-            .for_each(|leg| leg.lead_to(point.clone()));
         self.recent
             .iter_mut()
             .filter(|recent| is_user(recent, ident))
@@ -90,6 +105,13 @@ impl Fms {
         let next = free.map_or(taken.range(1..).count() + 1, |(free, _)| free);
         alloc::format!("USR{next:03}")
     }
+}
+
+/// Leads those of `legs` to `point` that end at the waypoint `ident` of the pilot.
+fn lead_to(legs: &mut [PlanLeg], ident: &str, point: &NavPoint) {
+    legs.iter_mut()
+        .filter(|leg| is_to_user(leg, ident))
+        .for_each(|leg| leg.lead_to(point.clone()));
 }
 
 fn is_to_user(leg: &PlanLeg, ident: &str) -> bool {

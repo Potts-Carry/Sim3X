@@ -119,12 +119,6 @@ impl NavigatorUnit {
         sensed.gps = sensed.gps.or(lent);
     }
 
-    /// A plan comes in from outside.
-    pub(super) fn receive(&mut self, plan: Box<FlightPlan>) {
-        self.received = Some(plan);
-        self.unread = true;
-    }
-
     /// Hears from `beside` how it has gone on, and judges what reaches the display of it.
     pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>, beside: &mut dyn Beside) {
         let heard = &sensed.navigator;

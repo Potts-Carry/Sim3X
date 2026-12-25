@@ -6,9 +6,11 @@
 
 pub use sim3x_lines::{RadioRequest, Refused};
 
+use crate::navdata::NavDb;
+use crate::refusal::Refusal;
 use crate::sensed::{Navigator, Sensed};
 
-use super::fms::{NavigatorView, Told};
+use super::fms::{Here, NavigatorView, PlanRequest, Told};
 use super::radios::{RadioView, Transponder};
 
 /// Speaks for the units beside the display.
@@ -38,6 +40,23 @@ pub trait Beside {
     /// It is asked in each step, and again without time in between when a command or the step
     /// itself has changed what is flown.
     fn guide(&mut self, heard: &mut NavigatorView<'_>, sensed: &Navigator, told: Told<'_>);
+
+    /// Has the external navigator do `request`, for an aircraft that is `here`, and brings
+    /// `heard` to what the display hears of it afterwards.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it has not done it. `heard` is then to be as it was.
+    fn ask(
+        &mut self,
+        heard: &mut NavigatorView<'_>,
+        request: PlanRequest<'_>,
+        here: Here,
+    ) -> Result<(), Refusal>;
+
+    /// Has the external navigator take the procedures of its plan as `db` has them. Tells whether
+    /// one is no longer in it.
+    fn look_up(&mut self, heard: &mut NavigatorView<'_>, db: &dyn NavDb) -> bool;
 }
 
 /// The units as the suite has them within itself. Their whole state is what the display hears.
@@ -55,5 +74,18 @@ impl Beside for BuiltIn {
 
     fn guide(&mut self, heard: &mut NavigatorView<'_>, sensed: &Navigator, told: Told<'_>) {
         heard.step(sensed, told);
+    }
+
+    fn ask(
+        &mut self,
+        heard: &mut NavigatorView<'_>,
+        request: PlanRequest<'_>,
+        here: Here,
+    ) -> Result<(), Refusal> {
+        heard.work(request, here)
+    }
+
+    fn look_up(&mut self, heard: &mut NavigatorView<'_>, db: &dyn NavDb) -> bool {
+        heard.flown.look_up_again(db)
     }
 }

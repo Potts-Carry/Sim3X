@@ -45,7 +45,7 @@ impl Suite {
             return;
         };
         let mut fms = self.fms.clone();
-        fms.release_scale();
+        fms.release_scale(self.here(), beside);
         if ending != Ending::Over {
             let mut afcs = self.afcs.clone();
             afcs.end_glide(ending == Ending::Cancelled, &self.situation());
@@ -53,7 +53,7 @@ impl Suite {
             self.alerts.play(Sound::GlideCancelled);
         }
         if let Some(replaced) = glide.replaced.filter(|_| ending == Ending::Cancelled) {
-            fms.give_back(*replaced, db);
+            fms.give_back(&replaced, self.here(), db, beside);
         }
         self.go_on_along(fms, beside);
         self.navigate(beside);

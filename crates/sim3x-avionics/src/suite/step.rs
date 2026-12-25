@@ -46,7 +46,7 @@ impl Suite {
             0.0
         };
         self.take_sensed(sensed);
-        self.power_display(dt_s, db);
+        self.power_display(dt_s, db, beside);
         self.receiver.step(&self.sensed);
         self.fms.navigator.lend_position(&mut self.sensed);
         self.status.stand_in(&mut self.sensed, dt_s);
