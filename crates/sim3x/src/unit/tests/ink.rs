@@ -4,7 +4,7 @@ use indicate_instrument_scene::{Cmd, FaceSlot, PaintMode, SceneCmds};
 use sim_glass::{Point, Rect, Rgba8, UnitFrame, is_rim, pt};
 
 /// A chain of lines.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Line {
     pub(super) points: Vec<Point>,
     pub(super) width: f32,
@@ -40,7 +40,7 @@ pub(super) struct Fill {
 }
 
 /// A circle drawn as a line.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Ring {
     pub(super) at: Point,
     pub(super) radius: f32,

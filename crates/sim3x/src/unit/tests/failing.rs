@@ -22,6 +22,18 @@ pub(super) fn crossed(frame: &UnitFrame, pane: Rect) -> bool {
     cross(&Ink::of(frame), pane).is_some()
 }
 
+/// Between which corners the cross over the map at `rect` goes. On a page they are where the
+/// guide's picture has them, which shows a map 290 of its pixels wide.
+pub(super) fn ends(rect: Rect) -> Rect {
+    if rect.w < 400.0 {
+        return rect.inset(6.0);
+    }
+    let pixel = rect.w / 290.0;
+    let [beside, above, foot] = [8.1, 8.8, 18.3].map(|pixels| pixels * pixel);
+    let high = rect.h - above - foot;
+    Rect::new(rect.x + beside, rect.y + above, rect.w - 2.0 * beside, high)
+}
+
 /// The two lines of the red cross from corner to corner of `pane`, by their places among the
 /// lines of `ink`.
 pub(super) fn cross(ink: &Ink, pane: Rect) -> Option<[usize; 2]> {

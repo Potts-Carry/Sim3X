@@ -1,6 +1,6 @@
 //! The traffic page and the traffic on the map.
 
-use sim_glass::{Knob, Theme};
+use sim_glass::{Knob, Rect, Rgba8, Theme};
 
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::sensed::{DataLink, ReceiverState, Sensed, Traffic, TrafficService};
@@ -8,7 +8,7 @@ use sim3x_avionics::suite::hazards::Threat;
 use sim3x_avionics::suite::settings::{AltitudeMode, Inset, MapSetup, Shown};
 
 use super::super::crew::Crew;
-use super::super::ink::{Ink, Word};
+use super::super::ink::{Fill, Ink, Word};
 use super::super::painted::Shape;
 use super::{among, other};
 use crate::unit::act::{Act, HazardAct, Page, Popup, Setup};
@@ -53,8 +53,11 @@ fn its_range_is_its_own_and_goes_through_four_settings() {
     assert_eq!(crew.unit.state.hazards.rings_nm(), [2.0, 6.0]);
     crew.tap(&Act::Hazard(HazardAct::ZoomTraffic(-1)));
     assert_eq!(crew.unit.state.hazards.rings_nm(), [6.0, 12.0]);
+    // The compass rose has a 24 as well.
+    let others = crew.lettered("24");
     crew.turn(Knob::Right, true, -5);
-    assert_eq!(crew.unit.state.hazards.rings_nm(), [12.0, 40.0]);
+    assert_eq!(crew.unit.state.hazards.rings_nm(), [24.0, 40.0]);
+    assert_eq!(crew.lettered("24"), others + 1, "the ring says how far");
     crew.turn(Knob::Right, true, 9);
     assert_eq!(crew.unit.state.hazards.rings_nm(), [0.5, 2.0]);
     assert_eq!(crew.unit.state.map.range_nm().to_bits(), map.to_bits());
@@ -323,6 +326,49 @@ fn the_signs_say_what_is_received() {
         limited,
         "the cross over the dish is gone"
     );
+}
+
+/// The two signs of what is received, and in which colours the dish on the second is drawn.
+fn signs(crew: &Crew) -> ([Rect; 2], Vec<Rgba8>) {
+    let ink = Ink::of(crew.frame());
+    let dark = Rgba8::rgb(38, 41, 46);
+    let plates = ink.fills.iter().filter(|fill| fill.colour == dark);
+    let plates: Vec<Rect> = plates
+        .map(|fill| fill.over)
+        .filter(|over| over.w == 24.0)
+        .collect();
+    let [aircraft, station] = plates[..] else {
+        panic!("{plates:?}");
+    };
+    let bowl = |fill: &&Fill| fill.corners == 11 && station.contains(fill.at);
+    let dish = ink.fills.iter().filter(bowl).map(|fill| fill.colour);
+    ([aircraft, station], dish.collect())
+}
+
+/// On the page they stand beneath the box that names the receiver, on the map one above the
+/// other in its upper right corner.
+#[test]
+fn a_station_that_is_not_heard_has_a_gray_dish_on_the_page_and_on_the_map() {
+    let gray = Rgba8::rgb(144, 149, 153);
+    let mut crew = among(|sensed| {
+        four(sensed);
+        sensed.data_link.uplink = false;
+    });
+    let ([aircraft, station], dish) = signs(&crew);
+    assert_eq!([aircraft.x, aircraft.y + 25.0], [station.x, station.y]);
+    assert_eq!(dish, [gray]);
+    crew.unit.state.show(Page::Traffic);
+    crew.look();
+    let ([aircraft, station], dish) = signs(&crew);
+    assert_eq!([aircraft.x + 28.0, aircraft.y], [station.x, station.y]);
+    assert_eq!(dish, [gray]);
+    let ink = Ink::of(crew.frame());
+    let last = ink.words.iter().find(|word| word.text == "ALT:").unwrap();
+    let below = aircraft.y - last.at.y;
+    assert!((0.0..40.0).contains(&below), "{below}: under the box");
+    // They stay there when an aircraft is picked out.
+    crew.tap_on(|act| *act == picks("AB1") || *act == picks("AB2"));
+    assert_eq!(signs(&crew).0, [aircraft, station]);
 }
 
 #[test]
