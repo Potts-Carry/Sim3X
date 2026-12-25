@@ -59,6 +59,9 @@ pub(crate) fn run_blocking(arguments: &Arguments, address: SocketAddr) -> Result
     }
     let session = Session::begin(memory, DEFAULT_PORT, arguments.clone());
     let mut unit = Unit::new(address, session, places.tiles)?;
+    if arguments.opaque {
+        unit.server.send_opaque();
+    }
     info!(address = %unit.server.address(), "the panel waits for a cockpit");
     loop {
         unit.go_on_blocking()?;

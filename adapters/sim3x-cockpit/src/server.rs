@@ -36,6 +36,8 @@ pub enum Heard {
 
 struct Shared {
     stop: AtomicBool,
+    /// Whether a page is sent parts that hide all under them.
+    opaque: AtomicBool,
     /// Called when something was heard.
     bell: Box<dyn Fn() + Send + Sync>,
     /// The cockpit shown to, and how many there have been.
@@ -99,6 +101,7 @@ impl Server {
         let address = listener.local_addr().map_err(failed)?;
         let shared = Arc::new(Shared {
             stop: AtomicBool::new(false),
+            opaque: AtomicBool::new(false),
             bell: Box::new(bell),
             viewer: Mutex::default(),
             heard: Mutex::default(),
@@ -116,6 +119,13 @@ impl Server {
             last_to: None,
             spoke: None,
         })
+    }
+
+    /// Has the page of an instrument that calls from now on be sent parts of the picture that
+    /// hide all under them, for a page engine that does not draw others rightly. They are
+    /// larger; the picture is the same.
+    pub fn send_opaque(&self) {
+        self.shared.opaque.store(true, Ordering::Relaxed);
     }
 
     /// Where it waits.
@@ -259,7 +269,8 @@ fn accept(listener: &TcpListener, shared: &Arc<Shared>) {
 
 /// Greets the cockpit on `stream`, shows it the pictures and hears it until it leaves.
 fn attend(stream: TcpStream, shared: &Shared) {
-    let Ok(viewer) = Viewer::greet(stream).map(Arc::new) else {
+    let opaque = shared.opaque.load(Ordering::Relaxed);
+    let Ok(viewer) = Viewer::greet(stream, opaque).map(Arc::new) else {
         return;
     };
     {
