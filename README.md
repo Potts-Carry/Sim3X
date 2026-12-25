@@ -143,6 +143,10 @@ screen turns the knob for the map. In the 3D cockpit X-Plane tells of the mouse 
 for others the plugin finds the screen from the files of the aircraft. This was tried with the stock Cessna. It does not
 work with several monitors as one picture. X-Plane's log has a line about each.
 
+The picture stays in the memory of the graphics processor where X-Plane and the panel's program use the same one and its
+driver lets two programs share textures. Otherwise, and while X-Plane does not draw the screen, it goes through main
+memory. X-Plane's log says which way it goes, or why it cannot be shared.
+
 When the panel's program ends, X-Plane's own instrument comes back. The plugin and the program talk on port 46430 of
 this computer; `--cockpit IP:PORT` and the variable `SIM3X_COCKPIT_PORT` of X-Plane choose another.
 

@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 
 use super::super::{Heard, Server};
 use super::{BINARY, Page, accepted};
-use crate::{Phase, Said, wire};
+use crate::wire::{self, Told};
+use crate::{Phase, Said};
 
 const SIZE: [u32; 2] = [200, 100];
 
@@ -123,7 +124,7 @@ fn a_page_sees_the_picture_and_works_the_panel() {
         at: [12.5, 40.0],
     };
     let mut said = Vec::new();
-    wire::write_said(&mut said, Some(touch)).unwrap();
+    wire::write_told(&mut said, Told::Said(touch)).unwrap();
     // In two messages, which a page may do.
     say(&mut page, 2, &said[..5]);
     say(&mut page, 2, &said[5..]);
@@ -163,7 +164,7 @@ fn a_page_that_draws_slowly_gets_the_newest_picture_next() {
     page.set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
     let mut here = Vec::new();
-    wire::write_said(&mut here, None).unwrap();
+    wire::write_told(&mut here, Told::Here).unwrap();
     say(&mut page, 2, &here);
     assert_eq!(picture(&mut page).first(), Some(&7));
 }
@@ -187,4 +188,30 @@ fn a_long_message_stays_one() {
         threads.spawn(|| page.send(BINARY, &long).unwrap());
         assert_eq!(hear(&mut far), (0x82, long.clone()));
     });
+}
+
+/// The page greets with bytes of its own, which no compiler compares with these.
+#[test]
+fn the_page_greets_as_the_panel_does() {
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/sim3x-msfs-cockpit/package/html_ui/Sim3X/cockpit.js"
+    );
+    let script = std::fs::read_to_string(script).unwrap();
+    let (_, greeting) = script.split_once("const GREETING = [").unwrap();
+    let (greeting, _) = greeting.split_once(']').unwrap();
+    let greeting: Vec<u8> = greeting
+        .split(',')
+        .map(|byte| {
+            let byte = byte.trim();
+            byte.strip_prefix("0x").map_or_else(
+                || byte.parse().unwrap(),
+                |hex| u8::from_str_radix(hex, 16).unwrap(),
+            )
+        })
+        .collect();
+    let mut hello = Vec::new();
+    wire::greet(&mut hello, SIZE).unwrap();
+    // The size of the picture follows.
+    assert_eq!(greeting, hello[..hello.len() - 4]);
 }

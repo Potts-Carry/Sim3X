@@ -17,7 +17,7 @@
   const PRESS = 80;
 
   // As in adapters/sim3x-cockpit/src/wire.rs.
-  const GREETING = [0x53, 0x49, 0x4d, 0x33, 0x58, 0x43, 0x50, 0x54, 1, 0];
+  const GREETING = [0x53, 0x49, 0x4d, 0x33, 0x58, 0x43, 0x50, 0x54, 2, 0, 0];
   const SAME = 2, DARK = 3, TOUCH = 4, WHEEL = 5, CONTROL = 6, HERE = 7, PARTS = 8;
   const DOWN = 0, MOVE = 1, UP = 2, CANCEL = 3;
   const PRESSED = 0, RELEASED = 1, TURNED = 2;

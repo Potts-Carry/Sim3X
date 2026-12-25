@@ -61,6 +61,8 @@ mod loaded {
     };
 }
 
+    mod sharing;
+
     impl XPlane {
         fn start() -> Self {
             let folder = tempfile::tempdir().unwrap();
@@ -116,6 +118,24 @@ mod loaded {
 
         fn click(&self, status: c_int) -> c_int {
             call!(self.xplm, b"stand_in_click", (c_int) -> c_int, status)
+        }
+
+        /// Whether OpenGL can share textures, and is done with all it was told.
+        fn shares(&self, shares: bool, idle: bool) {
+            let (shares, idle) = (c_int::from(shares), c_int::from(idle));
+            call!(self.opengl, b"stand_in_shares", (c_int, c_int) -> (), shares, idle);
+        }
+
+        /// What OpenGL was asked about shared textures since this was last called.
+        fn events(&self) -> String {
+            let mut text = vec![0_u8; 4 << 10];
+            let length = call!(self.opengl, b"stand_in_events", (*mut u8, usize) -> usize,
+                text.as_mut_ptr(), text.len());
+            String::from_utf8(text[..length].to_vec()).unwrap()
+        }
+
+        fn bound(&self) -> c_int {
+            call!(self.xplm, b"stand_in_bound", () -> c_int,)
         }
 
         fn wheel(&self, clicks: c_int) -> c_int {
@@ -253,10 +273,17 @@ mod loaded {
             server.show(Some(&picture));
             xplane.frame()
         });
+        xplane.disable();
+        xplane.shares(true, true);
+        xplane.enable();
+        sharing::shared(&xplane, server, &picture);
         let plugin = xplane.plugin();
         call!(plugin, b"XPluginStop", () -> (),);
         assert_eq!(xplane.left(), (0, 0), "{}", xplane.log());
         assert!(xplane.log().contains("drew the screen"), "{}", xplane.log());
+        let offer = "has GL_EXT_memory_object_win32; lacks GL_EXT_semaphore; \
+            lacks GL_EXT_semaphore_win32; device 000102030405060708090a0b0c0d0e0f";
+        assert!(xplane.log().contains(offer), "{}", xplane.log());
     }
 
     fn touches(xplane: &XPlane, server: &mut Server, picture: &[u8]) {

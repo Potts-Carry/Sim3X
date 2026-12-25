@@ -33,6 +33,9 @@ struct World {
     mouse: Option<[c_int; 2]>,
     /// The mouse on the desktop, of which the device is not told.
     pointer: [c_int; 2],
+    /// The textures given out, from 7 on, and the one that is bound.
+    textures: c_int,
+    bound: c_int,
     /// The file of the user's aircraft.
     aircraft: String,
     fitted: bool,
@@ -55,6 +58,8 @@ static WORLD: Mutex<World> = Mutex::new(World {
     handlers: Vec::new(),
     mouse: None,
     pointer: [0; 2],
+    textures: 0,
+    bound: 0,
     aircraft: String::new(),
     fitted: true,
     volts: 1.0,
@@ -360,12 +365,24 @@ extern "C" fn stand_in_servos(engage: c_int) -> c_int {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn XPLMGenerateTextureNumbers(numbers: *mut c_int, count: c_int) {
     check(count == 1);
-    unsafe { *numbers = 7 }
+    let mut world = world();
+    unsafe { *numbers = 7 + world.textures }
+    world.textures = world.textures.wrapping_add(1);
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn XPLMBindTexture2d(number: c_int, unit: c_int) {
-    check(number == 7 && unit == 0);
+    let mut world = world();
+    let known = (7..7 + world.textures).contains(&number);
+    world.bound = number;
+    drop(world);
+    check(known && unit == 0);
+}
+
+/// The texture that was bound last.
+#[unsafe(no_mangle)]
+extern "C" fn stand_in_bound() -> c_int {
+    world().bound
 }
 
 #[unsafe(no_mangle)]

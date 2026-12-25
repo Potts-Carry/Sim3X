@@ -12,8 +12,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::handover::Handover;
-use crate::wire::{self, Shown};
-use crate::{CockpitError, Glass, Picture, Said};
+use crate::wire::{self, Shown, Told};
+use crate::{Came, CockpitError, Device, Glass, MOST_TEXTURES, Picture, Said};
 
 /// How long the screen waits for the panel's program before it looks whether it is to end. The
 /// simulator waits this long at most when it ends.
@@ -27,7 +27,9 @@ const HERE: Duration = Duration::from_millis(500);
 const QUIET: Duration = Duration::from_secs(10);
 
 enum Order {
-    Say(Said),
+    Tell(Told),
+    /// This is told again in every link.
+    Name(Device),
     Stop,
 }
 
@@ -35,8 +37,15 @@ enum Order {
 struct Shared {
     handover: Handover,
     linked: AtomicBool,
+    came: Mutex<Came>,
     /// Why there is no link, until somebody asks.
     news: Mutex<Option<CockpitError>>,
+}
+
+impl Shared {
+    fn come(&self, work: impl FnOnce(&mut Came)) {
+        work(&mut self.came.lock().unwrap_or_else(PoisonError::into_inner));
+    }
 }
 
 /// A screen in the cockpit. It looks for the panel's program for as long as it lives.
@@ -88,10 +97,39 @@ impl Screen {
 
     /// Tells the panel what the crew did. This never waits; without a link it is forgotten.
     pub fn say(&self, said: Said) {
+        self.tell(Told::Said(said));
+    }
+
+    fn tell(&self, told: Told) {
         if self.is_linked() {
             // It fails only once the thread has ended, and then nobody listens.
-            self.orders.send(Order::Say(said)).ok();
+            self.orders.send(Order::Tell(told)).ok();
         }
+    }
+
+    /// Tells the panel, in this link and all to come, that textures of `device` can be opened
+    /// here. This never waits.
+    pub fn name_device(&self, device: Device) {
+        self.orders.send(Order::Name(device)).ok();
+    }
+
+    /// What has come about textures since the last call, for the draw call to do first of all.
+    /// This never waits.
+    #[must_use]
+    pub fn came(&self) -> Came {
+        let came = self.shared.came.try_lock();
+        came.map(|mut came| std::mem::take(&mut *came))
+            .unwrap_or_default()
+    }
+
+    /// Tells the panel whether the textures it offered are open. This never waits.
+    pub fn answer(&self, taken: bool) {
+        self.tell(Told::Answer(taken));
+    }
+
+    /// Tells the panel that nothing reads `texture` any more. This never waits.
+    pub fn free(&self, texture: u8) {
+        self.tell(Told::Free(texture));
     }
 
     /// Whether the panel's program is there.
@@ -118,10 +156,17 @@ impl Drop for Screen {
 }
 
 fn run(address: SocketAddr, size: [u32; 2], shared: &Shared, orders: &Receiver<Order>) {
+    let mut device = None;
     loop {
-        let ended = link(address, size, shared, orders);
+        let ended = link(address, size, shared, (orders, &mut device));
         shared.linked.store(false, Ordering::Relaxed);
         shared.handover.darken();
+        shared.come(|came| {
+            *came = Came {
+                ended: true,
+                ..Came::default()
+            }
+        });
         let Err(error) = ended else {
             return;
         };
@@ -130,7 +175,8 @@ fn run(address: SocketAddr, size: [u32; 2], shared: &Shared, orders: &Receiver<O
         loop {
             match orders.recv_timeout(again.saturating_duration_since(Instant::now())) {
                 // It was meant for a panel that is gone.
-                Ok(Order::Say(_)) => {}
+                Ok(Order::Tell(_)) => {}
+                Ok(Order::Name(named)) => device = Some(named),
                 Err(RecvTimeoutError::Timeout) => break,
                 Ok(Order::Stop) | Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -143,14 +189,14 @@ fn link(
     address: SocketAddr,
     size: [u32; 2],
     shared: &Shared,
-    orders: &Receiver<Order>,
+    (orders, device): (&Receiver<Order>, &mut Option<Device>),
 ) -> Result<(), CockpitError> {
     let mut stream = TcpStream::connect_timeout(&address, PATIENCE)?;
     stream.set_nodelay(true)?;
     stream.set_write_timeout(Some(PATIENCE))?;
     stream.set_read_timeout(Some(PATIENCE))?;
     wire::greet(&mut stream, size)?;
-    if !answered(&stream, orders)? {
+    if !answered(&stream, (orders, &mut *device))? {
         return Ok(());
     }
     wire::greeted(&mut stream)?;
@@ -166,7 +212,7 @@ fn link(
                 ended
             })
             .map_err(CockpitError::Thread)?;
-        let told = tell(&stream, orders, &over);
+        let told = tell(&stream, (orders, device), &over);
         stream.shutdown(Shutdown::Both).ok();
         let watched = watching.join().unwrap_or(Ok(()));
         match told {
@@ -179,7 +225,10 @@ fn link(
 
 /// Waits until the program answers the call: on a busy computer that may take it a while, and
 /// another call would only be one more for it to answer. `false` when the screen is to end.
-fn answered(stream: &TcpStream, orders: &Receiver<Order>) -> Result<bool, CockpitError> {
+fn answered(
+    stream: &TcpStream,
+    (orders, device): (&Receiver<Order>, &mut Option<Device>),
+) -> Result<bool, CockpitError> {
     let called = Instant::now();
     loop {
         match stream.peek(&mut [0]) {
@@ -192,7 +241,8 @@ fn answered(stream: &TcpStream, orders: &Receiver<Order>) -> Result<bool, Cockpi
         loop {
             match orders.try_recv() {
                 // Nobody is there yet to be told.
-                Ok(Order::Say(_)) => {}
+                Ok(Order::Tell(_)) => {}
+                Ok(Order::Name(named)) => *device = Some(named),
                 Err(TryRecvError::Empty) => break,
                 Ok(Order::Stop) | Err(TryRecvError::Disconnected) => return Ok(false),
             }
@@ -210,6 +260,7 @@ const fn waits(kind: ErrorKind) -> bool {
 /// Hands over the pictures that come, until the link ends.
 fn watch(mut stream: &TcpStream, size: [u32; 2], shared: &Shared) -> Result<(), CockpitError> {
     let mut next = Picture::default();
+    let mut offered = 0;
     loop {
         let shown = wire::read_shown(&mut stream, &mut next)?;
         let now = Instant::now();
@@ -222,6 +273,25 @@ fn watch(mut stream: &TcpStream, size: [u32; 2], shared: &Shared) -> Result<(), 
             }
             Shown::Same => shared.handover.vouch(now),
             Shown::Dark => shared.handover.darken(),
+            Shown::Offer(offer) => {
+                offered = offer.textures.len();
+                shared.come(|came| came.offer = Some(offer));
+            }
+            Shown::Ready(ready) => {
+                let mut full = usize::from(ready.texture) >= offered;
+                // First, or a draw call between the two would go on to an older picture.
+                shared.handover.overtake(now);
+                shared.come(|came| {
+                    // None comes twice before it was freed, so there are never more than these.
+                    full |= came.ready.len() >= MOST_TEXTURES;
+                    if !full {
+                        came.ready.push(ready);
+                    }
+                });
+                if full {
+                    return Err(CockpitError::Foreign("a picture is in no texture of ours"));
+                }
+            }
         }
     }
 }
@@ -230,16 +300,23 @@ fn watch(mut stream: &TcpStream, size: [u32; 2], shared: &Shared) -> Result<(), 
 /// over.
 fn tell(
     mut stream: &TcpStream,
-    orders: &Receiver<Order>,
+    (orders, device): (&Receiver<Order>, &mut Option<Device>),
     over: &AtomicBool,
 ) -> Result<bool, CockpitError> {
+    if let Some(device) = *device {
+        wire::write_told(&mut stream, Told::Device(device))?;
+    }
     while !over.load(Ordering::Relaxed) {
-        let said = match orders.recv_timeout(HERE) {
-            Ok(Order::Say(said)) => Some(said),
-            Err(RecvTimeoutError::Timeout) => None,
+        let told = match orders.recv_timeout(HERE) {
+            Ok(Order::Tell(told)) => told,
+            Ok(Order::Name(named)) => {
+                *device = Some(named);
+                Told::Device(named)
+            }
+            Err(RecvTimeoutError::Timeout) => Told::Here,
             Ok(Order::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(true),
         };
-        wire::write_said(&mut stream, said)?;
+        wire::write_told(&mut stream, told)?;
     }
     Ok(false)
 }

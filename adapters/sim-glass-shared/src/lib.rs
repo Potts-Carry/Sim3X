@@ -7,7 +7,8 @@
 //! Vulkan in it. It knows nothing of the unit or of the simulator.
 //!
 //! This and the plugin for X-Plane are the only crates of the repository in which unsafe code is
-//! allowed, and only the display may depend on this one. `gpu` opens the device.
+//! allowed, and only the display may depend on this one. `gpu` opens the device,
+//! and `textures` makes what is lent.
 //!
 //! It is for Windows, and empty on every other system.
 
@@ -15,8 +16,12 @@
 mod error;
 #[cfg(windows)]
 mod gpu;
+#[cfg(windows)]
+mod textures;
 
 #[cfg(windows)]
 pub use error::SharedError;
 #[cfg(windows)]
 pub use gpu::SharedGpu;
+#[cfg(windows)]
+pub use textures::{Lent, SharedTextures};

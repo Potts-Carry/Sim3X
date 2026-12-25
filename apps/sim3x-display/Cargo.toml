@@ -38,6 +38,10 @@ winit = { workspace = true }
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
 clap = { workspace = true }
 
+# Not offered to the other crates: only this one may depend on it.
+[target.'cfg(windows)'.dependencies]
+sim-glass-shared = { path = "../../adapters/sim-glass-shared" }
+
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.6.3"
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["UIApplication", "UIResponder"] }

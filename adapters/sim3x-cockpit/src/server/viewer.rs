@@ -1,13 +1,14 @@
 //! One screen in a cockpit, as the panel's program has it.
 
+use std::collections::VecDeque;
 use std::net::TcpStream;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use super::line::Line;
 use super::locked;
-use crate::wire;
-use crate::{CockpitError, Said};
+use crate::wire::{self, Told};
+use crate::{CockpitError, MOST_TEXTURES, Offer, Ready, Sharing};
 
 /// A screen says something at least twice a second; one this quiet is gone. So is one that
 /// takes nothing for as long.
@@ -21,12 +22,28 @@ pub(super) enum Next {
     Dark,
 }
 
+/// What is sent before any [`Next`], and never left out.
+#[derive(Debug)]
+enum First {
+    Offer(Offer),
+    Ready(Ready),
+}
+
 #[derive(Debug, Default)]
 struct Outbox {
+    first: VecDeque<First>,
     next: Option<Next>,
     closed: bool,
     /// Pictures on their way that the screen has not said it drew.
     on_the_way: u8,
+}
+
+/// What the cockpit has said about sharing.
+#[derive(Debug, Default)]
+struct Agreed {
+    sharing: Sharing,
+    /// Whether a picture waits for a texture.
+    awaited: bool,
 }
 
 /// A screen that has been greeted.
@@ -34,6 +51,7 @@ struct Outbox {
 pub(super) struct Viewer {
     line: Line,
     wants: [u32; 2],
+    agreed: Mutex<Agreed>,
     outbox: Mutex<Outbox>,
     waiting: Condvar,
 }
@@ -54,6 +72,7 @@ impl Viewer {
         Ok(Self {
             line,
             wants,
+            agreed: Mutex::default(),
             outbox: Mutex::default(),
             waiting: Condvar::new(),
         })
@@ -74,6 +93,55 @@ impl Viewer {
         self.waiting.notify_one();
     }
 
+    pub(super) fn offer(&self, offer: Offer) {
+        locked(&self.outbox).first.push_back(First::Offer(offer));
+        self.waiting.notify_one();
+    }
+
+    /// Sends word of a finished picture, in place of anything older that still waits.
+    pub(super) fn show_ready(&self, ready: Ready) {
+        let mut outbox = locked(&self.outbox);
+        outbox.next = None;
+        outbox.first.push_back(First::Ready(ready));
+        drop(outbox);
+        self.waiting.notify_one();
+    }
+
+    /// Keeps what the cockpit told about sharing. Whether the panel should look at it now.
+    pub(super) fn note(&self, told: Told) -> bool {
+        let mut agreed = locked(&self.agreed);
+        let Agreed { sharing, awaited } = &mut *agreed;
+        match told {
+            Told::Device(device) => sharing.device = Some(device),
+            Told::Answer(taken) => sharing.taken = Some(taken),
+            // Honest cockpits have no more textures than these.
+            Told::Free(texture) if sharing.freed.len() < MOST_TEXTURES => {
+                sharing.freed.push(texture);
+                return std::mem::take(awaited);
+            }
+            Told::Free(_) | Told::Here | Told::Said(_) => return false,
+        }
+        true
+    }
+
+    /// Has [`note`](Self::note) say when a texture comes back. Whether one has already.
+    pub(super) fn await_texture(&self) -> bool {
+        let mut agreed = locked(&self.agreed);
+        agreed.awaited = agreed.sharing.freed.is_empty();
+        !agreed.awaited
+    }
+
+    /// What was told, and each freed texture once.
+    pub(super) fn sharing(&self) -> Sharing {
+        let sharing = &mut locked(&self.agreed).sharing;
+        let freed = std::mem::take(&mut sharing.freed);
+        Sharing {
+            size: self.wants,
+            freed,
+            ..sharing.clone()
+        }
+    }
+
     /// Ends the connection, which ends both of its threads.
     pub(super) fn close(&self) {
         locked(&self.outbox).closed = true;
@@ -81,8 +149,8 @@ impl Viewer {
         self.waiting.notify_all();
     }
 
-    /// Shows the pictures and has `hear` take what the crew does, until the link ends.
-    pub(super) fn serve(&self, hear: impl Fn(Said)) {
+    /// Shows the pictures and has `hear` take what the cockpit tells, until the link ends.
+    pub(super) fn serve(&self, hear: impl Fn(Told)) {
         std::thread::scope(|scope| {
             let sending = std::thread::Builder::new()
                 .name("sim3x cockpit pictures".to_owned())
@@ -91,11 +159,11 @@ impl Viewer {
                     self.close();
                 });
             if sending.is_ok() {
-                while let Ok(said) = wire::read_said(&mut &self.line) {
-                    match said {
-                        Some(said) => hear(said),
-                        None => self.drawn(),
+                while let Ok(told) = wire::read_told(&mut &self.line) {
+                    if told == Told::Here {
+                        self.drawn();
                     }
+                    hear(told);
                 }
             }
             self.close();
@@ -115,17 +183,21 @@ impl Viewer {
         let mut before: Arc<Vec<u8>> = Arc::default();
         loop {
             let mut outbox = locked(&self.outbox);
-            let next = loop {
+            let (first, next) = loop {
                 if outbox.closed {
                     return Ok(());
                 }
+                let first = outbox.first.pop_front();
                 let full = most.is_some_and(|most| outbox.on_the_way >= most);
-                let ready = |next: &mut Next| !(full && matches!(next, Next::Picture(_)));
-                if let Some(next) = outbox.next.take_if(ready) {
-                    if most.is_some() && matches!(next, Next::Picture(_)) {
-                        outbox.on_the_way = outbox.on_the_way.saturating_add(1);
-                    }
-                    break next;
+                let ready = |next: &mut Next| {
+                    first.is_none() && !(full && matches!(next, Next::Picture(_)))
+                };
+                let next = outbox.next.take_if(ready);
+                if most.is_some() && matches!(next, Some(Next::Picture(_))) {
+                    outbox.on_the_way = outbox.on_the_way.saturating_add(1);
+                }
+                if first.is_some() || next.is_some() {
+                    break (first, next);
                 }
                 outbox = self
                     .waiting
@@ -134,15 +206,21 @@ impl Viewer {
             };
             drop(outbox);
             let to = &mut &self.line;
+            match first {
+                Some(First::Offer(offer)) => wire::write_offer(to, &offer)?,
+                Some(First::Ready(ready)) => wire::write_ready(to, ready)?,
+                None => {}
+            }
             match next {
-                Next::Picture(rgba) => {
+                Some(Next::Picture(rgba)) => {
                     self.line.show(self.wants, &before, &rgba)?;
                     if most.is_some() {
                         before = rgba;
                     }
                 }
-                Next::Same => wire::write_same(to)?,
-                Next::Dark => wire::write_dark(to)?,
+                Some(Next::Same) => wire::write_same(to)?,
+                Some(Next::Dark) => wire::write_dark(to)?,
+                None => {}
             }
         }
     }

@@ -2,7 +2,8 @@
 //!
 //! The panel's own pictures are for the graphics processor alone, so they are composed on one
 //! that can be read, as the pictures the crew saves are. The rows go to the screen in the
-//! cockpit and are kept nowhere.
+//! cockpit and are kept nowhere. Or they are composed on a texture that the cockpit has opened,
+//! and there are no rows.
 
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
@@ -12,8 +13,10 @@ use sim_glass_maps::{Charts, MapSources};
 use sim_maplibre::HostGpu;
 use sim_render::{APERTURE_COLOUR_FORMAT, CompositorPass, CompositorTarget, HeadlessGpu};
 use sim3x::face::{FACE_PX, SCREEN};
+use sim3x_cockpit::{Device, Offer};
 use sim3x_panel::{GlassSize, Panel, Shown};
 
+use super::lender::Lender;
 use crate::error::DisplayError;
 use crate::session::Session;
 use crate::stage::maps_or_none;
@@ -117,7 +120,9 @@ fn failed(why: impl std::fmt::Display) -> DisplayError {
 
 /// The panel, and what its picture is made with.
 pub(super) struct Easel {
-    gpu: HeadlessGpu,
+    gpu: HostGpu,
+    /// Lends textures of `gpu`, if it can.
+    lender: Option<Lender>,
     panel: Panel,
     compositor: CompositorPass,
     canvas: Option<Canvas>,
@@ -130,13 +135,17 @@ impl Easel {
     /// The panel without maps until it is given charts. Map tiles are kept in the folder
     /// `tiles`.
     pub(super) fn new(tiles: PathBuf) -> Result<Self, DisplayError> {
-        let gpu = pollster::block_on(HeadlessGpu::new())?;
+        let (gpu, lender) = match Lender::open_blocking() {
+            Some((gpu, lender)) => (gpu, Some(lender)),
+            None => (any_gpu_blocking()?, None),
+        };
         let mut panel = pollster::block_on(Panel::new(&gpu.device))?;
         panel.set_size(GlassSize::Whole);
         let compositor = CompositorPass::new(&gpu.device, APERTURE_COLOUR_FORMAT);
         Ok(Self {
             compositor: pollster::block_on(compositor)?,
             gpu,
+            lender,
             panel,
             canvas: None,
             rgba: Vec::new(),
@@ -150,14 +159,9 @@ impl Easel {
 
     /// Draws the maps anew, those of the window, with `charts` among them.
     pub(super) fn use_charts(&mut self, charts: Charts) {
-        let gpu = HostGpu {
-            instance: self.gpu.instance.clone(),
-            adapter: self.gpu.adapter.clone(),
-            device: self.gpu.device.clone(),
-            queue: self.gpu.queue.clone(),
-        };
         let sources = MapSources::real_world().with_charts(charts);
-        self.panel.use_maps(maps_or_none(gpu, &self.tiles, sources));
+        let maps = maps_or_none(self.gpu.clone(), &self.tiles, sources);
+        self.panel.use_maps(maps);
     }
 
     /// Places the panel in a picture of `size`.
@@ -184,31 +188,82 @@ impl Easel {
         shown: Shown<'_>,
     ) -> Result<&[u8], DisplayError> {
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
-        self.panel.draw((device, queue), shown);
         let canvas = match self.canvas.take().filter(|canvas| canvas.size == size) {
             Some(canvas) => canvas,
             None => Canvas::new(device, size),
         };
         let canvas = self.canvas.insert(canvas);
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("cockpit picture"),
-        });
-        self.compositor.encode(
-            device,
-            queue,
-            &mut encoder,
-            CompositorTarget {
-                view: &canvas.view,
-                clear: Some(wgpu::Color::BLACK),
-                size_px: size,
-            },
-            &self.panel.quads(),
-        );
+        let painter = (&mut self.panel, &mut self.compositor);
+        let mut encoder = compose(&self.gpu, painter, (&canvas.view, size), shown);
         canvas.copy(&mut encoder);
         queue.submit([encoder.finish()]);
         canvas.read_blocking(device, &mut self.rgba)?;
         Ok(&self.rgba)
     }
+
+    /// Which graphics processor it is, if its textures can be lent.
+    pub(super) fn lends(&self) -> Option<Device> {
+        self.lender.as_ref().map(Lender::device)
+    }
+
+    /// Makes textures of `size` for another cockpit to open, in place of those before.
+    pub(super) fn lend(&mut self, size: [u32; 2]) -> Option<Offer> {
+        self.lender.as_mut()?.lend(size)
+    }
+
+    /// Lets go of the textures that were lent.
+    pub(super) fn let_go(&mut self) {
+        if let Some(lender) = &mut self.lender {
+            lender.let_go();
+        }
+    }
+
+    /// Draws like [`draw_blocking`](Self::draw_blocking), but into the texture at `place`, which
+    /// is of `size` and is handed over when it is finished.
+    pub(super) fn draw_lent_blocking(
+        &mut self,
+        (place, size): (u8, [u32; 2]),
+        shown: Shown<'_>,
+    ) -> Result<(), String> {
+        let lender = self.lender.as_ref().ok_or("nothing can be lent")?;
+        let view = lender.view(place).ok_or("there is no such texture")?;
+        let painter = (&mut self.panel, &mut self.compositor);
+        let encoder = compose(&self.gpu, painter, (view, size), shown);
+        lender.finish_blocking(place, encoder)
+    }
+}
+
+/// The graphics processor as the window has it.
+fn any_gpu_blocking() -> Result<HostGpu, DisplayError> {
+    let gpu = pollster::block_on(HeadlessGpu::new())?;
+    Ok(HostGpu {
+        instance: gpu.instance,
+        adapter: gpu.adapter,
+        device: gpu.device,
+        queue: gpu.queue,
+    })
+}
+
+/// Records the avionics in the picture that `view` shows. The commands that are returned are to
+/// be submitted.
+fn compose(
+    gpu: &HostGpu,
+    (panel, compositor): (&mut Panel, &mut CompositorPass),
+    (view, size_px): (&wgpu::TextureView, [u32; 2]),
+    shown: Shown<'_>,
+) -> wgpu::CommandEncoder {
+    let (device, queue) = (&gpu.device, &gpu.queue);
+    panel.draw((device, queue), shown);
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("cockpit picture"),
+    });
+    let target = CompositorTarget {
+        view,
+        clear: Some(wgpu::Color::BLACK),
+        size_px,
+    };
+    compositor.encode(device, queue, &mut encoder, target, &panel.quads());
+    encoder
 }
 
 /// The margins of a picture of `size` in which the part of the face that is shown fills the

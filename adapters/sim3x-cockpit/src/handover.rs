@@ -92,6 +92,15 @@ impl Handover {
         })
     }
 
+    /// Notes that a newer picture than those here is finished in memory of the graphics
+    /// processor.
+    pub(crate) fn overtake(&self, now: Instant) {
+        self.with(|slot| {
+            slot.vouched = Some(now);
+            slot.spare = slot.waiting.take().or_else(|| slot.spare.take());
+        });
+    }
+
     /// Notes that the picture put there last is still the present one.
     pub(crate) fn vouch(&self, now: Instant) {
         self.with(|slot| slot.vouched = slot.vouched.map(|_| now));

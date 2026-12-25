@@ -12,4 +12,13 @@ pub enum SharedError {
     /// The device cannot be opened.
     #[error("the graphics processor cannot be opened: {0}")]
     Open(String),
+    /// A texture cannot be made or lent.
+    #[error("a texture cannot be shared: {0}")]
+    Texture(String),
+    /// There is no such texture.
+    #[error("there is no such texture")]
+    NoTexture,
+    /// The graphics processor does not finish.
+    #[error("the graphics processor does not finish a picture: {0}")]
+    Lost(String),
 }
