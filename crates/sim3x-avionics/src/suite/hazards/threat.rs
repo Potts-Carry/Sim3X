@@ -18,9 +18,10 @@ impl Protection {
     /// more: low aircraft are near airports, where others are near and no danger.
     ///
     /// The guide of this display speaks of a table and leaves it out. This is the table that
-    /// the guide of a sibling display prints among the same words. The words name the ground
-    /// speed too, the table has none: a faster aircraft is told of others farther away because
-    /// it gets to them sooner.
+    /// the guide of a sibling display prints among the same words: 190-01115-00 Rev. Q, chapter
+    /// "Hazard Avoidance", section "Traffic Advisories (TA)". The words name the ground speed
+    /// too, the table has none: a faster aircraft is told of others farther away because it gets
+    /// to them sooner.
     ///
     /// The table goes by the altitude above the ellipsoid. That above mean sea level, taken
     /// here, differs from it by less than 400 feet.
