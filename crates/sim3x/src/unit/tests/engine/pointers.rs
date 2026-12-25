@@ -113,7 +113,7 @@ fn strip(greater: Option<usize>) -> Crew {
 
 /// The tips of the pointers on the strip: the middle of their blunt ends. They are red for a
 /// moment where the value is one to warn of.
-fn tips(crew: &Crew) -> Vec<Point> {
+pub(super) fn tips(crew: &Crew) -> Vec<Point> {
     let strip = Rect::new(0.0, TOP, 158.0, 660.0);
     let mut marks = [Theme::WHITE, Theme::RED]
         .map(|colour| crew.painted_in(strip, colour))
