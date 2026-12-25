@@ -83,6 +83,23 @@ fn a_card_that_is_inserted_later_begins_another_file_and_none_is_made_without_on
 }
 
 #[test]
+fn a_card_that_is_changed_between_two_rows_has_a_file_of_its_own() {
+    let slot = tempfile::tempdir().unwrap();
+    let (card, pocket) = (slot.path().join("card"), slot.path().join("pocket"));
+    std::fs::create_dir(&card).unwrap();
+    let mut log = DataLog::new(&card);
+    let mut flier = Flier::touring();
+    fly_on(&mut log, &mut flier);
+    let first = lines(&card, "log_0001.csv").len();
+    std::fs::rename(&card, &pocket).unwrap();
+    std::fs::create_dir(&card).unwrap();
+    assert_eq!(fly_on(&mut log, &mut flier), 0);
+    assert_eq!(lines(&pocket, "log_0001.csv").len(), first);
+    let other = lines(&card, "log_0001.csv");
+    assert!(other.len() > 5 && other[0] == flier.suite.log_row().header());
+}
+
+#[test]
 fn a_full_card_is_told_once_and_an_empty_one_in_its_place_is_written_to() {
     let slot = tempfile::tempdir().unwrap();
     let (card, pocket) = (slot.path().join("card"), slot.path().join("pocket"));
