@@ -162,9 +162,9 @@ impl State {
 
     /// Begins anew, as when power comes on. What the host draws stays as it is.
     pub(crate) fn restart(&mut self) {
+        let host = std::mem::replace(&mut self.host, Host::new());
         *self = Self {
-            terrain: self.terrain,
-            charts_drawn: self.charts_drawn,
+            host,
             ..Self::new()
         };
     }

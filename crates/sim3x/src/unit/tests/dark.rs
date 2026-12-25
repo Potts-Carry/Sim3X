@@ -54,5 +54,5 @@ fn a_display_that_started_again_begins_with_its_first_page() {
     assert_eq!(crew.lettered("Continue"), 0);
     assert!(is_lettered(&crew));
     // What the host draws beneath it did not go with the power.
-    assert_eq!(crew.unit.state.terrain, HostTerrain::Whole);
+    assert_eq!(crew.unit.state.host.terrain, HostTerrain::Whole);
 }
