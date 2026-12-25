@@ -5,7 +5,7 @@ use std::vec::Vec;
 use sim3x_avionics::suite::alerts::Sound;
 
 use super::{amount, left, loudness};
-use crate::{Bank, Held, Marker, Mixer, Order, Radio, Stalling, Station, render};
+use crate::{Bank, Held, LetGo, Marker, Mixer, Order, Radio, Stalling, Station, render};
 
 const RATE_HZ: u32 = 48_000;
 
@@ -85,7 +85,7 @@ fn an_inner_marker_is_six_dots_a_second_of_3000_hertz() {
 #[test]
 fn an_unacknowledged_disconnect_goes_high_and_low_without_a_pause() {
     let held = Held {
-        disconnect: true,
+        disconnect: Some(LetGo::ByItself),
         ..Held::default()
     };
     let samples = holding(held, 10.0);

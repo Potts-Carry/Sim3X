@@ -205,6 +205,15 @@ impl AltitudeAlerter {
         self.stage == Stage::Deviated
     }
 
+    /// What its last tone told of is still so: the selected altitude is near and not reached, or
+    /// it was left.
+    pub(super) const fn is_told(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::Approaching | Stage::Near | Stage::Deviated
+        )
+    }
+
     /// Follows the altitude; true when the tone is due.
     fn step(&mut self, altitude_ft: Option<f64>, selected_ft: Option<f64>, dt_s: f64) -> bool {
         self.flash_s = (self.flash_s - dt_s).max(0.0);

@@ -93,6 +93,16 @@ impl Hazards {
             .filter(|track| track.threat == Threat::Alert)
     }
 
+    /// There is a traffic alert that the crew has not seen yet.
+    pub(in crate::suite) fn tells_of_traffic(&self) -> bool {
+        self.traffic_alert().is_some() && !self.traffic_silenced
+    }
+
+    /// Not all the traffic around is received.
+    pub(in crate::suite) fn lacks_traffic(&self) -> bool {
+        self.service < TrafficService::Full
+    }
+
     /// Judges the traffic, and calls what is new about it.
     pub(super) fn follow_traffic(
         &mut self,

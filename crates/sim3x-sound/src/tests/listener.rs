@@ -9,7 +9,7 @@ use sim3x_avionics::sensed::Word;
 use sim3x_avionics::suite::afcs::{AfcsKey, Disconnect};
 use sim3x_avionics::suite::alerts::{Alerts, Sound};
 
-use crate::{Held, Levels, Listener, Marker, Message, Order, Stalling, Station};
+use crate::{Held, LetGo, Levels, Listener, Marker, Message, Order, Stalling, Station};
 
 const FRAME_S: f64 = 0.05;
 
@@ -183,33 +183,33 @@ fn an_autopilot_that_drops_out_is_held_until_it_is_acknowledged() {
     assert_eq!(flier.suite.afcs.disconnect, Some(Disconnect::Automatic));
     let first = orders(&mut listener, &flier);
     assert!(!played(&first).contains(&Sound::Disconnect));
-    assert!(held(&first).unwrap().disconnect);
+    assert_eq!(held(&first).unwrap().disconnect, Some(LetGo::ByItself));
     for _ in 0..60 {
         flier.fly(1.0);
         orders(&mut listener, &flier);
     }
     flier.fly(FRAME_S);
-    assert!(held(&orders(&mut listener, &flier)).unwrap().disconnect);
+    let later = held(&orders(&mut listener, &flier)).unwrap();
+    assert_eq!(later.disconnect, Some(LetGo::ByItself));
     flier.send(Command::Afcs(AfcsKey::Disconnect));
     flier.fly(FRAME_S);
-    assert!(!held(&orders(&mut listener, &flier)).unwrap().disconnect);
+    let after = held(&orders(&mut listener, &flier)).unwrap();
+    assert_eq!(after.disconnect, None);
 }
 
 #[test]
-fn an_autopilot_let_go_by_hand_is_told_once_and_silenced_by_the_next_press() {
+fn an_autopilot_let_go_by_hand_is_held_and_silenced_by_the_next_press() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     flier.send(Command::Afcs(AfcsKey::Autopilot));
     flier.fly(20.0);
     let mut listener = following(&flier);
-    flier.send(Command::Afcs(AfcsKey::Disconnect));
-    flier.fly(FRAME_S);
-    let first = orders(&mut listener, &flier);
-    assert_eq!(played(&first), [Sound::Disconnect]);
-    assert!(!held(&first).unwrap().disconnect);
-    flier.send(Command::Afcs(AfcsKey::Disconnect));
-    flier.fly(FRAME_S);
-    let next = orders(&mut listener, &flier);
-    assert!(next.contains(&Order::Silence(Sound::Disconnect)));
+    for expected in [Some(LetGo::ByHand), None] {
+        flier.send(Command::Afcs(AfcsKey::Disconnect));
+        flier.fly(FRAME_S);
+        let now = orders(&mut listener, &flier);
+        assert_eq!(played(&now), [], "it waits for nothing");
+        assert_eq!(held(&now).unwrap().disconnect, expected);
+    }
 }
 
 #[test]

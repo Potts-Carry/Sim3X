@@ -304,6 +304,20 @@ impl Suite {
         }
     }
 
+    /// What there is to be said of a glide now.
+    pub(super) fn standing_of_glide(&self) -> [Option<Sound>; 3] {
+        let Some(glide) = &self.emergency_glide.active else {
+            return [Some(Sound::GlideCancelled), None, None];
+        };
+        if glide.failure.is_some() {
+            return [Some(Sound::GlideFailed), None, None];
+        }
+        let airport = glide.to.as_ref().map(|to| &to.airport);
+        let progress = self.progress(airport);
+        let [first, second] = glide.calls.standing(&progress);
+        [Some(Sound::AirportOutOfRange), first, second]
+    }
+
     /// Goes on with a glide that is being flown, and arms the function for another.
     pub(super) fn go_on_gliding(&mut self, dt_s: f64, db: &dyn NavDb) {
         if !self.aircraft.navigators.emergency_glide.is_fitted() {

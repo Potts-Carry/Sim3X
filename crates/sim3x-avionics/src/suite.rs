@@ -27,6 +27,7 @@ pub mod receiver;
 pub mod safe;
 pub mod selections;
 pub mod settings;
+mod standing;
 mod status;
 pub mod tanks;
 pub mod timers;
