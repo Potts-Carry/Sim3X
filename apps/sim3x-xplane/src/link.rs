@@ -19,6 +19,12 @@ const DATAGRAM: usize = 65_536;
 const AT_A_TIME: usize = 30;
 /// X-Plane is asked again after this long without a record: it may have been started since.
 const ASK_AGAIN: Duration = Duration::from_secs(2);
+/// X-Plane's time goes on with its frames alone. While it draws none, as when it loads scenery
+/// or the computer is busy, the simulation stands still, and no sensor has failed. This is how
+/// long a silence is taken for that.
+const STANDS_STILL: Duration = Duration::from_secs(5);
+/// A silence as short as this is only a late frame.
+const LATE: Duration = Duration::from_millis(300);
 /// The longest wait, as the program ends, for X-Plane to tell that the servos are off.
 const FAREWELL: Duration = Duration::from_millis(500);
 
@@ -47,6 +53,8 @@ pub(crate) struct Link {
     asked: Option<Instant>,
     /// The clock of the last record.
     clock_s: Option<f64>,
+    /// When it came.
+    heard: Option<Instant>,
     hold: Hold,
     /// The user has been told that X-Plane does not take what is sent.
     told: bool,
@@ -74,6 +82,7 @@ impl Link {
             asking: VecDeque::new(),
             asked: None,
             clock_s: None,
+            heard: None,
             hold: Hold::Unknown,
             told: false,
         })
@@ -185,8 +194,15 @@ impl Simulator for Link {
     fn next_blocking(&mut self, deaf: bool) -> Result<Heard<Record>, HostError> {
         self.ask(deaf);
         let Some(record) = self.record_blocking()? else {
-            return Ok(Heard::Nothing);
+            let silence = self.heard.map(|heard| heard.elapsed());
+            let stands = silence.is_some_and(|silence| silence > LATE && silence < STANDS_STILL);
+            return Ok(if stands {
+                Heard::Paused
+            } else {
+                Heard::Nothing
+            });
         };
+        self.heard = Some(Instant::now());
         self.see_off(&record);
         let clock_s = record.clock_s();
         let stands = self.clock_s == clock_s;

@@ -78,6 +78,38 @@ fn a_release_that_was_lost_is_sent_again() {
     assert_eq!(together.servos(), [0.0; 3]);
 }
 
+/// X-Plane 12.4.4 drew no frame for 2.3 seconds on a busy computer, and its clock stood still.
+#[test]
+fn an_xplane_that_stutters_does_not_cost_the_autopilot() {
+    let mut together = Together::engaged();
+    let began = Instant::now();
+    let now = together.now;
+    while began.elapsed() < Duration::from_millis(2_300) {
+        together.now = now + began.elapsed();
+        together.turn_alone();
+    }
+    assert!(together.suite().sensed.attitude.is_some());
+    together.fly(1.0);
+    assert!(together.suite().afcs.engaged);
+    assert_eq!(together.servos()[0], 1.0);
+}
+
+#[test]
+fn an_xplane_that_is_gone_is_told_from_one_that_stutters() {
+    let mut together = Together::engaged();
+    let began = Instant::now();
+    let now = together.now;
+    while together.suite().sensed.attitude.is_some() {
+        assert!(began.elapsed() < PATIENCE, "nobody was told");
+        together.now = now + began.elapsed();
+        together.turn_alone();
+    }
+    assert!(began.elapsed() > Duration::from_secs(5));
+    together.now += Duration::from_secs(3);
+    together.turn_alone();
+    assert!(!together.suite().afcs.engaged);
+}
+
 #[test]
 fn an_xplane_that_is_started_again_is_asked_again() {
     let mut together = Together::engaged();
