@@ -57,8 +57,7 @@ fn marks(map: &MapProjection, strokes: &[Stroke]) -> Vec<Mark> {
 fn arrows_go_round_a_turn_only_where_they_do_not_touch() {
     let round = [arrows(Phase::Active, turn(180.0))];
     let [length, base] = ARROW_PX;
-    let edges = 4.0 * MARK_EDGE_PX;
-    let narrowest = f64::from(length + base + edges) / 2.0;
+    let narrowest = f64::from(length + base) / 2.0;
     assert_eq!(marks(&map(narrowest + 0.1), &round), [Mark::Arrows]);
     assert_eq!(marks(&map(narrowest - 0.1), &round), [Mark::Line]);
     // What lies straight between two turns goes with them, and the dots stay dots.
@@ -71,16 +70,13 @@ fn arrows_go_round_a_turn_only_where_they_do_not_touch() {
         ..arrows(Phase::Ahead, turn(180.0))
     };
     let leg = [round[0].clone(), between, dots];
-    assert_eq!(
-        marks(&map(11.0), &leg),
-        [Mark::Line, Mark::Line, Mark::Dots]
-    );
+    assert_eq!(marks(&map(9.0), &leg), [Mark::Line, Mark::Line, Mark::Dots]);
 }
 
 /// There is no shape that could be lost.
 #[test]
 fn arrows_on_a_straight_way_stay_however_small_the_map() {
-    for px in [5.0, 11.0, 200.0] {
+    for px in [5.0, 9.0, 200.0] {
         let way = [arrows(Phase::Active, straight(30.0 / px))];
         assert_eq!(marks(&map(px), &way), [Mark::Arrows], "{px}");
     }
@@ -103,7 +99,7 @@ fn no_arrow_reaches_from_one_part_of_a_way_into_the_next() {
             lines += 1;
             continue;
         }
-        let along = Along::even(&part.way, step);
+        let along = Along::inside(&part.way, step);
         assert!(along.first >= length / 2.0, "{whole}: {}", along.first);
         assert!(along.step >= step, "{whole}: {}", along.step);
         let mut stand = 0;

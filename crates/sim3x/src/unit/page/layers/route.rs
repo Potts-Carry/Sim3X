@@ -61,11 +61,11 @@ fn way(map: &MapProjection, pieces: &[Segment]) -> Vec<Point> {
     begins.into_iter().chain(ends).collect()
 }
 
-/// Across the narrowest turn with room for arrows: one that lies across its end does not touch
-/// those on its two sides.
+/// Across the narrowest turn with room for arrows: the one that lies across its end does not
+/// touch those on its two sides, but for their dark edges.
 const fn turn_px() -> f32 {
     let [length, base] = ARROW_PX;
-    length + base + 4.0 * MARK_EDGE_PX
+    length + base
 }
 
 /// A stroke as it lies on the map.
@@ -114,12 +114,20 @@ struct Along<'a> {
 }
 
 impl<'a> Along<'a> {
-    /// At least `step` apart, where the chain is as long as that, with as much room at both
-    /// ends together as between them: a chain that comes back to its beginning has no gap
-    /// there, and none of the marks reaches over an end.
+    /// About `step` apart, with as much room at both ends together as between them: a chain
+    /// that comes back to its beginning has no gap there.
     fn even(way: &'a [Point], step: f32) -> Self {
+        Self::spread(way, step, f32::round)
+    }
+
+    /// The same, but never nearer than `step`, so that none of the marks reaches over an end.
+    fn inside(way: &'a [Point], step: f32) -> Self {
+        Self::spread(way, step, f32::floor)
+    }
+
+    fn spread(way: &'a [Point], step: f32, whole_steps: fn(f32) -> f32) -> Self {
         let whole: f32 = lengths(way).sum();
-        let step = whole / (whole / step).floor().max(1.0);
+        let step = whole / whole_steps(whole / step).max(1.0);
         let first = step / 2.0;
         Self { way, step, first }
     }
@@ -211,7 +219,7 @@ impl Strokes<'_, '_> {
                     Theme::BLACK
                 };
                 self.c.path(way, SPINE_PX, beneath);
-                self.arrows(&Along::even(way, step), colour);
+                self.arrows(&Along::inside(way, step), colour);
             }
             Mark::Heading => self.arrows(&Along::from_begin(way, wide_step), colour),
         }
