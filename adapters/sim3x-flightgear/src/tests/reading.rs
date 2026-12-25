@@ -137,7 +137,7 @@ fn a_line_that_is_not_whole_or_not_ours_is_refused() {
 #[test]
 fn the_radios_and_the_code_go_back_as_flightgear_writes_them() {
     let mut suite = Suite::new(sim3x_avionics::aircraft::c172s("N642SP"));
-    suite.radios.transponder.set_code(0o4_271).unwrap();
+    suite.radios.transponder.code = 0o4_271;
     let line = settings(&suite);
     let words: Vec<f64> = line
         .trim_end()

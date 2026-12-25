@@ -3,6 +3,7 @@
 mod words;
 
 use serde::{Deserialize, Serialize};
+use sim3x_lines::Refused;
 
 /// The reason a command was refused. A refused command has changed nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -73,6 +74,23 @@ pub enum Refusal {
     Plan(PlanRefusal),
     /// The link to the crew's own devices does not allow it.
     Link(LinkRefusal),
+    /// The unit that would have to do it is heard, but has failed.
+    UnitFailed,
+}
+
+/// What a unit beside the display has refused, the display refuses for the same reason.
+impl From<Refused> for Refusal {
+    fn from(why: Refused) -> Self {
+        match why {
+            Refused::NoSuchRadio => Self::NoSuchRadio,
+            Refused::UnitSilent => Self::UnitSilent,
+            Refused::UnitFailed => Self::UnitFailed,
+            Refused::FrequencyOutOfRange => Self::FrequencyOutOfRange,
+            Refused::CodeOutOfRange => Self::CodeOutOfRange,
+            Refused::ValueOutOfRange => Self::ValueOutOfRange,
+            Refused::KeyInhibited => Self::KeyInhibited,
+        }
+    }
 }
 
 /// Why the link to the crew's own devices did not take a change.

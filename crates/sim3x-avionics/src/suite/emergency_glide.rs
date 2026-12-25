@@ -30,6 +30,7 @@ use crate::sun::is_down;
 use super::Suite;
 use super::afcs::GlideModes;
 use super::alerts::Sound;
+use super::beside::Beside;
 use super::fms::{NavigatorCommand, PlanCommand, PlanSource, Replaced};
 use super::glide::{Glide, Known, LandingRunway, Performance, Start};
 use super::nav::NavSource;
@@ -172,6 +173,7 @@ impl Suite {
         &mut self,
         command: GlideCommand,
         db: &dyn NavDb,
+        beside: &mut dyn Beside,
     ) -> Result<(), Refusal> {
         let control = self.aircraft.navigators.emergency_glide;
         let flown = self.emergency_glide.active.is_some();
@@ -186,13 +188,13 @@ impl Suite {
             (GlideCommand::Cancel, _) => Err(Refusal::NoSuchItem),
             (GlideCommand::FlyOffered, _) => {
                 self.offered_airport().ok_or(Refusal::NoSuchItem)?;
-                self.glide_to(self.best_landing(), db);
+                self.glide_to(self.best_landing(), db, beside);
                 Ok(())
             }
-            (GlideCommand::Activate, _) => self.begin_glide(db),
-            (GlideCommand::NavigatorKey | GlideCommand::Switch, _) => {
-                self.begin_glide(db).inspect_err(|_| self.say_why_not())
-            }
+            (GlideCommand::Activate, _) => self.begin_glide(db, beside),
+            (GlideCommand::NavigatorKey | GlideCommand::Switch, _) => self
+                .begin_glide(db, beside)
+                .inspect_err(|_| self.say_why_not()),
         }
     }
 
@@ -216,7 +218,7 @@ impl Suite {
         Some(Destination { airport, runway })
     }
 
-    fn begin_glide(&mut self, db: &dyn NavDb) -> Result<(), Refusal> {
+    fn begin_glide(&mut self, db: &dyn NavDb, beside: &mut dyn Beside) -> Result<(), Refusal> {
         if self.emergency_glide.active.is_some() {
             return Ok(());
         }
@@ -233,7 +235,7 @@ impl Suite {
             calls: Calls::default(),
         });
         self.alerts.play(Sound::GlideActive);
-        self.glide_to(self.best_landing(), db);
+        self.glide_to(self.best_landing(), db, beside);
         let to = self
             .emergency_glide
             .active
@@ -253,7 +255,7 @@ impl Suite {
     }
 
     /// Sends the aircraft to `landing`, or straight on with level wings where there is none.
-    fn glide_to(&mut self, landing: Option<Destination>, db: &dyn NavDb) {
+    fn glide_to(&mut self, landing: Option<Destination>, db: &dyn NavDb, beside: &mut dyn Beside) {
         let to = landing.filter(|to| self.route_to(&to.airport, db).is_ok());
         // A dark display has no flight director.
         if self.status.display.is_on() {
@@ -268,10 +270,10 @@ impl Suite {
         let station = to.as_ref().and_then(|to| db.airport(&to.airport.ident));
         let khz = station.as_ref().and_then(Airport::called).map(|f| f.khz);
         let tune = RadioCommand::Standby(TunerId::Com(0), khz.unwrap_or(GUARD_KHZ));
-        // A frequency the radio does not cover leaves the one that everybody watches.
-        if self.radios.command(tune, &self.sensed).is_err() {
+        // A frequency the radio does not take leaves the one that everybody watches.
+        if self.radios.command(tune, &self.sensed, beside).is_err() {
             let guard = RadioCommand::Standby(TunerId::Com(0), GUARD_KHZ);
-            self.radios.command(guard, &self.sensed).ok();
+            self.radios.command(guard, &self.sensed, beside).ok();
         }
         let progress = self.progress(to.as_ref().map(|to| &to.airport));
         let Some(active) = &mut self.emergency_glide.active else {
@@ -346,7 +348,7 @@ impl Suite {
     }
 
     /// Goes on with a glide that is being flown, and arms the function for another.
-    pub(super) fn go_on_gliding(&mut self, dt_s: f64, db: &dyn NavDb) {
+    pub(super) fn go_on_gliding(&mut self, dt_s: f64, db: &dyn NavDb, beside: &mut dyn Beside) {
         if !self.aircraft.navigators.emergency_glide.is_fitted() {
             return;
         }
@@ -378,7 +380,7 @@ impl Suite {
         let lost = looked && progress.to && active.left_ft.is_none() && !landing;
         if lost {
             self.alerts.play(Sound::AirportOutOfRange);
-            self.glide_to(self.best_landing(), db);
+            self.glide_to(self.best_landing(), db, beside);
             return;
         }
         if let Some(sound) = active.calls.step(&progress, dt_s) {

@@ -3,6 +3,7 @@
 use crate::navdata::NavDb;
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::Suite;
+use crate::suite::beside::Beside;
 use crate::suite::emergency_glide::Ending;
 use crate::suite::fms::{Fms, Here, NavigatorCommand, PlanCommand};
 use crate::suite::messages::Notice;
@@ -48,6 +49,7 @@ impl Suite {
         &mut self,
         command: NavigatorCommand,
         db: &dyn NavDb,
+        beside: &mut dyn Beside,
     ) -> Result<(), Refusal> {
         if !self.aircraft.navigators.external {
             return Err(PlanRefusal::NavigatorOff.into());
@@ -57,7 +59,7 @@ impl Suite {
         }
         let direct = matches!(command, NavigatorCommand::Plan(PlanCommand::DirectTo(..)));
         if let NavigatorCommand::Plan(PlanCommand::DirectTo(point, _)) = &command
-            && self.glides_on_to(point, db)
+            && self.glides_on_to(point, db, beside)
         {
             return Ok(());
         }
