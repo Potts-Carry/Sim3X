@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use sim_glass::TouchPhase;
 use sim_glass_link::DEFAULT_PORT;
-use sim3x_cockpit::{Heard, Phase, Said, Server, Worked};
+use sim3x_cockpit::{Control, Heard, Phase, Said, Server, Worked};
 use tracing::{info, warn};
 
 use crate::arguments::Arguments;
@@ -23,7 +23,7 @@ use crate::error::DisplayError;
 use crate::places::Places;
 use crate::session::{Session, Status};
 use crate::sound::Sound;
-use controls::place_of;
+use controls::{glass, is_between, place_of};
 use easel::Easel;
 
 /// The longest time between two pictures of the demonstration, which goes on with them. One is
@@ -149,7 +149,8 @@ impl Unit {
                 self.finger(FINGER, phase, at.map(f64::from));
             }
             Heard::Said(Said::Wheel { at, rows }) => {
-                self.scroll(at.map(f64::from), f64::from(rows));
+                let at = at.map(f64::from);
+                self.scroll(self.wheel_place(at), f64::from(rows));
             }
             Heard::Said(Said::Control(control, worked)) => {
                 let at = self.easel.pixel_of(place_of(control));
@@ -182,6 +183,17 @@ impl Unit {
         }
         for action in panel.finger(id, phase, at, shown) {
             self.session.work(action);
+        }
+    }
+
+    /// What the mouse wheel at a pixel of the picture turns. On the glass itself that is the
+    /// knob for the map and the lists, since a finger there has no wheel.
+    fn wheel_place(&self, at: [f64; 2]) -> [f64; 2] {
+        let corners = glass().map(|corner| self.easel.pixel_of(corner));
+        if is_between(corners, at) {
+            self.easel.pixel_of(place_of(Control::RightInner))
+        } else {
+            at
         }
     }
 

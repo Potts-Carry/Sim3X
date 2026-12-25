@@ -142,7 +142,7 @@ pub(crate) const fn device() -> CustomizeAvionics {
         draw_after: None,
         bezel_click: None,
         bezel_right_click: None,
-        bezel_scroll: None,
+        bezel_scroll: Some(scroll_bezel),
         bezel_cursor: None,
         screen_touch: Some(touch_device),
         screen_right_touch: None,
@@ -195,6 +195,21 @@ extern "C" fn scroll_device(
         return 0;
     }
     with(0, |plugin| c_int::from(plugin.wheel_at([x, y], clicks)))
+}
+
+/// The knobs around the screen are X-Plane's, which has a command for each. This only notes
+/// that the wheel was turned there.
+extern "C" fn scroll_bezel(
+    _x: c_int,
+    _y: c_int,
+    _wheel: c_int,
+    clicks: c_int,
+    _: *mut c_void,
+) -> c_int {
+    with((), |plugin| {
+        plugin.tell_wheel("beside X-Plane's enlarged screen", clicks);
+    });
+    0
 }
 
 extern "C" fn draw_window(_window: *mut c_void, _: *mut c_void) {}

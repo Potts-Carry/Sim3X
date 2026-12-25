@@ -31,6 +31,10 @@ struct World {
     names: Vec<String>,
     handlers: Vec<(usize, CommandHandler, usize)>,
     mouse: Option<[c_int; 2]>,
+    /// The mouse on the desktop, of which the device is not told.
+    pointer: [c_int; 2],
+    /// The file of the user's aircraft.
+    aircraft: String,
     fitted: bool,
     volts: f32,
     /// The switch of the servos.
@@ -50,6 +54,8 @@ static WORLD: Mutex<World> = Mutex::new(World {
     names: Vec::new(),
     handlers: Vec::new(),
     mouse: None,
+    pointer: [0; 2],
+    aircraft: String::new(),
     fitted: true,
     volts: 1.0,
     engaged: 0,
@@ -228,22 +234,78 @@ extern "C" fn XPLMUnregisterCommandHandler(
     check(right);
 }
 
+const DATAREFS: [&str; 8] = [
+    "sim/operation/override/override_autopilot",
+    "sim/joystick/servo_roll_ratio",
+    "sim/joystick/servo_pitch_ratio",
+    "sim/graphics/view/view_type",
+    "sim/graphics/view/acf_matrix",
+    "sim/graphics/view/projection_matrix_3d",
+    "sim/aircraft/weight/acf_cgY_original",
+    "sim/aircraft/weight/acf_cgZ_original",
+];
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn XPLMFindDataRef(name: *const c_char) -> *mut c_void {
     let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
-    let known = [
-        "sim/operation/override/override_autopilot",
-        "sim/joystick/servo_roll_ratio",
-        "sim/joystick/servo_pitch_ratio",
-    ];
-    let place = known.iter().position(|known| *known == name);
+    let place = DATAREFS.iter().position(|known| *known == name);
     std::ptr::without_provenance_mut(place.map_or(0, |place| place + 1))
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn XPLMGetDatai(dataref: *mut c_void) -> c_int {
-    check(dataref.addr() == 1);
+    check(matches!(dataref.addr(), 1 | 4));
+    // The view is that of the 3D cockpit.
+    if dataref.addr() == 4 {
+        return 1_026;
+    }
     world().engaged
+}
+
+/// The eye is a metre behind the origin, which is the centre of gravity, and looks forward at
+/// 1.6 m by 1 m.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn XPLMGetDatavf(
+    dataref: *mut c_void,
+    values: *mut f32,
+    offset: c_int,
+    room: c_int,
+) -> c_int {
+    let mut matrix = [0.0_f32; 16];
+    let numbers = match dataref.addr() {
+        5 => [(0, 1.0), (5, 1.0), (10, 1.0), (14, -1.0), (15, 1.0)],
+        6 => [(0, 1.25), (5, 2.0), (10, -1.0), (11, -1.0), (14, -0.1)],
+        _ => return 0,
+    };
+    for (place, number) in numbers {
+        if let Some(value) = matrix.get_mut::<usize>(place) {
+            *value = number;
+        }
+    }
+    check(offset == 0 && room == 16);
+    unsafe { std::ptr::copy_nonoverlapping(matrix.as_ptr(), values, matrix.len()) }
+    16
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn XPLMGetMouseLocationGlobal(x: *mut c_int, y: *mut c_int) {
+    let [across, up] = world().pointer;
+    unsafe {
+        *x = across;
+        *y = up;
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn XPLMGetNthAircraftModel(index: c_int, name: *mut c_char, path: *mut c_char) {
+    check(index == 0);
+    let world = world();
+    let length = world.aircraft.len().min(511);
+    unsafe {
+        *name = 0;
+        std::ptr::copy_nonoverlapping(world.aircraft.as_ptr().cast(), path, length);
+        *path.add(length) = 0;
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -255,8 +317,34 @@ extern "C" fn XPLMSetDatai(dataref: *mut c_void, value: c_int) {
 /// The servos stand still here.
 #[unsafe(no_mangle)]
 extern "C" fn XPLMGetDataf(dataref: *mut c_void) -> f32 {
-    check(matches!(dataref.addr(), 2 | 3));
-    0.1
+    check(matches!(dataref.addr(), 2 | 3 | 7 | 8));
+    if dataref.addr() < 4 { 0.1 } else { 0.0 }
+}
+
+/// Puts the mouse on the desktop without a word to the device.
+#[unsafe(no_mangle)]
+extern "C" fn stand_in_pointer(x: c_int, y: c_int) {
+    world().pointer = [x, y];
+}
+
+/// The user's aircraft is in the file with this path.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn stand_in_file(path: *const c_char) {
+    let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
+    world().aircraft = path.into_owned();
+}
+
+/// Turns the mouse wheel; -1 if no window took it.
+#[unsafe(no_mangle)]
+extern "C" fn stand_in_wheel(clicks: c_int) -> c_int {
+    let (window, visible) = {
+        let world = world();
+        (world.window, world.window_visible)
+    };
+    match window.and_then(|window| Some((window, window.wheel?))) {
+        Some((window, wheel)) if visible => wheel(WINDOW, 5, 5, 0, clicks, window.refcon),
+        _ => -1,
+    }
 }
 
 /// Engages the servos if `engage` is 1, and tells whether they are.

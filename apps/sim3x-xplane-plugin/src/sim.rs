@@ -2,13 +2,19 @@
 
 #![allow(unsafe_code, reason = "X-Plane's SDK is a C library")]
 
-use std::ffi::{CString, c_int, c_void};
+use std::ffi::{CStr, CString, c_int, c_void};
 use std::marker::PhantomData;
+use std::path::PathBuf;
 use std::ptr::NonNull;
 
 use sim3x_cockpit::xplane::COMMANDS;
 
 use crate::raw::{CommandHandler, CreateWindow, CustomizeAvionics, FlightLoop};
+
+/// The room X-Plane's SDK asks for the name of an aircraft's file, bytes.
+const NAME: usize = 256;
+/// And for the path of it.
+const PATH: usize = 512;
 
 #[link(name = "XPLM_64", kind = "raw-dylib")]
 unsafe extern "C" {
@@ -53,6 +59,13 @@ unsafe extern "C" {
     fn XPLMGetDatai(dataref: *mut c_void) -> c_int;
     fn XPLMSetDatai(dataref: *mut c_void, value: c_int);
     fn XPLMGetDataf(dataref: *mut c_void) -> f32;
+    fn XPLMGetDatavf(dataref: *mut c_void, values: *mut f32, offset: c_int, room: c_int) -> c_int;
+    fn XPLMGetMouseLocationGlobal(x: *mut c_int, y: *mut c_int);
+    fn XPLMGetNthAircraftModel(
+        index: c_int,
+        name: *mut std::ffi::c_char,
+        path: *mut std::ffi::c_char,
+    );
     fn XPLMGenerateTextureNumbers(numbers: *mut c_int, count: c_int);
     fn XPLMBindTexture2d(number: c_int, unit: c_int);
     fn XPLMSetGraphicsState(
@@ -159,6 +172,34 @@ impl Sim {
         NonNull::new(handle).map(|handle| DataRef { handle, _sim: self })
     }
 
+    /// Where the mouse is on the desktop, from its lower left corner.
+    pub(crate) fn mouse(self) -> [c_int; 2] {
+        let [mut x, mut y] = [0; 2];
+        // SAFETY: X-Plane's thread, and the two numbers outlive the call.
+        unsafe { XPLMGetMouseLocationGlobal(&raw mut x, &raw mut y) }
+        [x, y]
+    }
+
+    /// The part of the desktop X-Plane has: left, top, right and bottom.
+    pub(crate) fn screen_bounds(self) -> [c_int; 4] {
+        let [mut left, mut top, mut right, mut bottom] = [0; 4];
+        // SAFETY: X-Plane's thread, and the four numbers outlive the call.
+        unsafe {
+            XPLMGetScreenBoundsGlobal(&raw mut left, &raw mut top, &raw mut right, &raw mut bottom);
+        }
+        [left, top, right, bottom]
+    }
+
+    /// The file of the user's aircraft.
+    pub(crate) fn aircraft(self) -> Option<PathBuf> {
+        let mut name = [0_u8; NAME];
+        let mut path = [0_u8; PATH];
+        // SAFETY: X-Plane's thread, and as much room for the two texts as its SDK asks for.
+        unsafe { XPLMGetNthAircraftModel(0, name.as_mut_ptr().cast(), path.as_mut_ptr().cast()) }
+        let path = CStr::from_bytes_until_nul(&path).ok()?.to_str().ok()?;
+        (!path.is_empty()).then(|| PathBuf::from(path))
+    }
+
     /// A new number for a texture, or 0 if there is none.
     pub(crate) fn texture_number(self) -> c_int {
         let mut number = 0;
@@ -191,19 +232,32 @@ pub(crate) struct DataRef {
 impl DataRef {
     /// Whether a switch is on.
     pub(crate) fn is_on(self) -> bool {
+        self.whole_number() != 0
+    }
+
+    /// The value as a whole number.
+    pub(crate) fn whole_number(self) -> c_int {
         // SAFETY: X-Plane's thread, and a handle it gave.
-        unsafe { XPLMGetDatai(self.handle.as_ptr()) != 0 }
+        unsafe { XPLMGetDatai(self.handle.as_ptr()) }
+    }
+
+    /// The first `N` numbers of a row. Those X-Plane does not have are 0.
+    pub(crate) fn numbers<const N: usize>(self) -> [f32; N] {
+        let mut numbers = [0.0; N];
+        // SAFETY: as in `whole_number`, and there is room for as many numbers as it is told.
+        unsafe { XPLMGetDatavf(self.handle.as_ptr(), numbers.as_mut_ptr(), 0, N as c_int) };
+        numbers
     }
 
     /// Turns a switch off.
     pub(crate) fn turn_off(self) {
-        // SAFETY: as in `is_on`.
+        // SAFETY: as in `whole_number`.
         unsafe { XPLMSetDatai(self.handle.as_ptr(), 0) }
     }
 
     /// The value as a number.
     pub(crate) fn number(self) -> f32 {
-        // SAFETY: as in `is_on`.
+        // SAFETY: as in `whole_number`.
         unsafe { XPLMGetDataf(self.handle.as_ptr()) }
     }
 }
@@ -260,12 +314,7 @@ pub(crate) struct Window {
 impl Window {
     /// Puts the window over everything X-Plane shows.
     pub(crate) fn show(&self) {
-        let [mut left, mut top, mut right, mut bottom] = [0; 4];
-        // SAFETY: X-Plane's thread, and the four numbers outlive the call.
-        unsafe {
-            XPLMGetScreenBoundsGlobal(&raw mut left, &raw mut top, &raw mut right, &raw mut bottom);
-        }
-        let Sim(_) = self.sim;
+        let [left, top, right, bottom] = self.sim.screen_bounds();
         // SAFETY: X-Plane's thread, and a window it gave that has not been destroyed.
         unsafe { XPLMSetWindowGeometry(self.handle.as_ptr(), left, top, right, bottom) }
         // SAFETY: as above.
