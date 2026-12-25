@@ -268,6 +268,7 @@ pub(super) fn setup(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         ("Flight\nDirector", Setup::Director),
         ("Navigation", Setup::Navigation),
         ("Keyboard", Setup::Keyboard),
+        ("Engine", Setup::Engine),
     ]
     .into_iter()
     .filter(|(_, page)| own || !matches!(page, Setup::Autopilot | Setup::Director))

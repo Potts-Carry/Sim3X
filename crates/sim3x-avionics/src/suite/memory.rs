@@ -15,7 +15,7 @@ use super::load::Load;
 use super::logs::Logs;
 use super::proximity::Proximity;
 use super::radios::Radios;
-use super::settings::{DisplaySetup, GMeterView, Settings};
+use super::settings::{DisplaySetup, FuelUsedReset, GMeterView, Settings};
 use super::tanks::TankTimer;
 use crate::aircraft::Aircraft;
 use crate::navdata::NavDb;
@@ -133,9 +133,10 @@ impl Suite {
         if let Some(engine) = memory.engine.filter(EngineLog::is_sound) {
             suite.engine.restore(&engine);
         }
-        // The fuel for the reminder is counted as the fuel used is: neither begins anew
-        // with the power.
         suite.tanks = memory.tanks.unwrap_or_default().sound();
+        if suite.settings.engine.fuel_used_reset == FuelUsedReset::Auto {
+            suite.tanks.used_gal = 0.0;
+        }
         suite.logs = memory.logs.unwrap_or_default().sound();
         suite.proximity = memory.proximity.unwrap_or_default().sound();
         if let Some(messages) = memory.vertical_messages {

@@ -46,10 +46,10 @@ use sim3x_avionics::suite::radios::{
 use sim3x_avionics::suite::receiver::{GpsCommand, GpsState};
 use sim3x_avionics::suite::settings::{
     Airways, AltitudeMode, BacklightControl, CautionElevation, ColourMode, DataField, DetailLevel,
-    FlightField, FuelField, GMeterView, Inset, KnobAction, LocationFormat, LookAhead, MapDatum,
-    MapOrientation, MapType, NextWaypointAlarm, PlaceField, PlanField, PressureUnit, RecordMode,
-    Sensitivity, Shown, Side, StartupPage, TextSize, TimeFormat, TrackColour, TrackInterval,
-    TrackVector, WindView,
+    FlightField, FuelField, FuelUsedReset, GMeterView, Inset, KnobAction, LocationFormat,
+    LookAhead, MapDatum, MapOrientation, MapType, NextWaypointAlarm, PlaceField, PlanField,
+    PressureUnit, RecordMode, Sensitivity, Shown, Side, StartupPage, TextSize, TimeFormat,
+    TrackColour, TrackInterval, TrackVector, WindView,
 };
 use sim3x_avionics::suite::{AhrsInput, DisplayPower, Reversion};
 
@@ -69,7 +69,7 @@ fn types_on_the_link() -> Registry {
         };
     }
     trace! {
-        About, AdvisoryKind, AfcsKey, AhrsInput, AirmetKind, Airways, AlertCommand, AlertLevel, AltitudeLimit, AltitudeMode, Answer, ApproachGuidance, ArmedDescent, AudioSwitch, Away, BacklightControl, Band, BandKind, BearingSource, By, CardCommand, CardFile, CardJob, CardOutcome, CautionElevation, CdiScale, CheckCommand, CheckItem, ChecklistFlaw, ColourMode, ComFault, Command, CrewAction, DataField, Database, DatabaseCommand, DatabaseSlot, DetailLevel, DeviceLink, Disconnect, DisplayPower, End, EngineCommand, Entry, ExhaustProbes, FaultKind, FileFault, FixRole, FlightField, FlightPhase, FuelField, GMeterView, GlideCommand, GlideControl, GlideFailure, GpsCommand, GpsState, HazardKind, Health, Holds, Inset, Intensity, Isolation, KnobAction, Lateral, LegKind, Length, LinkCommand, LinkStage, LoadCommand, LocalizerSwitch, LocationFormat, LogCommand, LookAhead, MapDatum, MapOrientation, MapType, MinimumsStage, NavCommand, NavFault, NavGuidance, NavSource, NavigatorCommand, NavigatorLink, NavigatorMessage, Nearness, NextWaypointAlarm, Notice, OwnProcedures, Path, PlaceField, PlanCommand, PlanEdit, PlanField, PlanSource, PointKind, PointOrigin, PressureUnit, ProcedureKind, ProximityCommand, RadioCommand, Received, ReceiverState, RecordMode, Reported, Reversion, Saying, Segment, Select, Sensitivity, Sequence, Setting, Shown, Side, SkyCover, Sound, SourceKind, SpeedKind, SpeedLimit, SpeedUnit, StartupPage, StationKind, Steering, StoredCommand, TextSize, Threat, TimeFormat, TimerCommand, ToFrom, TotalTime, TrackColour, TrackCommand, TrackInterval, TrackPart, TrackVector, TrafficService, Transition, TransponderFault, TransponderMode, TunerId, Unit, UpdateOutcome, UserCommand, UserFrequencyCommand, UserSymbol, Vertical, VerticalKind, VnavCommand, WantedSurface, WidestScale, WindView, Word,
+        About, AdvisoryKind, AfcsKey, AhrsInput, AirmetKind, Airways, AlertCommand, AlertLevel, AltitudeLimit, AltitudeMode, Answer, ApproachGuidance, ArmedDescent, AudioSwitch, Away, BacklightControl, Band, BandKind, BearingSource, By, CardCommand, CardFile, CardJob, CardOutcome, CautionElevation, CdiScale, CheckCommand, CheckItem, ChecklistFlaw, ColourMode, ComFault, Command, CrewAction, DataField, Database, DatabaseCommand, DatabaseSlot, DetailLevel, DeviceLink, Disconnect, DisplayPower, End, EngineCommand, Entry, ExhaustProbes, FaultKind, FileFault, FixRole, FlightField, FlightPhase, FuelField, FuelUsedReset, GMeterView, GlideCommand, GlideControl, GlideFailure, GpsCommand, GpsState, HazardKind, Health, Holds, Inset, Intensity, Isolation, KnobAction, Lateral, LegKind, Length, LinkCommand, LinkStage, LoadCommand, LocalizerSwitch, LocationFormat, LogCommand, LookAhead, MapDatum, MapOrientation, MapType, MinimumsStage, NavCommand, NavFault, NavGuidance, NavSource, NavigatorCommand, NavigatorLink, NavigatorMessage, Nearness, NextWaypointAlarm, Notice, OwnProcedures, Path, PlaceField, PlanCommand, PlanEdit, PlanField, PlanSource, PointKind, PointOrigin, PressureUnit, ProcedureKind, ProximityCommand, RadioCommand, Received, ReceiverState, RecordMode, Reported, Reversion, Saying, Segment, Select, Sensitivity, Sequence, Setting, Shown, Side, SkyCover, Sound, SourceKind, SpeedKind, SpeedLimit, SpeedUnit, StartupPage, StationKind, Steering, StoredCommand, TextSize, Threat, TimeFormat, TimerCommand, ToFrom, TotalTime, TrackColour, TrackCommand, TrackInterval, TrackPart, TrackVector, TrafficService, Transition, TransponderFault, TransponderMode, TunerId, Unit, UpdateOutcome, UserCommand, UserFrequencyCommand, UserSymbol, Vertical, VerticalKind, VnavCommand, WantedSurface, WidestScale, WindView, Word,
     }
     // The altitude alerter, the autopilot, the altimeters and the flight plans keep these to
     // themselves, and are in every state.
@@ -104,5 +104,5 @@ fn the_version_goes_up_with_every_change_to_what_is_sent() {
     let number = types.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     });
-    assert_eq!((PROTOCOL.version(), number), (6, 3_900_947_194_269_830_206));
+    assert_eq!((PROTOCOL.version(), number), (6, 8_705_650_334_974_135_083));
 }

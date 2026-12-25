@@ -1,9 +1,11 @@
 //! The display without power, and while it starts again.
 
 use super::*;
+use crate::command::Setting;
 use crate::refusal::Refusal;
 use crate::sensed::failures::Failure;
 use crate::suite::afcs::{AfcsKey, Disconnect, Lateral, Vertical};
+use crate::suite::settings::{EngineSetup, FuelUsedReset};
 use crate::suite::timers::TimerCommand;
 
 fn power(flier: &mut Flier, on: bool) {
@@ -55,7 +57,12 @@ fn a_display_that_started_again_knows_what_it_keeps() {
     let com = TunerId::Com(0);
     flier.send(Command::Radio(RadioCommand::Active(com, 121_900)));
     flier.send(Command::Timer(TimerCommand::Start));
+    let fuel_used_reset = FuelUsedReset::Auto;
+    let setup = Setting::Engine(EngineSetup { fuel_used_reset });
+    flier.send(Command::Set(setup));
     flier.fly(5.0);
+    let used = flier.suite.engine.fuel_used().unwrap();
+    assert!(used > 0.001, "{used}");
     let navigator = flier.suite.fms.navigator.flown.plan.clone();
     assert!(flier.suite.timers.user.elapsed_s > 4.0);
     flier.send(Command::RestartDisplay);
@@ -64,6 +71,8 @@ fn a_display_that_started_again_knows_what_it_keeps() {
     let suite = &flier.suite;
     assert_eq!(suite.fms.own.plan, plan);
     assert_eq!(suite.timers.user.elapsed_s, 0.0);
+    // The flight goes on: it is no new one.
+    assert!(suite.engine.fuel_used().unwrap() > used);
     // Radios and the external navigator have a supply of their own.
     assert_eq!(suite.fms.navigator.flown.plan, navigator);
     assert_eq!(suite.radios.com[0].active_khz, 121_900);

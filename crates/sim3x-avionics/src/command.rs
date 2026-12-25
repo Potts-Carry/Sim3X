@@ -14,8 +14,8 @@ use crate::suite::proximity::ProximityCommand;
 use crate::suite::radios::{Isolation, LinkCommand, TransponderMode, UserFrequencyCommand};
 use crate::suite::receiver::GpsCommand;
 use crate::suite::settings::{
-    AlarmSetup, DataBarSetup, DisplaySetup, HazardSetup, InfoFields, MapSetup, NearestSetup,
-    PfdSetup, PositionSetup, SoundSetup, TimeSetup, TrackSetup, Units,
+    AlarmSetup, DataBarSetup, DisplaySetup, EngineSetup, HazardSetup, InfoFields, MapSetup,
+    NearestSetup, PfdSetup, PositionSetup, SoundSetup, TimeSetup, TrackSetup, Units,
 };
 use crate::suite::timers::TimerCommand;
 use crate::suite::updates::DatabaseCommand;
@@ -203,6 +203,8 @@ pub enum Setting {
     Position(PositionSetup),
     /// The alarms.
     Alarms(AlarmSetup),
+    /// The engine monitor.
+    Engine(EngineSetup),
     /// The bar along the top.
     DataBar(DataBarSetup),
     /// The map.

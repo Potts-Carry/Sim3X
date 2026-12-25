@@ -385,6 +385,7 @@ impl Suite {
             Setting::Time(time) => settings.time = time,
             Setting::Position(position) => settings.position = position,
             Setting::Alarms(alarms) => settings.alarms = alarms,
+            Setting::Engine(engine) => settings.engine = engine,
             Setting::DataBar(bar) => settings.data_bar = bar,
             Setting::Map(map) => settings.map = map,
             Setting::Hazards(hazards) => settings.hazards = hazards,

@@ -193,6 +193,7 @@ pub(super) const SHOTS: &[Shot] = &[
     ("42-setup-director", |crew| setup(crew, Setup::Director)),
     ("42-setup-navigation", |crew| setup(crew, Setup::Navigation)),
     ("42-setup-keyboard", |crew| setup(crew, Setup::Keyboard)),
+    ("42-setup-engine", |crew| setup(crew, Setup::Engine)),
     ("42-setup-devices-off", |crew| setup(crew, Setup::Devices)),
     ("42-setup-devices-searching", |crew| {
         with_devices(crew);

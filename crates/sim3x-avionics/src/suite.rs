@@ -215,6 +215,9 @@ impl Suite {
         self.nav.measure(&self.sensed, db);
         self.go_on_gliding(dt_s, db);
         self.fly(dt_s);
+        let reset = self.settings.engine.fuel_used_reset;
+        self.engine
+            .begin_flight(&self.sensed, self.timers.flying, reset);
         let burnt_gal = self.engine.step(
             (&self.sensed.engine, self.sensed.ages.engine_s),
             &self.aircraft,

@@ -8,12 +8,13 @@ use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::sensed::{EngineSensors, Sensed};
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::engine::{EngineCommand, EngineMonitor};
-use sim3x_avionics::suite::settings::{DataField, FuelField};
+use sim3x_avionics::suite::settings::{DataField, FuelField, FuelUsedReset};
 
 use super::crew::Crew;
 use super::painted::{Mark, Shape};
+use super::setup::choose;
 use crate::unit::Key;
-use crate::unit::act::{Act, Entry, KeyCap, NumberFor, Page, Popup, Tabs, Tool};
+use crate::unit::act::{Act, Entry, KeyCap, NumberFor, Page, Popup, Setup, Tabs, Tool};
 use crate::unit::eis::FAILED;
 use crate::unit::fields::value;
 
@@ -350,4 +351,18 @@ fn the_attitude_tells_how_far_its_reference_has_aligned() {
     crew.flier.fault = |_| {};
     crew.pass(0.5);
     assert_eq!(crew.lettered("ALIGNING"), 0);
+}
+
+#[test]
+fn the_crew_chooses_what_resets_the_fuel_used() {
+    let mut crew = Crew::aboard();
+    let reset = |crew: &Crew| crew.flier.suite.settings.engine.fuel_used_reset;
+    crew.open(Popup::MainMenu);
+    crew.tap(&Act::Open(Popup::SetupMenu));
+    crew.tap(&Act::Open(Popup::Setup(Setup::Engine)));
+    assert_eq!(reset(&crew), FuelUsedReset::Manual);
+    choose(&mut crew, "Fuel Used Reset", "Auto");
+    assert_eq!(reset(&crew), FuelUsedReset::Auto);
+    choose(&mut crew, "Fuel Used Reset", "Manual");
+    assert_eq!(reset(&crew), FuelUsedReset::Manual);
 }

@@ -1,15 +1,18 @@
 //! What the engine monitor works out: power, the fuel computer and the hours.
 
+mod first_start;
 mod lean;
 
 pub use lean::{CylinderPeak, LeanAssist};
 
+use first_start::FirstStart;
 use serde::{Deserialize, Serialize};
 
+use super::settings::FuelUsedReset;
 use crate::aircraft::{Aircraft, EngineLimits, TotalTime};
 use crate::refusal::Refusal;
 use crate::sensed::ENGINE_S;
-use crate::sensed::EngineSensors;
+use crate::sensed::{EngineSensors, Sensed};
 
 /// Speed above which the engine is running, revolutions per minute.
 pub(super) const RUNNING_RPM: f64 = 400.0;
@@ -87,6 +90,7 @@ pub struct EngineMonitor {
     pub tach_h: f64,
     /// Hours the aircraft has been in use.
     pub total_h: f64,
+    first_start: FirstStart,
 }
 
 /// The time in which the flow of a running engine is not measured.
@@ -112,6 +116,7 @@ impl Default for EngineMonitor {
             lean: None,
             tach_h: 0.0,
             total_h: 0.0,
+            first_start: FirstStart::default(),
         }
     }
 }
@@ -211,6 +216,16 @@ impl EngineMonitor {
             return 0.0;
         }
         self.gap.last_gph * self.flow_factor
+    }
+
+    /// Begins the fuel used anew with the first flight since the power came on, if `reset`
+    /// says so.
+    pub(super) fn begin_flight(&mut self, sensed: &Sensed, flying: bool, reset: FuelUsedReset) {
+        let runs = sensed.engine.rpm.map(|rpm| rpm > RUNNING_RPM);
+        let begins = self.first_start.is_now(runs, sensed.on_ground, flying);
+        if begins && reset == FuelUsedReset::Auto {
+            self.set_used(0.0);
+        }
     }
 
     /// What is to be kept while the power is off.

@@ -72,6 +72,7 @@ pub(crate) enum Setup {
     Director,
     Navigation,
     Keyboard,
+    Engine,
     /// The link to the crew's own devices.
     Devices,
     PairedDevices,

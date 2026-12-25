@@ -3,7 +3,9 @@
 use sim3x_avionics::command::{Command, RadioCommand, Select, Setting};
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::fms::{CdiScale, FlightPhase, PlanCommand, PlanSource, Transition};
-use sim3x_avionics::suite::settings::{GMeterView, KnobAction, PfdSetup, Side, WindView};
+use sim3x_avionics::suite::settings::{
+    FuelUsedReset, GMeterView, KnobAction, PfdSetup, Side, WindView,
+};
 
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, NumberFor, TextFor};
@@ -237,6 +239,24 @@ pub(super) fn keyboard(view: &View<'_>) -> Vec<Row> {
         |s, v| {
             s.alphabetical_keys = v;
             Setting::Display(*s)
+        },
+    )]
+}
+
+pub(super) fn engine(view: &View<'_>) -> Vec<Row> {
+    let setup = view.suite.settings.engine;
+    let resets = [
+        ("Auto", FuelUsedReset::Auto),
+        ("Manual", FuelUsedReset::Manual),
+    ];
+    vec![choice(
+        &setup,
+        "Fuel Used Reset",
+        setup.fuel_used_reset,
+        &resets,
+        |s, v| {
+            s.fuel_used_reset = v;
+            Setting::Engine(*s)
         },
     )]
 }
