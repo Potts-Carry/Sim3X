@@ -153,7 +153,12 @@ impl Suite {
         let long = matches!(&plan, PlanCommand::Receive(plan) if plan.is_too_long());
         let mut fms = self.fms.clone();
         fms.command(plan, self.here(), db)?;
+        let transferred = fms.card.has_transferred_since(&self.fms.card);
         self.go_on_along(fms);
+        if transferred {
+            let told = Notice::TransferComplete.text();
+            self.alerts.tell(told, self.sensed.uptime_s);
+        }
         if long {
             let told = Notice::RouteTruncated.text();
             self.alerts.tell(told, self.sensed.uptime_s);

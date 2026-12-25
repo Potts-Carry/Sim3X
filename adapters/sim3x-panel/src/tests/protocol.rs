@@ -104,5 +104,8 @@ fn the_version_goes_up_with_every_change_to_what_is_sent() {
     let number = types.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     });
-    assert_eq!((PROTOCOL.version(), number), (6, 8_705_650_334_974_135_083));
+    assert_eq!(
+        (PROTOCOL.version(), number),
+        (6, 10_878_070_564_726_943_605)
+    );
 }

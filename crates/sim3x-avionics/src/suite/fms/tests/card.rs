@@ -138,3 +138,38 @@ fn a_bad_file_or_a_card_pulled_out_changes_nothing_and_is_told() {
     card(&mut flier, CardCommand::Text(String::from("<gpx/>"))).unwrap();
     assert_eq!(flier.suite.fms.user_points, before);
 }
+
+#[test]
+fn a_transfer_that_went_well_is_told_and_no_other() {
+    let mut flier = Flier::touring();
+    let told = |flier: &mut Flier| {
+        let messages = core::mem::take(&mut flier.suite.alerts.messages);
+        messages.iter().any(|m| m.text == "Transfer Complete")
+    };
+    let dock = point("DOCK", PointKind::User, 10.0, 9.0);
+    let store = UserCommand::Store(alloc::boxed::Box::new(dock));
+    plan(&mut flier, PlanCommand::User(store));
+    card(&mut flier, CardCommand::Inserted(Vec::new())).unwrap();
+    card(&mut flier, CardCommand::ExportPoints).unwrap();
+    let (name, text) = wanted(&flier);
+    assert!(!told(&mut flier), "it has only begun");
+    card(&mut flier, CardCommand::Written).unwrap();
+    assert!(told(&mut flier));
+    // The host has nothing to tell of now, and looking at the outcome is no transfer.
+    card(&mut flier, CardCommand::Written).unwrap();
+    card(&mut flier, CardCommand::Seen).unwrap();
+    assert!(!told(&mut flier));
+
+    let import = CardCommand::Import(name);
+    card(&mut flier, import.clone()).unwrap();
+    card(&mut flier, CardCommand::Text(text)).unwrap();
+    assert!(told(&mut flier));
+    card(&mut flier, import.clone()).unwrap();
+    card(&mut flier, CardCommand::Text(String::from("nothing"))).unwrap();
+    assert!(!told(&mut flier), "the file could not be used");
+    for gone in [CardCommand::Failed, CardCommand::Removed] {
+        card(&mut flier, import.clone()).unwrap();
+        card(&mut flier, gone).unwrap();
+        assert!(!told(&mut flier));
+    }
+}

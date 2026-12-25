@@ -31,6 +31,8 @@ pub enum Notice {
     ApproachingProfile,
     /// A change of the plan ended vertical navigation.
     VnavCancelled,
+    /// A file was read from the memory card or written to it.
+    TransferComplete,
     /// The tanks are to be changed.
     SwitchTanks,
     /// The turn ahead is steep.
@@ -67,6 +69,7 @@ impl Notice {
             Self::ApproachingTarget => "Approaching Target Altitude",
             Self::ApproachingProfile => "Approaching VNAV Profile",
             Self::VnavCancelled => "VNAV Cancelled",
+            Self::TransferComplete => "Transfer Complete",
             Self::SwitchTanks => "Switch Fuel Tanks",
             Self::SteepTurn => "Steep Turn Ahead",
             Self::LostReception => "Lost Satellite Reception",
