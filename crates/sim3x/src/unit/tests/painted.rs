@@ -16,6 +16,8 @@ pub(super) enum Shape {
     Outline,
     Disc(f32),
     Ring(f32),
+    /// A part of a circle of this radius.
+    Arc(f32),
 }
 
 /// Something painted.
@@ -23,7 +25,8 @@ pub(super) enum Shape {
 pub(super) struct Mark {
     pub(super) shape: Shape,
     pub(super) colour: Rgba8,
-    /// Its corners on the screen; the middle of a disc or a ring, the anchor of a word.
+    /// Its corners on the screen; the middle of a disc or a ring, the anchor of a word, where
+    /// an arc begins and where it ends.
     pub(super) at: Vec<Point>,
 }
 
@@ -230,6 +233,16 @@ fn painted(state: &State, command: &Cmd<'_>) -> Vec<Mark> {
             .into_iter()
             .map(|shape| state.mark(shape, [[*cx, *cy]]))
             .collect(),
+        Cmd::Arc {
+            cx,
+            cy,
+            r,
+            start,
+            sweep,
+        } => {
+            let at = |angle: f32| [cx + r * angle.cos(), cy + r * angle.sin()];
+            vec![state.mark(Shape::Arc(*r), [at(*start), at(start + sweep)])]
+        }
         Cmd::Text { x, y, text, .. } => {
             vec![state.mark(Shape::Word((*text).to_owned()), [[*x, *y]])]
         }
