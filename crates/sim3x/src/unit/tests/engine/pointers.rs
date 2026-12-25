@@ -1,6 +1,6 @@
 //! That each pointer of the strip shows its own value and no other.
 
-use sim_glass::{Point, Rect, Theme, pt};
+use sim_glass::{Point, Rect, Rgba8, Theme, pt};
 
 use sim3x_avionics::aircraft::Gauge;
 use sim3x_avionics::sensed::EngineSensors;
@@ -114,10 +114,15 @@ fn strip(greater: Option<usize>) -> Crew {
 /// The tips of the pointers on the strip: the middle of their blunt ends. They are red for a
 /// moment where the value is one to warn of.
 pub(super) fn tips(crew: &Crew) -> Vec<Point> {
+    [Theme::WHITE, Theme::RED]
+        .map(|colour| tips_in(crew, colour))
+        .concat()
+}
+
+/// The tips of the pointers that are painted in `colour`.
+fn tips_in(crew: &Crew, colour: Rgba8) -> Vec<Point> {
     let strip = Rect::new(0.0, TOP, 158.0, 660.0);
-    let mut marks = [Theme::WHITE, Theme::RED]
-        .map(|colour| crew.painted_in(strip, colour))
-        .concat();
+    let mut marks = crew.painted_in(strip, colour);
     let blunt = |mark: &Mark| {
         let [a, b, c, d] = mark.at[..] else {
             return false;
@@ -184,6 +189,41 @@ fn each_value_moves_its_own_pointer_a_third_of_its_scale_and_no_other() {
             }
         }
     }
+}
+
+/// Which of white, yellow and red the pointer of the left tank has with `gallons` in it, over
+/// a second and a half.
+fn left_tank(gallons: f64) -> Vec<Rgba8> {
+    let mut crew = Crew::aboard();
+    let x = 12.0 + 141.0 * (gallons / 26.5) as f32;
+    let there = |at: &Point| {
+        let below = at.y - TOP - 588.5;
+        (at.x - x).abs() < 0.5 && (15.0..40.0).contains(&below)
+    };
+    let all = [Theme::WHITE, Theme::YELLOW, Theme::RED];
+    let mut seen = [false; 3];
+    for _ in 0..15 {
+        crew.pass(0.1);
+        let engine = &mut crew.flier.suite.sensed.engine;
+        (engine.fuel_left_gal, engine.fuel_right_gal) = (Some(gallons), Some(20.0));
+        crew.look();
+        for (seen, colour) in seen.iter_mut().zip(all) {
+            *seen |= tips_in(&crew, colour).iter().any(there);
+        }
+    }
+    let seen = all.into_iter().zip(seen).filter(|(_, seen)| *seen);
+    seen.map(|(colour, _)| colour).collect()
+}
+
+/// The two tanks have no figures on the strip, so their pointers tell the range.
+#[test]
+fn the_pointer_of_a_tank_has_the_colour_of_its_range() {
+    assert_eq!(left_tank(12.0), [Theme::WHITE]);
+    assert_eq!(left_tank(5.5), [Theme::WHITE]);
+    assert_eq!(left_tank(4.5), [Theme::YELLOW]);
+    assert_eq!(left_tank(2.0), [Theme::YELLOW]);
+    // Too little flashes.
+    assert_eq!(left_tank(1.0), [Theme::WHITE, Theme::RED]);
 }
 
 /// The names stand beside the scales they belong to.

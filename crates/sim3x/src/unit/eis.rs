@@ -143,7 +143,14 @@ fn bar(
     for (index, (value, letter)) in values.iter().enumerate() {
         let Some(value) = *value else { continue };
         let (colour, hidden) = judged(gauge, value, now_s);
-        let body = if hidden { Theme::RED } else { Theme::WHITE };
+        let body = if hidden {
+            Theme::RED
+        } else if both && colour == Theme::YELLOW {
+            // No figure tells of the caution where two share a gauge.
+            colour
+        } else {
+            Theme::WHITE
+        };
         scale.point(c, (gauge, value), index > 0, (body, letter));
         if !both && !hidden {
             let (text, colour) = look.above.map_or_else(
