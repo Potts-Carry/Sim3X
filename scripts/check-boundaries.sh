@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "${1:-$(dirname "$0")/..}"
 
-outside='^(sim|flightdeck|navigate|aviate|pilotage|maplibre|wgpu|winit|tokio|fg1000|jsbsim|world|flightbag|indicate)'
+outside='^(sim|avionics|glass|flightdeck|navigate|aviate|pilotage|maplibre|wgpu|winit|tokio|fg1000|jsbsim|world|flightbag|indicate)'
 failures=0
 check() {
     local crate="$1" allowed="$2" tree found
@@ -26,13 +26,11 @@ check() {
 }
 
 scenes='indicate-.*'
-check sim3x-avionics none
+check sim3x-avionics avionics-base
 check sim3x-lines none
-check sim3x-sound sim3x-avionics
+check sim3x-sound "sim3x-avionics|avionics-base"
 check sim3x-transponder sim3x-lines
-check sim-glass "$scenes"
-check sim3x "sim3x-avionics|sim-glass|$scenes"
-check sim-glass-link none
+check sim3x "sim3x-avionics|avionics-base|sim-glass|$scenes"
 
 # Unsafe code is for two crates alone: the plugin that X-Plane loads, and the textures that the
 # display shares with it. Every other takes the lints of the workspace, which forbid it. None

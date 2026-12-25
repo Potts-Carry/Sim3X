@@ -1,7 +1,7 @@
 //! The published charts of an airport's terminal procedures.
 
 use sim_glass::{
-    Canvas, Chart, ChartView, GlassError, MapContent, MapProjection, MapView, PageCaps, Rect,
+    Canvas, Chart, ChartFromAbove, GlassError, MapContent, MapProjection, MapView, PageCaps, Rect,
     Rgba8, Theme, Ui, pt,
 };
 
@@ -140,7 +140,7 @@ pub(super) fn page(
     p.map(MapView {
         id: "terminal".to_owned(),
         rect,
-        content: MapContent::Chart(ChartView {
+        content: MapContent::Chart(ChartFromAbove {
             projection,
             chart: Chart::Terminal,
             night: night(view.suite, view.suite.settings.display.chart_colours),

@@ -66,6 +66,7 @@ fn around(air: &GeoidStandardAtmosphere, utc_s: f64) -> RfScene<'_> {
     RfScene {
         air,
         surface: &LevelLand,
+        emitters: &[],
         utc: UtcTime::from_unix_seconds(utc_s),
     }
 }
