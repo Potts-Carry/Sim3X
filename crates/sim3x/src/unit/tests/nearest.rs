@@ -142,7 +142,7 @@ fn an_airspace_is_listed_by_how_it_stands_to_the_aircraft() {
     // The one far above is not of interest.
     let shown = [
         "ENTERED",
-        "Inside",
+        "Inside Airspace",
         "AHEAD",
         "Ahead",
         "ABOVE",
