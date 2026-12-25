@@ -12,7 +12,7 @@ use crate::unit::symbols;
 use sim3x_avionics::demo::{FIELD, point};
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{AirportSize, Airspace, AirspaceClass, NavDb, PointKind, Usage};
-use sim3x_avionics::suite::settings::{MapType, Shown};
+use sim3x_avionics::suite::settings::{MapOrientation, MapType, Shown};
 
 const TOWERED: Rgba8 = Rgba8::rgb(72, 118, 188);
 const UNTOWERED: Rgba8 = Rgba8::rgb(158, 112, 180);
@@ -79,6 +79,39 @@ fn an_airport_is_marked_by_its_tower_its_runway_and_who_may_use_it() {
     }
     let (fills, words) = mark(&mut crew, "XU1");
     assert!(fills.contains(&UNTOWERED) && words.is_empty());
+}
+
+/// On the screens of 190-02472-00 Rev. F, section 5.4, the stroke is level, upright or leans
+/// as the runway does.
+#[test]
+fn the_stroke_of_an_airport_lies_as_its_longest_runway() {
+    let mut crew = country();
+    for orientation in [MapOrientation::NorthUp, MapOrientation::TrackUp] {
+        set_map(&mut crew, |map| map.orientation = orientation);
+        // The first is in the plan. The longer one counts of the two of KCOL.
+        for (ident, course_deg) in [
+            ("KTST", 90.0),
+            ("KELM", 90.0),
+            ("KGRA", 0.0),
+            ("KABL", 45.0),
+            ("KCOL", 45.0),
+            ("KIVY", 135.0),
+        ] {
+            let at = look_at(&mut crew, ident);
+            let ink = Ink::of(crew.frame());
+            let on_it = |line: &&Line| line.points.iter().all(|end| apart(*end, at) < 12.0);
+            let strokes: Vec<&Line> = ink.lines_of(Theme::WHITE).filter(on_it).collect();
+            let [stroke] = strokes[..] else {
+                panic!("{ident}: {strokes:?}");
+            };
+            let [a, b] = [stroke.points[0], stroke.points[1]];
+            let lies = (b.x - a.x).atan2(a.y - b.y);
+            let off = lies - projection(&crew).screen_angle(course_deg);
+            // Either end can be the first.
+            assert!(off.sin().abs() < 0.02, "{ident} {orientation:?}: {off}");
+        }
+    }
+    assert!(projection(&crew).up_true_deg.abs() > 1.0);
 }
 
 /// On the screens of 190-02472-00 Rev. F, section 5.4, two military fields are blue with a

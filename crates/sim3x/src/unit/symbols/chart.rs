@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use sim_glass::{Canvas, Point, Rgba8, Theme, polar, pt};
 
 use sim3x_avionics::navdata::{
-    AirportMark, NavDb, NavPoint, NavaidKind, NavaidMark, PointKind, Site, Surface, Usage,
+    Airport, AirportMark, NavDb, NavPoint, NavaidKind, NavaidMark, PointKind, Site, Surface, Usage,
 };
 
 use super::super::style::bold;
@@ -63,12 +63,34 @@ impl Ground {
     }
 }
 
-/// An airport. `half` is half the width of one with services; the others are smaller.
+/// How the stroke for the runway leans in the symbol of an airport whose runways are not
+/// known, radians clockwise from upright.
+const LEANING: f32 = 0.2;
+
+/// How the stroke for a runway with the true course `course_deg` lies where true north is
+/// `north_rad` clockwise from up. It is drawn in steps of an eighth of a turn: on the
+/// screens of 190-02472-00 Rev. F, section 5.4, one ten degrees off level is level.
+pub(crate) fn stroke(course_deg: Option<f64>, north_rad: f32) -> f32 {
+    const STEP_DEG: f64 = 45.0;
+    course_deg.map_or(LEANING, |course| {
+        let stepped = (course / STEP_DEG).round() * STEP_DEG;
+        stepped.to_radians() as f32 + north_rad
+    })
+}
+
+/// The true course of the longest runway of `airport`.
+pub(crate) fn main_course(airport: &Airport) -> Option<f64> {
+    let [end, _] = &airport.runways.first()?.ends;
+    Some(end.course_deg)
+}
+
+/// An airport. `half` is half the width of one with services; the others are smaller. The
+/// stroke for its runway lies `runway_rad` clockwise from upright.
 pub(crate) fn airport(
     c: &mut Canvas<'_>,
-    at: Point,
-    half: f32,
+    (at, half): (Point, f32),
     mark: &AirportMark,
+    runway_rad: f32,
     ground: Ground,
 ) {
     let colour = match ground {
@@ -123,13 +145,13 @@ pub(crate) fn airport(
             }
             letter(c, "R");
         }
-        Site::Land if mark.surface == Surface::Hard => runway(c, at, radius),
+        Site::Land if mark.surface == Surface::Hard => runway(c, at, radius, runway_rad),
         Site::Land => {}
     }
 }
 
-fn runway(c: &mut Canvas<'_>, at: Point, radius: f32) {
-    let end = |side: f32| polar(at, side * radius * 0.62, 0.2);
+fn runway(c: &mut Canvas<'_>, at: Point, radius: f32, lies_rad: f32) {
+    let end = |side: f32| polar(at, side * radius * 0.62, lies_rad);
     let ends = [end(-1.0), end(1.0)];
     c.path(&ends, radius * 0.24 + 1.6, DARK);
     c.path(&ends, radius * 0.24, Theme::WHITE);
@@ -298,11 +320,22 @@ pub(crate) fn place(c: &mut Canvas<'_>, at: Point, half: f32, point: &NavPoint, 
 /// How far from a point its mark in the database can be, nautical miles.
 const SAME_NM: f64 = 0.02;
 
-/// Draws what the database knows of `point`, `half` its size.
+/// Draws what the database knows of `point`, `half` its size, with north up.
 pub(crate) fn known(
     c: &mut Canvas<'_>,
     db: &dyn NavDb,
-    (at, half): (Point, f32),
+    place: (Point, f32),
+    point: &NavPoint,
+    ground: Ground,
+) {
+    known_turned(c, db, (place, 0.0), point, ground);
+}
+
+/// The same on a map on which true north is `north_rad` clockwise from up.
+pub(crate) fn known_turned(
+    c: &mut Canvas<'_>,
+    db: &dyn NavDb,
+    ((at, half), north_rad): ((Point, f32), f32),
     point: &NavPoint,
     ground: Ground,
 ) {
@@ -315,7 +348,9 @@ pub(crate) fn known(
         PointKind::Airport => {
             let marks = db.airport_marks(corners, TOGETHER);
             let mark = marks.into_iter().find(|mark| same(&mark.point));
-            airport(c, at, half, &mark.unwrap_or_else(|| unknown(point)), ground);
+            let mark = mark.unwrap_or_else(|| unknown(point));
+            let course = db.airport(&point.ident).as_ref().and_then(main_course);
+            airport(c, (at, half), &mark, stroke(course, north_rad), ground);
         }
         PointKind::Vor | PointKind::Ndb => {
             let marks = db.navaid_marks(corners, TOGETHER);

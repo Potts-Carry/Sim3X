@@ -96,7 +96,8 @@ fn about(
             let at = map.project(point.at.lat_deg, point.at.lon_deg);
             // The map may leave it out, or draw an airport over a station that stands there.
             let ground = Shows::on(view, &map).ground();
-            symbols::known(ui.canvas, view.db, (at, 11.0), point, ground);
+            let place = ((at, 11.0), map.screen_angle(0.0));
+            symbols::known_turned(ui.canvas, view.db, place, point, ground);
             ui.canvas.ring(at, 15.0, 2.0, Theme::WHITE);
             chart_frame::chrome(ui, view, &map);
             features::draw(ui, view, &map);

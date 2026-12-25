@@ -1,13 +1,16 @@
 //! What is on the map.
 
+use std::collections::BTreeMap;
+
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
     Airport, AirportMark, Airspace, AirwayLeg, AirwayLevel, NavDb, NavPoint, NavaidMark, Obstacle,
-    PointKind, SurfaceKind, SurfacePart,
+    PointKind, Surface, SurfaceKind, SurfacePart,
 };
 
 use super::super::detail::Shows;
 use super::super::state::Sight;
+use super::super::symbols;
 
 /// Seconds what is on the map holds.
 const MAP_S: f64 = 10.0;
@@ -27,6 +30,9 @@ pub(crate) struct Around {
     at_s: f64,
     /// The airports by what a chart marks them with.
     pub(crate) marks: Vec<AirportMark>,
+    /// The true courses of the longest runways of those that a stroke marks one on, by their
+    /// identifiers.
+    courses: BTreeMap<String, f64>,
     /// The same airports whole, where the map shows their runways.
     pub(crate) airports: Vec<Airport>,
     pub(crate) navaids: Vec<NavaidMark>,
@@ -91,6 +97,14 @@ impl Around {
             Vec::new()
         };
         self.marks.retain(|mark| shows.airport(mark));
+        let paved = self.marks.iter();
+        let paved = paved.filter(|mark| mark.surface == Surface::Hard);
+        let known = paved.filter_map(|mark| {
+            let ident = &mark.point.ident;
+            let course = symbols::main_course(&db.airport(ident)?)?;
+            Some((ident.clone(), course))
+        });
+        self.courses = known.collect();
         self.airports = if shows.runways() {
             let idents = self.marks.iter().map(|mark| &mark.point.ident);
             idents.filter_map(|ident| db.airport(ident)).collect()
@@ -124,6 +138,12 @@ impl Around {
             .collect();
         let fixes = through.iter().filter(|point| point.kind == PointKind::Fix);
         self.fixes.extend(fixes.map(|point| (*point).clone()));
+    }
+
+    /// The true course of the longest runway of the airport `ident` on the map, where one is
+    /// marked with a stroke.
+    pub(crate) fn main_course(&self, ident: &str) -> Option<f64> {
+        self.courses.get(ident).copied()
     }
 
     /// Whether the database has letters for the taxiways on the map.
