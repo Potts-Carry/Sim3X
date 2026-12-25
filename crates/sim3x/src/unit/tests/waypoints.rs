@@ -12,7 +12,7 @@ use crate::unit::popup::{area, choose_radio};
 use crate::unit::position::written;
 use crate::unit::style::{compass, distance};
 use sim3x_avionics::demo::point;
-use sim3x_avionics::earth::{LatLon, wrap_180};
+use sim3x_avionics::earth::{FEET_PER_NM, LatLon, wrap_180};
 use sim3x_avionics::navdata::{
     NavDb, PointKind, ProcedureKind, RunwayLights, RunwaySurface, Usage,
 };
@@ -299,6 +299,25 @@ fn an_intersection_tells_its_region_and_where_it_is() {
     for text in ["Intersection", "XX", "Brg", "Dist", &north, &west] {
         let shown = ink.words.iter().filter(|word| word.text == text).count();
         assert_eq!(shown, 1, "{text}");
+    }
+}
+
+/// "Dist 0ft" in the figure of 190-02472-00 Rev. F, section 5.4.
+#[test]
+fn a_short_distance_to_a_waypoint_is_told_in_feet() {
+    let mut crew = Crew::aboard();
+    look_up(&mut crew, "GAMMA");
+    let gps = crew.flier.suite.sensed.gps.unwrap().at;
+    let gamma = crew.flier.world.named("GAMMA", gps).remove(0).at;
+    for (nm, in_feet) in [(0.0, true), (0.1, true), (0.2, false)] {
+        let here = gamma.moved(90.0, nm);
+        crew.flier.suite.sensed.gps.as_mut().unwrap().at = here;
+        crew.look();
+        let nm = here.distance_nm(gamma);
+        let ink = Ink::of(crew.frame());
+        let feet = ink.measured(&format!("{:.0}", nm * FEET_PER_NM), "ft");
+        assert_eq!(feet > 0, in_feet, "{nm}");
+        assert_eq!(ink.measured(&distance(nm), "NM") > 0, !in_feet, "{nm}");
     }
 }
 
