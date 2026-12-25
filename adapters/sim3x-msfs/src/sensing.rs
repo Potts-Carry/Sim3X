@@ -1,0 +1,200 @@
+//! From the simulation variables to the readings of the avionics' own sensors.
+
+use sim3x_avionics::earth::{wrap_180, wrap_360};
+use sim3x_avionics::sensed::{
+    AirData, Attitude, DataLink, EngineSensors, GpsFix, NavGuidance, NavSignal, Navigator,
+    ReceiverState, Sensed, Servos,
+};
+
+use crate::variables::{Record, receiver};
+
+const FEET_PER_S2_IN_G: f64 = 32.174;
+/// The vertical speed is that of the pressure altitude, smoothed over this long, seconds.
+const CLIMB_OVER_S: f64 = 0.6;
+/// A pressure altitude that changes faster than this was put there, feet per second.
+const JUMP_FT_S: f64 = 1_000.0;
+/// The simulator counts pitch positive nose down, and bank positive to the left.
+const NOSE_UP: f64 = -1.0;
+const RIGHT_WING_DOWN: f64 = -1.0;
+const GPS_ERROR_FT: f64 = 12.0;
+/// From the beginning of the year 1, from which the simulator counts, to that of 1970,
+/// seconds.
+const TO_1970_S: f64 = 62_135_596_800.0;
+
+/// The sensors' memory between two frames.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Sensing {
+    /// Pressure altitude, feet, and its rate, feet per second.
+    climb: Option<[f64; 2]>,
+}
+
+impl Sensing {
+    /// What the sensors read in the frame `record` tells of, `dt_s` after the one before.
+    /// `uptime_s` is how long the avionics have been on; `servos` is what those report.
+    pub fn sense(&mut self, record: &Record, servos: Servos, uptime_s: f64, dt_s: f64) -> Sensed {
+        let number = |name| record.flight.number(name);
+        Sensed {
+            uptime_s,
+            utc_s: number("ABSOLUTE TIME").map(|time_s| time_s - TO_1970_S),
+            air: self.air(record, dt_s),
+            attitude: attitude(record),
+            gps: gps(record),
+            engine: engine(record),
+            navigator: Navigator {
+                fix: gps(record),
+                ..Navigator::default()
+            },
+            nav: [0, 1].map(|index| nav(record, index)),
+            // It hears the aircraft the simulator knows of; there is no ground station.
+            data_link: DataLink {
+                state: ReceiverState::Operating,
+                ..DataLink::default()
+            },
+            traffic: Some(record.traffic.clone()),
+            on_ground: record.flight.flag("SIM ON GROUND"),
+            marker: number("MARKER BEACON STATE").and_then(marker),
+            servos: Servos {
+                available: number("ELEVATOR POSITION").is_some(),
+                ..servos
+            },
+            ..Sensed::default()
+        }
+    }
+
+    fn air(&mut self, record: &Record, dt_s: f64) -> Option<AirData> {
+        let number = |name| record.flight.number(name);
+        let read = number("AIRSPEED INDICATED").zip(number("PRESSURE ALTITUDE"));
+        let Some((ias_kt, pressure_alt_ft)) = read else {
+            self.climb = None;
+            return None;
+        };
+        let mut rate = 0.0;
+        if let Some([before_ft, before]) = self.climb {
+            rate = before;
+            let measured = (pressure_alt_ft - before_ft) / dt_s;
+            if dt_s > 0.0 {
+                let jumped = measured.abs() > JUMP_FT_S;
+                let step = (measured - before) * (dt_s / CLIMB_OVER_S).min(1.0);
+                rate = if jumped { 0.0 } else { before + step };
+            }
+        }
+        self.climb = Some([pressure_alt_ft, rate]);
+        Some(AirData {
+            ias_kt: ias_kt.max(0.0),
+            pressure_alt_ft,
+            vs_fpm: rate * 60.0,
+            oat_c: number("AMBIENT TEMPERATURE"),
+            aoa: None,
+        })
+    }
+}
+
+/// The marker beacon the avionics know as this one of the simulator's, which counts them from
+/// one.
+fn marker(state: f64) -> Option<u8> {
+    [1.0, 2.0, 3.0]
+        .iter()
+        .zip(0_u8..)
+        .find_map(|(known, marker)| (*known == state).then_some(marker))
+}
+
+fn attitude(record: &Record) -> Option<Attitude> {
+    let number = |name| record.flight.number(name);
+    let pitch_deg = number("PLANE PITCH DEGREES")? * NOSE_UP;
+    let roll_deg = number("PLANE BANK DEGREES")? * RIGHT_WING_DOWN;
+    // The simulator tells how the aircraft is accelerated; an accelerometer is held up against
+    // gravity besides.
+    let accelerated = number("ACCELERATION BODY X").unwrap_or_default() / FEET_PER_S2_IN_G;
+    let gravity = roll_deg.to_radians().sin() * pitch_deg.to_radians().cos();
+    Some(Attitude {
+        pitch_deg,
+        roll_deg,
+        heading_deg: number("PLANE HEADING DEGREES MAGNETIC").map(wrap_360),
+        heading_doubtful: false,
+        turn_rate_dps: number("TURN INDICATOR RATE").unwrap_or_default(),
+        lateral_g: accelerated - gravity,
+        normal_g: number("G FORCE").unwrap_or(1.0),
+    })
+}
+
+fn gps(record: &Record) -> Option<GpsFix> {
+    let number = |name| record.flight.number(name);
+    Some(GpsFix {
+        at: record.at()?,
+        altitude_ft: number("GPS POSITION ALT")?,
+        ground_speed_kt: number("GPS GROUND SPEED")?.max(0.0),
+        track_deg: wrap_360(number("GPS GROUND TRUE TRACK")?),
+        vertical_fpm: number("VELOCITY WORLD Y")? * 60.0,
+        accuracy_ft: GPS_ERROR_FT,
+        augmented: true,
+        integrity_lost: false,
+    })
+}
+
+fn engine(record: &Record) -> EngineSensors {
+    let number = |name| record.flight.number(name);
+    EngineSensors {
+        rpm: number("GENERAL ENG RPM:1"),
+        manifold_inhg: number("ENG MANIFOLD PRESSURE:1"),
+        fuel_flow_gph: number("ENG FUEL FLOW GPH:1"),
+        fuel_psi: number("GENERAL ENG FUEL PRESSURE:1"),
+        oil_psi: number("ENG OIL PRESSURE:1"),
+        oil_f: number("ENG OIL TEMPERATURE:1"),
+        // It has one temperature for all of them.
+        cht_f: [number("ENG CYLINDER HEAD TEMPERATURE:1"); 4],
+        egt_f: [number("ENG EXHAUST GAS TEMPERATURE:1"); 4],
+        fuel_left_gal: number("FUEL LEFT QUANTITY"),
+        fuel_right_gal: number("FUEL RIGHT QUANTITY"),
+        volts: number("ELECTRICAL BUS VOLTAGE:1"),
+        amps: number("ELECTRICAL BATTERY LOAD"),
+        flaps_deg: number("TRAILING EDGE FLAPS LEFT ANGLE"),
+        pitch_trim: trim(record),
+    }
+}
+
+/// The elevator trim as a share of its travel to that side, nose up positive.
+pub(crate) fn trim(record: &Record) -> Option<f64> {
+    let is = record.flight.number("ELEVATOR TRIM POSITION")?;
+    Some((is / trim_limit(record, is)?).clamp(-1.0, 1.0))
+}
+
+/// How far the elevator trim goes to the side that `toward` has the sign of, degrees.
+pub(crate) fn trim_limit(record: &Record, toward: f64) -> Option<f64> {
+    let limit = record.flight.number(if toward < 0.0 {
+        "ELEVATOR TRIM DOWN LIMIT"
+    } else {
+        "ELEVATOR TRIM UP LIMIT"
+    })?;
+    Some(limit.abs()).filter(|limit| *limit > 0.0)
+}
+
+fn nav(record: &Record, index: usize) -> Option<NavSignal> {
+    let number = |name| record.flight.number(&receiver(index, name));
+    let flag = |name| record.flight.flag(&receiver(index, name));
+    if !flag("NAV HAS NAV") {
+        return None;
+    }
+    let guidance = if flag("NAV HAS LOCALIZER") {
+        let right_deg = number("NAV RADIAL ERROR")?;
+        // Behind the station there is a beam too, but none of the avionics' is flown by it.
+        if wrap_180(right_deg).abs() > 90.0 {
+            return None;
+        }
+        NavGuidance::Localizer {
+            course_deg: wrap_360(number("NAV LOCALIZER")?),
+            right_deg,
+            up_deg: number("NAV GLIDE SLOPE ERROR").filter(|_| flag("NAV GS FLAG")),
+        }
+    } else {
+        NavGuidance::Vor {
+            radial_deg: wrap_360(number("NAV RADIAL")?),
+        }
+    };
+    let ident = record.names.word(&receiver(index, "NAV IDENT"));
+    Some(NavSignal {
+        khz: number("NAV ACTIVE FREQUENCY")?.round() as u32,
+        ident: ident.unwrap_or_default().to_owned(),
+        guidance,
+        dme_nm: number("NAV DME").filter(|_| flag("NAV HAS DME")),
+    })
+}

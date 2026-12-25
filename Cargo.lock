@@ -6872,6 +6872,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-msfs"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
+ "sim3x-servos",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sim3x-msfs-host"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "signal-hook",
+ "sim-glass-link",
+ "sim3x-avionics",
+ "sim3x-beside",
+ "sim3x-msfs",
+ "sim3x-navdata",
+ "sim3x-panel",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "sim3x-navdata"
 version = "0.1.0"
 dependencies = [

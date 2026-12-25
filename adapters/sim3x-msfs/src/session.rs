@@ -1,0 +1,238 @@
+//! What is asked of the simulator, and what it says that belongs to a flight.
+//!
+//! The simulator goes on sending in its menus, in a pause and while the aircraft is moved
+//! about by hand, and none of that is flown. The time of a flight is counted here, from the
+//! frames that are: it begins at nothing with every flight.
+
+use sim3x_avionics::earth::{LatLon, wrap_360};
+use sim3x_avionics::sensed::Traffic;
+
+use crate::servos::{self, Controls};
+use crate::settings;
+use crate::variables::{CLOCK, List, Record, Values};
+use crate::wire::{Data, Kind, Message, Order, Period};
+
+/// The name the simulator is given for this program.
+const PROGRAM: &str = "Sim3X";
+/// The lists of variables, and the requests for what is on them.
+const FLIGHT: u32 = 1;
+const NAMES: u32 = 2;
+const AROUND: u32 = 3;
+/// The system events, whose numbers are above those of the key events.
+const RUNNING: u32 = 101;
+const PAUSED: u32 = 102;
+/// Aircraft are heard within this distance, metres.
+const RADIUS_M: u32 = 74_000;
+/// The cameras of the menus begin here; those before belong to a flight.
+const MENUS: f64 = 11.0;
+
+/// What is known after a message.
+#[derive(Debug, Clone, PartialEq)]
+pub enum News {
+    /// Nothing about the flight.
+    Nothing,
+    /// The flight stands still.
+    Paused,
+    /// A frame that was flown.
+    Record(Box<Record>),
+}
+
+/// The conversation with one simulator, from when it is called until it is gone.
+#[derive(Debug, Clone)]
+pub struct Session {
+    flight: List,
+    names: List,
+    around: List,
+    /// What it has been told to do and has not been sent yet.
+    orders: Vec<Order>,
+    running: bool,
+    paused: bool,
+    in_menu: bool,
+    /// Its own autopilot has the controls.
+    rival: bool,
+    /// Where the servos have put the controls, while they have them.
+    moved: Option<Controls>,
+    /// The simulator's clock in the last frame.
+    clock_s: Option<f64>,
+    flown_s: f64,
+    named: Values,
+    /// The number of the user's aircraft, which it has in what is told of it.
+    own: Option<u32>,
+    /// The aircraft around, as they were told of last, and those told of since.
+    traffic: [Vec<Traffic>; 2],
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        let mut session = Self {
+            flight: List::flight(),
+            names: List::names(),
+            around: List::around(),
+            orders: Vec::new(),
+            running: false,
+            paused: false,
+            in_menu: false,
+            rival: false,
+            moved: None,
+            clock_s: None,
+            flown_s: 0.0,
+            named: Values::default(),
+            own: None,
+            traffic: [Vec::new(), Vec::new()],
+        };
+        session.greet();
+        session
+    }
+}
+
+impl Session {
+    /// Asks to be let in and for all that is wanted.
+    fn greet(&mut self) {
+        self.orders.push(Order::open(PROGRAM));
+        for (list, variables) in [
+            (FLIGHT, &self.flight),
+            (NAMES, &self.names),
+            (AROUND, &self.around),
+        ] {
+            let define = |(datum, variable, kind)| Order::define(list, datum, variable, kind);
+            self.orders.extend(variables.iter().map(define));
+        }
+        let moved = (0..).zip(servos::MOVED);
+        let define = |(datum, variable)| Order::define(servos::LIST, datum, variable, Kind::Number);
+        self.orders.extend(moved.map(define));
+        let mode = Order::define(settings::MODE_LIST, 0, settings::MODE, Kind::Number);
+        self.orders.push(mode);
+        let events = settings::events();
+        self.orders
+            .extend(events.map(|(event, name)| Order::name_event(event, name)));
+        self.orders.extend([
+            Order::subscribe(RUNNING, "Sim"),
+            Order::subscribe(PAUSED, "Pause_EX1"),
+            Order::request(FLIGHT, FLIGHT, Period::SimFrame),
+            Order::request(NAMES, NAMES, Period::Second),
+        ]);
+    }
+
+    /// What is to be sent now.
+    pub fn orders(&mut self) -> Vec<Order> {
+        std::mem::take(&mut self.orders)
+    }
+
+    /// Whether the flight stands still, as the simulator has said. The menus are paused too,
+    /// but have no flight to go on with.
+    #[must_use]
+    pub const fn is_paused(&self) -> bool {
+        self.running && self.paused && !self.in_menu
+    }
+
+    /// Puts the controls where the servos have them. The simulator's own autopilot is turned
+    /// off if it has them too, as two cannot fly.
+    pub fn move_controls(&mut self, controls: Controls) {
+        if self.rival {
+            self.orders.extend(settings::autopilot_off());
+        }
+        self.orders.push(controls.order());
+        self.moved = Some(controls);
+    }
+
+    /// Lets go of the controls: they stand where servos without power leave a yoke that
+    /// nobody holds. The trim stays where it is.
+    pub fn release_controls(&mut self) {
+        if let Some(moved) = self.moved.take() {
+            let released = Controls {
+                trim_deg: moved.trim_deg,
+                ..Controls::default()
+            };
+            self.orders.push(released.order());
+        }
+    }
+
+    /// Goes by `message`.
+    pub fn take(&mut self, message: Message) -> News {
+        match message {
+            Message::Event { event, value } => {
+                match event {
+                    RUNNING => self.running = value != 0,
+                    PAUSED => self.paused = value != 0,
+                    _ => {}
+                }
+                News::Nothing
+            }
+            Message::Data(data) => match data.request {
+                FLIGHT => self.frame(&data),
+                NAMES => {
+                    self.named = self.names.read(data.count, &data.values);
+                    // It is as good a moment as any, once a second.
+                    self.orders
+                        .push(Order::request_aircraft(AROUND, AROUND, RADIUS_M));
+                    News::Nothing
+                }
+                AROUND => {
+                    self.hear(&data);
+                    News::Nothing
+                }
+                _ => News::Nothing,
+            },
+            _ => News::Nothing,
+        }
+    }
+
+    fn frame(&mut self, data: &Data) -> News {
+        self.own = Some(data.object);
+        let flight = self.flight.read(data.count, &data.values);
+        let Some(clock_s) = flight.number(CLOCK) else {
+            return News::Nothing;
+        };
+        self.rival = flight.flag("AUTOPILOT MASTER");
+        let before_s = self.clock_s.replace(clock_s);
+        self.in_menu = flight.number("CAMERA STATE").is_none_or(|at| at >= MENUS);
+        if !self.running || self.in_menu {
+            return News::Nothing;
+        }
+        if self.paused || flight.flag("IS SLEW ACTIVE") {
+            return News::Paused;
+        }
+        let after_s = before_s.map_or(0.0, |before_s| clock_s - before_s);
+        if after_s < 0.0 {
+            self.flown_s = 0.0;
+        } else {
+            self.flown_s += after_s;
+        }
+        News::Record(Box::new(Record {
+            clock_s: Some(self.flown_s),
+            flight,
+            names: self.named.clone(),
+            traffic: self.traffic[0].clone(),
+        }))
+    }
+
+    /// Takes one of the aircraft around; with the last of them all are known.
+    fn hear(&mut self, data: &Data) {
+        let [entry, of] = data.entry;
+        let [known, coming] = &mut self.traffic;
+        if entry <= 1 {
+            coming.clear();
+        }
+        if self.own.is_some_and(|own| own != data.object) {
+            coming.extend(aircraft(&self.around.read(data.count, &data.values)));
+        }
+        if entry >= of {
+            *known = std::mem::take(coming);
+        }
+    }
+}
+
+/// The aircraft these values are of.
+fn aircraft(values: &Values) -> Option<Traffic> {
+    let number = |name| values.number(name);
+    Some(Traffic {
+        ident: values.word("ATC ID").unwrap_or_default().to_owned(),
+        at: LatLon::new(number("PLANE LATITUDE")?, number("PLANE LONGITUDE")?),
+        altitude_ft: number("PLANE ALTITUDE"),
+        vs_fpm: number("VELOCITY WORLD Y").unwrap_or_default() * 60.0,
+        track_deg: number("PLANE HEADING DEGREES TRUE").map(wrap_360),
+        ground_speed_kt: number("GROUND VELOCITY").unwrap_or_default(),
+        on_ground: values.flag("SIM ON GROUND"),
+        ..Traffic::default()
+    })
+}

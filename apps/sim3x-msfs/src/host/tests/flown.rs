@@ -1,0 +1,101 @@
+//! Flights in which everything works.
+
+use sim3x_avionics::command::{RadioCommand, Select, TunerId};
+use sim3x_avionics::earth::wrap_180;
+use sim3x_avionics::sensed::Yoke;
+use sim3x_avionics::suite::afcs::{Lateral, Vertical};
+
+use super::*;
+
+#[test]
+fn a_crew_at_a_tablet_turns_the_aircraft_and_levels_it_off() {
+    let mut together = Together::new();
+    let shown = together.until(12, |suite| suite.sensed.uptime_s > 9.0);
+    assert!((shown.flight.altitude_ft.unwrap() - 3_000.0).abs() < 60.0);
+    assert!(!shown.afcs.engaged && together.msfs.set == 0);
+    for command in [
+        Command::Select(Select::Heading(130.0)),
+        Command::Select(Select::Altitude(3_400.0)),
+        Command::Afcs(AfcsKey::Autopilot),
+        Command::Afcs(AfcsKey::Heading),
+        Command::Afcs(AfcsKey::VerticalSpeed),
+        Command::Afcs(AfcsKey::Wheel(7)),
+    ] {
+        together.press(command);
+    }
+    let turning = together.until(20, |suite| {
+        let roll = suite.sensed.attitude.map(|attitude| attitude.roll_deg);
+        suite.afcs.engaged && roll.is_some_and(|roll| roll > 12.0)
+    });
+    assert_eq!(turning.afcs.lateral, Lateral::Heading);
+    let climbing = together.until(20, |suite| {
+        suite.sensed.air.is_some_and(|air| air.vs_fpm > 550.0)
+    });
+    assert_eq!(climbing.afcs.vertical, Vertical::VerticalSpeed);
+    let settled = together.until(120, |suite| {
+        let level = suite.sensed.air.is_some_and(|air| air.vs_fpm.abs() < 40.0);
+        let heading = suite.sensed.attitude.and_then(|is| is.heading_deg);
+        level
+            && suite.afcs.vertical == Vertical::Altitude
+            && heading.is_some_and(|is| wrap_180(is - 130.0).abs() < 1.5)
+    });
+    assert!((settled.flight.altitude_ft.unwrap() - 3_400.0).abs() < 30.0);
+    let aircraft = &together.msfs.aircraft;
+    let off_ft = aircraft.altitude_ft - 3_400.0;
+    assert!(off_ft.abs() < 30.0, "{aircraft:?}");
+    assert!(aircraft.roll_deg.abs() < 5.0, "{aircraft:?}");
+}
+
+#[test]
+fn the_controls_go_back_to_the_pilot_and_stay_there() {
+    let mut together = Together::with_the_autopilot();
+    together.fly(20.0);
+    let trim_deg = together.is("ELEVATOR TRIM POSITION");
+    assert!(trim_deg > 0.5, "the trim motor holds it level: {trim_deg}");
+    let held = Yoke {
+        disconnect: true,
+        trim: 0,
+    };
+    together.station.send(&CrewAction::Hold(held)).unwrap();
+    together.until(5, |suite| !suite.afcs.engaged);
+    together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
+    assert_eq!(together.is("ELEVATOR POSITION"), 0.0, "a yoke let go of");
+    let left_deg = together.is("ELEVATOR TRIM POSITION");
+    assert!((left_deg - trim_deg).abs() < 1.0, "the trim stays");
+    let set = together.msfs.set;
+    let pilots = [("AILERON POSITION", 0.05), ("ELEVATOR POSITION", 0.1)];
+    let pilots = pilots.map(|(name, at)| (name.to_owned(), at));
+    together.msfs.variables.extend(pilots);
+    together.fly(1.0);
+    assert_eq!(together.msfs.set, set, "nothing moves them any more");
+}
+
+#[test]
+fn the_simulators_own_autopilot_does_not_fly_with_ours() {
+    let mut together = Together::with_the_autopilot();
+    let master = "AUTOPILOT MASTER".to_owned();
+    together.msfs.variables.insert(master, 1.0);
+    together.fly(0.2);
+    assert_eq!(together.is("AUTOPILOT MASTER"), 0.0);
+    assert!(together.host.suite().afcs.engaged);
+}
+
+#[test]
+fn the_radios_and_the_altimeter_follow_the_panel() {
+    let mut together = Together::new();
+    let tune = RadioCommand::Active(TunerId::Com(0), 124_350);
+    together.press(Command::Radio(tune));
+    together.press(Command::Select(Select::Baro(29.80)));
+    together.until(5, |suite| suite.radios.com[0].active_khz == 124_350);
+    together.fly(0.2);
+    together.attend_until(|msfs| {
+        let baro_inhg = msfs.variables.get("KOHLSMAN SETTING HG:1");
+        msfs.variables.get("COM ACTIVE FREQUENCY:1") == Some(&124_350.0)
+            && baro_inhg.is_some_and(|is| (is - 29.80).abs() < 0.003)
+    });
+    together.fly(0.2);
+    let keys = together.msfs.keys.len();
+    together.fly(3.0);
+    let more = &together.msfs.keys[keys..];
+    assert!(more.is_empty(), "what is set is left alone: {more:?}");
+}
