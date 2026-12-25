@@ -3,9 +3,9 @@
 use crate::earth::{LatLon, wrap_180, wrap_360};
 use crate::legs::corner::{Shape, corner};
 use crate::legs::plane::{Plane, Point};
-use crate::legs::{Segment, Side};
+use crate::legs::{Pace, Segment, Side, Wind, turn_bank_deg};
 
-use super::PLACES;
+use super::{PLACES, TURNING};
 
 #[test]
 fn a_line_is_measured_like_a_course_line() {
@@ -164,4 +164,24 @@ fn lines_that_go_the_same_way_have_no_corner() {
         course_deg,
     };
     assert_eq!(corner(at, &line(90.0), &line(90.2), 1.0), None);
+}
+
+#[test]
+fn a_planned_turn_is_flown_with_the_bank_it_was_planned_for() {
+    // At 45 degrees the pull to the side is that of gravity.
+    let metres_s = libm::sqrt(9.806_65 * 1_852.0);
+    let level_deg = turn_bank_deg(metres_s * 3_600.0 / 1_852.0, 1.0);
+    assert!((level_deg - 45.0).abs() < 1e-3, "{level_deg}");
+    let pace = Pace {
+        airspeed_kt: 160.0,
+        wind: Wind {
+            from_deg: 40.0,
+            kt: 20.0,
+        },
+        climb_ft_nm: 300.0,
+        limit_deg: 25.0,
+        turning: TURNING,
+    };
+    let bank_deg = turn_bank_deg(180.0, pace.radius_nm());
+    assert!((bank_deg - TURNING.bank_deg).abs() < 1e-9, "{bank_deg}");
 }

@@ -149,8 +149,8 @@ impl Navigation {
     /// course.
     #[must_use]
     pub fn is_going_around(&self) -> bool {
-        let line = self.final_line();
-        line.is_some_and(|(_, deg)| self.is_along(deg, Climb::Missed))
+        let path = self.final_path;
+        path.is_some_and(|path| self.is_along(path.course_deg, Climb::Missed))
     }
 
     /// The leg flown is of the `climb` and goes on along the runway's course `deg`, as all
@@ -191,7 +191,7 @@ impl Navigation {
         let Some(leg) = &self.leg else {
             return false;
         };
-        let runway = self.final_path.map(|path| path.threshold);
+        let runway = self.final_path.map(|path| path.end);
         let points = self.plan.points().chain(leg.to.point());
         leg.to.role() != FixRole::Enroute
             || points
@@ -243,7 +243,7 @@ impl Navigation {
         if leg.kind == LegKind::DirectTo {
             return leg.to.point().and_then(airport);
         }
-        let runway = self.final_path.map(|path| path.threshold);
+        let runway = self.final_path.map(|path| path.end);
         // A plan with no airport but the one it leaves goes to none.
         let mut behind = self.plan.points().skip(1);
         let has_one = self.approach().is_some() || behind.any(|point| airport(point).is_some());
@@ -286,38 +286,22 @@ impl Navigation {
 
     /// The aircraft at `fix` comes to the final approach fix `to` along the final course.
     fn leads_in(&self, fix: &GpsFix, to: LatLon) -> bool {
-        let Some((_, course_deg)) = self.final_line() else {
+        let Some(path) = self.final_path else {
             return true;
         };
-        let is_toward = |deg: f64| wrap_180(deg - course_deg).abs() <= TOWARD_FINAL_DEG;
+        let is_toward = |deg: f64| wrap_180(deg - path.course_deg).abs() <= TOWARD_FINAL_DEG;
         let is_beside = fix.at.distance_nm(to) < BESIDE_NM;
         is_toward(fix.track_deg) && (is_beside || is_toward(fix.at.course_deg(to)))
-    }
-
-    /// The end of the final course, at the threshold or else at the missed approach point,
-    /// and its true course.
-    fn final_line(&self) -> Option<(LatLon, f64)> {
-        let place = |role| {
-            let mut legs = self.plan.legs.iter();
-            legs.find(|leg| leg.role() == role)?.place()
-        };
-        let runway = self
-            .final_path
-            .map(|path| (path.threshold, path.course_deg));
-        let fixes = place(FixRole::Final).zip(place(FixRole::MissedApproachPoint));
-        let published = fixes.map(|(from, to)| (to, from.course_deg(to)));
-        let end = runway.or(published)?.0;
-        Some((end, published.or(runway)?.1))
     }
 
     /// Full scale on the final course and on the last miles before it, nautical miles.
     fn final_scale_nm(&self, here: LatLon) -> f64 {
         let widest = WidestScale::Approach.nm();
-        let Some((end, course_deg)) = self.final_line() else {
+        let Some(path) = self.final_path else {
             return widest;
         };
         let angular = |at: LatLon| {
-            let out_nm = (-at.about(end, course_deg).along_nm).max(0.0);
+            let out_nm = path.out_nm(at).max(0.0);
             let nm = THRESHOLD_FT / FEET_PER_NM + out_nm * tan(FINAL_DEG.to_radians());
             if self.has_approved_path() {
                 nm

@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{AirData, Attitude, EngineSensors, GpsFix, NavGuidance, NavSignal, Sensed};
+use super::{AirData, Attitude, CabinAir, EngineSensors, GpsFix, NavGuidance, NavSignal, Sensed};
 
 /// Beyond these a pressure altitude is no altitude at all, feet. They are wider than any
 /// limit of a function that goes by the altitude, so that each ends at its own.
@@ -20,7 +20,7 @@ const GPS_S: f64 = 2.0;
 /// Oldest guidance of a navigation receiver still followed, seconds.
 const NAV_S: f64 = 0.5;
 /// Oldest engine readings still shown, seconds.
-const ENGINE_S: f64 = 2.0;
+pub(crate) const ENGINE_S: f64 = 2.0;
 /// Oldest report of the servos they are still engaged on, seconds.
 const SERVOS_S: f64 = 0.5;
 
@@ -135,6 +135,12 @@ impl EngineSensors {
     }
 }
 
+impl CabinAir {
+    fn is_believed(&self) -> bool {
+        within(self.co_ppm, 0.0, 1_000_000.0) && within(self.altitude_ft, -2_000.0, 60_000.0)
+    }
+}
+
 impl Sensed {
     /// Takes away every reading that is not to be believed.
     pub(crate) fn discard_invalid(&mut self) {
@@ -164,6 +170,7 @@ impl Sensed {
         } else {
             EngineSensors::default()
         };
+        self.cabin = self.cabin.filter(CabinAir::is_believed);
         if !fresh(ages.servos_s, SERVOS_S) {
             self.servos.available = false;
         }

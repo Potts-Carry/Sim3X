@@ -93,6 +93,8 @@ struct Flown {
     /// The ground stations broadcast the weather.
     weather: bool,
     cockpit: Cockpit,
+    /// How far out the landing gear is, one being fully, if not where the aeroplane has it.
+    gear_out: Option<f64>,
     /// The runway a tower nearby lands its traffic on.
     runway: Option<RunwayInUse>,
     elapsed_s: f64,
@@ -144,6 +146,7 @@ impl Flown {
             broken: Broken::default(),
             weather: false,
             cockpit: Cockpit::default(),
+            gear_out: None,
             runway: None,
             elapsed_s: 0.0,
         };
@@ -170,7 +173,8 @@ impl Flown {
         }
         self.elapsed_s += STEP_S;
         let avionics = self.board.avionics();
-        let airframe = self.board.airframe().fdm().articulation();
+        let mut airframe = self.board.airframe().fdm().articulation();
+        airframe.gear_pos_norm = self.gear_out.unwrap_or(airframe.gear_pos_norm);
         let broken = self.broken;
         let indicated_m_s = self
             .air

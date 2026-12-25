@@ -15,8 +15,8 @@ use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::navdata::{
     Airport, AirportCriteria, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel,
     Database, DirectoryEntry, Edition, NEAREST_NM, NavDb, NavPoint, NavaidMark, Obstacle,
-    PointKind, ProcedureHead, ProcedureLeg, StationFacts, Surface, SurfacePart, TerminalChart,
-    UserSymbol,
+    PathPoint, PointKind, ProcedureHead, ProcedureLeg, StationFacts, Surface, SurfacePart,
+    TerminalChart, UserSymbol,
 };
 use world_core::{DecimalYear, GeodeticPosition};
 
@@ -29,6 +29,7 @@ use crate::grid::Bounds;
 use crate::landings::Landings;
 use crate::marks::Navaids;
 use crate::obstacles::Obstacles;
+use crate::off_route::OffRoute;
 use crate::parts::Parts;
 use crate::places::Places;
 use crate::procedures::{Procedures, PublishedLeg, Step};
@@ -62,6 +63,7 @@ pub struct Sim3xNavDb {
     airports_have: AirportParts,
     zones: Zones,
     obstacles: Obstacles,
+    off_route: OffRoute,
     terrain: Option<Arc<dyn TerrainHeights>>,
     year: DecimalYear,
     editions: Vec<Edition>,
@@ -411,6 +413,11 @@ impl NavDb for Sim3xNavDb {
         published
     }
 
+    fn path_point(&self, ident: &str, key: &str) -> Option<PathPoint> {
+        let procedures = self.procedures.as_ref()?;
+        procedures.path_point(&self.airport_ident(ident), key)
+    }
+
     fn airway_through(&self, route: &str, through: &str) -> Vec<NavPoint> {
         let fixes = self.airways.through(route, through);
         fixes.iter().map(|fix| self.airway_point(fix)).collect()
@@ -455,6 +462,10 @@ impl NavDb for Sim3xNavDb {
     fn terrain_ft(&self, at: LatLon) -> Option<f64> {
         let height_ft = self.terrain.as_ref()?.height_msl_ft(at)?;
         is_ground(height_ft).then_some(height_ft)
+    }
+
+    fn grid_altitude_ft(&self, corner: [i16; 2]) -> Option<f64> {
+        self.off_route.of(corner)
     }
 
     fn variation_deg(&self, at: LatLon) -> f64 {

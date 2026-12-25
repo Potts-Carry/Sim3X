@@ -268,6 +268,21 @@ pub(super) const SHOTS: &[Shot] = &[
         };
         crew.pass(2.0);
     }),
+    ("07-doubtful-heading", |crew| {
+        full(crew);
+        crew.flier.failures.switch("magnetometer-disturbed", true);
+        crew.pass(2.0);
+    }),
+    ("07-dark-display", |crew| {
+        crew.flier.failures.switch("display-power", true);
+        crew.pass(2.0);
+    }),
+    ("07-started-again", |crew| {
+        crew.flier.send(Command::RestartDisplay);
+        // The display is drawn once while it is dark, as a host draws it all the time.
+        crew.pass(1.0);
+        crew.pass(29.0);
+    }),
     ("07-failed-air-data", |crew| {
         full(crew);
         crew.flier.fault = |sensed| sensed.air = None;

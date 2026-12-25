@@ -9,6 +9,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
+use crate::aircraft::ExhaustProbes;
 use crate::calendar::{Date, time_of_day};
 
 use super::Suite;
@@ -93,6 +94,7 @@ impl Suite {
         let mut row = LogRow::default();
         self.log_place(&mut row);
         self.log_motion(&mut row);
+        self.log_cabin(&mut row);
         self.log_navigation(&mut row);
         self.log_engine(&mut row);
         let alerts = self.alerts.crew.iter().map(|alert| alert.text.as_str());
@@ -155,6 +157,14 @@ impl Suite {
         );
     }
 
+    fn log_cabin(&self, row: &mut LogRow) {
+        if self.aircraft.fitted.co_detector.is_some() {
+            let cabin = self.sensed.cabin;
+            row.number("Carbon monoxide", "ppm", 0, cabin.map(|c| c.co_ppm));
+            row.number("Cabin altitude", "ft", 0, cabin.map(|c| c.altitude_ft));
+        }
+    }
+
     fn log_navigation(&self, row: &mut LogRow) {
         let selected = &self.selections;
         row.number("Selected heading", "deg mag", 0, Some(selected.heading_deg));
@@ -172,15 +182,17 @@ impl Suite {
         row.number("CDI deflection", "of full scale", 2, self.nav.cdi.right);
         let up = self.nav.vdi.and_then(|vdi| vdi.up);
         row.number("VDI deflection", "of full scale", 2, up);
-        for (number, com) in (1_u8..).zip(&self.radios.com) {
+        for (number, com) in (1..=self.aircraft.com_radios).zip(&self.radios.com) {
             let mhz = f64::from(com.active_khz) / 1_000.0;
             row.number(format!("COM{number}"), "MHz", 3, Some(mhz));
         }
-        for (number, nav) in (1_u8..).zip(&self.radios.nav) {
+        for (number, nav) in (1..=self.aircraft.nav_receivers).zip(&self.radios.nav) {
             let mhz = f64::from(nav.active_khz) / 1_000.0;
             row.number(format!("NAV{number}"), "MHz", 2, Some(mhz));
         }
-        log_autopilot(&self.afcs, row);
+        if self.aircraft.has_own_autopilot() {
+            log_autopilot(&self.afcs, row);
+        }
     }
 
     fn log_engine(&self, row: &mut LogRow) {
@@ -196,11 +208,16 @@ impl Suite {
         row.number("Fuel remaining", "gal", 1, self.engine.fuel_remaining());
         row.number("Oil pressure", "psi", 0, engine.oil_psi);
         row.number("Oil temperature", "deg F", 0, engine.oil_f);
-        for (number, cht) in (1_u8..).zip(engine.cht_f) {
+        let probes = &self.aircraft.engine.probes;
+        for (number, cht) in (1..=probes.heads()).zip(engine.cht_f) {
             row.number(format!("CHT{number}"), "deg F", 0, cht);
         }
-        for (number, egt) in (1_u8..).zip(engine.egt_f) {
-            row.number(format!("EGT{number}"), "deg F", 0, egt);
+        for (number, egt) in (1..=probes.exhausts()).zip(engine.egt_f) {
+            let name = match probes.exhaust() {
+                ExhaustProbes::Cylinders(_) => format!("EGT{number}"),
+                ExhaustProbes::TurbineInlet => "TIT".into(),
+            };
+            row.number(name, "deg F", 0, egt);
         }
         row.number("Volts", "V", 1, engine.volts);
         row.number("Amps", "A", 0, engine.amps);

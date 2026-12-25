@@ -38,9 +38,11 @@ const fn widest(field: DataField) -> (&'static str, &'static str) {
         },
         DataField::Flight(flight) => match flight {
             FlightField::Track => TURN,
-            FlightField::AboveGround | FlightField::DensityAltitude | FlightField::GpsAltitude => {
-                HEIGHT
-            }
+            FlightField::AboveGround
+            | FlightField::CabinAltitude
+            | FlightField::DensityAltitude
+            | FlightField::GpsAltitude => HEIGHT,
+            FlightField::CarbonMonoxide => ("000", ""),
             FlightField::ClimbPercent => ("-00.0", "%"),
             FlightField::ClimbPerMile => ("-000", "FT/NM"),
             FlightField::FlightLevel => ("FL000", ""),

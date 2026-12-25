@@ -214,7 +214,7 @@ fn a_bearing_pointer_leads_to_the_best_airport() {
     // How far the aircraft glides is surveyed every few seconds.
     crew.pass(6.0);
     let suite = &crew.flier.suite;
-    let best = suite.glide.best.as_ref().expect("an airport in reach");
+    let best = suite.glide.pointed.as_ref().expect("an airport in reach");
     let here = suite.sensed.gps.unwrap().at;
     let pointer = &suite.nav.bearings[0];
     assert_eq!(pointer.ident, best.ident);

@@ -120,6 +120,22 @@ fn one_that_climbs_into_the_way_is_an_alert_and_one_without_a_height_is_none() {
 }
 
 #[test]
+fn traffic_not_heard_of_for_twelve_seconds_is_taken_away() {
+    fn heard_of(sensed: &mut Sensed, age_s: f64) {
+        let traffic = other(sensed, "N1", [0.0, 4.0, 700.0]);
+        sensed.traffic = Some(vec![Traffic { age_s, ..traffic }]);
+    }
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    let mut seen = |fault: fn(&mut Sensed)| {
+        flier.fault = fault;
+        flier.fly(0.1);
+        flier.suite.hazards.traffic.len()
+    };
+    assert_eq!(seen(|sensed| heard_of(sensed, 11.9)), 1);
+    assert_eq!(seen(|sensed| heard_of(sensed, 12.0)), 0);
+}
+
+#[test]
 fn each_altitude_mode_leaves_out_its_heights_but_never_a_threat() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     flier.fault = |sensed| {

@@ -3,18 +3,13 @@
 use sim3x_avionics::Suite;
 use sim3x_avionics::suite::afcs::Disconnect;
 use sim3x_avionics::suite::alerts::Sound;
+use sim3x_avionics::suite::flight::INCIDENCE;
 use sim3x_avionics::suite::radios::{AudioSource, Headset};
 
 use crate::held::{Held, Marker, Stalling};
 use crate::mixer::{Levels, Order};
 use crate::radio::{Message, Radio};
 use crate::station::Station;
-
-/// Where the tone of the angle of attack begins and where it no longer pauses, as parts of
-/// the stall's angle: at the lowest chevron of the gauge, which is its caution, and at the
-/// highest, its warning of the stall.
-const CAUTION: f64 = 0.72;
-const STALL_WARNING: f64 = 0.85;
 
 /// Seconds of the avionics' time after which what was missed is no longer told: by then the
 /// aircraft is elsewhere.
@@ -95,7 +90,9 @@ impl Listener {
             // The tone of an autopilot that let go by itself is held, not played once.
             let is_held =
                 sound == Sound::Disconnect && suite.afcs.disconnect == Some(Disconnect::Automatic);
-            if !is_held && !give(Order::Play(sound)) {
+            // Nor is a sound told later that a dark display could not make.
+            let is_told = is_held || !suite.status.display.is_on();
+            if !is_told && !give(Order::Play(sound)) {
                 break;
             }
             now.heard = serial;
@@ -167,6 +164,19 @@ fn radio(headset: &Headset, radio: u8) -> Radio {
     }
 }
 
+/// The tone at `angle`, a part of the stall's: it begins at the lowest chevron of the gauge,
+/// which is its caution, and no longer pauses at the highest, its warning of the stall.
+fn stalling(angle: f64) -> Option<Stalling> {
+    let [caution, warning] = [INCIDENCE.caution, INCIDENCE.stall];
+    if angle >= warning {
+        Some(Stalling::Now)
+    } else if angle >= caution {
+        Some(Stalling::Near((angle - caution) / (warning - caution)))
+    } else {
+        None
+    }
+}
+
 /// The tones `suite` holds, as the pilot's headset has them.
 fn held(suite: &Suite) -> Held {
     let [headset, ..] = suite.audio_mix().headsets;
@@ -179,24 +189,19 @@ fn held(suite: &Suite) -> Held {
         let volume = headset.level(AudioSource::Nav(receiver));
         (volume > 0.0).then(|| Station::new(&signal.ident, volume))
     };
+    // The radios have their own way to the headset; the other tones the display makes.
+    let sounds = suite.status.display.is_on();
     let angle = suite.sensed.air.and_then(|air| air.aoa);
+    let angle = angle.filter(|_| sounds);
     Held {
-        disconnect: suite.afcs.disconnect == Some(Disconnect::Automatic),
+        disconnect: sounds && suite.afcs.disconnect == Some(Disconnect::Automatic),
         marker: marker.and_then(|marker| match marker {
             0 => Some(Marker::Outer),
             1 => Some(Marker::Middle),
             2 => Some(Marker::Inner),
             _ => None,
         }),
-        stalling: angle
-            .filter(|_| !suite.sensed.on_ground)
-            .and_then(|angle| match angle {
-                a if a >= STALL_WARNING => Some(Stalling::Now),
-                a if a >= CAUTION => {
-                    Some(Stalling::Near((a - CAUTION) / (STALL_WARNING - CAUTION)))
-                }
-                _ => None,
-            }),
+        stalling: angle.filter(|_| !suite.sensed.on_ground).and_then(stalling),
         stations: [station(0), station(1)],
         radios: [radio(&headset, 0), radio(&headset, 1)],
         talked_on: headset.talks_on,

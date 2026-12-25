@@ -185,8 +185,9 @@ fn measured(
         NumberFor::FuelRemaining => engine(EngineCommand::FuelRemaining(value)),
         NumberFor::FuelUsed => engine(EngineCommand::FuelUsed(value)),
         NumberFor::ActualFuel => {
-            let estimated = suite.engine.fuel_estimated_gal();
-            if !(estimated * 0.5..=estimated * 2.0).contains(&value) {
+            let estimated = suite.engine.fuel_estimated();
+            let near = estimated.is_some_and(|gal| (gal * 0.5..=gal * 2.0).contains(&value));
+            if !near {
                 return Err("Too far from the estimate");
             }
             engine(EngineCommand::CalibrateFlow(value))

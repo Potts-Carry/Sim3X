@@ -24,6 +24,7 @@ mod rounds;
 mod scale;
 mod slip;
 mod source;
+mod steering;
 mod symbol;
 #[cfg(test)]
 mod tests;
@@ -160,6 +161,9 @@ pub(crate) fn calls_for_g(suite: &Suite) -> bool {
 
 /// The accelerometer takes the compass's place.
 fn shows_g(scene: &Scene<'_>) -> bool {
+    if scene.suite.aircraft.load_dial.is_none() {
+        return false;
+    }
     match scene.suite.settings.pfd.g_meter {
         GMeterView::Off => false,
         GMeterView::On => true,
@@ -191,6 +195,7 @@ pub(crate) fn draw_upper(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.layer(LayerId::Annunciation);
     plates::draw(ui, scene, eye(scene).as_ref());
     afcs::draw(ui, scene);
+    steering::draw(ui, scene);
 }
 
 /// Draws the compass and the readouts round it.

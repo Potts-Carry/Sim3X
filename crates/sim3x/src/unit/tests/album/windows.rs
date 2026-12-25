@@ -1,11 +1,12 @@
 //! The windows and the keypads.
 
-use sim3x_avionics::Command;
 use sim3x_avionics::command::{RadioCommand, Setting};
 use sim3x_avionics::navdata::{Edition, Holds, ProcedureKind};
 use sim3x_avionics::suite::fms::{PlanCommand, StoredCommand, UserCommand};
+use sim3x_avionics::suite::memory::Memory;
 use sim3x_avionics::suite::radios::LinkCommand;
 use sim3x_avionics::suite::settings::{AlarmSetup, NextWaypointAlarm, Side};
+use sim3x_avionics::{Command, Suite};
 
 use sim_glass::pt;
 
@@ -21,6 +22,11 @@ use crate::unit::act::{
 
 fn setup(crew: &mut Crew, page: Setup) {
     crew.open(Popup::Setup(page));
+}
+
+/// The avionics as they come on when nothing of their memory can be read.
+fn without_memory(crew: &Crew) -> Suite {
+    Suite::remembering(crew.flier.suite.aircraft.clone(), Memory::default())
 }
 
 /// Works the link to the crew's own devices.
@@ -95,11 +101,11 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("40-messages", |crew| crew.open(Popup::Messages)),
     ("40-data-lost", |crew| {
-        crew.flier.send(Command::MemoryLost);
+        crew.flier.suite.alerts = without_memory(crew).alerts;
         crew.pass(1.0);
     }),
     ("40-data-lost-in-the-list", |crew| {
-        crew.flier.send(Command::MemoryLost);
+        crew.flier.suite.alerts = without_memory(crew).alerts;
         crew.pass(1.0);
         crew.open(Popup::Messages);
     }),
@@ -187,6 +193,7 @@ pub(super) const SHOTS: &[Shot] = &[
     ("42-setup-director", |crew| setup(crew, Setup::Director)),
     ("42-setup-navigation", |crew| setup(crew, Setup::Navigation)),
     ("42-setup-keyboard", |crew| setup(crew, Setup::Keyboard)),
+    ("42-setup-engine", |crew| setup(crew, Setup::Engine)),
     ("42-setup-devices-off", |crew| setup(crew, Setup::Devices)),
     ("42-setup-devices-searching", |crew| {
         with_devices(crew);

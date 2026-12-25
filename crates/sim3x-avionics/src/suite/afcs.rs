@@ -18,13 +18,14 @@ mod tests;
 
 pub(super) use emergency::GlideModes;
 pub use keys::AfcsKey;
+pub(super) use laws::plan_turn_deg;
 pub use modes::{ArmedDescent, Lateral, Vertical};
 pub use protection::{EnvelopeProtection, EnvelopePush, Push};
 pub use status::{AutopilotStatus, YawDamperStatus};
 
 use serde::{Deserialize, Serialize};
 
-use crate::aircraft::AutopilotLimits;
+use crate::aircraft::{AutopilotLimits, SpeedUnit};
 use crate::sensed::Sensed;
 
 use super::fms::Fms;
@@ -165,6 +166,8 @@ pub(super) struct Situation<'a> {
     pub(super) fms: &'a Fms,
     pub(super) vnav: &'a Vnav,
     pub(super) limits: &'a AutopilotLimits,
+    /// A speed to hold is a whole number of this.
+    pub(super) speed_unit: SpeedUnit,
 }
 
 impl Situation<'_> {
@@ -185,6 +188,7 @@ impl Situation<'_> {
         let air = self.sensed.air?;
         Some(AirState {
             ias_kt: air.ias_kt,
+            whole_ias_kt: self.speed_unit.stepped_kt(air.ias_kt, 0.0),
             // An autopilot is sent the indicated airspeed and no temperature, so it flies on
             // while the true airspeed is not known.
             tas_kt: self.tas_kt.unwrap_or(air.ias_kt),
@@ -281,6 +285,15 @@ impl Afcs {
         self.commands = None;
         self.limit = None;
         self.protection.release();
+    }
+
+    /// Without the display there is no director. The autopilot lets go, and can be engaged
+    /// again.
+    pub(super) fn lose_display(&mut self) {
+        if self.engaged {
+            self.drop_out();
+        }
+        self.turn_off();
     }
 
     /// Turns the director off. It keeps no mode, so the next key begins afresh.

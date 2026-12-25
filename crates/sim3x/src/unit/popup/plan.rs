@@ -10,7 +10,6 @@ use super::super::act::{Act, Entry, ListId, NumberFor, PlanWindow, PointFor, Pop
 use super::super::forms::{self, Row, Tile};
 use super::super::leg_name::leg_name;
 use super::super::page::of_approach;
-use super::super::planning::Worked;
 use super::super::style::bold;
 
 /// An altitude limit as it is written in the plan.
@@ -87,7 +86,7 @@ fn flown(view: &View<'_>, planned: &PlanLeg, index: usize) -> Vec<Tile> {
         let act = Act::Send(worked.command(PlanCommand::ActivateApproach));
         let act = Act::All(vec![act, Act::CloseAll]);
         let tile = Tile::new("Activate\nApproach", act);
-        tiles.push(tile.enabled(worked == Worked::Navigator));
+        tiles.push(tile.enabled(worked.takes_approaches(view.suite)));
     }
     tiles
 }
@@ -135,9 +134,8 @@ fn edited(view: &View<'_>, plan: &FlightPlan, index: usize) -> Vec<Tile> {
         .value(altitude)
         .enabled(open),
         Tile::new("Waypoint\nInfo", look).enabled(planned.point().is_some()),
-        // The display's own plan takes none.
         Tile::new("Select\nApproach", Act::Instead(approaches))
-            .enabled(airport && worked != Worked::Active),
+            .enabled(airport && worked.takes_approaches(view.suite)),
         Tile::new("Move\nUp", Act::All(vec![Act::Edit(up), Act::CloseAll]))
             .enabled(open && own && index > 0),
         Tile::new("Remove", Act::Instead(remove)).enabled(open && !plan.is_fixed(index)),

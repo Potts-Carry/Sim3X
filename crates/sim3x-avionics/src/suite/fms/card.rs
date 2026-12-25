@@ -118,6 +118,15 @@ impl Card {
             .filter(|name| ends(name, POINTS_END))
     }
 
+    /// Whether the job that waited `before` was done and went well.
+    pub(in crate::suite) fn has_transferred_since(&self, before: &Self) -> bool {
+        let well = matches!(
+            self.outcome,
+            Some(CardOutcome::Imported { .. } | CardOutcome::Exported(_))
+        );
+        well && before.job.is_some() && self.job.is_none()
+    }
+
     /// Takes on a job.
     fn begin(&mut self, job: CardJob) -> Result<(), Refusal> {
         if self.files.is_none() {

@@ -3,6 +3,7 @@
 use sim_glass::{Rect, Theme, pt};
 
 use sim3x_avionics::Command;
+use sim3x_avionics::aircraft::LoadDial;
 use sim3x_avionics::command::{NavCommand, RadioCommand, Select, TunerId};
 use sim3x_avionics::demo::{FIELD, Flier, VOR_KHZ};
 use sim3x_avionics::navdata::NavDb;
@@ -24,12 +25,21 @@ fn a_heading_in_doubt_is_yellow_and_one_lost_is_crossed() {
     let crew = full();
     let heading = format!("{:03.0}°", crew.flier.heading());
     assert!(crew.reads(&heading, Theme::WHITE));
+    assert!(!crew.reads("HDG", Theme::BLACK));
     let crew = faulty(|sensed| {
         if let Some(attitude) = &mut sensed.attitude {
             attitude.heading_doubtful = true;
         }
     });
     assert!(crew.reads(&heading, Theme::YELLOW));
+    // The word itself stands beside it on an amber ground.
+    let word = crew.words("HDG").into_iter();
+    let word = word.filter(|mark| mark.colour == Theme::BLACK);
+    let word: Vec<_> = word.map(|mark| mark.at[0]).collect();
+    assert_eq!(word.len(), 1);
+    let mut beneath = crew.painted();
+    beneath.retain(|mark| mark.covers(word[0]) && mark.shape == Shape::Filled);
+    assert_eq!(beneath.last().unwrap().colour, Theme::YELLOW);
     let crew = faulty(|sensed| {
         if let Some(attitude) = &mut sensed.attitude {
             attitude.heading_deg = None;
@@ -323,6 +333,45 @@ fn the_accelerometer_is_put_away_by_a_touch_until_it_is_called_again() {
     hold_attitude(&mut crew, 0.0, 2.0);
     hold_attitude(&mut crew, 70.0, 0.0);
     assert_eq!(shown(&crew), 1);
+}
+
+#[test]
+fn the_installation_sets_the_scale_and_the_lines_of_the_accelerometer() {
+    let mut crew = full();
+    set_up(&mut crew, |pfd| pfd.g_meter = GMeterView::On);
+    let round = Rect::centred(layout().compass, 269.0, 269.0);
+    let lines = |crew: &Crew, colour| {
+        let marks = crew.painted_in(round, colour);
+        let bars = marks.iter().filter(|mark| mark.shape == Shape::Filled);
+        bars.filter(|mark| mark.at.len() == 4).count()
+    };
+    assert_eq!(
+        [Theme::RED, Theme::YELLOW].map(|it| lines(&crew, it)),
+        [2, 0]
+    );
+    crew.flier.suite.aircraft.load_dial = Some(LoadDial {
+        scale_g: [-3.0, 6.0],
+        red_g: Some([-3.0, 6.0]),
+        yellow_g: Some([-1.0, 4.4]),
+    });
+    crew.look();
+    assert_eq!(
+        [Theme::RED, Theme::YELLOW].map(|it| lines(&crew, it)),
+        [2, 2]
+    );
+    assert_eq!(crew.words("-3").len(), 1);
+}
+
+#[test]
+fn without_a_dial_the_display_never_shows_the_loads() {
+    let mut crew = full();
+    crew.flier.suite.aircraft.load_dial = None;
+    set_up(&mut crew, |pfd| pfd.g_meter = GMeterView::On);
+    hold_attitude(&mut crew, 70.0, 0.0);
+    assert!(crew.words("G UNITS").is_empty());
+    assert_eq!(crew.words("W").len(), 1);
+    crew.open(Popup::Setup(crate::unit::act::Setup::Pfd));
+    assert!(!crew.offers(|act| sends(act, &Command::Select(Select::ResetG))));
 }
 
 #[test]

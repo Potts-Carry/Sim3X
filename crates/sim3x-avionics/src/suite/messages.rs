@@ -31,6 +31,8 @@ pub enum Notice {
     ApproachingProfile,
     /// A change of the plan ended vertical navigation.
     VnavCancelled,
+    /// A file was read from the memory card or written to it.
+    TransferComplete,
     /// The tanks are to be changed.
     SwitchTanks,
     /// The turn ahead is steep.
@@ -41,8 +43,6 @@ pub enum Notice {
     ProximityOverlap,
     /// What the unit remembers cannot be saved.
     MemoryFull,
-    /// What the unit remembered is lost, and every setting is as in a new one.
-    MemoryLost,
     /// No more plans can be stored.
     RouteMemoryFull,
     /// A plan that came in had more points than there is room for.
@@ -69,12 +69,12 @@ impl Notice {
             Self::ApproachingTarget => "Approaching Target Altitude",
             Self::ApproachingProfile => "Approaching VNAV Profile",
             Self::VnavCancelled => "VNAV Cancelled",
+            Self::TransferComplete => "Transfer Complete",
             Self::SwitchTanks => "Switch Fuel Tanks",
             Self::SteepTurn => "Steep Turn Ahead",
             Self::LostReception => "Lost Satellite Reception",
             Self::ProximityOverlap => "Proximity Waypoints Overlap",
             Self::MemoryFull => "Memory Full",
-            Self::MemoryLost => "Data Lost - Pilot stored data was lost. Recheck settings.",
             Self::RouteMemoryFull => "Route Memory Full",
             Self::RouteTruncated => "Route Truncated",
             Self::TrackLogFull => "Track Log Full",

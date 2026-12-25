@@ -6,15 +6,20 @@ use core::cmp::Ordering;
 
 use super::Merit;
 use crate::demo::{FIELD, FIELD_FT, Flier, point};
-use crate::navdata::{NavDb, Obstacle, PointKind, Usage};
+use crate::earth::LatLon;
+use crate::navdata::{NavDb, Obstacle, PointKind, RunwayLights, RunwaySurface, Usage};
 use crate::sensed::Metar;
 
 /// Long enough for the avionics to look around once more, seconds.
 const LOOKS_S: f64 = 6.0;
 
-/// An aircraft high over a place `nm` west of the airport, that flies toward `heading`.
+/// An hour after noon at the airport, seconds since 1970.
+const BY_DAY_S: f64 = 1_800_036_000.0;
+
+/// An aircraft by day high over a place `nm` west of the airport, that flies toward `heading`.
 fn high(nm: f64, above_ft: f64, heading: f64) -> Flier {
     let mut flier = Flier::at(270.0, nm, heading);
+    flier.fault = |sensed| sensed.utc_s = Some(BY_DAY_S);
     flier.altitude_ft = FIELD_FT + above_ft;
     flier.wind = [0.0, 0.0];
     flier
@@ -55,6 +60,30 @@ fn an_obstacle_the_glide_does_not_clear_ends_it_there() {
     assert!((0.8..1.4).contains(&cut(0)), "{}", cut(0));
     for index in [2, 9, 18, 27, 34] {
         assert!(cut(index).abs() < 0.6, "{index}: {}", cut(index));
+    }
+}
+
+#[test]
+fn a_ridge_that_the_glide_does_not_clear_ends_it_there() {
+    // A high ridge to the north, and one to the south that the glide passes over.
+    fn relief(at: LatLon) -> f64 {
+        let north_nm = (at.lat_deg - FIELD.lat_deg) * 60.0;
+        FIELD_FT
+            + match north_nm {
+                nm if (4.0..5.0).contains(&nm) => 4_000.0,
+                nm if (-5.0..-4.0).contains(&nm) => 2_000.0,
+                _ => 0.0,
+            }
+    }
+    let mut flier = high(30.0, 6_000.0, 360.0);
+    flier.fly(LOOKS_S);
+    let open = reaches(&flier);
+    flier.world.relief = Some(relief);
+    flier.fly(LOOKS_S);
+    let now = reaches(&flier);
+    assert!(open[0] > 7.0 && (3.0..4.1).contains(&now[0]), "{}", now[0]);
+    for index in [9, 18, 27] {
+        assert!((open[index] - now[index]).abs() < 0.6, "{index}");
     }
 }
 
@@ -123,6 +152,7 @@ fn pavement_counts_before_length_and_length_before_the_wind() {
     let merit = |hard, length_ft, head_wind_kt| Merit {
         surveyed: true,
         seen: true,
+        lit: true,
         public: true,
         long: true,
         calm: true,
@@ -148,6 +178,7 @@ fn each_mark_against_an_airport_outweighs_all_that_come_after_it() {
     let good = Merit {
         surveyed: true,
         seen: true,
+        lit: true,
         public: true,
         long: true,
         calm: true,
@@ -156,9 +187,10 @@ fn each_mark_against_an_airport_outweighs_all_that_come_after_it() {
         length_ft: 1_000.0,
         head_wind_kt: 0.0,
     };
-    let faults: [fn(&mut Merit); 7] = [
+    let faults: [fn(&mut Merit); 8] = [
         |merit| merit.surveyed = false,
         |merit| merit.seen = false,
+        |merit| merit.lit = false,
         |merit| merit.public = false,
         |merit| merit.long = false,
         |merit| merit.calm = false,
@@ -176,6 +208,73 @@ fn each_mark_against_an_airport_outweighs_all_that_come_after_it() {
         assert_eq!(one.against(&lesser), Ordering::Less, "{n}");
         assert_eq!(lesser.against(&one), Ordering::Greater, "{n}");
     }
+}
+
+/// The runways of the airport `ident` have these lights.
+fn light(flier: &mut Flier, ident: &str, lights: RunwayLights) {
+    let mut lit = flier.world.airport(ident).unwrap();
+    for runway in &mut lit.runways {
+        runway.lights = lights;
+    }
+    flier.world.fields = vec![lit];
+    flier.world.more.retain(|airport| airport.ident != ident);
+}
+
+#[test]
+fn a_runway_without_lights_counts_little_at_night_and_in_bad_weather() {
+    use RunwayLights::{FullTime, None as Dark, PartTime, Piloted, Unknown};
+    let night = |flier: &mut Flier| flier.fault = |_| {};
+    let choice = |lights, dark: bool, reports: &[_]| {
+        let mut flier = reported(reports);
+        light(&mut flier, "KCOL", lights);
+        if dark {
+            night(&mut flier);
+        }
+        flier.fly(LOOKS_S);
+        best(&flier).map(alloc::string::ToString::to_string)
+    };
+    // The longer runway, as long as it can be seen.
+    assert_eq!(choice(Dark, false, &[]).as_deref(), Some("KCOL"));
+    assert_eq!(choice(Dark, true, &[]).as_deref(), Some("KABL"));
+    for lights in [FullTime, PartTime, Piloted(122_800), Unknown] {
+        let chosen = choice(lights, true, &[]);
+        assert_eq!(chosen.as_deref(), Some("KCOL"), "{lights:?}");
+    }
+    let fog = [("KCOL", None, Some(0.5)), ("KABL", None, Some(0.5))];
+    assert_eq!(choice(Dark, false, &fog).as_deref(), Some("KABL"));
+    assert_eq!(choice(FullTime, false, &fog).as_deref(), Some("KCOL"));
+}
+
+#[test]
+fn the_display_points_at_the_longest_runway_whatever_else_speaks_against_it() {
+    let mut flier = reported(&[("KCOL", Some(200.0), Some(0.5))]);
+    make_private(&mut flier, "KCOL");
+    flier.fault = |_| {};
+    flier.fly(LOOKS_S);
+    let pointed = |flier: &Flier| flier.suite.glide.pointed.clone().map(|point| point.ident);
+    assert_eq!(best(&flier), Some("KABL"));
+    assert_eq!(pointed(&flier).as_deref(), Some("KCOL"));
+    // Pavement, and before it height for a circuit, count for the display too.
+    let mut grass = flier.world.airport("KCOL").unwrap();
+    for runway in &mut grass.runways {
+        runway.surface = RunwaySurface::Turf;
+    }
+    flier.world.fields = vec![grass];
+    flier.fly(LOOKS_S);
+    assert_eq!(pointed(&flier).as_deref(), Some("KABL"));
+}
+
+#[test]
+fn an_installation_may_demand_a_paved_runway() {
+    let mut flier = high(40.0, 5_000.0, 360.0);
+    let mut grass = point("KDUN", PointKind::Airport, 0.0, 0.0);
+    grass.at = flier.at.moved(0.0, 3.0);
+    flier.world.more = vec![grass];
+    flier.fly(LOOKS_S);
+    assert_eq!(best(&flier), Some("KDUN"));
+    flier.suite.aircraft.glide_limits.paved_only = true;
+    flier.fly(LOOKS_S);
+    assert_eq!(best(&flier), None);
 }
 
 /// Only the owner of the airport `ident` may use it.
@@ -358,4 +457,33 @@ fn the_wind_that_is_reported_on_the_ground_chooses_the_runway() {
     flier.weather = Some(weather);
     flier.fly(LOOKS_S);
     assert_eq!(landing(&flier), "09");
+}
+
+#[test]
+fn a_field_that_reports_no_weather_has_the_wind_of_the_next_report() {
+    let mut flier = high(6.0, 6_000.0, 90.0);
+    flier.wind = [0.0, 20.0];
+    let any = Flier::touring().weather.unwrap().metars[0].clone();
+    let mut landing = |reports: &[(f64, Option<f64>)]| {
+        let mut weather = Flier::touring().weather.unwrap();
+        let report = |&(nm, wind_deg): &(f64, _)| Metar {
+            ident: "KNXT".into(),
+            at: FIELD.moved(200.0, nm),
+            wind_deg,
+            wind_kt: 12.0,
+            ceiling_ft: Some(100.0),
+            ..any.clone()
+        };
+        weather.metars = reports.iter().map(report).collect();
+        flier.weather = Some(weather);
+        flier.fly(LOOKS_S);
+        flier.suite.glide.runway.clone().unwrap().ident.unwrap()
+    };
+    // Aloft it blows from the west.
+    assert_eq!(landing(&[]), "27");
+    assert_eq!(landing(&[(4.9, Some(80.0))]), "09");
+    assert_eq!(landing(&[(5.1, Some(80.0))]), "27");
+    // The nearer report counts, but not one that names no direction.
+    assert_eq!(landing(&[(4.0, Some(80.0)), (2.0, Some(280.0))]), "27");
+    assert_eq!(landing(&[(4.0, Some(80.0)), (2.0, None)]), "09");
 }

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::command::{Setting, VnavCommand};
-use crate::demo::LOCALIZER_KHZ;
+use crate::demo::{FIELD_FT, LOCALIZER_KHZ};
 use crate::refusal::Refusal;
 use crate::suite::afcs::{AfcsKey, Vertical};
 use crate::suite::fms::{CdiScale, FlightPhase, PlanEdit, PlanSource};
@@ -123,7 +123,7 @@ fn the_height_of_the_final_path_is_that_of_no_deviation() {
         let mut flier = on_approach("R09", nm);
         let path = flier.suite.fms.final_path.unwrap();
         let out = flier.at.distance_nm(FIELD.moved(270.0, 0.5));
-        flier.altitude_ft = path.height_ft(out);
+        flier.altitude_ft = path.height_ft(out).unwrap();
         flier.vs_fpm = 0.0;
         flier.fly(0.05);
         let vdi = flier.suite.nav.vdi.unwrap();
@@ -131,7 +131,8 @@ fn the_height_of_the_final_path_is_that_of_no_deviation() {
         assert!(vdi.up.unwrap().abs() < 0.02, "{nm}: {:?}", vdi.up);
     }
     let path = on_approach("R09", 4.0).suite.fms.final_path.unwrap();
-    assert!((path.height_ft(0.0) - path.elevation_ft - 50.0).abs() < 1e-6);
+    let over_the_threshold = path.height_ft(0.0).unwrap() - FIELD_FT;
+    assert!((over_the_threshold - 50.0).abs() < 1e-6);
 }
 
 #[test]
@@ -141,7 +142,8 @@ fn a_previewed_glidepath_is_not_flown() {
         flier.send(Command::Afcs(key));
     }
     let out = flier.at.distance_nm(FIELD.moved(270.0, 0.5));
-    flier.altitude_ft = flier.suite.fms.final_path.unwrap().height_ft(out);
+    let path = flier.suite.fms.final_path.unwrap();
+    flier.altitude_ft = path.height_ft(out).unwrap();
     flier.fly(1.0);
     assert!(flier.suite.nav.vdi.unwrap().preview);
     assert_ne!(flier.suite.afcs.vertical, Vertical::Glidepath);

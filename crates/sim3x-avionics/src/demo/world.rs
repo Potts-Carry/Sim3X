@@ -20,11 +20,16 @@ pub(super) use country::ring;
 use super::{FIELD, FIELD_FT, LOCALIZER, VARIATION_DEG, VOR_KHZ, antenna};
 use crate::earth::LatLon;
 use crate::navdata::{
-    Airport, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel, ApproachGuidance,
-    DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint, NavaidMark, Obstacle, PointKind,
-    ProcedureHead, ProcedureKind, ProcedureLeg, StationFacts, SurfacePart, TerminalChart,
-    UserSymbol,
+    Airport, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel, AltitudeLimit,
+    ApproachGuidance, DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint, NavaidMark,
+    Obstacle, PathPoint, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg, StationFacts,
+    SurfacePart, TerminalChart, UserSymbol,
 };
+
+/// Height the final path crosses the threshold at, feet.
+const CROSSING_FT: f64 = 50.0;
+/// Angle of the final path, degrees.
+const DESCENT_DEG: f64 = 3.0;
 
 /// A point of the world, by its true bearing and distance from the airport.
 #[must_use]
@@ -93,6 +98,8 @@ pub struct World {
     pub localizers: Vec<(String, LatLon)>,
     /// Procedures given whole besides the airport's own.
     pub procedures: Vec<Procedure>,
+    /// The path points of its approaches besides the airport's own, by their keys.
+    pub path_points: Vec<(String, PathPoint)>,
     /// What the tables of its authority say of airports and stations is there too.
     pub published: bool,
     /// It has a directory of airports.
@@ -106,6 +113,8 @@ pub struct World {
     /// Where the height of the ground is not known: the middles of circles, and how far each
     /// reaches, nautical miles.
     pub uncharted: Vec<(LatLon, f64)>,
+    /// The altitudes published for squares of one degree, by their south-west corners.
+    pub grid: Vec<([i16; 2], f64)>,
 }
 
 impl Default for World {
@@ -121,12 +130,14 @@ impl Default for World {
             variation_deg: VARIATION_DEG,
             localizers: vec![(LOCALIZER.to_owned(), antenna())],
             procedures: Vec::new(),
+            path_points: Vec::new(),
             published: false,
             directory: false,
             ground: Vec::new(),
             hilly: false,
             relief: None,
             uncharted: Vec::new(),
+            grid: country::grid(),
         }
     }
 }
@@ -315,10 +326,32 @@ impl NavDb for World {
             fix("RW09", 270.0, 0.5, FixRole::MissedApproachPoint),
             fix("MISSD", 90.0, 8.0, FixRole::Missed),
         ];
+        // Fifty feet over the threshold, three degrees down.
+        for to_runway in fixes
+            .iter_mut()
+            .filter(|it| it.leg.role == FixRole::MissedApproachPoint)
+        {
+            to_runway.leg.altitude = Some(AltitudeLimit::At(FIELD_FT + CROSSING_FT));
+            to_runway.leg.angle_deg = Some(-DESCENT_DEG);
+        }
         if transition.is_some() {
             fixes.insert(0, fix("ALPHA", 270.0, 30.0, FixRole::Initial));
         }
         fixes
+    }
+    fn path_point(&self, ident: &str, key: &str) -> Option<PathPoint> {
+        let mut more = self.path_points.iter();
+        if let Some((_, more)) = more.find(|(name, _)| ident == "KTST" && name == key) {
+            return Some(*more);
+        }
+        (ident == "KTST" && key == "R09").then_some(PathPoint {
+            threshold: FIELD.moved(270.0, 0.5),
+            elevation_ft: FIELD_FT,
+            beyond: FIELD.moved(90.0, 0.5),
+            crossing_ft: CROSSING_FT,
+            angle_deg: Some(DESCENT_DEG),
+            half_width_ft: 350.0,
+        })
     }
     fn airway_through(&self, route: &str, _through: &str) -> Vec<NavPoint> {
         self.airway(route, "CHARL", "TSV")
@@ -359,6 +392,11 @@ impl NavDb for World {
         }
         let east = at.lon_deg > FIELD.moved(90.0, 10.0).lon_deg;
         Some(if east { self.ridge_ft } else { FIELD_FT })
+    }
+    fn grid_altitude_ft(&self, corner: [i16; 2]) -> Option<f64> {
+        let mut squares = self.grid.iter();
+        let square = squares.find(|(place, _)| *place == corner);
+        square.map(|(_, altitude_ft)| *altitude_ft)
     }
     fn variation_deg(&self, _at: LatLon) -> f64 {
         self.variation_deg

@@ -60,6 +60,9 @@ impl DisplayUnit {
         if self.blind && !matches!(input, UnitInput::Key(_) | UnitInput::HoldKey(_)) {
             return out;
         }
+        if !suite.status.display.is_on() {
+            return out;
+        }
         let now_s = now.as_secs_f64();
         match *input {
             UnitInput::Touch { finger, phase, at } => {

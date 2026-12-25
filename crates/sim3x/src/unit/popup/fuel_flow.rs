@@ -10,16 +10,18 @@ use super::super::style::bold;
 /// Draws what the sensor counted beside what was really used, and its correction.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let engine = &view.suite.engine;
-    let estimated = engine.fuel_estimated_gal();
+    let written =
+        |gal: Option<f64>| gal.map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
+    let estimated = engine.fuel_estimated();
     let flow = engine.flow_gph(&view.suite.sensed.engine);
     let typed = |what| Act::Enter(Entry::Number(what));
     let used = forms::group(ui, half(area, 0), "Fuel Used");
     let place = pt(used.centre().x, used.y + 18.0);
     ui.canvas
         .text(place, bold(PageCaps::LABEL, Theme::WHITE), "Estimated");
-    figure(ui, used, &format!("{estimated:.1}"), "gal");
-    let look = ButtonLook::default().enabled(estimated > 0.0);
-    let actual = format!("{:.1} gal", engine.fuel_used_gal);
+    figure(ui, used, &written(estimated), "gal");
+    let look = ButtonLook::default().enabled(estimated.is_some_and(|gal| gal > 0.0));
+    let actual = format!("{} gal", written(engine.fuel_used()));
     let button = foot(used);
     ui.setting(
         button,
@@ -30,8 +32,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     );
 
     let rate = forms::group(ui, half(area, 1), "Fuel Flow");
-    let shown = flow.map_or_else(|| "___".to_owned(), |gph| format!("{gph:.1}"));
-    figure(ui, rate, &shown, "gal/hr");
+    figure(ui, rate, &written(flow), "gal/hr");
     let look = ButtonLook::default();
     let correction = format!("{:+.1}%", (engine.flow_factor - 1.0) * 100.0);
     let act = typed(NumberFor::FlowAdjustment);

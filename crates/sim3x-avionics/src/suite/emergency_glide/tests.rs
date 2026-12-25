@@ -2,6 +2,7 @@
 
 mod course;
 mod endings;
+mod voices;
 mod ways;
 
 use alloc::vec::Vec;
@@ -79,6 +80,7 @@ const fn is_of_the_glide(sound: Sound) -> bool {
             | Sound::DisconnectAutopilot
             | Sound::AirportOutOfRange
             | Sound::NoAirports
+            | Sound::GlideActive
             | Sound::GlideCancelled
             | Sound::GlideFailed
             | Sound::TwoThousand

@@ -1,11 +1,14 @@
 //! Approaches in the plan.
 
 use super::{eastbound, idents, insert_airport};
+use crate::aircraft::{GlideControl, Navigators, OwnProcedures};
 use crate::command::Command;
 use crate::demo::Flier;
 use crate::navdata::{FixRole, ProcedureKind};
 use crate::refusal::{PlanRefusal, Refusal};
-use crate::suite::fms::{LegKind, PlanCommand, PlanEdit, PlanSource};
+use crate::suite::fms::{
+    LegKind, NavigatorCommand, PlanCommand, PlanEdit, PlanLeg, PlanSource, StoredCommand,
+};
 use alloc::borrow::ToOwned;
 
 fn load(key: &str, transition: Option<&str>, activate: bool) -> Command {
@@ -123,6 +126,65 @@ fn an_approach_stays_whole() {
     let turned = flier.ask(edit(PlanEdit::Invert));
     assert_eq!(turned, Err(Refusal::Plan(PlanRefusal::HasApproach)));
     assert_eq!(idents(&flier), whole);
+}
+
+/// A display without an external navigator, on its way to the airport.
+fn alone() -> Flier {
+    let mut flier = Flier::at(270.0, 34.0, 90.0);
+    let mut aircraft = crate::aircraft::c172s("N12345");
+    aircraft.navigators = Navigators {
+        external: false,
+        own_procedures: OwnProcedures::FinalCourse,
+        emergency_glide: GlideControl::None,
+    };
+    flier.suite = crate::suite::Suite::new(aircraft);
+    flier.fly(1.0);
+    insert_airport(&mut flier);
+    flier
+}
+
+#[test]
+fn a_display_that_stands_alone_flies_the_final_course() {
+    let mut flier = alone();
+    flier.send(load("R09", Some("ALPHA"), true));
+    flier.fly(1.0);
+    assert_eq!(idents(&flier), ["FINAL", "RW09"]);
+    let fms = &flier.suite.fms;
+    assert_eq!(fms.leg.clone().unwrap().kind, LegKind::DirectToPlan(0));
+    // Its receiver gives no glidepath, and there is no missed approach to fly.
+    assert_eq!((fms.glidepath, fms.approach_guidance()), (None, None));
+    let missed = Command::Plan(PlanCommand::MissedApproach);
+    assert_eq!(flier.ask(missed), Err(Refusal::NoMissedApproach));
+    flier.send(Command::Plan(PlanCommand::VectorsToFinal));
+    assert!(flier.suite.fms.on_vectors());
+    // There is no navigator to be asked for anything.
+    let asked = NavigatorCommand::Plan(PlanCommand::Clear);
+    let refused = Err(Refusal::Plan(PlanRefusal::NavigatorOff));
+    assert_eq!(flier.ask(Command::Navigator(asked)), refused);
+}
+
+#[test]
+fn plans_in_memory_have_the_final_course_too_and_keep_it() {
+    let mut flier = alone();
+    flier.send(load("I09", None, false));
+    flier.send(Command::Plan(PlanCommand::Stored(StoredCommand::Save(
+        None,
+    ))));
+    let again = StoredCommand::Load {
+        index: 0,
+        airport: "KTST".to_owned(),
+        key: "R09".to_owned(),
+        transition: Some("ALPHA".to_owned()),
+    };
+    flier.send(Command::Plan(PlanCommand::Stored(again)));
+    let aircraft = flier.suite.aircraft.clone();
+    let mut suite = crate::suite::Suite::remembering(aircraft, flier.suite.memory());
+    suite.look_up_plans(&flier.world);
+    let fms = &suite.fms;
+    for plan in [&fms.plan, &fms.stored[0]] {
+        let idents: alloc::vec::Vec<_> = plan.legs.iter().map(PlanLeg::ident).collect();
+        assert_eq!(idents, ["FINAL", "RW09"]);
+    }
 }
 
 #[test]

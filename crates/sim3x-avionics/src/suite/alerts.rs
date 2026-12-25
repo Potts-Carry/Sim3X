@@ -33,6 +33,8 @@ const MINIMUMS_AWAY_FT: f64 = 150.0;
 /// How urgent a crew alert is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum AlertLevel {
+    /// Tells that something is as it should be.
+    Safe,
     /// For information.
     Advisory,
     /// Needs awareness.
@@ -169,6 +171,12 @@ pub enum Sound {
     AirportOutOfRange,
     /// "No airports within glide range."
     NoAirports,
+    /// "Emergency glide active."
+    GlideActive,
+    /// "Emergency glide disabled."
+    GlideDisabled,
+    /// "Emergency glide disabled. Low altitude."
+    GlideTooLow,
     /// "Emergency glide canceled."
     GlideCancelled,
     /// "Emergency glide failure. Consider alternate landing area."

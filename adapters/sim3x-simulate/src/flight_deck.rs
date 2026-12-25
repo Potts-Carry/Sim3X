@@ -82,7 +82,7 @@ impl FlightDeck {
     pub(crate) fn start_again(&mut self) {
         self.database = self.aboard.read_database(&self.ground);
         let suite = &mut self.installation.suite;
-        *suite = Suite::remembering(suite.aircraft.clone(), suite.memory());
+        *suite = suite.restarted();
         self.knows_time = false;
     }
 
@@ -211,10 +211,13 @@ impl InstalledAvionics for FlightDeck {
             name: listed.title.to_owned(),
             active: failed.contains(&listed.failure),
         };
-        Failure::all().iter().map(fault).collect()
+        let switches = self.installation.failures.switches(&self.suite().aircraft);
+        switches.map(|(listed, _)| fault(listed)).collect()
     }
 
     fn switch_fault(&mut self, id: &str, active: bool) -> bool {
-        self.installation.failures.switch(id, active)
+        let failure = Failure::named(id);
+        failure.is_some_and(|failure| failure.is_aboard(&self.suite().aircraft))
+            && self.installation.failures.switch(id, active)
     }
 }

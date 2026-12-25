@@ -139,6 +139,7 @@ impl Panel {
             .map_or(Ok(()), |error| Err(error.into()));
         let glide = suite.aircraft.navigators.emergency_glide;
         self.face.set_glide_switch(glide == GlideControl::Switch);
+        self.face.set_controller(suite.aircraft.has_own_autopilot());
         let drawn = screen.and(refused).and(self.draw_face(gpu, &suite.afcs));
         let failure = drawn.err().map(|error| reasons(&error));
         let failure = failure.or_else(|| self.maps_failure.clone());
@@ -338,6 +339,7 @@ impl Panel {
             Some(Worked::Autopilot(key)) => vec![Command::Afcs(key)],
             Some(Worked::Select(select)) => vec![Command::Select(select)],
             Some(Worked::Glide) => vec![Command::EmergencyGlide(GlideCommand::Switch)],
+            Some(Worked::Restart) => vec![Command::RestartDisplay],
             Some(Worked::Disconnect(held)) => {
                 let off = held.then_some(CrewAction::Command(Command::Afcs(AfcsKey::Disconnect)));
                 self.yoke.disconnect = held;

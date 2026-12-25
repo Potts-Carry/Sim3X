@@ -8,15 +8,12 @@ use super::modes::held_bank;
 use super::reversion::course_of;
 use super::{Afcs, ArmedDescent, Disconnect, FLASH_S, Lateral, Situation, Vertical};
 use crate::refusal::{DirectorRefusal, Refusal};
-use crate::sensed::GpsFix;
 use crate::suite::nav::SourceKind;
 
 /// Farthest the wheel moves altitude hold from where it began, feet.
 const ALTITUDE_TRIM_FT: f64 = 200.0;
 /// Limits of the vertical speed reference, feet per minute.
 const VS_LIMIT_FPM: f64 = 2_000.0;
-/// Slower than this over the ground the aircraft stands, knots.
-const STANDS_KT: f64 = 3.0;
 
 /// A key of the mode controller, or a button on the yoke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,7 +142,7 @@ impl Afcs {
             AfcsKey::Airspeed => {
                 self.toggle_vertical(Vertical::Airspeed, &state);
                 // Before the takeoff the only speed worth holding is the one to climb at.
-                if self.vertical == Vertical::Airspeed && stands(situation) {
+                if self.vertical == Vertical::Airspeed && situation.sensed.stands() {
                     self.reference.ias_kt = situation.limits.climb_kt;
                 }
             }
@@ -415,7 +412,7 @@ impl Afcs {
             }
             // Nose up is slower.
             Vertical::Airspeed | Vertical::Glide => {
-                let turned = reference.ias_kt - clicks;
+                let turned = situation.speed_unit.stepped_kt(reference.ias_kt, -clicks);
                 reference.ias_kt = turned.clamp(limits.speed_kt[0], limits.speed_kt[1]);
             }
             _ => return Err(DirectorRefusal::NothingToAdjust.into()),
@@ -437,11 +434,4 @@ impl Afcs {
         *bank = held_bank(kept * bank.signum());
         Ok(())
     }
-}
-
-/// The aircraft stands on the ground.
-fn stands(situation: &Situation<'_>) -> bool {
-    let sensed = situation.sensed;
-    let moves = |fix: GpsFix| fix.ground_speed_kt >= STANDS_KT;
-    sensed.on_ground && !sensed.gps.is_some_and(moves)
 }

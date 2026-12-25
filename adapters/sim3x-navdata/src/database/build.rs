@@ -19,6 +19,7 @@ use crate::error::NavDataError;
 use crate::landings::Landings;
 use crate::navaids;
 use crate::obstacles::Obstacles;
+use crate::off_route::OffRoute;
 use crate::parts::Parts;
 use crate::places::Places;
 use crate::procedures::{Procedures, PublishedLegs, ServiceLevels};
@@ -54,6 +55,7 @@ impl Sim3xNavDb {
         let mut places: Vec<_> = airports::places(&parts.airports).collect();
         places.extend(supplement.places);
 
+        let off_route = parts.service_levels.as_deref().map(OffRoute::read);
         let (procedures, airways) = procedures(
             [parts.procedures, parts.service_levels],
             (&mut problems, &mut editions),
@@ -95,6 +97,7 @@ impl Sim3xNavDb {
             airports_have,
             zones: Zones::embedded(),
             obstacles: obstacles.unwrap_or_default(),
+            off_route: off_route.unwrap_or_default(),
             terrain: parts.terrain,
             year: magnetic_year(parts.date_unix_s, &parts.airports),
             editions,

@@ -131,9 +131,9 @@ fn the_source_of_the_needle_is_any_of_the_four() {
     let mut crew = full();
     let gps = NavSource::Gps;
     let table = [
-        ("VLOC2", NavSource::Vloc(1), PlanSource::Navigator),
+        ("VOR2", NavSource::Vloc(1), PlanSource::Navigator),
         ("Internal GPS", gps, PlanSource::Internal),
-        ("VLOC1", NavSource::Vloc(0), PlanSource::Internal),
+        ("LOC1", NavSource::Vloc(0), PlanSource::Internal),
         ("GPS", gps, PlanSource::Navigator),
     ];
     for (name, source, plan) in table {
@@ -172,10 +172,7 @@ fn a_course_held_at_the_navigator_is_changed_and_let_go_on_the_display() {
 #[test]
 fn the_course_of_a_range_is_synchronised_from_its_keypad() {
     let mut crew = full();
-    let radio = sim3x_avionics::command::RadioCommand::Active(
-        sim3x_avionics::command::TunerId::Nav(0),
-        sim3x_avionics::demo::VOR_KHZ,
-    );
+    let radio = RadioCommand::Active(TunerId::Nav(0), VOR_KHZ);
     crew.flier.send(Command::Radio(radio));
     crew.flier
         .send(Command::Nav(NavCommand::Source(NavSource::Vloc(0))));
@@ -208,39 +205,9 @@ fn a_pointer_to_the_best_airport_is_chosen_in_the_options() {
     crew.pass(12.0);
     let nav = &crew.flier.suite.nav;
     assert_eq!(nav.bearing_sources[0], BearingSource::BestAirport);
-    let best = crew.flier.suite.glide.best.as_ref().unwrap();
+    let best = crew.flier.suite.glide.pointed.as_ref().unwrap();
     assert_eq!(nav.bearings[0].ident, best.ident);
     assert_eq!(crew.words(&best.ident.clone()).len(), 1, "its window");
-}
-
-#[test]
-fn a_receiver_that_hears_nothing_is_called_by_neither_kind_of_signal() {
-    let names = ["VLOC1", "VLOC2", "LOC1", "LOC2", "VOR1", "VOR2"];
-    let table = [
-        (0, LOCALIZER_KHZ, "LOC1", "VLOC1"),
-        (1, LOCALIZER_KHZ, "LOC2", "VLOC2"),
-        (0, VOR_KHZ, "VOR1", "VLOC1"),
-        (1, VOR_KHZ, "VOR2", "VLOC2"),
-    ];
-    let mut crew = full();
-    for (receiver, khz, heard, unheard) in table {
-        let tune = RadioCommand::Active(TunerId::Nav(receiver), khz);
-        crew.flier.send(Command::Radio(tune));
-        let source = NavCommand::Source(NavSource::Vloc(receiver));
-        crew.flier.send(Command::Nav(source));
-        for (hears, name) in [(true, heard), (false, unheard), (true, heard)] {
-            crew.flier.fault = if hears {
-                |_| {}
-            } else {
-                |sensed| sensed.nav = [None, None]
-            };
-            crew.pass(0.5);
-            let needle = crew.flier.suite.nav.cdi.right;
-            assert_eq!(needle.is_some(), hears, "{khz}");
-            let told = on_card(&crew, &names, false);
-            assert_eq!(told, Some((name, Theme::GREEN)), "{khz} {hears}");
-        }
-    }
 }
 
 #[test]
@@ -258,4 +225,46 @@ fn a_localizer_met_from_behind_is_still_called_a_localizer() {
     assert!(on_card(&crew, &["LOC1"], false).is_some());
     assert_eq!(on_card(&crew, &["BC"], false), None);
     assert_eq!(on_card(&crew, &["BC"], true), None);
+}
+
+/// The compass and the options have one name for a receiver, that of its frequency.
+#[test]
+fn a_receiver_that_hears_nothing_keeps_the_name_of_its_frequency() {
+    let mut crew = full();
+    let names = ["LOC1", "LOC2", "VOR1", "VOR2", "VLOC1", "VLOC2"];
+    let offered = |crew: &mut Crew, source: &Command| {
+        crew.open(Popup::PfdOptions);
+        crew.tap_on(|act| matches!(act, Act::Open(Popup::Choices(c)) if c.title == "CDI Source"));
+        let Some(Popup::Choices(choices)) = crew.unit.state.popups.pop() else {
+            panic!("no sources are offered");
+        };
+        crew.unit.state.popups.clear();
+        let mut options = choices.options.into_iter();
+        let found = options.find(|(_, act)| *act == Act::SendClose(source.clone()));
+        found.map(|(name, _)| name)
+    };
+    for (receiver, khz, name) in [
+        (0, LOCALIZER_KHZ, "LOC1"),
+        (1, LOCALIZER_KHZ, "LOC2"),
+        (0, VOR_KHZ, "VOR1"),
+        (1, VOR_KHZ, "VOR2"),
+    ] {
+        let tune = RadioCommand::Active(TunerId::Nav(receiver), khz);
+        crew.flier.send(Command::Radio(tune));
+        let source = Command::Nav(NavCommand::Source(NavSource::Vloc(receiver)));
+        crew.flier.send(source.clone());
+        for hears in [true, false, true] {
+            crew.flier.fault = if hears {
+                |_| {}
+            } else {
+                |sensed| sensed.nav = [None, None]
+            };
+            crew.pass(0.5);
+            let needle = crew.flier.suite.nav.cdi.right;
+            assert_eq!(needle.is_some(), hears, "{khz}");
+            let told = on_card(&crew, &names, false);
+            assert_eq!(told, Some((name, Theme::GREEN)), "{khz} {hears}");
+            assert_eq!(offered(&mut crew, &source).as_deref(), Some(name));
+        }
+    }
 }

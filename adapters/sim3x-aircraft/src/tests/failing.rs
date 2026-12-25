@@ -1,5 +1,6 @@
 //! Units that fail in flight and are repaired, as an instructor has them do.
 
+use sim3x_avionics::aircraft::{CoDetector, Fitted};
 use sim3x_avionics::sensed::failures::{AttitudeFailure, DataLinkFailure, Failure};
 use sim3x_avionics::sensed::units::RadioUnits;
 use sim3x_avionics::sensed::{ReceiverState, Sensed, WeatherProduct};
@@ -21,9 +22,21 @@ impl Flown {
     }
 }
 
+/// Every unit an aircraft may have, so that each of them can fail.
+fn everything() -> Fitted {
+    Fitted {
+        co_detector: Some(CoDetector::default()),
+        lights_controller: true,
+        retractable_gear: true,
+        // The servos that can fail are those of the display's own autopilot.
+        other_autopilot: false,
+    }
+}
+
 #[test]
 fn every_failure_comes_in_flight_and_leaves_nothing_behind() {
     let mut flown = Flown::at(FIELD, 70.0);
+    flown.deck.suite.aircraft.fitted = everything();
     flown.fly(5.0);
     let health = |flown: &Flown| {
         let sensed = flown.sensed();
@@ -45,6 +58,7 @@ fn every_failure_comes_in_flight_and_leaves_nothing_behind() {
                 sensed.servos.trim_failed,
                 sensed.terrain_failed,
                 sensed.databases_expired,
+                status.display.is_on(),
             ],
         )
     };
@@ -77,8 +91,9 @@ fn every_failure_comes_in_flight_and_leaves_nothing_behind() {
             || flown.deck.suite.status.aligning;
         assert!(shows || unseen, "{} shows nothing", listed.name);
         flown.deck.failures.repair(listed.failure);
-        // A reference that comes back settles first.
-        flown.fly(11.0);
+        // A reference that comes back settles first, and the display starts.
+        let dark = !flown.deck.suite.status.display.is_on();
+        flown.fly(if dark { 40.0 } else { 11.0 });
         assert_eq!(health(&flown), well, "after {}", listed.name);
         assert_eq!(probes(&flown), all_probes, "after {}", listed.name);
         assert_eq!(doubts(&flown), sure, "after {}", listed.name);

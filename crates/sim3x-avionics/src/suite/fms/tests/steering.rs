@@ -1,7 +1,7 @@
 //! Which navigator steers: every state against every event, and the same in flight.
 
 use super::{eastbound, idents, insert_airport};
-use crate::aircraft::{GlideControl, Navigators};
+use crate::aircraft::{GlideControl, Navigators, OwnProcedures};
 use crate::command::{Command, NavCommand};
 use crate::demo::{Flier, point};
 use crate::navdata::{AltitudeLimit, FixRole, PointKind};
@@ -70,7 +70,7 @@ fn the_pilot_chooses_whatever_works() {
     let refused = Err(PlanRefusal::NavigatorLost);
     let fitted = |external| Navigators {
         external,
-        own_procedures: false,
+        own_procedures: OwnProcedures::None,
         emergency_glide: GlideControl::None,
     };
     for state in [External, Internal, Reverted] {
@@ -129,14 +129,19 @@ fn the_display_takes_over_from_a_navigator_that_fails() {
     let lines = [
         "Not receiving external GPS 1 RS-232 Aviation data",
         "Not receiving data on ARINC 429 channel 1",
+        "ARINC 429 receiver error",
     ];
-    let failures: [(Failure, [bool; 2]); 3] = [
-        (silent, [true, true]),
+    let failures: [(Failure, [bool; 3]); 4] = [
+        (silent, [true, true, false]),
         (
             |sensed| sensed.navigator.link = NavigatorLink::PlanLost,
-            [true, false],
+            [true, false, false],
         ),
-        (|sensed| sensed.navigator.fix = None, [false, false]),
+        (
+            |sensed| sensed.navigator.unreadable = true,
+            [false, false, true],
+        ),
+        (|sensed| sensed.navigator.fix = None, [false; 3]),
     ];
     for (failure, expected) in failures {
         let mut flier = eastbound();
@@ -333,7 +338,7 @@ fn a_flight_deck_may_have_one_navigator_that_flies_approaches() {
     let mut aircraft = crate::aircraft::c172s("N12345");
     aircraft.navigators = Navigators {
         external: false,
-        own_procedures: true,
+        own_procedures: OwnProcedures::All,
         emergency_glide: GlideControl::None,
     };
     flier.suite = crate::suite::Suite::new(aircraft);

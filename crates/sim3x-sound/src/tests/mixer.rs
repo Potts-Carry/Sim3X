@@ -3,7 +3,7 @@
 use std::vec;
 use std::vec::Vec;
 
-use sim3x_avionics::suite::alerts::Sound;
+use sim3x_avionics::suite::alerts::{Away, Sound, WhereTo};
 
 use super::left;
 use crate::{Bank, Held, Levels, Mixer, Order};
@@ -84,6 +84,24 @@ fn the_caution_of_a_sink_waits_for_the_call_of_a_height() {
         Sound::CautionSinkRate,
     ];
     assert_eq!(heard(&mut mixer, 12.0), after);
+}
+
+#[test]
+fn a_glide_is_named_before_the_airport_it_goes_to() {
+    let mut mixer = mixer();
+    let where_to = WhereTo {
+        hour: 2,
+        away: Away::HalfMiles(14),
+    };
+    let queued = [
+        Sound::GlideActive,
+        Sound::AirportAt(where_to),
+        Sound::EngagingAutopilot,
+    ];
+    for sound in queued {
+        mixer.obey(Order::Play(sound));
+    }
+    assert_eq!(heard(&mut mixer, 10.0), queued);
 }
 
 #[test]
