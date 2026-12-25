@@ -123,6 +123,15 @@ impl Notice {
         })
     }
 
+    /// Goes on as it was on another graphics device.
+    pub(crate) async fn move_to(&mut self, device: &wgpu::Device) -> Result<(), DisplayError> {
+        let faces = Faces::load()?;
+        for card in [&mut self.card, &mut self.tab] {
+            card.view = UnitView::new(device, faces, card.view.size()).await?;
+        }
+        Ok(())
+    }
+
     pub(crate) const fn show(&mut self, open: bool) {
         self.open = open;
     }

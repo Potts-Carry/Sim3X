@@ -55,6 +55,13 @@ impl Bench {
             width: size[0],
         }
     }
+
+    /// The bezel and the mode controller.
+    fn face(&self) -> Vec<u8> {
+        let gpu = (&self.gpu.device, &self.gpu.queue);
+        let view = &self.panel.face_view;
+        pixels_blocking(gpu, view.screen(), view.size()).unwrap()
+    }
 }
 
 #[test]
@@ -96,4 +103,35 @@ fn a_screen_that_cannot_be_shown_is_crossed_out_and_comes_back() {
         bench.seen().rows == working.rows,
         "the next picture is whole"
     );
+}
+
+/// The crew passes no start-up page again and finds its page where it was.
+#[test]
+fn a_panel_goes_on_as_it_was_on_another_device() {
+    let mut bench = Bench::new();
+    let knob = sim_glass::UnitInput::Turn {
+        knob: sim_glass::Knob::Right,
+        ring: sim_glass::KnobRing::Outer,
+        detents: 2,
+    };
+    bench.draw();
+    let first = bench.seen();
+    let shown = (&bench.flier.suite, &bench.flier.world as _);
+    bench.panel.work(Some(Worked::Display(knob)), shown);
+    bench.draw();
+    let before = bench.seen();
+    let face = bench.face();
+    assert!(before.rows != first.rows, "another page");
+
+    bench.panel.use_maps(None);
+    bench.gpu = pollster::block_on(HeadlessGpu::new()).unwrap();
+    pollster::block_on(bench.panel.move_to(&bench.gpu.device)).unwrap();
+    assert!(
+        bench.panel.wants_maps(),
+        "its maps were on the other device"
+    );
+    bench.draw();
+    assert_eq!(bench.panel.failure(), None);
+    assert!(bench.seen().rows == before.rows, "the same page");
+    assert!(bench.face() == face, "in the same bezel");
 }

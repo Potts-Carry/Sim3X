@@ -15,6 +15,7 @@ use winit::window::{Window, WindowAttributes, WindowId};
 use crate::arguments::Arguments;
 use crate::error::DisplayError;
 use crate::places::Places;
+use crate::recovery::{Next, Recovery, has_area};
 use crate::session::{Session, Status};
 use crate::sound::Sound;
 use crate::stage::Stage;
@@ -41,6 +42,7 @@ pub fn run(arguments: &Arguments) -> Result<(), DisplayError> {
         sound: Sound::new(),
         tiles: places.tiles,
         stage: None,
+        recovery: Recovery::default(),
         cursor: [0.0; 2],
         pressed: false,
         linked: false,
@@ -58,6 +60,7 @@ struct App {
     sound: Sound,
     tiles: PathBuf,
     stage: Option<Stage>,
+    recovery: Recovery,
     cursor: [f64; 2],
     pressed: bool,
     /// A simulator was shown in the last frame.
@@ -106,9 +109,14 @@ impl App {
         event_loop.exit();
     }
 
-    fn frame(&mut self, event_loop: &ActiveEventLoop) {
+    /// Keeps up with the simulator, whether or not anything is drawn.
+    fn follow(&mut self) {
         self.session.step();
         self.sound.follow(&self.session);
+    }
+
+    fn frame(&mut self, event_loop: &ActiveEventLoop) {
+        self.follow();
         let Some(stage) = &mut self.stage else {
             return;
         };
@@ -123,7 +131,18 @@ impl App {
         if let Some(charts) = self.session.new_charts() {
             stage.use_charts(charts);
         }
-        if let Err(error) = stage.draw(&self.session) {
+        match self.recovery.next(stage.size(), self.began.elapsed()) {
+            Next::Draw => {}
+            Next::Rest => return,
+            Next::Renew => {
+                let renewed = stage.renew();
+                self.recovery.renewed(renewed, self.began.elapsed());
+                return;
+            }
+        }
+        let drawn = stage.draw(&self.session);
+        let (lost, now) = (stage.lost(), self.began.elapsed());
+        if let Err(error) = self.recovery.drawn(drawn, lost, now) {
             self.stop(event_loop, error);
         }
     }
@@ -158,8 +177,10 @@ impl ApplicationHandler for App {
         let now = Instant::now();
         if self.active && self.due <= now {
             self.due = (self.due + FRAME).max(now);
-            if let Some(stage) = &self.stage {
-                stage.go_on();
+            match &self.stage {
+                Some(stage) if has_area(stage.size()) => stage.go_on(),
+                // The system may ask for no frame of a window that is put away.
+                _ => self.follow(),
             }
         }
         event_loop.set_control_flow(if self.active {
