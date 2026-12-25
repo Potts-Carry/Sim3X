@@ -62,4 +62,12 @@ impl Urgency {
             Sound::Chime => Self::Message,
         }
     }
+
+    /// Whether `sound` is heard between two words of a warning that is said again and again. The
+    /// public order of the alerts of the ground names neither the speed that is lost nor the
+    /// aircraft's own warnings, so that it does not keep them silent; that they come between is
+    /// our own.
+    pub(crate) const fn speaks_between(sound: Sound) -> bool {
+        matches!(sound, Sound::Airspeed | Sound::Warning)
+    }
 }
