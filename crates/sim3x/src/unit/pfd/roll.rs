@@ -1,10 +1,9 @@
 //! The roll scale and the limits of envelope protection on it.
 
-use sim_glass::{Point, Rect, Rgba8, Theme, Ui, polar, pt};
+use sim_glass::{Canvas, Point, Rect, Rgba8, Theme, polar, pt};
 
 use sim3x_avionics::Suite;
 
-use super::super::act::Act;
 use super::Scene;
 
 /// Radius of the scale.
@@ -13,13 +12,12 @@ const RADIUS: f32 = 127.7;
 const LINE_PX: f32 = 1.6;
 
 /// The scale and its pointer, with the wings `roll` degrees right down.
-pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, roll: f32) {
+pub(super) fn draw(canvas: &mut Canvas<'_>, scene: &Scene<'_>, roll: f32) {
     let pfd = &scene.suite.settings.pfd;
     let centre = scene.at.centre;
     // The scale turns with the sky, or stays while its pointer does.
     let scale_deg = if pfd.sky_pointer { 0.0 } else { -roll };
     let at = |deg: f32, radius: f32| polar(centre, radius, (scale_deg + deg).to_radians());
-    let canvas = &mut *ui.canvas;
     canvas.arc(
         centre,
         RADIUS,
@@ -67,7 +65,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, roll: f32) {
     }
     let protection = &scene.suite.afcs.protection;
     if protection.armed && protection.enabled {
-        limits(ui, scene, &at);
+        limits(canvas, scene, &at);
     }
 }
 
@@ -80,7 +78,7 @@ pub(super) fn limit_deg(suite: &Suite) -> (f64, bool) {
 }
 
 /// One bar at each side with a groove along it, over whatever lies there.
-fn limits(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, at: &impl Fn(f32, f32) -> Point) {
+fn limits(canvas: &mut Canvas<'_>, scene: &Scene<'_>, at: &impl Fn(f32, f32) -> Point) {
     let (bank, pushing) = limit_deg(scene.suite);
     let colour: Rgba8 = if pushing { Theme::YELLOW } else { Theme::GREEN };
     let groove = Theme::mix(colour, Theme::BLACK, 0.6);
@@ -88,7 +86,7 @@ fn limits(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, at: &impl Fn(f32, f32) ->
         let deg = bank as f32 * side;
         let (from, middle) = (at(deg, RADIUS - 13.0), at(deg, RADIUS + 6.5));
         let turn = (middle.y - from.y).atan2(middle.x - from.x);
-        ui.canvas.placed(middle, turn, |c| {
+        canvas.placed(middle, turn, |c| {
             let bar = Rect::centred(pt(0.0, 0.0), 39.0, 8.0);
             c.fill(bar, Theme::BLACK);
             c.fill(bar.inset(0.75), colour);

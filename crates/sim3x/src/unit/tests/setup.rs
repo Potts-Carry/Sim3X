@@ -412,7 +412,7 @@ fn the_small_lists_beside_the_compass_scroll_under_a_finger() {
     let last = "X11";
     assert_eq!(crew.lettered(last), 0, "beneath the edge");
     let plan = crew.place(|act| *act == Act::Show(Page::Plan)).unwrap();
-    for _ in 0..3 {
+    for _ in 0..5 {
         crew.finger(&[plan, pt(plan.x, plan.y - 60.0), pt(plan.x, plan.y - 140.0)]);
     }
     assert!(!crew.unit.state.split, "dragging opens nothing");

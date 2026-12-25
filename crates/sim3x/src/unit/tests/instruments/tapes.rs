@@ -285,7 +285,7 @@ fn the_speed_the_director_holds_stands_above_its_scale() {
     set_up(&mut crew, |pfd| pfd.round_gauges = true);
     assert!(crew.reads(&slower, Theme::CYAN));
     press(&mut crew, [AfcsKey::VerticalSpeed, AfcsKey::Wheel(-3)]);
-    let falling = format!("{:+.0}", crew.flier.suite.afcs.reference.vs_fpm);
+    let falling = format!("{:.0}", crew.flier.suite.afcs.reference.vs_fpm.abs());
     assert!(!crew.reads(&slower, Theme::CYAN) && crew.reads(&falling, Theme::CYAN));
 }
 

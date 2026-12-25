@@ -7,6 +7,7 @@ mod cells;
 pub(crate) mod flown;
 mod lost;
 mod names;
+mod pilots;
 mod points;
 mod relief;
 mod reports;
@@ -33,20 +34,22 @@ pub(crate) use airspace::{
 };
 pub(crate) use aloft::{barb, temperatures, winds};
 pub(crate) use cells::Shading;
-pub(crate) use lost::crossed;
+pub(crate) use pilots::{pilot_report, pilot_reports, pilot_sign};
 #[cfg(test)]
 pub(crate) use points::LEG_PX;
 pub(crate) use points::{few_points, plan, planned, points};
 pub(crate) use relief::{Bands, relief};
 pub(crate) use reports::{
-    bolt, conditions, flag, flight_conditions, metars, pilot_report, pilot_reports, strikes,
+    bolt, conditions, flag, flight_conditions, metars, report_place, strikes,
 };
 pub(crate) use rings::rings;
 pub(crate) use room::Room;
 pub(crate) use sky::{
-    LARGE_DROPS, NOT_COVERED, advisories, advisory_colour, chosen_advisory, cloud_colour,
-    ice_colour, radar, rain_colour, top_ft, turbulence_colour, weather_cells,
+    LARGE_DROPS, NOT_COVERED, advisories, advisory_line, chosen_advisory, cloud_colour, ice_colour,
+    radar, rain_colour, top_ft, turbulence_colour, weather_cells,
 };
+#[cfg(test)]
+pub(crate) use sky::{UNSEEN, advisory_colour};
 pub(crate) use surface::surface;
 pub(crate) use view_ahead::view_ahead;
 

@@ -55,7 +55,7 @@ fn the_keys_whose_work_the_knob_does_are_in_one_frame_with_the_way_back() {
     let mut crew = Crew::aboard();
     let framed = |crew: &Crew| {
         let keys = Rect::new(1_218.0, 62.0, 62.0, 214.0);
-        let marks = crew.painted_in(keys, Theme::CYAN).into_iter();
+        let marks = crew.painted_in(keys, Theme::FOCUS).into_iter();
         marks.filter(|mark| mark.shape == Shape::Outline).count()
     };
     assert_eq!(framed(&crew), 1);

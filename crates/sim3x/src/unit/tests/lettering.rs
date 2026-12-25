@@ -3,6 +3,7 @@
 mod crowding;
 mod figures;
 mod heights;
+mod windows;
 
 use std::io::Write as _;
 
@@ -102,10 +103,10 @@ fn painted(faces: &Faces, frame: &UnitFrame) -> Vec<Painted> {
 }
 
 /// What a shape that covers `over` is to the words; one that shows what is beneath it is
-/// nothing.
+/// nothing, and neither is an outline outside, which an instrument may stand on.
 fn shape(mode: PaintMode, [solid, outside]: [bool; 2], over: Rect) -> Option<Painted> {
     match mode {
-        PaintMode::Stroke => Some(Painted::Frame(over)),
+        PaintMode::Stroke => (!outside).then_some(Painted::Frame(over)),
         _ if !solid => None,
         _ if outside => Some(Painted::Outside(over)),
         _ => Some(Painted::Surface(over)),

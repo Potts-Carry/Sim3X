@@ -9,7 +9,7 @@ use super::super::super::View;
 use super::super::super::act::Act;
 use super::super::super::fields;
 use super::super::super::forms;
-use super::super::super::style::compass;
+use super::super::super::style::{compass, signed};
 use super::morse;
 
 /// What is written where the database has nothing.
@@ -104,9 +104,10 @@ fn clocks(view: &View<'_>, airport: Option<&Airport>) -> String {
 
 /// The two lines, each with a left and a right end.
 fn lines(view: &View<'_>, point: &NavPoint, airport: Option<&Airport>) -> [[String; 2]; 2] {
-    let height = point
-        .elevation_ft
-        .map_or_else(|| format!("{NOTHING}ft MSL"), |ft| format!("{ft:.0}ft MSL"));
+    let height = point.elevation_ft.map_or_else(
+        || format!("{NOTHING}ft MSL"),
+        |ft| signed(format!("{ft:.0}ft MSL")),
+    );
     let tuned = || {
         point.khz.map_or_else(
             || NOTHING.to_owned(),

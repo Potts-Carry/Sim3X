@@ -32,8 +32,9 @@ pub(crate) const NEAREST_NM: f64 = 200.0;
 /// Airports whose frequencies are named.
 const NAMED: usize = 25;
 /// How far round the aircraft the heights are looked at when it is warned of them,
-/// nautical miles.
+/// nautical miles, and how far in the window that comes up then.
 const WARNED_NM: f64 = 3.0;
+const WINDOW_NM: f64 = 4.9;
 
 /// The airport being looked at.
 #[derive(Debug, Clone)]
@@ -70,6 +71,8 @@ pub(crate) struct Cache {
     pub(crate) relief: Relief,
     /// The heights round the aircraft, while it is warned of them.
     pub(crate) warned: Relief,
+    /// The same as far out as the window of the warning shows them.
+    pub(crate) window: Relief,
     details: HashMap<String, Option<Detail>>,
     matched: String,
     /// The points an identifier being typed may mean.
@@ -98,6 +101,7 @@ impl Cache {
             self.refresh_near(here, suite, db, now_s);
             if suite.hazards.terrain.is_some() {
                 self.warned.refresh(here, WARNED_NM, db, now_s);
+                self.window.refresh(here, WINDOW_NM, db, now_s);
             }
             let fix = suite.sensed.gps;
             if let Some(fix) = fix.filter(|_| suite.settings.pfd.synthetic_vision) {

@@ -85,23 +85,24 @@ fn everything_lettered_on_a_white_map_stands_out_from_it() {
 }
 
 #[test]
-fn other_aircraft_stand_out_from_a_white_map() {
+fn other_aircraft_are_white_with_a_dark_edge_on_every_map() {
     let mut crew = Crew::aboard();
-    let diamonds = |crew: &Crew, colour: Rgba8| {
-        let map = projection(crew);
+    let mut heights = |map_type| {
+        set_map(&mut crew, |map| map.map_type = map_type);
+        crew.pass(0.5);
         let ink = Ink::of(crew.frame());
-        let words = ink.words_in(map.rect).filter(|word| word.colour == colour);
+        let words = ink.words_in(projection(&crew).rect);
         let heights = words.filter(|word| word.text.starts_with(['+', '-']));
-        heights.count()
+        let looks = heights.map(|word| (word.text.clone(), word.colour, word.edge));
+        looks.collect::<Vec<_>>()
     };
-    crew.pass(0.5);
-    let seen = diamonds(&crew, Theme::WHITE);
-    let dark = diamonds(&crew, Theme::BLACK);
-    assert!(seen > 2 && dark == 0, "{seen} {dark}");
-    set_map(&mut crew, |map| map.map_type = MapType::Ifr);
-    crew.pass(0.5);
-    assert_eq!(diamonds(&crew, Theme::BLACK), seen);
-    assert_eq!(diamonds(&crew, Theme::WHITE), 0);
+    let coloured = heights(MapType::Vfr);
+    let plain = |look: &&(_, Rgba8, _)| look.1 == Theme::WHITE;
+    assert!(coloured.iter().filter(plain).count() > 2, "{coloured:?}");
+    for (height, _, edge) in &coloured {
+        assert_eq!(*edge, Some(Theme::BLACK), "{height}");
+    }
+    assert_eq!(heights(MapType::Ifr), coloured);
 }
 
 #[test]
@@ -199,7 +200,8 @@ fn the_scale_is_white_on_dark_ground_and_black_on_white() {
         assert!(units.iter().all(|unit| unit.colour == ink));
         // The bar that is as long as it says: up, along and down again.
         let bar = |line: &&Line| {
-            line.points.len() == 4 && line.points.iter().all(|at| at.y > units[1].at.y)
+            let there = |at: &Point| at.y > units[1].at.y && map.rect.contains(*at);
+            line.points.len() == 4 && line.points.iter().all(there)
         };
         assert_eq!(drawn.lines_of(ink).filter(bar).count(), 1, "{map_type:?}");
     }
@@ -213,16 +215,16 @@ fn rays(crew: &Crew, ground: Rgba8) -> Vec<f32> {
     let around = crew.unit.cache.around.obstacles.iter();
     let lit = around.filter(|obstacle| obstacle.lighted).map(|obstacle| {
         let high = if obstacle.height_ft > 1_000.0 {
-            21.0
+            29.8
         } else {
-            12.0
+            19.7
         };
         let foot = map.project(obstacle.at.lat_deg, obstacle.at.lon_deg);
         pt(foot.x, foot.y - high)
     });
     lit.filter(|top| map.rect.inset(20.0).contains(*top))
         .map(|top| {
-            let upright = [pt(top.x, top.y - 4.0), pt(top.x, top.y - 8.0)];
+            let upright = [top, pt(top.x, top.y - 6.35)];
             let is_ray = |line: &&Line| {
                 let ends = line.points.iter().zip(upright);
                 line.points.len() == 2

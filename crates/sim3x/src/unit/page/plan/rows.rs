@@ -398,7 +398,7 @@ fn row(
     let on = |place: Point| pt(body.x + place.x, body.y + place.y);
     ui.button_body(body, ButtonLook::default());
     if active {
-        ui.canvas.frame(body, 2.5, Theme::CYAN);
+        ui.canvas.frame(body, 2.5, Theme::FOCUS);
     }
     let place = (on(sign), 8.0);
     symbols::known(ui.canvas, view.db, place, &point.point, Ground::Coloured);

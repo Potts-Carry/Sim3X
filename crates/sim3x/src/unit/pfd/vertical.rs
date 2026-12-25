@@ -1,6 +1,6 @@
 //! The vertical speed scale, and the vertical deviation left of the altitude tape.
 
-use sim_glass::{FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Canvas, FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::suite::afcs::Vertical;
@@ -8,12 +8,11 @@ use sim3x_avionics::suite::nav::{Vdi, VerticalKind};
 use sim3x_avionics::suite::vnav::{FULL_SCALE_FT, VnavPath};
 
 use super::super::act::Act;
-use super::super::style::{PLATE, TAPE, flight};
+use super::super::style::{BESIDE, PLATE, flight};
 use super::airspeed::crossed;
 use super::{Layout, Scene};
 
-/// The ground of the scale of the vertical deviation, and the radius of its corners.
-const COLUMN: Rgba8 = Rgba8::rgba(0, 0, 0, 115);
+/// The radius of the corners of the scale of the vertical deviation.
 const CORNER: f32 = 6.0;
 /// Height of the scale at 500, 1000 and 2000 feet per minute, pixels.
 const SCALE: [(f64, f32); 4] = [(0.0, 0.0), (500.0, 43.7), (1_000.0, 87.5), (2_000.0, 117.0)];
@@ -33,7 +32,9 @@ fn height(fpm: f64) -> f32 {
 
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     speed(ui, scene);
-    deviation(ui, scene);
+    let tape = scene.at.altitude;
+    target(ui, scene, tape);
+    deviation(ui, scene, tape.x, true);
 }
 
 fn speed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
@@ -41,8 +42,7 @@ fn speed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let middle = scene.at.centre.y;
     ui.canvas.layer(LayerId::Tapes);
     if scene.suite.sensed.air.is_none() {
-        crossed(ui, area, "");
-        return;
+        return crossed(ui, area, ("", FlightCaps::MARK));
     }
     ground(ui, area, middle);
     let end = height(2_000.0);
@@ -96,7 +96,7 @@ fn ground(ui: &mut Ui<'_, '_, Act>, area: Rect, middle: f32) {
             (0.0, 127.5),
         ];
         let shape = shape.map(|(x, y)| pt(area.x + x, middle + side * y));
-        ui.canvas.polygon(&shape, TAPE);
+        ui.canvas.polygon(&shape, BESIDE);
         let rest = [
             pt(area.x + 0.7, middle),
             pt(area.x + 16.0, middle + side * 8.2),
@@ -135,27 +135,49 @@ pub(super) fn held_fpm(suite: &Suite) -> Option<f64> {
     holds.then_some(afcs.reference.vs_fpm)
 }
 
+/// The vertical speed the descent of the plan asks for, feet per minute.
+pub(super) fn required_fpm(suite: &Suite) -> Option<f64> {
+    let descending = |path: &VnavPath| path.shown_above_ft().is_some();
+    let path = suite.vnav.path.filter(descending);
+    path.map(|path| path.required_fpm)
+}
+
 /// The figure of the vertical speed the director holds, above the scale, with an arrow for
 /// up or down: over the figure where the pane ends beside the scale.
 fn held(ui: &mut Ui<'_, '_, Act>, at: &Layout, fpm: f64) {
     let scale = at.vertical;
-    let [wide, high, size, over] = if at.wide {
-        [56.0, 19.0, FlightCaps::LABEL, 0.0]
+    if at.wide {
+        let plate = Rect::new(scale.x, scale.y - HELD_H - 3.0, HELD_W, HELD_H);
+        return held_on(ui, plate, true, fpm);
+    }
+    let high = 28.0;
+    let plate = Rect::new(scale.x, scale.y - high - 3.0, 30.0, high);
+    held_on(ui, plate, false, fpm);
+}
+
+/// Width and height of the plate of the figure where there is room for the arrow beside it.
+pub(super) const HELD_W: f32 = 56.0;
+pub(super) const HELD_H: f32 = 19.0;
+
+/// The figure of the vertical speed the director holds on `plate`, with its arrow `beside`
+/// it or over it.
+pub(super) fn held_on(ui: &mut Ui<'_, '_, Act>, plate: Rect, beside: bool, fpm: f64) {
+    let [size, over] = if beside {
+        [FlightCaps::LABEL, 0.0]
     } else {
-        [30.0, 28.0, FlightCaps::UNIT, 7.0]
+        [FlightCaps::UNIT, 7.0]
     };
-    let plate = Rect::new(scale.x, scale.y - high - 3.0, wide, high);
     ui.canvas.rounded(plate, 4.0, Some(PLATE), None);
     let y = plate.centre().y;
     let style = flight(size, Theme::CYAN).right().of(GroupId::ApTargets);
     let text = format!("{:.0}", fpm.abs());
-    let figure = pt(plate.right() - if at.wide { 4.0 } else { 1.5 }, y + over);
+    let figure = pt(plate.right() - if beside { 4.0 } else { 1.5 }, y + over);
     ui.canvas.text(figure, style, &text);
     if fpm == 0.0 {
         return;
     }
     let (y, up) = (y - over, if fpm > 0.0 { 1.0 } else { -1.0 });
-    let x = if at.wide {
+    let x = if beside {
         plate.x + 8.0
     } else {
         plate.centre().x
@@ -188,10 +210,9 @@ fn pointers(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
         ui.canvas.polygon(&bug, Theme::CYAN);
         held(ui, &scene.at, fpm);
     }
-    let descending = |path: &VnavPath| path.shown_above_ft().is_some();
-    if let Some(path) = suite.vnav.path.filter(descending) {
-        let y = middle - height(path.required_fpm);
-        chevron(ui, pt(area.x + 2.0, y), [7.0, 7.0]);
+    if let Some(fpm) = required_fpm(suite) {
+        let y = middle - height(fpm);
+        chevron(ui.canvas, pt(area.x + 2.0, y), [7.0, 7.0]);
     }
     pointer(ui, scene, air.vs_fpm);
 }
@@ -226,35 +247,31 @@ fn pointer(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, fpm: f64) {
 
 /// An open magenta chevron pointing left, whose ends lie `right` of its tip and `aside`,
 /// above it and below.
-fn chevron(ui: &mut Ui<'_, '_, Act>, tip: Point, [right, aside]: [f32; 2]) {
+pub(super) fn chevron(c: &mut Canvas<'_>, tip: Point, [right, aside]: [f32; 2]) {
     let shape = [
         pt(tip.x + right, tip.y - aside),
         tip,
         pt(tip.x + right, tip.y + aside),
     ];
-    ui.canvas.path(&shape, 4.4, Theme::BLACK);
-    ui.canvas.path(&shape, 2.6, Theme::MAGENTA);
+    c.path(&shape, 4.4, Theme::BLACK);
+    c.path(&shape, 2.6, Theme::MAGENTA);
 }
 
 /// The deviations from a descent of the plan and from a glide slope or a glidepath, each
-/// with its own mark on the one scale.
-fn deviation(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+/// with its own mark on the one scale, which ends at `right`: `joined` to the tape there, or
+/// by itself.
+pub(super) fn deviation(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, right: f32, joined: bool) {
     let suite = scene.suite;
     let path = suite.vnav.path.and_then(|path| path.shown_above_ft());
     let profile = path.map(|above| -above / FULL_SCALE_FT);
     let signal = suite.nav.vdi;
-    if super::unusual(suite) {
-        return;
-    }
-    target(ui, scene);
-    if profile.is_none() && signal.is_none() {
+    if super::unusual(suite) || (profile.is_none() && signal.is_none()) {
         return;
     }
     let middle = scene.at.centre.y;
-    let tape = scene.at.altitude;
     ui.canvas.layer(LayerId::Tapes);
-    let column = Rect::new(tape.x - 20.0, middle - 119.5, 20.0, 219.0);
-    let head = beside_the_tape(ui, column);
+    let column = Rect::new(right - 20.0, middle - 119.5, 20.0, 219.0);
+    let head = deviation_ground(ui, column, joined);
     let x = column.x + 9.7;
     ui.canvas.fill(
         Rect::new(column.x, middle - 0.6, column.w, 1.2),
@@ -282,16 +299,17 @@ fn deviation(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
         }
     }
     if let Some(up) = profile {
-        chevron(ui, pt(column.x + 5.0, y(up)), [10.0, 10.2]);
+        chevron(ui.canvas, pt(column.x + 5.0, y(up)), [10.0, 10.2]);
     }
 }
 
-/// The ground of the scale in `column`, which the altitude tape carries on: round where it
-/// begins, and darker behind the letter. Returns that part.
-fn beside_the_tape(ui: &mut Ui<'_, '_, Act>, column: Rect) -> Rect {
-    let whole = Rect::new(column.x, column.y, column.w + CORNER, column.h);
+/// The ground of the scale in `column`, round where the tape it is `joined` to does not
+/// carry it on, and darker behind the letter. Returns that part.
+fn deviation_ground(ui: &mut Ui<'_, '_, Act>, column: Rect, joined: bool) -> Rect {
+    let beyond = if joined { CORNER } else { 0.0 };
+    let whole = Rect::new(column.x, column.y, column.w + beyond, column.h);
     let (head, rest) = column.split_top(19.5);
-    for (part, ground) in [(head, PLATE), (rest, COLUMN)] {
+    for (part, ground) in [(head, PLATE), (rest, BESIDE)] {
         ui.canvas
             .clipped(part, |c| c.rounded(whole, CORNER, Some(ground), None));
     }
@@ -328,12 +346,14 @@ fn lost(ui: &mut Ui<'_, '_, Act>, at: Point, kind: VerticalKind) {
     ui.lines(plate, words, flight(FlightCaps::UNIT, Theme::YELLOW));
 }
 
-/// The altitude a vertical profile descends to, over the selected altitude.
-fn target(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+/// The altitude a vertical profile descends to, over the selected altitude above `tape`.
+pub(super) fn target(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, tape: Rect) {
     let Some(path) = scene.suite.vnav.path else {
         return;
     };
-    let tape = scene.at.altitude;
+    if super::unusual(scene.suite) {
+        return;
+    }
     let plate = Rect::new(tape.x + 43.5, tape.y - 56.0, 78.0, 19.5);
     ui.canvas.layer(LayerId::Tapes);
     ui.canvas.rounded(plate, 8.0, Some(PLATE), None);

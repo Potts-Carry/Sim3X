@@ -5,7 +5,7 @@ mod temperature;
 
 pub(crate) use temperature::cylinders;
 
-use sim_glass::{ButtonLook, Canvas, GroupId, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, Canvas, GroupId, Lost, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::aircraft::Gauge;
 use sim3x_avionics::command::Command;
@@ -13,7 +13,7 @@ use sim3x_avionics::suite::engine::EngineCommand;
 
 use super::super::View;
 use super::super::act::{Act, Popup, Tabs, Tool};
-use super::super::eis::{BAND, Run, Scale, failed, judged, line};
+use super::super::eis::{BAND, Run, Scale, judged, line};
 use super::super::forms::{self, Row};
 use super::super::style::bold;
 
@@ -88,7 +88,8 @@ fn others(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         line(ui.canvas, cell, name, value.as_deref().unwrap_or(""), unit);
         if value.is_none() {
             let place = pt(cell.right() - 22.0, cell.centre().y);
-            failed(ui.canvas, Rect::centred(place, 44.0, 18.0));
+            let place = Rect::centred(place, 44.0, 18.0);
+            ui.canvas.lost(place, Lost::GAUGE, |_| {});
         }
     }
 }
@@ -136,7 +137,8 @@ fn column(
             // Each of two values has its own side of the scale.
             let wide = if both { 18.0 } else { 30.0 };
             let middle = pt(x + from_middle * 0.6, scale.band.centre().y);
-            failed(c, Rect::centred(middle, wide, scale.band.h));
+            let part = Rect::centred(middle, wide, scale.band.h);
+            c.lost(part, Lost::GAUGE, |c| scale.draw(c, gauge));
             continue;
         };
         let (colour, hidden) = judged(gauge, value, now_s);

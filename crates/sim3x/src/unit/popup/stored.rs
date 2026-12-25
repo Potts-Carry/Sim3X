@@ -49,7 +49,7 @@ pub(super) fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
 }
 
 /// How long a plan is, and the approach saved with it.
-pub(super) fn summary(plan: &FlightPlan) -> String {
+fn summary(plan: &FlightPlan) -> String {
     let count = plan.points.len();
     let length = distance(plan.length_nm());
     let approach = plan

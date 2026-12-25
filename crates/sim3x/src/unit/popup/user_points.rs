@@ -12,7 +12,7 @@ use super::super::act::{Act, Entry, ListId, PlaceFor, PointFor, PointWindow, Pop
 use super::super::fields::magnetic;
 use super::super::forms::{self, Row, Tile};
 use super::super::position;
-use super::super::style::{bold, distance};
+use super::super::style::{bold, distance, signed};
 use super::super::user_symbols;
 use super::find;
 
@@ -117,7 +117,7 @@ pub(super) fn window(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, id
     ui.setting(name, "Name", ident, look, rename);
     let altitude = point
         .elevation_ft
-        .map_or_else(|| "____ft".to_owned(), |ft| format!("{ft:.0}ft"));
+        .map_or_else(|| "____ft".to_owned(), |ft| signed(format!("{ft:.0}ft")));
     let place = Entry::Place(PlaceFor::User(ident.into()));
     let written = position::written(point.at, view.suite.settings.position);
     let rows = [

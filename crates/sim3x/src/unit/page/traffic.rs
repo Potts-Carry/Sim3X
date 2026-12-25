@@ -19,9 +19,9 @@ use super::super::style::bold;
 use super::alerting::{ALERTS, choice, switch};
 use super::chart_frame::zoom_buttons;
 
-pub(crate) use on_map::{draw as on_map, is_drawn, status};
+pub(crate) use on_map::{draw as on_map, is_drawn, status, status_in_corner};
 pub(crate) use scope::Scope;
-pub(super) use scope::dashed_ring;
+pub(super) use scope::{dashed_ring, nose};
 
 /// Beyond the rings.
 const OUTSIDE: Rgba8 = Rgba8::rgb(26, 26, 28);
@@ -61,10 +61,10 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         centre,
         radius,
         rings_nm: &look.rings_nm(),
-        size: 10.0,
         idents: setup.idents,
         relative: setup.relative_vectors,
         chosen,
+        ringed: true,
     };
     let mut placed = Vec::new();
     ui.clip(area, |ui| placed = shown.draw(ui, suite));

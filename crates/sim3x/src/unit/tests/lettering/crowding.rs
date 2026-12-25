@@ -7,10 +7,11 @@ use sim3x_avionics::command::{NavCommand, Setting};
 use sim3x_avionics::navdata::AltitudeLimit;
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit};
 use sim3x_avionics::suite::nav::BearingSource;
-use sim3x_avionics::suite::settings::{PressureUnit, Side, WindView};
+use sim3x_avionics::suite::settings::{Inset, PressureUnit, Side, WindView};
 
 use super::super::album::instruments::cautions;
 use super::super::crew::Crew;
+use super::super::ink::{Fill, Ink};
 use super::{Lettered, Painted, painted, shared};
 use crate::unit::act::{Act, Page, PlanWindow, Popup};
 use crate::unit::painter::SCREEN;
@@ -160,7 +161,7 @@ fn ink(word: &Lettered) -> Option<Rect> {
 }
 
 /// Words of `pane` that run into each other, reach past their plate or are cut at a side.
-fn crowded(items: &[Painted], pane: Rect) -> Vec<String> {
+pub(super) fn crowded(items: &[Painted], pane: Rect) -> Vec<String> {
     let mut found = Vec::new();
     for (place, item) in items.iter().enumerate() {
         let Painted::Word(word) = item else { continue };
@@ -299,4 +300,73 @@ fn beside_limits(items: &[Painted]) -> usize {
         seen += 1;
     }
     seen
+}
+
+/// The box of a value or the window of an inset: it holds a word, and is no upright scale,
+/// along which a readout stands by its nature.
+fn boxes(ink: &Ink, pane: Rect) -> Vec<Rect> {
+    let holds = |fill: &&Fill| {
+        let over = fill.over;
+        let scale = over.h > 100.0 && over.w < 100.0;
+        let whole = over.w > PANE_PX || over.h > PANE_PX;
+        let sized = over.w > 16.0 && over.h > 12.0 && fill.corners >= 4;
+        sized && !scale && !whole && pane.contains(fill.at) && ink.words_in(over).next().is_some()
+    };
+    ink.fills
+        .iter()
+        .filter(holds)
+        .map(|fill| fill.over)
+        .collect()
+}
+
+/// Boxes that stand on each other's edge without one being part of the other.
+fn meeting(boxes: &[Rect]) -> Vec<[Rect; 2]> {
+    let within = |one: Rect, other: Rect| {
+        let both = shared(one, other);
+        both.w >= one.w - 1.0 && both.h >= one.h - 1.0
+    };
+    let mut found = Vec::new();
+    for (place, one) in boxes.iter().enumerate() {
+        let meets = boxes[place + 1..].iter().filter(|other| {
+            let both = shared(*one, **other);
+            let apart = both.w <= TOUCH_PX || both.h <= TOUCH_PX;
+            !apart && !within(*one, **other) && !within(**other, *one)
+        });
+        found.extend(meets.map(|other| [*one, *other]));
+    }
+    found
+}
+
+#[test]
+fn no_box_of_the_flight_display_meets_another_in_either_view() {
+    let mut found = Vec::new();
+    for number in 0..16_usize {
+        let view = View {
+            whole: number % 2 == 0,
+            side: if number % 4 < 2 {
+                Side::Left
+            } else {
+                Side::Right
+            },
+            synthetic: number % 3 == 0,
+            pressure: PressureUnit::Inches,
+            round: false,
+            alerts: number % 5 < 2,
+        };
+        let mut crew = crew(view);
+        let mut pfd = crew.flier.suite.settings.pfd;
+        if number >= 8 {
+            pfd.insets = [Inset::Traffic, Inset::NearestAirports];
+        }
+        crew.flier.send(Command::Set(Setting::Pfd(pfd)));
+        for step in 0..18 {
+            show(&mut crew, step + number);
+            let boxes = boxes(&Ink::of(crew.frame()), pane(view));
+            assert!(boxes.len() >= 8, "{boxes:?}");
+            let meeting = meeting(&boxes).into_iter();
+            found.extend(meeting.map(|pair| format!("{pair:?} ({view:?}, {step})")));
+        }
+    }
+    found.sort();
+    assert!(found.is_empty(), "{} of them: {found:#?}", found.len());
 }

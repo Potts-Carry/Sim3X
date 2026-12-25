@@ -13,7 +13,8 @@ use super::{exhaust, on_page};
 use crate::unit::act::Act;
 use crate::unit::eis::PEAK;
 
-/// Where the strip begins on the screen.
+/// Where the strip begins on the screen. How far down it the gauges stand is measured in the
+/// figure of page 14, from the line beneath the bar at the top.
 const TOP: f32 = 60.0;
 
 /// Left, top, right and foot of what a mark covers.
@@ -60,7 +61,7 @@ fn both_views() -> [Crew; 2] {
 #[test]
 fn the_dials_are_a_white_ring_as_large_as_the_guide_shows_it() {
     for crew in both_views() {
-        for middle in [84.5, 234.5] {
+        for middle in [79.5, 231.0] {
             let area = Rect::new(10.0, TOP + middle - 71.0, 142.0, 142.0);
             let rings = filled(&crew, area, Theme::WHITE);
             let wanted = |ring: &&[f32; 4]| (ring[1] - (TOP + middle - 69.5)).abs() < 0.2;
@@ -74,8 +75,8 @@ fn the_dials_are_a_white_ring_as_large_as_the_guide_shows_it() {
 #[test]
 fn the_bars_are_as_wide_and_as_high_as_the_guide_shows_them() {
     for crew in both_views() {
-        // The first is lettered 331.5 px down, and its band begins 18.5 px beneath that.
-        let top = TOP + 331.5 + 18.5;
+        // The first is lettered 328.5 px down, and its band begins 18.5 px beneath that.
+        let top = TOP + 328.5 + 18.5;
         let area = Rect::new(10.0, top - 6.0, 146.0, 20.0);
         let white = filled(&crew, area, Theme::WHITE);
         for (what, place) in [
@@ -87,7 +88,7 @@ fn the_bars_are_as_wide_and_as_high_as_the_guide_shows_them() {
             assert!(found, "{what}: {white:?}");
         }
         // Two values point at the bar of the tanks, which has no line at its foot.
-        let top = TOP + 591.5 + 24.0;
+        let top = TOP + 588.5 + 24.0;
         let area = Rect::new(10.0, top - 10.0, 146.0, 30.0);
         let white = filled(&crew, area, Theme::WHITE);
         let end = [11.3, top - 7.5, 12.7, top + 16.5];
@@ -104,20 +105,20 @@ fn a_range_that_is_neither_good_nor_bad_shows_the_line_of_its_scale_alone() {
     let along = |part: f32| 12.0 + 141.0 * part;
     // Below 100 degrees of oil, below 200 of a head and at every exhaust temperature.
     let bare = [
-        (0.8, row(331.5)),
-        (0.08, row(435.5)),
-        (0.12, row(487.5)),
-        (0.3, row(539.5)),
+        (0.8, row(328.5)),
+        (0.08, row(432.5)),
+        (0.12, row(484.5)),
+        (0.3, row(536.5)),
     ];
     let ground = seen(&crew, pt(5.0, TOP + 300.0)).unwrap();
     for (part, y) in bare {
         let colour = seen(&crew, pt(along(part), y));
         assert_eq!(colour, Some(ground), "{part} at {y}");
     }
-    let green = seen(&crew, pt(along(0.3), row(331.5)));
+    let green = seen(&crew, pt(along(0.3), row(328.5)));
     assert_eq!(green, Some(Theme::GREEN));
     // The green of the tachometer begins at 2,100, right of the top of its ring.
-    let left = Rect::new(10.0, TOP + 234.5 - 70.0, 71.0, 140.0);
+    let left = Rect::new(10.0, TOP + 231.0 - 70.0, 71.0, 140.0);
     assert!(filled(&crew, left, Theme::GREEN).is_empty());
 }
 

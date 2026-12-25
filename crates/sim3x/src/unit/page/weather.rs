@@ -23,7 +23,7 @@ use product::Product;
 
 pub(crate) use column::{next_product, turned_to_product};
 pub(crate) use legend::{draw as legend, size as legend_size};
-pub(crate) use pointed::{Pointed, pointed};
+pub(crate) use pointed::{Pointed, Report, pointed};
 pub(crate) use reports::{notices, report};
 pub(crate) use sky::{ages, areas, ground, shown, symbols};
 pub(crate) use status::{data_link_menu, products, stations};

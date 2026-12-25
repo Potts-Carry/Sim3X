@@ -2,7 +2,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use sim_glass::{Align, Canvas, LayerId, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Align, Canvas, LayerId, Lost, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::suite::radios::DeviceLink;
@@ -10,7 +10,6 @@ use sim3x_avionics::suite::settings::{DataField, FlightField};
 
 use super::super::act::{Act, Popup};
 use super::super::fields;
-use super::super::pfd::crossed;
 use super::super::style::{bold, duration, flash};
 
 /// Height of the bar along the bottom with its two edges.
@@ -138,8 +137,8 @@ fn field(c: &mut Canvas<'_>, place: Rect, name: &str, (value, colour): (&str, Rg
 /// A field whose value is not known, crossed out behind its name.
 fn lost(ui: &mut Ui<'_, '_, Act>, place: Rect, name: &str) {
     let inside = Rect::new(place.x + 2.0, place.y + 2.0, place.w - 3.0, place.h - 3.0);
-    crossed(ui, inside, "");
     ui.canvas.layer(LayerId::Failure);
+    ui.canvas.lost(inside, Lost::ON_GROUND, |_| {});
     let at = pt(inside.centre().x, place.centre().y + LOWER);
     ui.canvas
         .text(at, bold(PageCaps::SMALL, Theme::WHITE), name);

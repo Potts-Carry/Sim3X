@@ -62,7 +62,8 @@ fn round_gauges_have_the_same_dashes_and_no_mark() {
     assert!(crew.reads("_____", Theme::CYAN));
     crew.flier.send(Command::Select(Select::Altitude(4_500.0)));
     crew.pass(0.2);
-    assert!(crew.words("_____").is_empty() && crew.reads("4500", Theme::CYAN));
+    assert!(crew.words("_____").is_empty());
+    assert!(crew.reads("4", Theme::CYAN) && crew.reads("500", Theme::CYAN));
 }
 
 /// The arrowheads in the window of the wind, each from its tip.

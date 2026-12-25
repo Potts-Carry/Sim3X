@@ -60,12 +60,6 @@ fn another_touch_of_the_compass_returns_from_the_options() {
         assert_eq!(crew.unit.state.popups, [Popup::PfdOptions], "{split}");
         crew.finger(&[at]);
         assert!(crew.unit.state.popups.is_empty(), "{split}");
-        // From the main menu too it leads to the instruments, not to the menu.
-        crew.open(Popup::MainMenu);
-        crew.tap(&Act::Open(Popup::PfdOptions));
-        assert_eq!(crew.top(), Some(&Popup::PfdOptions));
-        crew.finger(&[at]);
-        assert!(crew.unit.state.popups.is_empty(), "{split}");
     }
 }
 

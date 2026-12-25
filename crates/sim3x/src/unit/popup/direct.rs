@@ -12,7 +12,7 @@ use super::super::forms::{self, Row, Tile};
 use super::super::page;
 use super::super::painter::Painter;
 use super::super::planning::Worked;
-use super::super::style::{bold, compass, distance};
+use super::super::style::{bold, compass, distance, signed};
 use super::super::symbols::{self, Ground};
 use super::menus::procedures_airport;
 
@@ -78,7 +78,7 @@ fn facts(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<&N
     });
     let reach = to.map_or_else(nothing, |(at, p)| distance(at.distance_nm(p.at)));
     let height = point.and_then(|p| p.elevation_ft);
-    let elevation = height.map_or_else(nothing, |ft| format!("{ft:.0}"));
+    let elevation = height.map_or_else(nothing, |ft| signed(format!("{ft:.0}")));
     let tuned = point.and_then(|p| p.khz);
     let (frequency, unit) = tuned.map_or_else(Default::default, fields::frequency);
     let cells = [

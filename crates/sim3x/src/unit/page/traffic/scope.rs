@@ -9,7 +9,7 @@ use super::super::super::act::Act;
 use super::super::super::forms::measured;
 use super::super::super::state::look_ahead_s;
 use super::super::super::style::bold;
-use super::super::super::symbols::{self, Ground};
+use super::super::super::symbols;
 use super::super::chart_frame::scale_text;
 use super::symbol::{self, Mark, Vector};
 
@@ -17,6 +17,8 @@ use super::symbol::{self, Mark, Vector};
 const SMALL_PX: f32 = 90.0;
 /// From this outer ring on there is room beside it for what it stands for, pixels.
 const LARGE_PX: f32 = 200.0;
+/// Half the span of the aircraft in the middle of a large scope, pixels.
+const OWN_PX: f32 = 21.0;
 /// From one dash of a ring to the next, pixels.
 const DASH_PX: f32 = 8.4;
 /// The line the dashes lie on.
@@ -32,29 +34,34 @@ pub(crate) struct Scope<'a> {
     pub(crate) radius: f32,
     /// The rings, nautical miles, the outer one last.
     pub(crate) rings_nm: &'a [f64],
-    /// Half the size of a symbol, pixels.
-    pub(crate) size: f32,
     /// Every aircraft is named.
     pub(crate) idents: bool,
     /// The vectors show how traffic moves seen from the aircraft.
     pub(crate) relative: bool,
     /// Name of the aircraft that is picked out: the others are told less of.
     pub(crate) chosen: Option<&'a str>,
+    /// The rings are drawn, with their marks and names. The window of an alert draws its own.
+    pub(crate) ringed: bool,
 }
 
 /// A ring of dashes of equal length, however large it is.
 pub(in super::super) fn dashed_ring(c: &mut Canvas<'_>, centre: Point, radius: f32) {
     let dashes = (std::f32::consts::TAU * radius / DASH_PX).round().max(8.0);
     let turn = std::f32::consts::TAU / dashes;
-    c.arc(centre, radius, [0.0, std::f32::consts::TAU], 2.0, FAINT);
     for dash in 0..dashes as u32 {
         let from = (dash as f32 - 0.25) * turn;
         c.arc(centre, radius, [from, turn * 0.5], 1.3, Theme::WHITE);
     }
 }
 
+/// The same on a line that is hardly seen.
+fn lined_ring(c: &mut Canvas<'_>, centre: Point, radius: f32) {
+    c.arc(centre, radius, [0.0, std::f32::consts::TAU], 2.0, FAINT);
+    dashed_ring(c, centre, radius);
+}
+
 /// Where the nose points, true degrees, and whether that is the heading and not the track.
-pub(super) fn nose(suite: &Suite) -> Option<(f64, bool)> {
+pub(in super::super) fn nose(suite: &Suite) -> Option<(f64, bool)> {
     let fix = suite.sensed.gps?;
     let heading = suite.sensed.attitude.and_then(|a| a.heading_deg);
     Some(heading.map_or((fix.track_deg, false), |deg| {
@@ -92,11 +99,13 @@ impl Scope<'_> {
             ui.canvas.text(self.centre, style, "No Position");
             return Vec::new();
         };
-        for ring in self.rings_nm {
+        for ring in self.rings_nm.iter().filter(|_| self.ringed) {
             self.ring(ui, *ring);
         }
         let c = &mut *ui.canvas;
-        symbols::ownship(c, self.centre, 0.0, self.radius.min(210.0) * 0.1);
+        let least = if self.ringed { 14.0 } else { OWN_PX };
+        let own = (self.radius * 0.1).clamp(least, OWN_PX);
+        symbols::ownship(c, self.centre, 0.0, own);
         let mut placed: Vec<(&TrafficTrack, Point)> = Vec::new();
         for track in &suite.hazards.traffic {
             let outside = track.distance_nm > self.range_nm();
@@ -104,13 +113,14 @@ impl Scope<'_> {
             if outside && track.threat != Threat::Alert {
                 continue;
             }
+            let toward = (track.bearing_deg - nose_deg).to_radians() as f32;
+            let off_scale = outside.then_some(toward);
             let at = if outside {
-                let angle = (track.bearing_deg - nose_deg).to_radians() as f32;
-                polar(self.centre, self.radius, angle)
+                polar(self.centre, self.radius, toward)
             } else {
                 self.place(track.place_nm(), nose_deg)
             };
-            symbol::draw(c, at, &self.mark(track, nose_deg, outside));
+            symbol::draw(c, at, &self.mark(track, nose_deg, off_scale));
             placed.push((track, at));
         }
         if placed
@@ -123,7 +133,7 @@ impl Scope<'_> {
         placed
     }
 
-    fn mark<'t>(&self, track: &'t TrafficTrack, nose_deg: f64, off_scale: bool) -> Mark<'t> {
+    fn mark<'t>(&self, track: &'t TrafficTrack, nose_deg: f64, off_scale: Option<f32>) -> Mark<'t> {
         let chosen = self.chosen == Some(track.traffic.ident.as_str());
         let told = chosen || self.chosen.is_none() || track.threat == Threat::Alert;
         let vector = if self.relative {
@@ -135,13 +145,12 @@ impl Scope<'_> {
         let turned = track.traffic.track_deg;
         Mark {
             track,
-            size: if told { self.size } else { self.size * 0.75 },
+            back: !told,
             turned_rad: turned.map(|deg| (deg - nose_deg).to_radians() as f32),
-            vector: vector.filter(|_| !off_scale),
+            vector: vector.filter(|_| off_scale.is_none()),
             label: told,
             ident: chosen || (self.idents && told),
             chosen,
-            ground: Ground::Coloured,
             off_scale,
             small: self.radius <= SMALL_PX,
         }
@@ -150,7 +159,7 @@ impl Scope<'_> {
     fn ring(&self, ui: &mut Ui<'_, '_, Act>, nm: f64) {
         let c = &mut *ui.canvas;
         let ring = self.radius * (nm / self.range_nm()) as f32;
-        dashed_ring(c, self.centre, ring);
+        lined_ring(c, self.centre, ring);
         for hour in 0..12_u8 {
             let at = polar(
                 self.centre,

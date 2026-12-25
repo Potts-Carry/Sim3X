@@ -152,11 +152,12 @@ fn over(
         ui.clip(map.rect, |ui| {
             let c = &mut *ui.canvas;
             layers::flown::proximity(c, view, map);
-            layers::rings(c, suite, map);
             // A plan that is being changed is drawn as it will be.
             if view.state.draft.is_none() {
                 layers::plan(c, view, map);
             }
+            // Over the plan and the names, as in the guide.
+            layers::rings(c, suite, map);
             traffic::on_map(c, view, map);
             layers::ownship(c, suite, map);
         });

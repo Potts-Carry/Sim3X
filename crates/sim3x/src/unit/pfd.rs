@@ -29,13 +29,13 @@ mod symbol;
 mod tests;
 mod vertical;
 
-use sim_glass::{ConformalView, LayerId, Point, Rect, Rgba8, Ui, pt};
+use sim_glass::{ConformalView, LayerId, Point, Rect, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::earth::FEET_PER_METRE;
 use sim3x_avionics::navdata::NavDb;
-use sim3x_avionics::suite::settings::GMeterView;
+use sim3x_avionics::suite::settings::{GMeterView, Inset};
 
 use super::act::Act;
 use super::cache::Cache;
@@ -43,8 +43,8 @@ use super::{HostTerrain, View};
 
 use eye::Eye;
 
-pub(in crate::unit) use airspeed::crossed;
 pub(crate) use altitude::HPA_PER_INHG;
+pub(in crate::unit) use source::{colour as needle_colour, name as needle_name};
 
 /// Pixels a degree of pitch takes at the aircraft symbol.
 const PX_PER_DEG: f32 = 14.3;
@@ -53,8 +53,6 @@ const PX_PER_DEG: f32 = 14.3;
 const FOCAL_PX: f32 = PX_PER_DEG.to_degrees();
 /// Name of the picture of the terrain ahead.
 pub(crate) const TERRAIN_AHEAD: &str = "terrain-ahead";
-/// The dark red behind what has failed.
-const FAILED: Rgba8 = Rgba8::rgba(58, 14, 14, 215);
 /// Load above which the accelerometer shows itself, g.
 const HIGH_G: f64 = 2.1;
 /// Load below which it does.
@@ -115,14 +113,28 @@ impl Layout {
         )
     }
 
-    /// The two windows beside the compass.
-    pub(crate) fn insets(&self) -> [Rect; 2] {
+    /// The two windows beside the compass. The right one leaves the crew alerts of `suite`
+    /// their place while there are any.
+    pub(crate) fn insets(&self, suite: &Suite) -> [Rect; 2] {
         let top = self.compass.y - 128.0;
         let height = self.area.bottom() - top - 6.0;
+        let end = self.area.right() - 8.0;
+        let from = if suite.alerts.crew.is_empty() {
+            end - 299.0
+        } else {
+            (end - 299.0).max(boxes::alerts_end(self) + 4.0)
+        };
         [
             Rect::new(self.area.x + 8.0, top, 299.0, height),
-            Rect::new(self.area.right() - 307.0, top, 299.0, height),
+            Rect::new(from, top, end - from, height),
         ]
+    }
+
+    /// The window at the right of the compass, if there is one.
+    fn right_inset(&self, suite: &Suite) -> Option<Rect> {
+        let [_, kind] = suite.settings.pfd.insets;
+        let [_, window] = self.insets(suite);
+        (self.wide && kind != Inset::Off && !unusual(suite)).then_some(window)
     }
 }
 
@@ -145,6 +157,14 @@ pub(crate) struct Scene<'a> {
     pub(crate) traffic_since_s: Option<f64>,
     /// A knob sets the altimeter now.
     pub(crate) baro_on_knob: bool,
+}
+
+impl Scene<'_> {
+    /// Airspeed, altitude, vertical speed and turn rate are round gauges, for which only the
+    /// full screen has room.
+    fn round_gauges(&self) -> bool {
+        self.suite.settings.pfd.round_gauges && self.at.wide
+    }
 }
 
 /// The attitude is one no flight needs, so that what matters less is left out.
@@ -185,7 +205,7 @@ pub(crate) fn draw_behind(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 /// Draws the attitude, the tapes and everything about them.
 pub(crate) fn draw_upper(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     attitude::draw(ui, scene, eye(scene).as_ref());
-    if scene.suite.settings.pfd.round_gauges && scene.at.wide {
+    if scene.round_gauges() {
         rounds::draw(ui, scene);
     } else {
         airspeed::draw(ui, scene);

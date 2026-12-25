@@ -4,11 +4,11 @@
 use sim_glass::{GlassError, PAGE_BAND, Rect, Theme, Ui, pt};
 
 use super::super::super::View;
-use super::super::super::act::{Act, ListId, MapAct, Tabs};
+use super::super::super::act::{Act, ListId, MapAct, Setup, Tabs};
 use super::super::super::forms;
 use super::super::super::painter::Painter;
 use super::super::super::state::State;
-use super::super::super::symbols;
+use super::super::super::symbols::{self, Sign};
 use super::super::chart_frame::{self, Framing};
 use super::super::{layers, map, weather};
 use super::{TABS, field};
@@ -52,8 +52,9 @@ pub(crate) fn draw(p: &mut Painter<'_>, view: &View<'_>, area: Rect) -> Result<(
         ui.canvas.fill(head, Theme::WINDOW);
         let under = [pt(head.x, rest.y), pt(head.right(), rest.y)];
         ui.canvas.path(&under, 1.5, Theme::FRAME);
-        forms::titled(ui, head, "Map Setup", 44.5, |canvas, at| {
-            symbols::map_setup(canvas, at, 15.0);
+        let sign = Sign::Setup(Setup::Map);
+        forms::titled(ui, head, "Map Setup", sign.wide(), |canvas, at| {
+            symbols::sign(canvas, at, sign);
         });
         let foot = area.h - PANEL - FOOT;
         let panel = Rect::new(map.x, area.y + PANEL, map.w, foot);

@@ -17,9 +17,10 @@ fn next(crew: &mut Crew) -> UnitFrame {
     unit.draw(&flier.suite, &flier.world, *now).unwrap()
 }
 
-/// Whether a red cross goes from corner to corner of `pane`.
+/// Whether a red cross goes from corner to corner of `pane`, from which its ends keep off.
 fn crossed(frame: &UnitFrame, pane: Rect) -> bool {
-    let near = |a: f32, b: f32| (a - b).abs() < 12.0;
+    let near = |a: f32, b: f32| (a - b).abs() < 1.0;
+    let pane = pane.inset(12.6);
     let ink = Ink::of(frame);
     let mut lines = ink.lines.iter().filter(|line| line.colour == Theme::RED);
     lines.any(|line| {

@@ -1,5 +1,6 @@
 //! Windows over the page.
 
+mod boards;
 mod card;
 mod checklist;
 mod cleaning;
@@ -20,6 +21,7 @@ mod plan;
 mod point;
 mod procedures;
 mod radios;
+mod received;
 mod setup;
 mod stored;
 mod tools;
@@ -41,7 +43,7 @@ use sim_glass::{ButtonLook, GlassError, PageCaps, Rect, Theme, Ui, pt};
 use sim3x_avionics::Suite;
 
 use super::View;
-use super::act::{Act, Choices, ListId, PlanWindow, PointWindow, Popup, Setup, Tool};
+use super::act::{Act, Choices, HazardWindow, ListId, PlanWindow, PointWindow, Popup, Setup, Tool};
 use super::eis;
 use super::forms::{self, GAP, Tile};
 use super::page;
@@ -53,14 +55,27 @@ use super::style::bold;
 /// Between the edge of a page of its own and what is on it, pixels.
 const MARGIN: f32 = 7.0;
 
-/// Whether `popup` is a page of its own, as the setup and the tools are: it takes the whole
+/// Whether `popup` is a page of its own, as the menus, the setup and the tools are: it takes the whole
 /// half and the bar of the page with it. The others are windows over the page.
 pub(crate) const fn is_page(popup: &Popup) -> bool {
     match popup {
-        Popup::Setup(_) | Popup::Messages | Popup::Plan(PlanWindow::Stored(_)) => true,
+        Popup::MainMenu
+        | Popup::SetupMenu
+        | Popup::Setup(_)
+        | Popup::Messages
+        | Popup::Hazard(HazardWindow::DataLink)
+        | Popup::Plan(PlanWindow::Stored(_)) => true,
         Popup::Tool(tool) => tools::is_page(*tool),
         _ => false,
     }
+}
+
+/// Whether `popup` is one of the menus whose buttons have signs.
+pub(crate) const fn is_board(popup: &Popup) -> bool {
+    matches!(
+        popup,
+        Popup::MainMenu | Popup::SetupMenu | Popup::Tool(Tool::More)
+    )
 }
 
 /// Darkens the page a window stands over, with its bar. The flight instruments stay as they
@@ -102,6 +117,7 @@ fn outline(view: &View<'_>, popup: &Popup) -> Rect {
         Popup::PageMenu => menus::page_size(view),
         Popup::WindowMenu => menus::window_size(view),
         Popup::Hazard(about) => hazards::size(view, about),
+        Popup::PfdOptions => options::size(view.suite),
         popup => size(popup),
     };
     let (body, _) = area.split_bottom(page::BAR_H);
@@ -125,10 +141,9 @@ fn size(popup: &Popup) -> [f32; 2] {
         Popup::Radio(which) => radios::size(which),
         Popup::Plan(PlanWindow::Point(_)) => [400.0, 520.0],
         Popup::Plan(PlanWindow::Approach | PlanWindow::Options(_)) => [380.0, 340.0],
-        Popup::Plan(PlanWindow::Received(_)) => [460.0, 270.0],
+        Popup::Plan(PlanWindow::Received(_)) => received::SIZE,
         Popup::Card(_) => [440.0, 420.0],
-        Popup::ModeController => [420.0, 456.0],
-        Popup::PfdOptions => options::PFD,
+        Popup::ModeController => modes::SIZE,
         Popup::Feature(_) => feature::SIZE,
         Popup::Emergency => [480.0, 470.0],
         Popup::Point(
@@ -136,7 +151,7 @@ fn size(popup: &Popup) -> [f32; 2] {
         ) => [440.0, 360.0],
         Popup::Point(PointWindow::User(_)) => [500.0, 330.0],
         Popup::Point(PointWindow::Symbols(_)) => [420.0, 380.0],
-        Popup::Tool(Tool::FlowCalibration) => [440.0, 240.0],
+        Popup::Tool(Tool::FlowCalibration) => fuel_flow::SIZE,
         Popup::Tool(Tool::SaveTrack(_) | Tool::SavedTrack(_)) => [460.0, 330.0],
         _ => [550.0, 637.0],
     }
@@ -194,11 +209,11 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, popup: &Popup) {
         Popup::Messages => tools::messages(ui, view, window),
         Popup::Field(place) => options::fields(ui, view, window, *place),
         Popup::Emergency => emergency::draw(ui, view, window),
-        Popup::MainMenu => menus::main(ui, view, window),
+        Popup::MainMenu => boards::main(ui, view, window),
         Popup::PageMenu => menus::page(ui, view, window),
         Popup::WindowMenu => menus::of_window(ui, view, window),
         Popup::SelectPage => menus::select_page(ui, view, window),
-        Popup::SetupMenu => menus::setup(ui, window),
+        Popup::SetupMenu => boards::setup(ui, view, window),
         Popup::ModeController => modes::draw(ui, view, window),
         Popup::Audio => radios::audio(ui, view, window),
         Popup::Radio(which) => radios::draw(ui, view, window, which),

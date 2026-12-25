@@ -1,6 +1,6 @@
 //! The temperatures of the cylinders, and what lean assist says of them.
 
-use sim_glass::{Canvas, GroupId, PageCaps, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Canvas, GroupId, Lost, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::aircraft::{BandKind, EngineLimits};
 use sim3x_avionics::suite::engine::LeanAssist;
@@ -8,14 +8,14 @@ use sim3x_avionics::suite::engine::LeanAssist;
 use super::super::super::View;
 use super::super::super::act::Act;
 use super::super::super::eis::{
-    BAND, LINE, PEAK, band_colour, column as rising, delta, deviation, failed, judged, upright,
+    BAND, LINE, PEAK, band_colour, column as rising, delta, deviation, judged, upright,
 };
 use super::super::super::style::bold;
 use super::super::chart_frame::dotted;
 
 /// A column at its edges and along its middle, before its cylinder has peaked and after.
-const COLUMN: [Rgba8; 2] = [Rgba8::rgb(16, 120, 60), Rgba8::rgb(38, 170, 52)];
-const PEAKED: [Rgba8; 2] = [Rgba8::rgb(0, 160, 155), PEAK];
+const COLUMN: [Rgba8; 2] = [Rgba8::rgb(0, 168, 0), Theme::GREEN];
+const PEAKED: [Rgba8; 2] = [Rgba8::rgb(0, 168, 168), PEAK];
 /// The letters of a peak.
 const FAINT: Rgba8 = Rgba8::rgb(158, 164, 170);
 
@@ -115,7 +115,8 @@ fn column(c: &mut Canvas<'_>, plot: Rect, limits: &EngineLimits, cylinder: &Cyli
         let peaked = cylinder.peak_f.is_some();
         rising(c, up_to(egt), if peaked { PEAKED } else { COLUMN });
     } else {
-        failed(c, Rect::new(x - half, plot.y, half * 2.0, plot.h));
+        let place = Rect::new(x - half, plot.y, half * 2.0, plot.h);
+        c.lost(place, Lost::GAUGE, |_| {});
     }
     if let Some(peak) = cylinder.peak_f {
         let outline = up_to(peak);
@@ -138,7 +139,7 @@ fn heads(
 ) {
     let (x, half) = (cylinder.x, cylinder.wide * 0.453);
     let Some(cht) = cylinder.cht_f else {
-        failed(c, Rect::centred(pt(x, top), 28.0, 14.0));
+        c.lost(Rect::centred(pt(x, top), 28.0, 14.0), Lost::GAUGE, |_| {});
         return;
     };
     let y = plot.bottom() - plot.h * limits.cht.fraction(cht) as f32;
@@ -164,7 +165,7 @@ fn exhaust(
 ) {
     let at = pt(cylinder.x, y);
     let Some(egt) = cylinder.egt_f else {
-        failed(c, Rect::centred(at, 28.0, 14.0));
+        c.lost(Rect::centred(at, 28.0, 14.0), Lost::GAUGE, |_| {});
         return;
     };
     let (Some(lean), Some(peak)) = (lean, cylinder.peak_f) else {

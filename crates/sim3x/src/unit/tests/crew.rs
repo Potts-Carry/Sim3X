@@ -187,8 +187,12 @@ impl Crew {
         self.finger(&[at.unwrap()]);
     }
 
-    /// Touches what does `act`.
+    /// Touches what does `act`. The main menu is drawn up to it when it is below its foot.
     pub(super) fn tap(&mut self, act: &Act) {
+        if self.top() == Some(&Popup::MainMenu) && !self.offers(|other| other == act) {
+            let ways = [600.0, 500.0, 400.0].map(|y| pt(1000.0, y));
+            self.finger(&ways);
+        }
         assert!(self.offers(|other| other == act), "no {act:?} to touch");
         self.tap_on(|other| other == act);
     }

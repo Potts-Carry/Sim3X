@@ -15,7 +15,7 @@ use super::super::ink::{Fill, Ink, Line, Word};
 use crate::unit::Key;
 use crate::unit::act::{Act, Page, Popup};
 use crate::unit::page::Bands;
-use crate::unit::page::layers::NOT_COVERED;
+use crate::unit::page::layers::{NOT_COVERED, UNSEEN};
 
 /// Yellow of ground near the aircraft's altitude.
 const NEAR: Rgba8 = Rgba8::rgb(232, 204, 0);
@@ -190,7 +190,7 @@ fn unknown(crew: &Crew) -> Vec<Fill> {
     let map = projection(crew).rect;
     let (upper, _) = map.split_top(map.h * 0.6);
     let mut fills = Ink::of(crew.frame()).fills;
-    fills.retain(|fill| fill.colour == NOT_COVERED && upper.contains(fill.at));
+    fills.retain(|fill| fill.colour == UNSEEN && upper.contains(fill.at));
     fills
 }
 

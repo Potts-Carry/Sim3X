@@ -88,8 +88,9 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("24-weather-sigmet", |crew| product(crew, 8, 16)),
     ("24-weather-restrictions", |crew| {
-        product(crew, 9, 14);
-        point(crew, 225.0, 16.0);
+        // So near that its ring is larger than the disc of the pointer.
+        product(crew, 9, 11);
+        point(crew, 225.0, 14.0);
     }),
     ("24-weather-pilot-reports", |crew| {
         product(crew, 10, 15);

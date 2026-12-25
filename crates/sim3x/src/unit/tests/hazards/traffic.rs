@@ -353,9 +353,9 @@ fn the_maps_menu_switches_the_traffic_and_the_terrain() {
     assert!(crew.flier.suite.settings.map.layers.terrain);
 }
 
-/// Pages 237 and 246, and 248 for the map.
+/// Pages 237 and 246, and 248 for the map. The edge breaks the lines and rings beneath.
 #[test]
-fn the_letters_beside_traffic_are_a_step_smaller_on_a_map_and_have_an_edge_there() {
+fn the_letters_beside_traffic_have_an_edge_and_are_a_step_smaller_on_a_map() {
     let told = |crew: &Crew| {
         let ink = Ink::of(crew.frame());
         ["+10", "AB1"].map(|text| {
@@ -372,7 +372,10 @@ fn the_letters_beside_traffic_are_a_step_smaller_on_a_map_and_have_an_edge_there
     crew.unit.state.show(Page::Traffic);
     crew.flier.suite.settings.hazards.traffic.idents = true;
     crew.look();
-    assert_eq!(told(&crew), [(12.2, None), (10.2, None)]);
+    assert_eq!(
+        told(&crew),
+        [(12.2, Some(Theme::BLACK)), (10.2, Some(Theme::BLACK))]
+    );
     // The number of a ring, with its unit on its side.
     let ink = Ink::of(crew.frame());
     let mut words = ink.words.iter();

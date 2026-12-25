@@ -12,8 +12,8 @@ use sim3x_avionics::suite::afcs::{
 };
 
 use super::super::act::{Act, Popup};
-use super::super::style::{MODE_BOTTOM, MODE_TOP, flash, flight};
-use super::{Layout, Scene};
+use super::super::style::{flash, flight};
+use super::{Layout, Scene, framed};
 
 #[cfg(test)]
 mod tests;
@@ -37,7 +37,7 @@ const LETTERS: [Letters; 5] = [
     Letters {
         face: FaceId::Flight,
         cap: FlightCaps::VALUE,
-        least_gap: GAP,
+        least_gap: CLOSE,
     },
     Letters {
         face: FaceId::Flight,
@@ -62,18 +62,23 @@ const LETTERS: [Letters; 5] = [
 ];
 /// Room between two words, and between the words and the ends of their part.
 const GAP: f32 = 7.0;
+const CLOSE: f32 = 4.5;
 const EDGE: f32 = 4.0;
 /// Room between the box and the tape at each side.
 const BESIDE: f32 = 9.5;
 /// Height of the box and the radius of its lower corners.
 const TALL: f32 = 31.0;
 const CORNER: f32 = 7.0;
+/// How much of the view behind it the box takes away at its top and at its foot.
+const DARKENS: [f32; 2] = [0.46, 0.76];
 /// Where the lateral and the vertical modes begin, as parts of the box: with an autopilot
-/// alone, beside a page and on the full screen, and where a yaw damper stands beside it.
-/// Beside a page each part has just the room that its longest row needs.
-const PARTS: [[f32; 2]; 3] = [[0.129, 0.507], [0.156, 0.50], [0.25, 0.60]];
+/// alone on the full screen, and where a yaw damper stands beside it.
+const PARTS: [[f32; 2]; 2] = [[0.156, 0.50], [0.25, 0.60]];
+/// The parts of the box of an autopilot alone beside a page, as pages 308 to 321 of the guide
+/// have it, pixels.
+const ALONE: [f32; 3] = [36.0, 108.0, 118.0];
 /// Where the active and the armed mode stand in a part that has room for a place of each.
-const PLACES: [f32; 2] = [0.27, 0.71];
+const PLACES: [f32; 2] = [0.25, 0.70];
 
 /// A word of the box, on a plate of its own while it asks for attention.
 struct Word<'a> {
@@ -119,32 +124,74 @@ impl<'a> Word<'a> {
 
 /// Draws it: it hangs from the upper edge between the two tapes.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
-    let bar = place(&scene.at);
+    let afcs = &scene.suite.afcs;
+    let mut told = told(afcs, scene.now_s);
+    let damped = scene.suite.aircraft.autopilot.fit.yaw_damper;
+    let parts = arranged(ui, &scene.at, damped, &mut told);
+    let [left, middle, right] = parts;
+    let bar = Rect::new(left.x, left.y, right.right() - left.x, left.h);
     ui.canvas.layer(LayerId::Annunciation);
     ground(ui, bar);
     ui.hit(bar, Act::Open(Popup::ModeController));
-    let afcs = &scene.suite.afcs;
-    let damped = scene.suite.aircraft.autopilot.fit.yaw_damper;
-    let parts = parts(bar, damped, scene.at.wide);
-    let [left, middle, right] = parts;
     if afcs.disconnect.is_some() || afcs.yaw_disconnect.is_some() {
         ui.hit(left, Act::Send(Command::Afcs(AfcsKey::Acknowledge)));
     }
-    status(ui, afcs, left, scene.now_s);
+    if afcs.status() == AutopilotStatus::NoAutopilot {
+        crossed(ui, left.centre());
+    }
     for x in [middle.x, right.x] {
         let (top, bottom) = (pt(x, bar.y + 5.0), pt(x, bar.bottom() - 5.0));
         ui.canvas.line(top, bottom, 1.5, Theme::WHITE);
     }
-    if afcs.director {
-        fit(ui, middle, &lateral(afcs, scene.now_s));
-        fit(ui, right, &vertical(afcs, scene.now_s));
+    for (part, pieces) in parts.into_iter().zip(&told) {
+        fit(ui, part, pieces);
     }
 }
 
-/// Where the box is.
+/// Where the box may be.
 fn place(at: &Layout) -> Rect {
     let gap = at.between_tapes();
     Rect::new(gap.x + BESIDE, at.area.y, gap.w - 2.0 * BESIDE, TALL)
+}
+
+/// What the three parts of the box tell.
+fn told(afcs: &Afcs, now_s: f64) -> [Vec<Piece<'_>>; 3] {
+    let status = status(afcs, now_s);
+    if afcs.director {
+        [status, lateral(afcs, now_s), vertical(afcs, now_s)]
+    } else {
+        [status, Vec::new(), Vec::new()]
+    }
+}
+
+/// The parts of the box for what is `told` in them. Where the armed modes have no room
+/// beside the airspeed that is held, it gives way to them: it stands above its scale too.
+fn arranged(
+    ui: &mut Ui<'_, '_, Act>,
+    at: &Layout,
+    yaw_damper: bool,
+    told: &mut [Vec<Piece<'_>>; 3],
+) -> [Rect; 3] {
+    let widest = place(at);
+    let [letters, ..] = LETTERS;
+    let mut parts_of = |told: &[Vec<Piece<'_>>; 3]| {
+        let needs = told.each_ref().map(|pieces| letters.needs(ui, pieces));
+        let parts = if yaw_damper || at.wide {
+            parts(widest, yaw_damper)
+        } else {
+            alone(widest, needs)
+        };
+        let [.., vertical] = parts;
+        let [.., needed] = needs;
+        (parts, needed <= vertical.w)
+    };
+    let (parts, fits) = parts_of(told);
+    if fits {
+        return parts;
+    }
+    let [.., vertical] = told;
+    vertical.retain(|piece| matches!(piece, Piece::Word(_)));
+    parts_of(told).0
 }
 
 /// The box itself: only its lower corners are round.
@@ -152,21 +199,36 @@ fn ground(ui: &mut Ui<'_, '_, Act>, bar: Rect) {
     let window = Rect::new(bar.x - 1.0, bar.y, bar.w + 2.0, bar.h + 1.0);
     ui.canvas.clipped(window, |canvas| {
         let from_above = Rect::new(bar.x, bar.y - 2.0 * CORNER, bar.w, bar.h + 2.0 * CORNER);
-        canvas.rounded(from_above, CORNER, Some(MODE_BOTTOM), None);
-        let above_corners = Rect::new(bar.x, bar.y, bar.w, bar.h - CORNER);
-        canvas.shade(above_corners, MODE_TOP, MODE_BOTTOM);
+        framed::darkened(canvas, (bar, from_above), CORNER, DARKENS);
         canvas.rounded(from_above, CORNER, None, Some((1.5, Theme::EDGE)));
     });
 }
 
+/// The parts beside a page where there is no yaw damper: as wide as in the figures, and wider
+/// while the words need it, as far as the box may reach. Then the lateral modes keep just
+/// what they need.
+fn alone(widest: Rect, needs: [f32; 3]) -> [Rect; 3] {
+    let [status, lateral, vertical] = ALONE;
+    let [status, lateral, vertical] = [
+        status.max(needs[0]),
+        lateral.max(needs[1]),
+        vertical.max(needs[2]),
+    ];
+    let lateral = lateral.min(widest.w - status - vertical).max(needs[1]);
+    let vertical = vertical.min(widest.w - status - lateral);
+    let from = widest.centre().x - (status + lateral + vertical) / 2.0;
+    let part = |x: f32, wide: f32| Rect::new(from + x, widest.y, wide, widest.h);
+    [
+        part(0.0, status),
+        part(status, lateral),
+        part(status + lateral, vertical),
+    ]
+}
+
 /// The parts of the autopilot, of the lateral and of the vertical modes.
-fn parts(bar: Rect, yaw_damper: bool, wide: bool) -> [Rect; 3] {
-    let [beside_a_page, full, damped] = PARTS;
-    let [lateral, vertical] = match (yaw_damper, wide) {
-        (true, _) => damped,
-        (false, true) => full,
-        (false, false) => beside_a_page,
-    };
+fn parts(bar: Rect, yaw_damper: bool) -> [Rect; 3] {
+    let [full, damped] = PARTS;
+    let [lateral, vertical] = if yaw_damper { damped } else { full };
     let part =
         |from: f32, to: f32| Rect::new(bar.x + from * bar.w, bar.y, (to - from) * bar.w, bar.h);
     [
@@ -176,8 +238,8 @@ fn parts(bar: Rect, yaw_damper: bool, wide: bool) -> [Rect; 3] {
     ]
 }
 
-/// What the autopilot itself does, at the left.
-fn status(ui: &mut Ui<'_, '_, Act>, afcs: &Afcs, place: Rect, now_s: f64) {
+/// What the autopilot itself does, at the left. Without one there is a cross in its place.
+fn status(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
     let (white, black) = (Theme::WHITE, Theme::BLACK);
     let autopilot = match afcs.status() {
         AutopilotStatus::Testing => Some(Word {
@@ -188,10 +250,7 @@ fn status(ui: &mut Ui<'_, '_, Act>, afcs: &Afcs, place: Rect, now_s: f64) {
         AutopilotStatus::Failed => Some(Word::flashing("AP", white, Theme::RED, now_s)),
         AutopilotStatus::NoDirector => Some(Word::flashing("AFCS", white, Theme::RED, now_s)),
         AutopilotStatus::Disengaged => Some(Word::flashing("AP", black, Theme::YELLOW, now_s)),
-        AutopilotStatus::NoAutopilot => {
-            crossed(ui, place.centre());
-            return;
-        }
+        AutopilotStatus::NoAutopilot => return Vec::new(),
         AutopilotStatus::Engaged => Some(Word::plain("AP", Theme::GREEN)),
         AutopilotStatus::Off => None,
     };
@@ -202,8 +261,7 @@ fn status(ui: &mut Ui<'_, '_, Act>, afcs: &Afcs, place: Rect, now_s: f64) {
         YawDamperStatus::Off => None,
     };
     let words = [autopilot, yaw_damper].into_iter().flatten();
-    let words: Vec<_> = words.map(Piece::Word).collect();
-    fit(ui, place, &words);
+    words.map(Piece::Word).collect()
 }
 
 /// The director works without an autopilot to follow it.
@@ -372,6 +430,14 @@ impl Letters {
         let widths = pieces.iter().map(|piece| self.width(ui, piece));
         let widths: Vec<f32> = widths.collect();
         spread(part, &widths, self.least_gap)
+    }
+
+    /// How wide a part has to be for the row of `pieces`, in whole pixels.
+    fn needs(self, ui: &mut Ui<'_, '_, Act>, pieces: &[Piece<'_>]) -> f32 {
+        let lettered = pieces.iter().map(|piece| self.width(ui, piece));
+        let lettered: f32 = lettered.sum();
+        let gaps = pieces.len().saturating_sub(1) as f32;
+        (lettered + GAP * gaps + 2.0 * EDGE).ceil()
     }
 
     /// How wide `piece` is.

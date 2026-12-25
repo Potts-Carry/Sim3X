@@ -164,7 +164,7 @@ fn the_options_of_the_map_light_what_is_drawn() {
             |at: Point| (at.x - name.x).abs() < 4.0 && at.y > name.y && at.y < name.y + 50.0;
         ink.fills
             .iter()
-            .any(|fill| fill.colour == Theme::GREEN && under(fill.at) && fill.over.h < 8.0)
+            .any(|fill| fill.colour == Theme::LAMP[1] && under(fill.at))
     };
     assert!(lamp(&crew, "VFR") && !lamp(&crew, "IFR") && lamp(&crew, "Shading"));
     let sets = |wanted: fn(&sim3x_avionics::suite::settings::MapSetup) -> bool| {

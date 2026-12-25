@@ -39,17 +39,19 @@ pub(crate) const fn narrow(size: f32, colour: Rgba8) -> Text {
 pub(crate) const LB_PER_KG: f64 = 2.204_622_6;
 
 /// The see-through plate behind the tapes.
-pub(crate) const TAPE: Rgba8 = Rgba8::rgba(0, 0, 0, 92);
+pub(crate) const TAPE: Rgba8 = Rgba8::rgba(0, 0, 0, 156);
+/// The darker one behind the scales of the climb and of the vertical deviation.
+pub(crate) const BESIDE: Rgba8 = Rgba8::rgba(0, 0, 0, 210);
+/// The one behind the ball and the lateral deviation.
+pub(crate) const GROUND: Rgba8 = Rgba8::rgba(0, 0, 0, 196);
+/// The face of a round instrument.
+pub(crate) const FACE: Rgba8 = Rgba8::rgba(0, 0, 0, 191);
 /// The darker plate behind a readout.
-pub(crate) const PLATE: Rgba8 = Rgba8::rgba(8, 10, 12, 200);
+pub(crate) const PLATE: Rgba8 = Rgba8::rgba(0, 0, 0, 246);
 /// The edge of a readout.
-pub(crate) const PLATE_EDGE: Rgba8 = Rgba8::rgb(84, 90, 92);
-/// The blue of the mode annunciator.
-pub(crate) const MODE_TOP: Rgba8 = Rgba8::rgb(0, 84, 167);
-/// Its lower edge.
-pub(crate) const MODE_BOTTOM: Rgba8 = Rgba8::rgb(26, 66, 132);
+pub(crate) const PLATE_EDGE: Rgba8 = Rgba8::rgba(167, 167, 167, 140);
 /// The dark ground of the bars.
-pub(crate) const BAR: Rgba8 = Rgba8::rgb(18, 20, 23);
+pub(crate) const BAR: Rgba8 = Rgba8::rgb(0, 0, 0);
 
 /// Whether something that flashes shows now: half a second on, half off.
 pub(crate) fn flash(now_s: f64) -> bool {
@@ -81,4 +83,13 @@ pub(crate) fn distance(nm: f64) -> String {
     } else {
         format!("{nm:.0}")
     }
+}
+
+/// The figure `text` with the sign it has a use for: none when all of it is zero, whatever was
+/// rounded away.
+pub(crate) fn signed(text: String) -> String {
+    if text.contains(|c: char| ('1'..='9').contains(&c)) {
+        return text;
+    }
+    text.trim_start_matches(['-', '+']).to_owned()
 }

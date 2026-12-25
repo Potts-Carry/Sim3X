@@ -394,8 +394,6 @@ pub(crate) enum Act {
     Slide(Slider),
     /// Turns to a tab.
     Tab(Tabs, usize),
-    /// Opens the direct-to window on what the pilot is looking at.
-    DirectTo,
     /// Takes a waypoint for what it was looked up for.
     Take(PointFor, Box<NavPoint>),
     /// Looks for a waypoint on the map.

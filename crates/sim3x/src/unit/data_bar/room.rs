@@ -1,12 +1,17 @@
-//! How much of the bar a field needs with its letters at their full height.
+//! How the bar shares its room between the receivers, the audio panel and the fields.
 
 use sim_glass::{PageCaps, Theme, Ui};
 
-use sim3x_avionics::suite::settings::{DataField, FlightField, FuelField, PlaceField, PlanField};
+use sim3x_avionics::Suite;
+use sim3x_avionics::suite::settings::{
+    BAR_FIELDS, DataField, FlightField, FuelField, PlaceField, PlanField,
+};
 
 use super::super::act::Act;
 use super::super::forms;
 use super::super::style::bold;
+use super::RADIO_W;
+use super::audio::Format;
 
 /// Width of the button that stands in the place of a field: its name is longer than any of
 /// theirs.
@@ -74,8 +79,101 @@ const fn widest(field: DataField) -> (&'static str, &'static str) {
     }
 }
 
+/// A field that is asked for.
+#[derive(Clone, Copy)]
+pub(super) struct Asked {
+    /// Its place in the setup.
+    pub(super) place: usize,
+    /// What it tells.
+    pub(super) field: DataField,
+    /// The least width it stands in.
+    pub(super) wide: f32,
+}
+
+/// What stands between the communication radios beside the transponder and the timer.
+pub(super) struct Shares {
+    /// Which navigation receivers have their box.
+    pub(super) receivers: [bool; 2],
+    /// How much of the audio panel there is.
+    pub(super) format: Format,
+    /// The fields, of which the last may still find no room.
+    pub(super) fields: Vec<Asked>,
+}
+
+/// The boxes that may stand on the bar together, the most of them first.
+const BOXES: [[bool; 2]; 4] = [[true, true], [true, false], [false, true], [false, false]];
+
+/// Shares `free` pixels. As many fields as were set up come first, then the receivers; the
+/// audio panel gets smaller before a receiver goes, since its window has all of it. A
+/// receiver with something to tell the crew has its box whatever was set up, because the
+/// message stands nowhere else on the bar: the last of the fields give way to it, but never
+/// the button for an emergency.
+pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32) -> Shares {
+    let minimized = suite.settings.data_bar.audio_minimized;
+    let fitted = |index: u8| index < suite.aircraft.nav_receivers;
+    let [first, second] = suite.sensed.units.nav.map(|fault| fault.is_some());
+    let told = [first && fitted(0), second && fitted(1)];
+    let mut fields = asked(ui, suite);
+    loop {
+        let left = free - fields.iter().map(|asked| asked.wide).sum::<f32>();
+        let mut may_stand = BOXES.into_iter().filter(|boxes| {
+            let allowed = |index: u8, there: bool, told: bool| {
+                if there { fitted(index) } else { !told }
+            };
+            let ([one, other], [one_told, other_told]) = (*boxes, told);
+            allowed(0, one, one_told) && allowed(1, other, other_told)
+        });
+        let fits = may_stand.find_map(|receivers| {
+            let left = left - boxes_w(receivers);
+            let format = Format::fitting(minimized, left);
+            (format.width() <= left).then_some((receivers, format))
+        });
+        if let Some((receivers, format)) = fits {
+            return Shares {
+                receivers,
+                format,
+                fields,
+            };
+        }
+        let gives_way = |asked: &Asked| asked.field != DataField::Emergency;
+        match fields.iter().rposition(gives_way) {
+            Some(last) if told != [false; 2] => {
+                fields.remove(last);
+            }
+            _ => {
+                let format = Format::fitting(minimized, left - boxes_w(told));
+                return Shares {
+                    receivers: told,
+                    format,
+                    fields,
+                };
+            }
+        }
+    }
+}
+
+/// How wide the boxes of `receivers` are together.
+fn boxes_w(receivers: [bool; 2]) -> f32 {
+    let there = receivers.into_iter().filter(|there| *there);
+    there.map(|_| RADIO_W).sum()
+}
+
+/// The fields that are asked for: as many as there are, and no more than was set up.
+fn asked(ui: &mut Ui<'_, '_, Act>, suite: &Suite) -> Vec<Asked> {
+    let setup = &suite.settings.data_bar;
+    let most = setup.most_fields.min(BAR_FIELDS);
+    let chosen = setup.fields.iter().take(most.into()).enumerate();
+    chosen
+        .map(|(place, field)| Asked {
+            place,
+            field: *field,
+            wide: needed(ui, *field),
+        })
+        .collect()
+}
+
 /// The least width `field` stands in.
-pub(super) fn needed(ui: &mut Ui<'_, '_, Act>, field: DataField) -> f32 {
+fn needed(ui: &mut Ui<'_, '_, Act>, field: DataField) -> f32 {
     if field == DataField::Emergency {
         return EMERGENCY_W;
     }

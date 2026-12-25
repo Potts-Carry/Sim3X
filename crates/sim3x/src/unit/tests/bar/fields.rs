@@ -3,6 +3,7 @@
 use sim_glass::{Rect, Theme};
 
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
+use sim3x_avionics::sensed::units::NavFault;
 use sim3x_avionics::suite::settings::{DataField, FlightField};
 
 use super::super::crew::Crew;
@@ -51,6 +52,57 @@ fn as_many_fields_are_shown_as_were_set_up_beside_the_receivers() {
     crew.tap(&send(RadioCommand::Swap(TunerId::Nav(0))));
     let after = &crew.flier.suite.radios.nav[0];
     assert_eq!(after.active_khz, before.standby_khz);
+}
+
+/// Pages 102 and 104: what is wrong with a receiver stands in its box, so the box is there for
+/// as long, and the last of the fields give way to it.
+#[test]
+fn a_receiver_with_something_to_tell_has_its_box_whatever_was_set_up() {
+    let mut crew = Crew::aboard();
+    for most in 1..=8 {
+        set_bar(&mut crew, |bar| bar.most_fields = most);
+        let (before, fields) = (order(&crew), shown_fields(&crew));
+        for (receiver, name) in ["NAV 1", "NAV 2"].into_iter().enumerate() {
+            crew.flier.suite.sensed.units.nav[receiver] = Some(NavFault::GlideslopeFailed);
+            crew.look();
+            let what = format!("{name} beside {most}");
+            assert!(order(&crew).contains(&name), "{what}");
+            assert_eq!(crew.lettered(NavFault::GlideslopeFailed.message()), 1);
+            for kept in ["COM 1", "COM 2", "audio", "transponder", "mode"] {
+                assert!(order(&crew).contains(&kept), "{kept}: {what}");
+            }
+            let shown = (0..8).filter_map(|place| on_bar(&crew, &field_at(place)));
+            let shown = shown.count();
+            assert!(shown <= fields, "{what}");
+            let first = (0..shown).all(|place| on_bar(&crew, &field_at(place)).is_some());
+            assert!(first, "the last ones give way: {what}");
+            crew.flier.suite.sensed.units.nav[receiver] = None;
+            crew.look();
+            assert_eq!(order(&crew), before, "{what}");
+            assert_eq!(shown_fields(&crew), fields, "{what}");
+        }
+    }
+}
+
+#[test]
+fn both_receivers_have_their_boxes_and_the_emergency_its_button() {
+    let mut crew = Crew::aboard();
+    set_bar(&mut crew, |bar| {
+        bar.most_fields = 4;
+        bar.fields[3] = DataField::Emergency;
+    });
+    let emergency = Act::Open(Popup::Emergency);
+    assert!(on_bar(&crew, &emergency).is_some());
+    crew.flier.suite.sensed.units.nav = [Some(NavFault::Failed), Some(NavFault::Failed)];
+    crew.look();
+    let there = order(&crew);
+    assert!(there.contains(&"NAV 1") && there.contains(&"NAV 2"));
+    assert_eq!(crew.lettered(NavFault::Failed.message()), 2);
+    assert!(on_bar(&crew, &emergency).is_some());
+}
+
+fn field_at(place: usize) -> Act {
+    Act::Open(Popup::Field(FieldPlace::Bar(place)))
 }
 
 /// Puts `field` in the first place of the bar by way of its list.

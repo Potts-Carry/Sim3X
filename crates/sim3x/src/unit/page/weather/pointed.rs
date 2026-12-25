@@ -4,7 +4,7 @@ use sim_glass::MapProjection;
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::navdata::{NavDb, PointKind};
-use sim3x_avionics::sensed::{Advisory, AdvisoryKind, Metar, Weather};
+use sim3x_avionics::sensed::{Advisory, AdvisoryKind, Metar, PilotReport, Weather};
 
 use super::super::super::View;
 use super::super::super::act::waypoint_tab::WEATHER;
@@ -22,6 +22,15 @@ const REACH_PX: f32 = 20.0;
 /// The same of a station of the winds aloft, whose barb is large.
 const STATION_PX: f32 = 34.0;
 
+/// A report of the weather.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Report<'a> {
+    /// Of an airport.
+    Airport(&'a Metar),
+    /// Of a pilot.
+    Pilot(&'a PilotReport),
+}
+
 /// Something of the weather.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Pointed<'a> {
@@ -36,7 +45,14 @@ pub(crate) struct Pointed<'a> {
     /// The area it covers.
     pub(crate) area: Option<&'a Advisory>,
     /// The report it is.
-    report: Option<&'a Metar>,
+    report: Option<Report<'a>>,
+}
+
+impl<'a> Pointed<'a> {
+    /// The report it is, if it is one.
+    pub(crate) const fn report(&self) -> Option<Report<'a>> {
+        self.report
+    }
 }
 
 impl Pointed<'_> {
@@ -54,7 +70,11 @@ impl Pointed<'_> {
     /// Shows everything there is to it: an airport's report and forecast on its page, the
     /// others in a window.
     pub(crate) fn open(&self, db: &dyn NavDb) -> Act {
-        let named = self.report.and_then(|metar| {
+        let airport = self.report.and_then(|report| match report {
+            Report::Airport(metar) => Some(metar),
+            Report::Pilot(_) => None,
+        });
+        let named = airport.and_then(|metar| {
             let near = db.nearest(PointKind::Airport, metar.at, 1);
             near.into_iter().find(|point| point.ident == metar.ident)
         });
@@ -92,7 +112,7 @@ pub(crate) fn pointed<'a>(
             Product::Metars => {
                 let metars = weather.metars.iter().filter(|m| near(m.at, REACH_PX));
                 found.extend(metars.map(|metar| Pointed {
-                    report: Some(metar),
+                    report: Some(Report::Airport(metar)),
                     ..Pointed::new(
                         format!("{} METAR", metar.ident),
                         metar.text.clone(),
@@ -102,8 +122,10 @@ pub(crate) fn pointed<'a>(
             }
             Product::PilotReports => {
                 let reports = weather.pilot_reports.iter();
-                found.extend(reports.filter(|r| near(r.at, REACH_PX)).map(|report| {
-                    Pointed::new("PIREP".to_owned(), report.text.clone(), Some(report.at))
+                let reports = reports.filter(|r| near(r.at, REACH_PX));
+                found.extend(reports.map(|report| Pointed {
+                    report: Some(Report::Pilot(report)),
+                    ..Pointed::new("PIREP".to_owned(), report.text.clone(), Some(report.at))
                 }));
             }
             Product::Lightning => {

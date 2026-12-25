@@ -5,7 +5,7 @@ use sim_glass::{ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 use super::super::super::super::View;
 use super::super::super::super::act::{Act, ListId};
 use super::super::super::super::forms;
-use super::super::super::super::style::bold;
+use super::super::super::super::style::{bold, signed};
 use super::{ASIDE, Carried, DOWN, FOOT, LINE, Scale};
 
 /// From one station to the next, height of its frame, and of the button in it, pixels.
@@ -27,7 +27,7 @@ pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, f
     let place = (ListId::Popup, area, PITCH);
     let count = layout.stations.len() + 1;
     let placed = |arm_in: f64, lb: f64| {
-        let mut told = vec![format!("Arm {arm_in:+.1}")];
+        let mut told = vec![format!("Arm {}", signed(format!("{arm_in:+.1}")))];
         if suite.load.by_moment {
             told.push(format!("Moment {}", scale.moment(lb * arm_in)));
         }
