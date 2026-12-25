@@ -8,7 +8,7 @@ use crate::aircraft::AutopilotLimits;
 use crate::suite::Suite;
 
 use super::laws::{AirState, State};
-use super::{Afcs, Lateral, Situation, Vertical};
+use super::{Afcs, Situation};
 
 /// Protection arms above this height over the ground, feet.
 const ARM_ABOVE_FT: f64 = 500.0;
@@ -174,11 +174,15 @@ impl Suite {
 
 impl Afcs {
     /// Protection is on, has the servos to itself, and is in the attitudes they work in.
+    ///
+    /// That it waits for the test of the servos is assumed, and not written in 190-02291-02:
+    /// until the test is over they are not known to work.
     fn watches(&self, situation: &Situation<'_>, state: &State) -> bool {
         let servos = situation.sensed.servos;
         self.protection.enabled
             && self.protection.armed
             && servos.available
+            && !self.testing
             && state.is_within(situation.limits)
             && !servos.disconnect_held
             && !self.engaged
@@ -216,15 +220,10 @@ impl Afcs {
             roll: push_roll(limits, state, was.roll),
             pitch: push_pitch(limits, state, air, low_speed, was.pitch),
         };
-        if guard.pushed_s(dt_s) >= LEVEL_AFTER_S && guard.may_level {
-            guard.push = EnvelopePush::default();
-            guard.window.clear();
-            self.director = true;
-            self.engaged = true;
-            self.disconnect = None;
-            self.clear_modes();
-            self.select_lateral(Lateral::Level, state);
-            self.select_vertical(Vertical::Level, state);
+        let levels = guard.pushed_s(dt_s) >= LEVEL_AFTER_S && guard.may_level;
+        if levels && self.level(situation, state).is_ok() {
+            self.protection.push = EnvelopePush::default();
+            self.protection.window.clear();
         }
     }
 }

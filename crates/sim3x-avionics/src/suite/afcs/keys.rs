@@ -183,7 +183,11 @@ impl Afcs {
 
     /// Levels the aircraft with the autopilot, whatever was flown or armed. The other modes
     /// lead out of it.
-    fn level(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
+    pub(super) fn level(
+        &mut self,
+        situation: &Situation<'_>,
+        state: &State,
+    ) -> Result<(), Refusal> {
         if !self.engaged {
             self.engage(situation, state)?;
         }
