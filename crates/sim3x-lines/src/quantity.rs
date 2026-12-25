@@ -92,6 +92,11 @@ quantity!(
     -180.0..=180.0
 );
 
+impl Seconds {
+    /// No time at all.
+    pub const ZERO: Self = Self(0.0);
+}
+
 /// A volume, from zero to one.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Volume(f32);

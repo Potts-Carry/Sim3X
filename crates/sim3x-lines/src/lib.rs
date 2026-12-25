@@ -36,7 +36,7 @@ mod tests;
 pub use channel::{ComChannel, NavChannel};
 pub use id::UnitId;
 pub use letters::{FlightId, StationIdent};
-pub use position::PositionReport;
+pub use position::{PositionKind, PositionReport};
 pub use quantity::{
     Accuracy, Direction, GroundSpeed, Height, Latitude, Longitude, Miles, Offset, PressureAltitude,
     Seconds, SlopeOffset, Volume,

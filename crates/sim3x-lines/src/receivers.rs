@@ -20,6 +20,9 @@ pub struct DataLinkState {
     pub state: ReceiverState,
     /// They hear a ground station, which relays the traffic its radar sees and the weather.
     pub uplink: bool,
+    /// The ground sends the traffic its radar sees on account of this aircraft. That of other
+    /// aircraft may be heard without it.
+    pub served_by_radar: bool,
     /// What gets through.
     pub passes: Passes,
 }
@@ -32,6 +35,8 @@ pub struct Passes {
     pub traffic_978: bool,
     /// Traffic that is heard on 1090 MHz.
     pub traffic_1090: bool,
+    /// Of the traffic that gets through, also that on the ground, as near an airport.
+    pub ground_traffic: bool,
     /// New weather.
     pub weather: bool,
     /// Where the ground stations are that are heard, and how strong.
