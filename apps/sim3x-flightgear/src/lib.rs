@@ -6,8 +6,8 @@
 //! [`install_blocking`] writes the files FlightGear needs for its part, and tells how to
 //! start it.
 
+mod aircraft;
 mod arguments;
-mod deck;
 mod error;
 mod host;
 mod install;
@@ -17,5 +17,6 @@ mod stand_in;
 
 pub use arguments::{Arguments, command};
 pub use error::HostError;
-pub use host::{Host, Stepped};
+pub use host::Host;
 pub use install::{command_line, install_blocking};
+pub use sim3x_beside::Stepped;

@@ -1,21 +1,25 @@
 //! The avionics on records that come one by one.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use sim3x_avionics::command::{RadioCommand, Select, TunerId};
+use sim3x_avionics::Suite;
+use sim3x_avionics::command::{Command, RadioCommand, Select, TunerId};
 use sim3x_avionics::demo::World;
-use sim3x_avionics::sensed::failures::Failure;
+use sim3x_avionics::sensed::failures::{Failure, PlannedFailure};
 use sim3x_avionics::suite::afcs::AfcsKey;
+use sim3x_beside::Deck;
+use sim3x_panel::CrewAction;
 
 use super::*;
-use crate::stand_in::{Aircraft, Protocol, Tree};
+use crate::stand_in::{Aircraft as Flown, Protocol, Tree};
 
 const FRAME_S: f64 = 0.04;
 
 /// The avionics in the stand-in's aircraft, without anything between them.
 struct Bench {
-    deck: Deck,
-    aircraft: Aircraft,
+    deck: Deck<Aircraft>,
+    aircraft: Flown,
     tree: Tree,
     out: Protocol,
     now: Instant,
@@ -28,10 +32,10 @@ impl Bench {
 
     fn failing(fails: &[PlannedFailure]) -> Self {
         let adapter = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../adapters");
-        let aircraft = Aircraft::default();
+        let aircraft = Flown::default();
         let now = Instant::now();
         Self {
-            deck: Deck::new(None, Box::new(World::default()), fails, now),
+            deck: Deck::new("FlightGear", None, Box::new(World::default()), fails, now),
             tree: aircraft.tree(),
             aircraft,
             out: Protocol::read(&adapter.join("sim3x-flightgear/flightgear"), "sim3x-out"),

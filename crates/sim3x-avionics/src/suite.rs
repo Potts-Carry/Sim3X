@@ -288,8 +288,10 @@ impl Suite {
         if self.fms.source != steered {
             self.check_descent();
         }
-        let speed = fix.map(|fix| fix.ground_speed_kt);
-        let event = self.vnav.step(&self.fms, speed, self.flight.altitude_ft);
+        let event = self
+            .vnav
+            .step(&self.fms, fix.as_ref(), self.flight.altitude_ft);
+        self.fms.navigator.no_descent = self.vnav.limit;
         let event = event.filter(|_| self.vnav.messages);
         self.advisories.follow_descent(&self.vnav, event);
         if event == Some(VnavEvent::Approaching) {

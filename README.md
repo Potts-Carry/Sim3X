@@ -15,12 +15,18 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `crates/sim-glass` | Touch display units: lettering, widgets, gestures and map windows, drawn as Indicate scenes |
 | `adapters/sim-glass-view`, `sim-glass-maps`, `sim-glass-link` | A display unit's frame on the GPU, its maps by the map engine, and its panel on other devices |
 | `adapters/sim3x-navdata` | The navigation database: FAA waypoints, procedures, airspaces, obstacles, terrain and magnetic variation |
-| `adapters/sim3x-aircraft`, `sim3x-flightgear` | The avionics in an aircraft of Simulate, and in one that FlightGear flies |
+| `adapters/sim3x-aircraft`, `sim3x-flightgear`, `sim3x-xplane` | The avionics in an aircraft of Simulate, and in one that FlightGear or X-Plane flies |
+| `adapters/sim3x-msfs` | SimConnect's messages without its library, and the avionics in an aircraft that Microsoft Flight Simulator flies |
+| `adapters/sim3x-cockpit` | The way between the panel and a screen inside a simulator's own cockpit: pictures to it, touches and knobs back |
+| `adapters/sim3x-beside` | The deck beside a simulator that flies the aircraft itself: its clocks, its panel for other devices, its memory and its navigation data |
+| `adapters/sim3x-servos` | The autopilot's servos, for the controls of any simulator |
 | `adapters/sim3x-simulate` | The deck as avionics that Simulate installs: chosen by the livery, with its panel, its memory and its link to other devices |
 | `adapters/sim3x-panel`, `sim3x-speaker` | Display, bezel and mode controller for a window, and their sound |
 | `apps/simulate-sim3x` | Simulate, for desktop and the browser, with the decks of this repository in its aircraft |
 | `apps/sim3x-display` | The panel on a tablet or a screen of its own; `ios/install-device.sh` puts it on an iPad or an iPhone |
-| `apps/sim3x-flightgear` | Runs the avionics beside FlightGear |
+| `apps/sim3x-flightgear`, `sim3x-xplane` | Run the avionics beside FlightGear and beside X-Plane |
+| `apps/sim3x-msfs` | Runs the avionics beside Microsoft Flight Simulator 2024 |
+| `apps/sim3x-xplane-plugin` | The plugin that shows the panel in X-Plane's 3D cockpit; the only crate with unsafe code, and nothing depends on it |
 
 `cargo run -p simulate-sim3x` flies N642SP with the deck; the tail N172SP keeps its dials.
 `cargo run -p sim3x-display` flies a demonstration. Every crate of Simulate is taken at one revision, named
@@ -29,6 +35,10 @@ in `Cargo.toml`; to build against a checkout beside this one, patch it in an ign
 
 On Linux `simulate-sim3x` and `sim3x-display` are heard only when built with `--features linux-sound`,
 which needs the headers of the ALSA library (`libasound2-dev`).
+
+On Windows `scripts/ci.sh` runs in Git Bash. What the tables below have in
+`~/Library/Application Support/Simulate` is in `%LOCALAPPDATA%\Simulate`, and folders in a list are
+separated by `;`.
 
 ## Options of `simulate-sim3x`
 
@@ -39,7 +49,7 @@ It takes every option of Simulate, and these:
 | `SIMULATE_GLASS_LINK` | `IP:port` / `off` (default `0.0.0.0:46420`) | Where `sim3x-display` on other devices reaches the panel while N642SP is flown; every device that does can see and work it. `off` or `--no-panel-bridge` keeps it to its window |
 | `SIMULATE_GLASS_SOUND` | percentage / `off` (default `100`) | How loud its voices and tones are |
 | `SIMULATE_PANEL_DIR` | folder / `off` (default `~/Library/Application Support/Simulate/glass-panel`) | Its memory, and under `card/` the flight plans to import, the checklists (`*.ace`), data logs and pictures of the screen; `off` keeps nothing |
-| `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the cycle in force under `~/Flightbag`; of the navigation data of one cycle of one authority the last correction that is not damaged is taken, and the charts are taken from the first folder that has them |
+| `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the cycle in force under `~/Flightbag`; of the files of one cycle of one authority the last correction that is not damaged is taken |
 | `--fault` | `NAME[@SECONDS]` | Something aboard that fails, at once or so many seconds after the deck comes on in a flight; may be given again for more. `--fault` alone lists the names |
 
 ## Sound of `sim3x-display`
@@ -59,6 +69,79 @@ The program runs the avionics and draws nothing; `sim3x-display` shows and works
 `--help` lists the ports, the folder for the memory and the card, the directories with navigation data and
 what can fail. A joystick button works the yoke through the properties `/sim3x/yoke/disconnect` (`1` while
 held) and `/sim3x/yoke/trim` (`1` nose up, `-1` nose down, `0` let go).
+
+The avionics live on the bus of the aircraft, `/systems/electrical/volts`. Below 9 volts the servos let go at
+once, and after half a second the panel is dark. When the power is back the avionics start anew, with the
+autopilot off. An aircraft that does not have the property is taken to have power.
+
+## Beside X-Plane
+
+X-Plane 12 needs no plugin and no setting for it.
+
+1. `cargo run -p sim3x-xplane-host` waits for X-Plane on this computer and for displays. Start X-Plane before
+   or after it.
+2. Start `sim3x-display` on this computer or on a tablet in the same network.
+
+`--help` lists the address of X-Plane, the folder for the memory and the card, the directories with navigation
+data and what can fail. The radios, the transponder and the altimeter setting of the panel are set in X-Plane
+every second, and not taken from it.
+
+The autopilot works beside the yoke, and leaves X-Plane's own autopilot off: do not engage both. Its servos are
+off the controls when it disconnects, in a pause, and when the program is stopped with Ctrl+C. A program that
+is killed or crashes cannot let go: X-Plane then goes on adding what the servos held last to the yoke. The yoke
+still works against it. Start the program again, which takes the servos off, or end X-Plane.
+
+X-Plane's time stands still while it draws no frame, and so do the avionics, for up to five seconds: the panel
+keeps its last picture and the autopilot stays engaged. After that they take their sensors for failed, and the
+autopilot disconnects.
+
+X-Plane does not tell of the buttons on the yoke, so the disconnect button and the trim switch are those of the
+display.
+
+The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
+those of the higher one. Without both they lose their power, as beside FlightGear.
+
+## Beside Microsoft Flight Simulator
+
+It is made for Microsoft Flight Simulator 2024. Nothing is installed in the simulator and no setting of it
+is changed; it may be started, closed and started again while the program runs.
+
+1. `cargo run -p sim3x-msfs-host` connects to the simulator's SimConnect port, `127.0.0.1:500` as its
+   `SimConnect.xml` has it, or the one that `--simconnect ADDRESS` names.
+2. Start a flight in a light aircraft, and `sim3x-display` on this computer or on a tablet in the same network.
+
+The simulator's own autopilot is turned off while the one of the deck has the controls. When that lets go, or
+the program ends in any way, the ailerons and the elevator go to neutral. The trim stays where the autopilot
+last had it, as in an aircraft: be ready to fly and to trim. The radios, the transponder and the altimeter
+follow the panel.
+
+A stutter of the simulator is a pause for the avionics, for up to five seconds. After that they take their
+sensors for failed, and the autopilot disconnects.
+
+The avionics live on the first bus of the aircraft and lose their power with it, as beside FlightGear.
+
+With an aircraft in level flight, 4,000 feet or more above the ground and at full throttle,
+`cargo test -p sim3x-msfs-host live -- --ignored --nocapture` has the autopilot hold, turn, climb and
+descend, and says how well it did.
+
+## Inside X-Plane's cockpit
+
+The panel takes the pilot's screen of any aircraft whose cockpit has X-Plane's device `G1000_PFD1`, such as the
+stock Cessna 172 SP with the glass cockpit. No file of the aircraft is changed. This is for Windows.
+
+1. `cargo build --release -p sim3x-xplane-plugin --features plugin` makes `sim3x_xplane_plugin.dll`. Copy it to
+   `Resources/plugins/sim3x/win_x64/sim3x.xpl` in X-Plane's folder, and start X-Plane.
+2. Run the avionics beside X-Plane.
+3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the plugin, in no window. It is heard only
+   with `SIM3X_DISPLAY_SOUND=on`.
+
+The knobs and keys around the screen work those of the panel that are like them. The screen, the knobs and the keys of
+the panel are meant to be worked with the mouse, but nobody has done so in X-Plane yet: it is not proven. When the panel's program ends, X-Plane's own instrument comes back. The
+plugin and the program talk on port 46430 of this computer; `--cockpit IP:PORT` and the variable `SIM3X_COCKPIT_PORT`
+of X-Plane choose another.
+
+If the avionics are killed with the autopilot engaged, the plugin takes its servos off the controls after two
+seconds, provided the panel was on the screen until then.
 
 ## Licence
 

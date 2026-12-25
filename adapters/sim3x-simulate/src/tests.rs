@@ -1,6 +1,7 @@
 //! The flight deck in flights of the simulator, as its window flies them.
 
 mod by_hand;
+mod charts;
 mod dated;
 mod disk;
 mod elsewhere;

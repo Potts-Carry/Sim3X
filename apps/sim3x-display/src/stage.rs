@@ -1,13 +1,13 @@
 //! The window with the panel in it.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use sim_glass::{Faces, TouchPhase};
 use sim_glass_maps::{Charts, GlassMaps, MapSources};
 use sim_maplibre::{CockpitDeviceTier, HostGpu, HybridTileLoader, SharedMapRuntime};
-use sim_render::Renderer;
+use sim_render::{FrameOutcome, Renderer};
 use sim3x_panel::{GlassSize, Panel, standard_margin_px};
 use tracing::warn;
 use winit::window::Window;
@@ -22,13 +22,39 @@ const DIMMED: f32 = 0.25;
 /// The window, and all that is drawn in it.
 pub(crate) struct Stage {
     window: Arc<Window>,
-    renderer: Renderer,
+    /// There is none while the graphics device is lost.
+    renderer: Option<Renderer>,
+    lost: Lost,
     panel: Panel,
     notice: Notice,
     /// Where map tiles are kept.
     tiles: PathBuf,
+    /// The charts its maps were last given.
+    charts: Option<Charts>,
     /// The panel has been drawn, so there is a last picture.
     drawn: bool,
+}
+
+/// Why the graphics device was lost, once it was.
+#[derive(Clone, Default)]
+struct Lost(Arc<Mutex<Option<String>>>);
+
+impl Lost {
+    /// Hears from `device`. Nothing else tells: its frames are only refused.
+    fn of(device: &wgpu::Device) -> Self {
+        let lost = Self::default();
+        let slot = lost.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            let why = format!("the graphics device was lost ({reason:?}): {message}");
+            *slot.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(why);
+        });
+        lost
+    }
+
+    fn why(&self) -> Option<String> {
+        let why = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        why.clone()
+    }
 }
 
 /// How much of the device the map engine may use.
@@ -42,32 +68,63 @@ impl Stage {
     /// The panel in `window`, without maps until it is given charts. Map tiles are kept in
     /// the folder `tiles`.
     pub(crate) fn new(window: Arc<Window>, tiles: PathBuf) -> Result<Self, DisplayError> {
-        let [width, height] = whole(&window);
-        let mut renderer = pollster::block_on(Renderer::new(Arc::clone(&window), width, height))?;
-        renderer.set_backdrop(wgpu::Color::BLACK);
+        let renderer = renderer(&window)?;
         let mut panel = pollster::block_on(Panel::new(renderer.device()))?;
         panel.set_size(GlassSize::Whole);
         let notice = pollster::block_on(Notice::new(renderer.device(), Faces::load()?))?;
         Ok(Self {
             window,
-            renderer,
+            lost: Lost::of(renderer.device()),
+            renderer: Some(renderer),
             panel,
             notice,
             tiles,
+            charts: None,
             drawn: false,
         })
     }
 
+    /// Makes all that was on the graphics device anew on another one. The panel stays on its
+    /// page.
+    pub(crate) fn renew(&mut self) -> Result<(), DisplayError> {
+        // A window has one surface at a time.
+        self.renderer = None;
+        self.drawn = false;
+        let renderer = renderer(&self.window)?;
+        self.lost = Lost::of(renderer.device());
+        pollster::block_on(self.panel.move_to(renderer.device()))?;
+        pollster::block_on(self.notice.move_to(renderer.device()))?;
+        self.renderer = Some(renderer);
+        if let Some(charts) = self.charts.take() {
+            self.use_charts(charts);
+        }
+        Ok(())
+    }
+
+    /// Why the graphics device was lost, if it was.
+    pub(crate) fn lost(&self) -> Option<String> {
+        self.lost.why()
+    }
+
+    /// The size of the window, pixels: nothing while it is put away.
+    pub(crate) fn size(&self) -> [u32; 2] {
+        size(&self.window)
+    }
+
     /// Draws the maps anew, with `charts` among them.
     pub(crate) fn use_charts(&mut self, charts: Charts) {
-        let maps = maps(&self.renderer, &self.tiles, charts);
-        if let Err(error) = &maps {
-            warn!(
-                error = error as &dyn std::error::Error,
-                "the panel has no maps"
-            );
-        }
-        self.panel.use_maps(maps.ok());
+        self.charts = Some(charts.clone());
+        let Some(renderer) = &self.renderer else {
+            return;
+        };
+        let gpu = HostGpu {
+            instance: renderer.instance().clone(),
+            adapter: renderer.adapter().clone(),
+            device: renderer.device().clone(),
+            queue: renderer.queue().clone(),
+        };
+        let sources = MapSources::real_world().with_charts(charts);
+        self.panel.use_maps(maps_or_none(gpu, &self.tiles, sources));
     }
 
     /// Asks the system for the next frame.
@@ -76,14 +133,17 @@ impl Stage {
     }
 
     /// Draws the avionics `session` has, and what it is doing.
-    pub(crate) fn draw(&mut self, session: &Session) -> Result<(), DisplayError> {
+    pub(crate) fn draw(&mut self, session: &Session) -> Result<FrameOutcome, DisplayError> {
+        let Some(renderer) = &mut self.renderer else {
+            return Ok(FrameOutcome::Skipped);
+        };
         let window = whole(&self.window);
-        if self.renderer.surface_size() != window {
-            self.renderer.resize(window[0], window[1]);
+        if renderer.surface_size() != window {
+            renderer.resize(window[0], window[1]);
         }
         let margins = margins(&self.window, window);
         self.panel.stand_in(window, margins);
-        let gpu = (self.renderer.device(), self.renderer.queue());
+        let gpu = (renderer.device(), renderer.queue());
         self.notice.stand_in(gpu.0, window, margins[0])?;
         let shown = session.shown();
         if let Some(shown) = shown {
@@ -101,8 +161,7 @@ impl Stage {
         });
         let mut quads: Vec<_> = panel.into_iter().filter(|_| self.drawn).collect();
         quads.push(self.notice.quad());
-        self.renderer.render_composite(None, &quads)?;
-        Ok(())
+        Ok(renderer.render_composite(None, &quads)?)
     }
 
     /// Gives a finger, or the mouse with its button down, to what is under it.
@@ -168,29 +227,47 @@ impl Stage {
     }
 }
 
-fn maps(renderer: &Renderer, tiles: &Path, charts: Charts) -> Result<GlassMaps, DisplayError> {
-    let gpu = HostGpu {
-        instance: renderer.instance().clone(),
-        adapter: renderer.adapter().clone(),
-        device: renderer.device().clone(),
-        queue: renderer.queue().clone(),
-    };
+fn renderer(window: &Arc<Window>) -> Result<Renderer, DisplayError> {
+    let [width, height] = whole(window);
+    let mut renderer = pollster::block_on(Renderer::new(Arc::clone(window), width, height))?;
+    renderer.set_backdrop(wgpu::Color::BLACK);
+    Ok(renderer)
+}
+
+/// The maps of a panel from `sources`, with tiles kept in the folder `tiles`; without them it
+/// crosses every map out.
+pub(crate) fn maps_or_none(gpu: HostGpu, tiles: &Path, sources: MapSources) -> Option<GlassMaps> {
+    maps(gpu, tiles, sources)
+        .inspect_err(|error| {
+            warn!(
+                error = error as &dyn std::error::Error,
+                "the panel has no maps"
+            );
+        })
+        .ok()
+}
+
+fn maps(gpu: HostGpu, tiles: &Path, sources: MapSources) -> Result<GlassMaps, DisplayError> {
     let loader = HybridTileLoader::new(None, Some(tiles.to_owned())).into_shared_loader();
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let runtime = SharedMapRuntime::new(gpu, TIER, format, Some(loader))?;
-    let sources = MapSources::real_world().with_charts(charts);
     Ok(GlassMaps::new(runtime, sources)?)
 }
 
 /// The size of all of the window, pixels. A tablet counts only what its system leaves free
 /// as the inside.
-fn whole(window: &Window) -> [u32; 2] {
+fn size(window: &Window) -> [u32; 2] {
     let size = if cfg!(target_os = "ios") {
         window.outer_size()
     } else {
         window.inner_size()
     };
-    [size.width.max(1), size.height.max(1)]
+    [size.width, size.height]
+}
+
+/// The same, and at least a pixel.
+fn whole(window: &Window) -> [u32; 2] {
+    size(window).map(|px| px.max(1))
 }
 
 /// The left, top, right and bottom margins: the panel's own, or what the system keeps for

@@ -21,6 +21,8 @@ use tracing::info;
 use crate::aboard::Aboard;
 use crate::flight_deck::FlightDeck;
 use fitting::Fitting;
+#[cfg(test)]
+pub(crate) use {elsewhere::files, maps::charts};
 
 /// The panel in the simulator's window.
 pub(crate) struct DeckPanel {
@@ -133,7 +135,7 @@ impl AvionicsPanel for DeckPanel {
             return;
         };
         if panel.wants_maps() {
-            panel.use_maps(maps::for_the_panel(frame, &self.aboard));
+            panel.use_maps(maps::for_the_panel(frame, deck.database()));
         }
         let window = frame.window_px;
         panel.stand_in(window, frame.margins_px(standard_margin_px(window)));

@@ -93,7 +93,7 @@ fn flow(known: &[(Point, f32, f64)], at: Point, reach: f32) -> Option<[f32; 2]> 
     });
     let [x, y] = sum;
     let length = x.hypot(y);
-    (near.sqrt() < reach && length > 0.0).then(|| [x / length, y / length])
+    (near.sqrt() < reach && length > 0.0).then_some([x / length, y / length])
 }
 
 /// Lines along the wind, with arrows. They say nothing of its strength.

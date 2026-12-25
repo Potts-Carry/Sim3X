@@ -1,6 +1,15 @@
 //! What the socket is not to be troubled by.
 
+use sim3x_flightgear::Controls;
+
 use super::*;
+
+const LET_GO: Moved = Moved::All(Controls {
+    aileron: 0.0,
+    elevator: 0.0,
+    aileron_trim: 0.0,
+    trim: 0.0,
+});
 
 #[test]
 fn nobody_there_is_no_reason_to_stop() {
@@ -12,11 +21,14 @@ fn nobody_there_is_no_reason_to_stop() {
         ..Arguments::default()
     })
     .unwrap();
-    lines.send_controls("nobody has asked yet\n");
+    lines.send_controls(&LET_GO);
     lines.from = Some(SocketAddr::new(lines.address().ip(), 9));
     for _ in 0..3 {
-        lines.send_controls("0\t0\t0\n");
-        assert!(lines.next_blocking(false).unwrap().is_none());
+        lines.send_controls(&LET_GO);
+        assert!(matches!(
+            lines.next_blocking(false).unwrap(),
+            Heard::Nothing
+        ));
     }
 }
 

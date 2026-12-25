@@ -1,0 +1,88 @@
+//! The panel's program and a cockpit's screen, on one computer.
+
+use sim3x_cockpit::{Control, Glass, Picture, Screen};
+
+use super::*;
+
+const SIZE: [u32; 2] = [1_024, 768];
+
+fn unit(folder: &std::path::Path) -> Unit {
+    let server = Server::listen("127.0.0.1:0".parse().unwrap()).unwrap();
+    let arguments = Arguments {
+        emergency_glide: true,
+        ..Arguments::default()
+    };
+    let session = Session::begin(folder.to_owned(), 0, arguments);
+    Unit::new(server, session, folder.join("tiles")).unwrap()
+}
+
+/// Goes on until the screen has a new picture.
+fn picture(unit: &mut Unit, screen: &Screen) -> Picture {
+    let end = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < end {
+        unit.step_blocking().unwrap();
+        if let Glass::New(picture) = screen.look() {
+            return picture;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("no picture comes");
+}
+
+fn pixel(picture: &Picture, [x, y]: [usize; 2]) -> [u8; 3] {
+    let at = (y * SIZE[0] as usize + x) * 4;
+    picture.rgba()[at..at + 3].try_into().unwrap()
+}
+
+#[test]
+fn the_cockpit_is_shown_the_panel_and_works_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut unit = unit(folder.path());
+    let screen = Screen::open(unit.server.address(), SIZE).unwrap();
+    let first = picture(&mut unit, &screen);
+    assert_eq!(first.size(), SIZE);
+    if let Some(to) = std::env::var_os("SIM3X_COCKPIT_PICTURE") {
+        let [width, height] = SIZE;
+        let kind = image::ColorType::Rgba8;
+        image::save_buffer(to, first.rgba(), width, height, kind).unwrap();
+    }
+    // The screen of the panel is dark at the start, and the case below it is not black.
+    assert_ne!(pixel(&first, [512, 760]), [0; 3]);
+
+    // A knob of the cockpit turns the selected heading of the avionics.
+    let selected = |unit: &Unit| {
+        let (suite, _) = unit.session.shown().unwrap();
+        suite.selections.heading_deg
+    };
+    let before = selected(&unit);
+    screen.say(Said::Control(Control::Heading, Worked::Turned(5)));
+    let end = Instant::now() + Duration::from_secs(10);
+    while selected(&unit) == before {
+        assert!(Instant::now() < end, "the knob turns nothing");
+        unit.step_blocking().unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_finger_is_lifted_when_the_cockpit_goes() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut unit = unit(folder.path());
+    let screen = Screen::open(unit.server.address(), SIZE).unwrap();
+    picture(&mut unit, &screen);
+    let touch = Said::Touch {
+        phase: Phase::Down,
+        at: [500.0, 300.0],
+    };
+    screen.say(touch);
+    let end = Instant::now() + Duration::from_secs(10);
+    while unit.down.is_empty() {
+        assert!(Instant::now() < end, "no finger comes");
+        unit.step_blocking().unwrap();
+    }
+    drop(screen);
+    while !unit.down.is_empty() {
+        assert!(Instant::now() < end, "the finger stays");
+        unit.step_blocking().unwrap();
+    }
+}

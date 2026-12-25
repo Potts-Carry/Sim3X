@@ -149,11 +149,19 @@ fn a_hold_flown_round_is_magenta_arrows_alone() {
     assert!(round.len() > 12, "{round:?}");
     assert_one_way(&round);
     // No whole line runs beneath them.
-    let ink = Ink::of(crew.frame());
-    assert!(
-        !ink.lines_of(Theme::MAGENTA)
+    let is_line = |crew: &Crew| {
+        let ink = Ink::of(crew.frame());
+        ink.lines_of(Theme::MAGENTA)
             .any(|line| line.width == LEG_PX[0])
-    );
+    };
+    assert!(!is_line(&crew));
+    // On a map too small for them the pattern is a line.
+    for (scale_nm, is_small) in [(5.0, true), (8.0, true), (3.0, false)] {
+        map_of_all(&mut crew, scale_nm);
+        let arrows = arrows(&crew, Theme::MAGENTA);
+        assert_eq!(arrows.is_empty(), is_small, "{scale_nm}: {arrows:?}");
+        assert_eq!(is_line(&crew), is_small, "{scale_nm}");
+    }
 }
 
 /// Until the crew begins it the missed approach is thinner than the legs that will be flown,

@@ -137,7 +137,8 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("60-map-in-the-procedure-turn", |crew| {
         *crew = flown_to("FINAL", "PI", 190.0);
-        map_about(crew, FIELD.moved(275.0, 10.5), 1.2);
+        // With the end of the turn, where the colour of the next leg begins.
+        map_about(crew, FIELD.moved(272.0, 13.0), 1.2);
     }),
     ("60-map-heading-ahead", |crew| {
         crew.flier.at = FIELD.moved(90.0, 2.0);

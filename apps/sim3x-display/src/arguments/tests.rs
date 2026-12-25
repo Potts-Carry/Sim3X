@@ -36,3 +36,15 @@ fn the_help_lists_every_fault() {
         assert!(help.contains(listed.title), "{}", listed.title);
     }
 }
+
+#[test]
+fn the_cockpit_is_where_the_plugin_looks() {
+    assert_eq!(found("").unwrap().cockpit, None);
+    let address = found("--cockpit").unwrap().cockpit.unwrap();
+    assert!(address.ip().is_loopback());
+    assert_eq!(address.port(), sim3x_cockpit::DEFAULT_PORT);
+    let other = found("--cockpit 127.0.0.1:5000 --emergency-glide").unwrap();
+    assert_eq!(other.cockpit.unwrap().port(), 5_000);
+    assert!(other.demonstrate());
+    assert!(found("--cockpit here").is_err());
+}

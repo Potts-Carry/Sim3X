@@ -15,6 +15,12 @@ pub enum DisplayError {
     /// The graphics processor cannot be used.
     #[error("the graphics processor cannot be used")]
     Gpu(#[from] sim_render::RenderError),
+    /// The panel cannot be shown in a cockpit.
+    #[error("the panel cannot be shown in a cockpit")]
+    Cockpit(#[from] sim3x_cockpit::CockpitError),
+    /// The picture could not be read back from the graphics processor.
+    #[error("the picture cannot be read back: {0}")]
+    ReadBack(String),
     /// The map engine could not be started.
     #[error("the map engine could not be started")]
     MapEngine(#[from] sim_maplibre::MapAdapterError),

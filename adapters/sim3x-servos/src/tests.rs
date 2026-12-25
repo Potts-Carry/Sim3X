@@ -1,0 +1,115 @@
+//! What the servos do whichever simulator they are in. How they fly an aircraft is tested
+//! with the adapters.
+
+use sim3x_avionics::sensed::{Attitude, Sensed, Yoke};
+use sim3x_avionics::suite::afcs::{Commands, EnvelopePush, Push, ServoCommands};
+
+use crate::{Controls, Gains, Protection, Servos};
+
+fn level() -> Sensed {
+    Sensed {
+        attitude: Some(Attitude::default()),
+        ..Sensed::default()
+    }
+}
+
+fn asked(roll_deg: f64, pitch_deg: f64) -> ServoCommands {
+    ServoCommands {
+        follow: Some(Commands {
+            roll_deg,
+            pitch_deg,
+        }),
+        ..ServoCommands::default()
+    }
+}
+
+#[test]
+fn right_and_nose_up_are_positive() {
+    let mut servos = Servos::new(Gains::LIGHT_AIRCRAFT);
+    let at = (&level(), Controls::default());
+    let moved = servos
+        .drive(&asked(10.0, 5.0), Yoke::default(), at, 0.02)
+        .unwrap();
+    assert!(moved.roll > 0.0 && moved.pitch > 0.0, "{moved:?}");
+    let nose_up = Yoke {
+        disconnect: false,
+        trim: 1,
+    };
+    let trimmed = Servos::new(Gains::LIGHT_AIRCRAFT)
+        .drive(&ServoCommands::default(), nose_up, at, 0.5)
+        .unwrap();
+    assert!((trimmed.trim - 0.03).abs() < 1e-12, "{trimmed:?}");
+    assert_eq!([trimmed.roll, trimmed.pitch], [0.0; 2]);
+    let failed = ServoCommands {
+        trim_dead: true,
+        ..ServoCommands::default()
+    };
+    let moved = Servos::new(Gains::LIGHT_AIRCRAFT).drive(&failed, nose_up, at, 0.5);
+    assert_eq!(moved, None, "a failed autopilot takes the switch with it");
+}
+
+#[test]
+fn the_gains_given_are_those_it_works_with() {
+    let weak = Gains {
+        roll: [0.01, 0.0],
+        most: 0.05,
+        ..Gains::LIGHT_AIRCRAFT
+    };
+    let at = (&level(), Controls::default());
+    let put = |roll_deg| {
+        let moved = Servos::new(weak).drive(&asked(roll_deg, 0.0), Yoke::default(), at, 0.02);
+        moved.unwrap().roll
+    };
+    assert!((put(2.0) - 0.024).abs() < 1e-12);
+    assert_eq!(put(40.0), 0.05, "no more than the most");
+}
+
+#[test]
+fn without_an_attitude_the_pilot_has_the_controls() {
+    let mut servos = Servos::new(Gains::LIGHT_AIRCRAFT);
+    let blind = (&Sensed::default(), Controls::default());
+    let moved = servos.drive(&asked(10.0, 5.0), Yoke::default(), blind, 0.02);
+    assert_eq!(moved, None);
+}
+
+#[test]
+fn protection_takes_its_share_of_a_control_and_no_more() {
+    let banked = Sensed {
+        attitude: Some(Attitude {
+            roll_deg: 60.0,
+            pitch_deg: 3.0,
+            ..Attitude::default()
+        }),
+        ..Sensed::default()
+    };
+    let toward_level = |strength| Push {
+        toward_deg: 30.0,
+        strength,
+    };
+    let push = |strength| EnvelopePush {
+        roll: Some(toward_level(strength)),
+        pitch: None,
+    };
+    let mut protection = Protection::new(Gains::LIGHT_AIRCRAFT);
+    let mut after = |strength, seconds: f64| {
+        let mut adds = [0.0; 2];
+        for _ in 0..(seconds / 0.02) as usize {
+            adds = protection.push(&push(strength), &banked, 0.02).unwrap();
+        }
+        adds
+    };
+    assert_eq!(
+        after(1.0, 20.0),
+        [-0.45, 0.0],
+        "to the left, and no elevator"
+    );
+    assert_eq!(
+        after(0.2, 1.0),
+        [-toward_level(0.2).share(), 0.0],
+        "a weaker push lets go of the rest"
+    );
+    let none = protection.push(&EnvelopePush::default(), &banked, 0.02);
+    assert_eq!(none, None);
+    let blind = protection.push(&push(1.0), &Sensed::default(), 0.02);
+    assert_eq!(blind, None, "without an attitude there is no way back");
+}

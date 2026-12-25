@@ -72,3 +72,19 @@ fn a_host_that_is_told_to_stop_takes_its_push_back() {
     assert_eq!(trim("elevator-trim"), Some(0.0));
     assert_eq!(trim("aileron"), Some(0.15));
 }
+
+/// Servos without power hold nothing. FlightGear would keep the trims where they were pushed.
+#[test]
+fn a_push_ends_with_the_electrical_power() {
+    const VOLTS: &str = "/systems/electrical/volts";
+    let mut together = pushed();
+    together.flightgear.tree.set(VOLTS, 0.0);
+    together.fly(0.4);
+    let [aileron, _, aileron_trim, trim] = controls(&together);
+    assert_eq!([aileron, aileron_trim, trim], [0.15, 0.0, 0.0]);
+    together.fly(1.0);
+    assert!(!together.host.suite().status.display.is_on());
+    let moved = together.moved;
+    together.fly(1.0);
+    assert_eq!(together.moved, moved, "nothing more is sent");
+}

@@ -5,16 +5,15 @@ mod tests;
 
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
-use std::time::Duration;
 
-use sim3x_flightgear::{ProtocolError, Record};
+use sim3x_avionics::Suite;
+use sim3x_beside::{Heard, PATIENCE, Simulator};
+use sim3x_flightgear::{Moved, ProtocolError, Record, settings};
 use tracing::{info, warn};
 
+use crate::aircraft::Aircraft;
 use crate::{Arguments, HostError};
 
-/// The longest wait for a record. The crew at the panel waits as long for an answer while
-/// FlightGear says nothing.
-pub(crate) const PATIENCE: Duration = Duration::from_millis(20);
 /// Larger than any datagram, so that none is cut off here.
 const DATAGRAM: usize = 65_536;
 
@@ -65,7 +64,7 @@ impl Lines {
 
     /// The next record, waiting [`PATIENCE`] for it. Only one FlightGear is listened to:
     /// another has its turn when that is `deaf`, and nothing has come from it for a while.
-    pub(crate) fn next_blocking(&mut self, deaf: bool) -> Result<Option<Record>, HostError> {
+    fn record_blocking(&mut self, deaf: bool) -> Result<Option<Record>, HostError> {
         let (length, from) = match self.socket.recv_from(&mut self.buffer) {
             Ok(received) => received,
             // Some systems tell the receiver that nobody took what was sent.
@@ -109,16 +108,6 @@ impl Lines {
         }
     }
 
-    /// Puts FlightGear's controls where `line` says.
-    pub(crate) fn send_controls(&mut self, line: &str) {
-        self.send(line, self.servos_port);
-    }
-
-    /// Gives FlightGear's radios, transponder and altimeter what `line` says.
-    pub(crate) fn send_settings(&mut self, line: &str) {
-        self.send(line, self.settings_port);
-    }
-
     fn send(&mut self, line: &str, port: u16) {
         let Some(ip) = self.from.map(|from| from.ip()) else {
             return;
@@ -133,6 +122,33 @@ impl Lines {
             }
             Err(_) => {}
         }
+    }
+}
+
+/// FlightGear takes a control only from a line that is sent, so that there is nothing to do
+/// when the servos let go.
+impl Simulator for Lines {
+    const NAME: &'static str = "FlightGear";
+    type Equipment = Aircraft;
+    /// A line for the radios, the transponder and the altimeter.
+    type Settings = String;
+    type Error = HostError;
+
+    fn next_blocking(&mut self, deaf: bool) -> Result<Heard<Record>, HostError> {
+        let record = self.record_blocking(deaf)?;
+        Ok(record.map_or(Heard::Nothing, Heard::Record))
+    }
+
+    fn send_controls(&mut self, moved: &Moved) {
+        self.send(&moved.line(), self.servos_port);
+    }
+
+    fn settings(suite: &Suite) -> String {
+        settings(suite)
+    }
+
+    fn send_settings(&mut self, line: &String) {
+        self.send(line, self.settings_port);
     }
 }
 

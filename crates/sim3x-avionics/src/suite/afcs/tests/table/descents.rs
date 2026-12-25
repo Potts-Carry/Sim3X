@@ -3,6 +3,7 @@
 //! one that is flown.
 
 use super::*;
+use crate::navdata::NavPoint;
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::sensed::NavGuidance;
 use crate::suite::fms::PlanSource;
@@ -267,6 +268,62 @@ fn a_selected_altitude_above_the_aircraft_stops_a_descent_until_one_below_is_sel
     assert_eq!(status_box(&flier), "AP | GPS | VNAV* [ALTV]");
     flier.fly(1.0);
     assert!(!told_to_select_lower(&flier));
+}
+
+/// The external navigator gives no vertical path while the aircraft does not fly along its
+/// plan. The descent waits for it, and nothing can be armed meanwhile.
+#[test]
+fn a_descent_waits_while_the_navigator_gives_no_path() {
+    let mut flier = flown(1_500.0);
+    let off_course = |flier: &mut Flier| {
+        flier.heading_true = 170.0;
+        flier.fly(0.1);
+    };
+    off_course(&mut flier);
+    assert_eq!(status_box(&flier), "AP | GPS | VNAV! PIT [ALTS] [VNAV]");
+    press(&mut flier, &[AfcsKey::VerticalNav]);
+    assert!(!descent_armed(&flier));
+    let refused = Refusal::Director(DirectorRefusal::NoVerticalPath);
+    assert_eq!(flier.ask(KEY), Err(refused));
+    let mut flier = flown(1_500.0);
+    off_course(&mut flier);
+    until_vertical(&mut flier, 120.0, Vertical::Profile);
+    assert_eq!(flier.suite.afcs.vertical, Vertical::Profile);
+}
+
+/// The turn at a corner of the plan is part of the way, so the track is not off its course.
+#[test]
+fn a_descent_goes_on_round_the_corners_of_the_plan() {
+    for corner_deg in [90.0, 120.0, -90.0, -120.0] {
+        let mut flier = Flier::at(270.0, 34.0, 90.0);
+        flier.altitude_ft = 5_000.0;
+        let corner = flier.at.moved(90.0, 14.0);
+        let beyond = corner.moved(90.0 + corner_deg, 8.0);
+        let places = [("ALPHA", flier.at), ("CORNR", corner), ("BRAVO", beyond)];
+        for (ident, at) in places {
+            let point = Box::new(NavPoint::new(ident.to_owned(), PointKind::Fix, at));
+            let insert = PlanEdit::Insert(usize::MAX, point);
+            flier.send(Command::Plan(PlanCommand::Edit(insert)));
+        }
+        flier.send(Command::Plan(PlanCommand::ActivateLeg(1)));
+        descend_to(&mut flier, "BRAVO", 1_500.0);
+        select_altitude(&mut flier, 1_000.0);
+        flier.fly(0.2);
+        press(
+            &mut flier,
+            &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude],
+        );
+        flier.send(KEY);
+        until_vertical(&mut flier, 600.0, Vertical::Profile);
+        flier.thrust -= 0.8;
+        let leg = |f: &Flier| f.suite.fms.leg.as_ref().unwrap().to.ident().to_owned();
+        assert_eq!(leg(&flier), "CORNR", "{corner_deg}");
+        while leg(&flier) == "CORNR" || flier.suite.fms.guidance.unwrap().ahead_nm > Some(4.0) {
+            flier.fly(0.2);
+            assert_eq!(flier.suite.vnav.limit, None, "{corner_deg}");
+            assert_eq!(flier.suite.afcs.vertical, Vertical::Profile, "{corner_deg}");
+        }
+    }
 }
 
 /// Told a minute before the start, when the crew can still do it in time, and until it is
