@@ -403,11 +403,16 @@ fn traffic_and_the_selected_altitude_are_told_after_it_while_they_still_hold() {
         (false, &[Sound::Altitude]),
     ] {
         let mut flight = Flight::new();
-        let selected = Select::Altitude(FIELD_FT + 850.0);
-        flight.flier.send(Command::Select(selected));
-        flight.fly(HIGH, 1.0);
+        // Wait for the terrain scan before crossing the altitude threshold or meeting
+        // traffic. Otherwise a call can finish before the warning even starts.
+        flight.fly(NEAR, 2.0);
+        assert_eq!(flight.flier.suite.hazards.pull_up(), Some(PULL_UP));
+        flight
+            .flier
+            .send(Command::Select(Select::Altitude(FIELD_FT + 170.0)));
+        flight.fly([1_550.0, 395.0], 0.5);
         flight.flier.fault = traffic_ahead;
-        let mut orders = flight.fly(NEAR, 5.0);
+        let mut orders = flight.fly(NEAR, 3.0);
         assert!(flight.flier.suite.hazards.traffic_alert().is_some());
         if !stays {
             flight.flier.fault = |_| {};
@@ -416,8 +421,7 @@ fn traffic_and_the_selected_altitude_are_told_after_it_while_they_still_hold() {
         for sound in [Sound::Traffic, Sound::Altitude] {
             assert!(orders.contains(&Order::Play(sound)), "{sound:?}");
         }
-        // In the first second the ground had not been looked at yet: a sound that began then
-        // was cut short.
+
         let said = flight.since(0);
         let first = said.iter().position(|sound| *sound == PULL_UP).unwrap();
         let during = &said[first..];
