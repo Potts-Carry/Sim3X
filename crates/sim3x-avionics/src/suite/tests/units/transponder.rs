@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::sensed::ReceiverState;
+use crate::sensed::units::TransponderFault;
 use crate::suite::radios::{Broadcast, Reply, TransponderMode};
 
 /// Everything the display can ask of it.
@@ -43,7 +44,7 @@ fn broadcast(flier: &Flier) -> Option<Broadcast> {
 
 #[test]
 fn one_that_is_not_heard_stays_as_it_was_set_and_takes_no_command() {
-    for failure in ["transponder-link", "adahrs"] {
+    for failure in ["transponder-link", "transponder-power", "adahrs"] {
         let mut flier = set_up();
         let before = flier.suite.radios.transponder.clone();
         switch(&mut flier, failure, true);
@@ -61,16 +62,19 @@ fn one_that_is_not_heard_stays_as_it_was_set_and_takes_no_command() {
     }
 }
 
-/// Today's, and to be changed: one that has failed is to answer nothing.
+/// Whatever it is asked: one whose sending part has failed answers nothing.
 #[test]
-fn one_that_reports_a_fault_takes_commands_and_answers_on() {
-    for failure in ["transponder", "transponder-configuration"] {
+fn one_that_reports_a_fault_takes_commands() {
+    for (failure, answers) in [("transponder", false), ("transponder-configuration", true)] {
         let mut flier = set_up();
         switch(&mut flier, failure, true);
         for command in commands() {
             assert_eq!(ask(&mut flier, command.clone()), Ok(()), "{command:?}");
         }
         flier.fly(STEP_S);
+        assert_eq!(reply(&flier).is_some(), answers, "{failure}");
+        assert_eq!(broadcast(&flier).is_some(), answers, "{failure}");
+        switch(&mut flier, failure, false);
         let answer = reply(&flier).unwrap();
         assert_eq!((answer.code, answer.ident), (0o1200, true), "{failure}");
         assert!(answer.altitude_ft.is_some(), "{failure}");
@@ -78,10 +82,9 @@ fn one_that_reports_a_fault_takes_commands_and_answers_on() {
     }
 }
 
-/// Today's, and to be changed: one without power is to answer nothing. It is not told yet from
-/// one whose line to the display is broken, which goes on without the altitude.
+/// The altitude comes over the line that is broken.
 #[test]
-fn one_that_is_not_heard_answers_on_without_an_altitude() {
+fn one_whose_line_is_broken_answers_on_without_an_altitude() {
     let mut flier = Flier::touring();
     let heights = |flier: &Flier| {
         let sent = broadcast(flier).unwrap();
@@ -95,29 +98,55 @@ fn one_that_is_not_heard_answers_on_without_an_altitude() {
     assert_eq!(heights(&flier), [true; 2]);
 }
 
-/// Today's, and to be changed: the pulse of one without power is over, and does not go on
-/// when the power is back.
+/// The display cannot tell why nothing is heard, and the radar can.
 #[test]
-fn the_identification_runs_on_while_nothing_is_heard() {
-    for (silent_s, left_s) in [(10.0, 7.9), (30.0, 0.0)] {
-        let mut flier = Flier::touring();
-        assert_eq!(ask(&mut flier, RadioCommand::Ident), Ok(()));
-        switch(&mut flier, "transponder-link", true);
-        flier.fly(silent_s);
-        switch(&mut flier, "transponder-link", false);
-        let ident_s = flier.suite.radios.transponder.ident_s;
-        assert!((ident_s - left_s).abs() < 1e-6, "{ident_s}");
-        assert_eq!(reply(&flier).unwrap().ident, left_s > 0.0);
+fn one_that_cannot_send_answers_nothing_whatever_else_has_failed() {
+    let silent = Some(TransponderFault::Silent);
+    for dead in ["transponder", "transponder-power"] {
+        for other in ["transponder-link", "adahrs", "transponder-configuration"] {
+            for [first, second] in [[dead, other], [other, dead]] {
+                let mut flier = Flier::touring();
+                switch(&mut flier, first, true);
+                switch(&mut flier, second, true);
+                let sent = (reply(&flier), broadcast(&flier));
+                assert_eq!(sent, (None, None), "{first}, {second}");
+                if [dead, other] != ["transponder", "transponder-configuration"] {
+                    let told = flier.suite.sensed.units.transponder;
+                    assert_eq!(told, silent, "{first}, {second}");
+                }
+                switch(&mut flier, dead, false);
+                let sent = (reply(&flier), broadcast(&flier));
+                assert!(sent.0.is_some() && sent.1.is_some(), "{other}");
+            }
+        }
     }
 }
 
-/// Today's, and to be changed: with the line to the display broken, and with only the sending
-/// part failed, traffic and weather are to be received on.
+/// Behind a broken line it is to run on. Today's, and to be changed: the pulse of one without
+/// power is over, and does not go on when the power is back.
 #[test]
-fn the_traffic_goes_with_it_and_the_other_units_work_on() {
+fn the_identification_runs_on_while_nothing_is_heard() {
+    for failure in ["transponder-link", "transponder-power"] {
+        for (silent_s, left_s) in [(10.0, 7.9), (30.0, 0.0)] {
+            let mut flier = Flier::touring();
+            assert_eq!(ask(&mut flier, RadioCommand::Ident), Ok(()));
+            switch(&mut flier, failure, true);
+            flier.fly(silent_s);
+            switch(&mut flier, failure, false);
+            let ident_s = flier.suite.radios.transponder.ident_s;
+            assert!((ident_s - left_s).abs() < 1e-6, "{failure}: {ident_s}");
+            assert_eq!(reply(&flier).unwrap().ident, left_s > 0.0, "{failure}");
+        }
+    }
+}
+
+/// Its receivers work on while it cannot send, and have a line of their own to the display.
+#[test]
+fn the_traffic_goes_with_its_power_only_and_the_other_units_work_on() {
     for (failure, received) in [
-        ("transponder-link", false),
-        ("transponder", false),
+        ("transponder-power", false),
+        ("transponder-link", true),
+        ("transponder", true),
         ("transponder-configuration", true),
     ] {
         let mut flier = Flier::touring();
@@ -149,6 +178,7 @@ fn the_traffic_goes_with_it_and_the_other_units_work_on() {
 fn the_sign_of_a_reply_ends_with_a_fault_of_its_own_only() {
     for (failure, shown) in [
         ("transponder-link", false),
+        ("transponder-power", false),
         ("transponder", false),
         ("transponder-configuration", false),
         ("adahrs", true),

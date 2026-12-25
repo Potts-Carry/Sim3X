@@ -2,8 +2,7 @@
 //! repaired: the attitude reference finds its level, the data link waits for the next
 //! broadcast.
 
-use sim3x_avionics::sensed::failures::{AttitudeFailure, DataLinkFailure, Failure, Failures};
-use sim3x_avionics::sensed::units::TransponderFault;
+use sim3x_avionics::sensed::failures::{AttitudeFailure, Failure, Failures};
 
 use crate::Readings;
 
@@ -18,11 +17,7 @@ pub(crate) fn taken_in<'a>(
             Failure::Adahrs | Failure::Attitude(AttitudeFailure::Lost) => {
                 readings.reference = false;
             }
-            Failure::Transponder(TransponderFault::Failed)
-            | Failure::TransponderLine
-            | Failure::DataLink(
-                DataLinkFailure::Lost | DataLinkFailure::Standby | DataLinkFailure::NoStation,
-            ) => readings.ground_weather = None,
+            _ if failure.stops_weather() => readings.ground_weather = None,
             _ => {}
         }
     }

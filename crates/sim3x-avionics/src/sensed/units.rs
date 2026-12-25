@@ -83,7 +83,7 @@ pub enum TransponderFault {
     Failed,
     /// The unit is not configured for this aircraft.
     Misconfigured,
-    /// Nothing comes from the unit.
+    /// Nothing comes from the unit: it has no power, or its line is broken.
     Silent,
 }
 
@@ -115,6 +115,9 @@ pub struct RadioUnits {
     /// The marker beacon that only a receiver on high sensitivity picks up: 0 outer,
     /// 1 middle, 2 inner.
     pub faint_marker: Option<u8>,
+    /// The transponder sends nothing: it has no power, or its sending part has failed. The
+    /// display knows no more of it than what `transponder` says.
+    pub transponder_mute: bool,
 }
 
 impl RadioUnits {

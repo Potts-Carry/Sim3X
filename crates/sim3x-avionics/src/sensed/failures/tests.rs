@@ -97,6 +97,10 @@ fn missing(flier: &Flier) -> Vec<&'static str> {
         ("no plan guidance", suite.fms.guidance.is_none()),
         ("message at the navigator", sensed.navigator.message),
         ("NO ADSB", !suite.radios.transponder.can_broadcast(sensed)),
+        (
+            "no answer to radar",
+            suite.radios.transponder.reply(sensed).is_none(),
+        ),
         ("no traffic", sensed.traffic.is_none()),
         ("no NAV 1", first.is_none()),
         ("no glideslope", no_glideslope),
@@ -176,7 +180,7 @@ fn healthy() -> Flier {
 
 /// What each failure shows that was not there, in the words of the guide where it has any.
 #[rustfmt::skip]
-const SHOWS: [(&str, &[&str]); 103] = [
+const SHOWS: [(&str, &[&str]); 104] = [
     ("adahrs", &["'ADAHRS1 hardware fault'", "ADC FAIL", "ADC REVERT", "AHRS FAIL", "AHRS REVERT", "ALT NO COMP", "ATT NO COMP", "HDG NO COMP", "IAS NO COMP", "XPDR"]),
     ("attitude", &["'ADAHRS1 hardware fault'", "AHRS FAIL", "AHRS REVERT", "ATT NO COMP", "HDG NO COMP"]),
     ("attitude-aligning", &["AHRS REVERT", "ATT NO COMP", "HDG NO COMP", "aligning"]),
@@ -208,9 +212,10 @@ const SHOWS: [(&str, &[&str]); 103] = [
     ("standby", &["ALT NO COMP", "ATT NO COMP", "HDG NO COMP", "IAS NO COMP"]),
     ("standby-attitude", &["ATT NO COMP", "HDG NO COMP"]),
     ("standby-air-data", &["ALT NO COMP", "IAS NO COMP"]),
-    ("transponder", &["XPDR FAULT", "no traffic", "receiver Failed", "traffic None"]),
+    ("transponder", &["XPDR FAULT", "no answer to radar"]),
     ("transponder-configuration", &["XPDR CONFIG ERROR"]),
-    ("transponder-link", &["'Not receiving XPDR TIS-A RS-232 data'", "XPDR", "no traffic", "receiver Failed", "traffic None"]),
+    ("transponder-power", &["'Not receiving XPDR TIS-A RS-232 data'", "XPDR", "no answer to radar", "no traffic", "receiver Failed", "traffic None"]),
+    ("transponder-link", &["XPDR"]),
     ("traffic-receiver", &["no traffic", "receiver Failed", "traffic None"]),
     ("traffic-standby", &["no traffic", "receiver Standby", "traffic None"]),
     ("traffic-unavailable", &["no traffic", "receiver Unavailable", "traffic None"]),

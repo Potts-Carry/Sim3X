@@ -42,19 +42,12 @@ impl Failure {
             Self::Satellites(failure) => failure.apply(sensed),
             Self::Navigator(failure) => failure.apply(sensed),
             Self::Standby(failure) => failure.apply(sensed),
-            Self::Transponder(fault) => {
-                tell(
-                    &mut sensed.units.transponder,
-                    TransponderFault::Silent,
-                    fault,
-                );
-                sensed.units.replying = false;
-                if fault != TransponderFault::Misconfigured {
-                    DataLinkFailure::Lost.apply(sensed);
-                }
-            }
-            Self::TransponderLine => {
-                Self::Transponder(TransponderFault::Silent).apply(sensed);
+            Self::Transponder(fault) => transponder(sensed, fault),
+            Self::TransponderLine => transponder(sensed, TransponderFault::Silent),
+            Self::TransponderPower => {
+                transponder(sensed, TransponderFault::Silent);
+                sensed.units.transponder_mute = true;
+                DataLinkFailure::Lost.apply(sensed);
                 report(sensed, Unit::Transponder, FaultKind::Silent);
             }
             Self::DataLink(failure) => failure.apply(sensed),
@@ -113,6 +106,14 @@ fn tell<T: PartialEq>(told: &mut Option<T>, silent: T, fault: T) {
     if *told != Some(silent) {
         *told = Some(fault);
     }
+}
+
+/// Has the transponder tell of `fault`. Its receivers work on.
+fn transponder(sensed: &mut Sensed, fault: TransponderFault) {
+    let units = &mut sensed.units;
+    tell(&mut units.transponder, TransponderFault::Silent, fault);
+    units.replying = false;
+    units.transponder_mute |= fault == TransponderFault::Failed;
 }
 
 /// What a unit reports, once whatever number of failures make it.

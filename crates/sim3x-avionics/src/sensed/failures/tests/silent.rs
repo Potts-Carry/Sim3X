@@ -43,6 +43,19 @@ fn a_dead_attitude_unit_takes_the_transponder_with_it() {
     switch(&mut flier, "transponder", true);
     let told = flier.suite.sensed.units.transponder;
     assert_eq!(told, Some(TransponderFault::Silent));
+    let suite = &flier.suite;
+    assert_eq!(suite.radios.transponder.reply(&suite.sensed), None);
+}
+
+/// The weather comes through the transponder's receivers, on a line of its own.
+#[test]
+fn the_weather_stops_with_its_receivers_only() {
+    let listed = Failure::all().iter();
+    let stop = listed.filter(|listed| listed.failure.stops_weather());
+    let stop: Vec<&str> = stop.map(|listed| listed.name).collect();
+    let receivers = ["traffic-receiver", "traffic-standby", "ground-stations"];
+    assert_eq!(stop[0], "transponder-power");
+    assert_eq!(stop[1..], receivers);
 }
 
 /// Without power, and with its line broken, a radio cannot be tuned: it keeps what it was

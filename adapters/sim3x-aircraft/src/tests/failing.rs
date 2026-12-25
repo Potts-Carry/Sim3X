@@ -155,6 +155,33 @@ fn a_dead_receiver_keeps_the_weather_it_had() {
     assert!(flown.sensed().data_link.uplink && flown.sensed().traffic.is_some());
 }
 
+/// The weather comes on, past a sending part that has failed and past the line to the display.
+#[test]
+fn only_the_power_of_the_transponder_takes_the_new_weather() {
+    /// Longer than the ground stations take to send the picture once more.
+    const LASTS_S: f64 = 200.0;
+    for (name, received) in [
+        ("transponder-power", false),
+        ("transponder", true),
+        ("transponder-link", true),
+    ] {
+        let mut flown = Flown::at(FIELD, 70.0);
+        flown.weather = true;
+        flown.fly(20.0);
+        let age = |flown: &Flown| {
+            let weather = flown.sensed().weather.as_ref().unwrap();
+            weather.age_min(WeatherProduct::RegionalRadar).unwrap()
+        };
+        let before = age(&flown);
+        assert!(flown.deck.failures.switch(name, true), "{name}");
+        flown.fly(LASTS_S);
+        let older = age(&flown) - before;
+        let same_picture = (older - LASTS_S / 60.0).abs() < 0.01;
+        assert_eq!(same_picture, !received, "{name}: {older}");
+        assert_eq!(flown.sensed().data_link.uplink, received, "{name}");
+    }
+}
+
 #[test]
 fn a_reference_that_finds_its_level_in_flight_has_no_attitude_meanwhile() {
     let mut flown = Flown::at(FIELD, 70.0);

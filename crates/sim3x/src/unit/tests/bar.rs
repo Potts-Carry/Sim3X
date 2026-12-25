@@ -388,18 +388,20 @@ fn whatever_is_wrong_with_a_radio_is_read_to_its_end_in_its_own_box() {
 
 #[test]
 fn a_silent_transponder_is_crossed_out() {
-    let mut crew = Crew::aboard();
-    let code = format!("{:04o}", crew.flier.suite.radios.transponder.code);
-    let ident = |act: &Act| *act == send(RadioCommand::Ident);
-    assert!(crew.marked(&code) == 1 && crew.offers(ident));
-    assert!(crew.flier.failures.switch("transponder-link", true));
-    crew.pass(0.2);
-    // Nothing of what it last said stands, and there is nothing to identify with.
-    assert_eq!([crew.marked("XPDR"), crew.marked(&code)], [1, 0]);
-    assert!(!crew.offers(ident));
-    assert!(crew.flier.failures.switch("transponder-link", false));
-    crew.pass(0.2);
-    assert_eq!([crew.marked("XPDR"), crew.marked(&code)], [0, 1]);
+    for failure in ["transponder-link", "transponder-power"] {
+        let mut crew = Crew::aboard();
+        let code = format!("{:04o}", crew.flier.suite.radios.transponder.code);
+        let ident = |act: &Act| *act == send(RadioCommand::Ident);
+        assert!(crew.marked(&code) == 1 && crew.offers(ident));
+        assert!(crew.flier.failures.switch(failure, true));
+        crew.pass(0.2);
+        // Nothing of what it last said stands, and there is nothing to identify with.
+        assert_eq!([crew.marked("XPDR"), crew.marked(&code)], [1, 0]);
+        assert!(!crew.offers(ident), "{failure}");
+        assert!(crew.flier.failures.switch(failure, false));
+        crew.pass(0.2);
+        assert_eq!([crew.marked("XPDR"), crew.marked(&code)], [0, 1]);
+    }
 }
 
 #[test]
