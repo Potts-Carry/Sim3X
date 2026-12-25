@@ -1,11 +1,11 @@
 //! One screen in a cockpit, as the panel's program has it.
 
-use std::net::{Shutdown, TcpStream};
+use std::net::TcpStream;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
+use super::line::Line;
 use super::locked;
-use super::pieces::Pieces;
 use crate::wire;
 use crate::{CockpitError, Said};
 
@@ -25,31 +25,34 @@ pub(super) enum Next {
 struct Outbox {
     next: Option<Next>,
     closed: bool,
+    /// Pictures on their way that the screen has not said it drew.
+    on_the_way: u8,
 }
 
 /// A screen that has been greeted.
 #[derive(Debug)]
 pub(super) struct Viewer {
-    stream: TcpStream,
+    line: Line,
     wants: [u32; 2],
     outbox: Mutex<Outbox>,
     waiting: Condvar,
 }
 
 impl Viewer {
-    pub(super) fn greet(mut stream: TcpStream) -> Result<Self, CockpitError> {
+    pub(super) fn greet(stream: TcpStream) -> Result<Self, CockpitError> {
         // On some systems it is as the listener is.
         stream.set_nonblocking(false)?;
         stream.set_nodelay(true)?;
         stream.set_read_timeout(Some(QUIET))?;
         stream.set_write_timeout(Some(QUIET))?;
-        let wants = wire::greeted(&mut stream)?;
+        let line = Line::answer(stream)?;
+        let wants = wire::greeted(&mut &line)?;
         if !wire::is_size(wants) {
             return Err(CockpitError::Foreign("it wants a picture of no size"));
         }
-        wire::greet(&mut stream, wants)?;
+        wire::greet(&mut &line, wants)?;
         Ok(Self {
-            stream,
+            line,
             wants,
             outbox: Mutex::default(),
             waiting: Condvar::new(),
@@ -74,7 +77,7 @@ impl Viewer {
     /// Ends the connection, which ends both of its threads.
     pub(super) fn close(&self) {
         locked(&self.outbox).closed = true;
-        self.stream.shutdown(Shutdown::Both).ok();
+        self.line.shutdown();
         self.waiting.notify_all();
     }
 
@@ -88,22 +91,40 @@ impl Viewer {
                     self.close();
                 });
             if sending.is_ok() {
-                while let Ok(said) = wire::read_said(&mut &self.stream) {
-                    said.into_iter().for_each(&hear);
+                while let Ok(said) = wire::read_said(&mut &self.line) {
+                    match said {
+                        Some(said) => hear(said),
+                        None => self.drawn(),
+                    }
                 }
             }
             self.close();
         });
     }
 
+    /// The screen is there. A page says so whenever it has drawn a picture.
+    fn drawn(&self) {
+        let mut outbox = locked(&self.outbox);
+        outbox.on_the_way = outbox.on_the_way.saturating_sub(1);
+        drop(outbox);
+        self.waiting.notify_one();
+    }
+
     fn paint(&self) -> std::io::Result<()> {
+        let most = self.line.most_on_the_way();
+        let mut before: Arc<Vec<u8>> = Arc::default();
         loop {
             let mut outbox = locked(&self.outbox);
             let next = loop {
                 if outbox.closed {
                     return Ok(());
                 }
-                if let Some(next) = outbox.next.take() {
+                let full = most.is_some_and(|most| outbox.on_the_way >= most);
+                let ready = |next: &mut Next| !(full && matches!(next, Next::Picture(_)));
+                if let Some(next) = outbox.next.take_if(ready) {
+                    if most.is_some() && matches!(next, Next::Picture(_)) {
+                        outbox.on_the_way = outbox.on_the_way.saturating_add(1);
+                    }
                     break next;
                 }
                 outbox = self
@@ -112,9 +133,14 @@ impl Viewer {
                     .unwrap_or_else(PoisonError::into_inner);
             };
             drop(outbox);
-            let to = &mut Pieces(&self.stream);
+            let to = &mut &self.line;
             match next {
-                Next::Picture(rgba) => wire::write_picture(to, self.wants, &rgba)?,
+                Next::Picture(rgba) => {
+                    self.line.show(self.wants, &before, &rgba)?;
+                    if most.is_some() {
+                        before = rgba;
+                    }
+                }
                 Next::Same => wire::write_same(to)?,
                 Next::Dark => wire::write_dark(to)?,
             }

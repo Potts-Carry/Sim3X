@@ -19,6 +19,7 @@ members = [
     "apps/sim3x-display",
     "apps/sim3x-flightgear",
     "apps/sim3x-msfs",
+    "apps/sim3x-msfs-cockpit",
     "apps/sim3x-xplane",
     "apps/sim3x-xplane-plugin",
     "apps/simulate-sim3x",
@@ -83,6 +84,7 @@ world-core = { git = "https://github.com/SokolySystems/world", rev = "b7f18d2f09
 world-geomag = { git = "https://github.com/SokolySystems/world", rev = "b7f18d2f09064624efe98d81517c636bdab50427" }
 
 async-trait = "0.1"
+base64 = "0.22"
 clap = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
 cpal = "0.18.2"
 dasp_sample = "0.11.0"
@@ -95,6 +97,7 @@ pollster = "0.4"
 rtrb = "0.4.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sha1 = "0.10"
 sha2 = "0.11"
 signal-hook = { version = "0.3.18", default-features = false }
 tempfile = "3"

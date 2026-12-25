@@ -1,5 +1,8 @@
 //! The panel's end: sends the pictures, and hears what the crew does.
 
+mod line;
+#[cfg(feature = "page")]
+mod page;
 mod pieces;
 #[cfg(test)]
 mod tests;

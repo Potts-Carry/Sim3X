@@ -1,0 +1,5 @@
+<Plugins>
+  <Plugin target="AS1000v2_PFD">
+    coui://html_ui/Sim3X/cockpit.js
+  </Plugin>
+</Plugins>

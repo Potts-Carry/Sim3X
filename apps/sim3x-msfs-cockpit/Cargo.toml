@@ -1,0 +1,18 @@
+[package]
+name = "sim3x-msfs-cockpit"
+description = "Writes the package that shows the Sim3X panel inside the cockpits of Microsoft Flight Simulator 2024"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+sim3x-cockpit = { workspace = true }
+tempfile = { workspace = true }

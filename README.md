@@ -28,6 +28,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `apps/sim3x-flightgear`, `sim3x-xplane` | Run the avionics beside FlightGear and beside X-Plane |
 | `apps/sim3x-msfs` | Runs the avionics beside Microsoft Flight Simulator 2024 |
 | `apps/sim3x-xplane-plugin` | The plugin that shows the panel in X-Plane's 3D cockpit; with unsafe code, and nothing depends on it |
+| `apps/sim3x-msfs-cockpit` | Writes the package that shows the panel inside the cockpits of Microsoft Flight Simulator 2024 |
 
 `cargo run -p simulate-sim3x` flies N642SP with the deck; the tail N172SP keeps its dials.
 `cargo run -p sim3x-display` flies a demonstration. Every crate of Simulate is taken at one revision, named
@@ -147,6 +148,24 @@ this computer; `--cockpit IP:PORT` and the variable `SIM3X_COCKPIT_PORT` of X-Pl
 
 If the avionics are killed with the autopilot engaged, the plugin takes its servos off the controls after two
 seconds, provided the panel was on the screen until then.
+
+## Inside Microsoft Flight Simulator's cockpit
+
+The panel can stand in the place of the primary display in aircraft whose displays are the simulator's
+`AS1000v2`. No file of the simulator is changed. It was tried in version 1.9.37 with its Cessna 172,
+on Windows.
+
+1. `cargo run -p sim3x-msfs-cockpit -- FOLDER` writes the package `sim3x-cockpit` into the simulator's
+   `Community` folder. Do it before the simulator starts. To remove it, delete that folder.
+2. `cargo run --release -p sim3x-msfs-host` runs the avionics.
+3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the script, in no window. Without
+   `--release` its pictures come later.
+
+The script in the package only shows pictures and sends back what the crew does. Without a present picture the
+simulator's own display is seen and works. The program lets in no page of a browser, only the simulator's.
+
+The screen changes only as often as the simulator refreshes its glass cockpits. Set their refresh rate to High in
+its graphics settings: at 30 frames a second that gave 15 refreshes a second, and Low gave 6.
 
 ## Licence
 

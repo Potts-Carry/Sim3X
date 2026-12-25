@@ -40,7 +40,7 @@ mod line {
 
     use super::Arguments;
 
-    /// Where the plugin looks: [`sim3x_cockpit::DEFAULT_PORT`].
+    /// Where the plugins look: [`sim3x_cockpit::DEFAULT_PORT`].
     const COCKPIT: &str = "127.0.0.1:46430";
 
     impl Arguments {
@@ -82,9 +82,9 @@ mod line {
             .default_missing_value(COCKPIT)
             .value_parser(ValueParser::new(SocketAddr::from_str))
             .help(format!(
-                "Open no window, but show the panel on a screen inside X-Plane's cockpit, whose \
-                 plugin finds it at this address of this computer, {COCKPIT} unless another is \
-                 given"
+                "Open no window, but show the panel on a screen inside a simulator's cockpit, \
+                 whose plugin finds it at this address of this computer, {COCKPIT} unless \
+                 another is given"
             ));
         Command::new("sim3x-display")
             .about(env!("CARGO_PKG_DESCRIPTION"))

@@ -9,5 +9,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Lets in the page of an instrument, by a WebSocket.
+page = ["dep:base64", "dep:image", "dep:sha1"]
+
 [dependencies]
+base64 = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+sha1 = { workspace = true, optional = true }
 thiserror = { workspace = true }
