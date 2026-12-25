@@ -133,12 +133,15 @@ fn a_file_that_is_not_right_is_refused_whole() {
 }
 
 #[test]
-fn a_plan_longer_than_a_plan_can_be_is_refused() {
+fn a_plan_longer_than_a_plan_can_be_loses_its_end() {
     let step = "<route-point><waypoint-identifier>AAA</waypoint-identifier></route-point>";
     let long = PLAN.replace("</route>", &(step.repeat(298) + "</route>"));
-    assert_eq!(read_plan(&long, &EmptyNavDb), Err(FileFault::TooLong));
+    let long = read_plan(&long, &EmptyNavDb).unwrap();
+    assert_eq!((long.plan.legs.len(), long.cut), (300, true));
     let full = PLAN.replace("</route>", &(step.repeat(297) + "</route>"));
-    assert_eq!(read_plan(&full, &EmptyNavDb).unwrap().plan.legs.len(), 300);
+    let full = read_plan(&full, &EmptyNavDb).unwrap();
+    assert_eq!((full.plan.legs.len(), full.cut), (300, false));
+    assert_eq!(full.plan.legs, long.plan.legs);
 }
 
 #[test]

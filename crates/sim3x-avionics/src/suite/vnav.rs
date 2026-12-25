@@ -73,7 +73,8 @@ pub struct VnavPath {
     pub to_descent_s: Option<f64>,
     /// Height of the aircraft above the path, feet, once the path is being followed.
     pub above_ft: Option<f64>,
-    /// Vertical speed that reaches the target on time, feet per minute.
+    /// Vertical speed that reaches the target on time, feet per minute: a climb while the
+    /// aircraft is below it.
     pub required_fpm: f64,
     /// Vertical speed of the path itself at the present ground speed, feet per minute.
     pub path_fpm: f64,
@@ -179,7 +180,7 @@ impl Vnav {
             above_ft: self
                 .held_slope
                 .map(|held| altitude - (target + held * to_target)),
-            required_fpm: -(altitude - target).max(0.0) / minutes.max(0.05),
+            required_fpm: (target - altitude) / minutes.max(0.05),
             path_fpm: -slope * speed / 60.0,
             near_target: near,
         });

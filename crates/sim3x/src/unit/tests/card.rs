@@ -15,14 +15,14 @@ fn host(crew: &mut Crew, command: CardCommand) {
 
 /// The host does the job that is waiting, and keeps what it writes in `files`.
 fn serve(crew: &mut Crew, files: &mut Vec<(String, String)>) {
-    let fms = &crew.flier.suite.fms;
-    let done = match fms.card.job.clone().unwrap() {
+    let suite = &crew.flier.suite;
+    let done = match suite.fms.card.job.clone().unwrap() {
         CardJob::Read(name) => {
             let file = files.iter().find(|(known, _)| *known == name);
             CardCommand::Text(file.unwrap().1.clone())
         }
         CardJob::Write { name, .. } => {
-            files.push((name, fms.card_text().unwrap()));
+            files.push((name, suite.card_text().unwrap()));
             CardCommand::Written
         }
     };

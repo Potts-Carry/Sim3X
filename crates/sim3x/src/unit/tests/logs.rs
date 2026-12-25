@@ -4,8 +4,9 @@ use sim_glass::Theme;
 
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::demo::Flier;
+use sim3x_avionics::suite::fms::{CardCommand, PlanCommand};
 use sim3x_avionics::suite::logs::LogCommand;
-use sim3x_avionics::suite::logs::track::{TRACK_KEPT, TrackCommand, TrackLog};
+use sim3x_avionics::suite::logs::track::{TRACK_KEPT, TrackCommand, TrackLog, TrackPart};
 use sim3x_avionics::suite::logs::trail::{Trail, TrailPoint};
 use sim3x_avionics::suite::settings::{
     RecordMode, TrackColour, TrackInterval, TrackSetup, TrackVector,
@@ -177,6 +178,39 @@ fn the_active_track_is_saved_named_coloured_shown_and_deleted() {
     crew.confirm();
     assert_eq!(crew.top(), Some(&Popup::Tool(Tool::TrackLog)));
     assert!(track(&crew).saved.is_empty());
+}
+
+#[test]
+fn a_saved_track_is_exported_from_its_menu() {
+    let mut crew = Crew::aboard();
+    crew.pass(60.0);
+    let log = |command| Command::Log(LogCommand::Track(command));
+    crew.flier.send(log(TrackCommand::Save(TrackPart::Entire)));
+    let exports = |act: &Act| asks(act, "Export this track?");
+    let tell = |crew: &mut Crew, command| {
+        let told = Command::Plan(PlanCommand::Card(command));
+        crew.flier.send(told);
+        crew.look();
+    };
+    crew.open(Popup::Tool(Tool::SavedTrack(0)));
+    crew.menu(exports);
+    assert!(crew.flier.suite.card_text().is_none());
+    crew.confirm();
+    assert_eq!(crew.lettered("No Memory Card"), 1);
+    crew.key(Key::Back);
+
+    tell(&mut crew, CardCommand::Inserted(Vec::new()));
+    crew.menu(exports);
+    assert!(crew.flier.suite.card_text().is_none());
+    crew.confirm();
+    assert_eq!(crew.lettered("Please Wait"), 1);
+    let places = track(&crew).saved[0].trail.len();
+    let text = crew.flier.suite.card_text().unwrap();
+    assert_eq!(text.matches("<trkpt").count(), places);
+    tell(&mut crew, CardCommand::Written);
+    assert_eq!(crew.lettered("Exported to Track_01.gpx"), 1);
+    crew.tap_on(|act| matches!(act, Act::All(acts) if acts.last() == Some(&Act::Close)));
+    assert_eq!(crew.top(), Some(&Popup::Tool(Tool::SavedTrack(0))));
 }
 
 #[test]
