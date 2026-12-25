@@ -55,8 +55,9 @@ pub(super) struct DataLog {
 /// What is logged to the card that is in.
 #[derive(Debug)]
 struct Log {
-    /// None when the card did not take a row. It is not asked again.
-    file: Option<File>,
+    /// None when the card did not take a row. It is not asked again. The file is open only
+    /// while a row is written: Windows lets nobody take a card on which one is.
+    file: Option<PathBuf>,
     /// The uptime of the avionics at the last row, seconds.
     row_s: f64,
 }
@@ -95,30 +96,42 @@ impl DataLog {
             row_s: now_s,
         };
         let log = self.log.replace(refused);
-        let (mut file, row) = match log.filter(|log| now_s >= log.row_s) {
+        let known = match log.filter(|log| now_s >= log.row_s) {
             Some(Log { file: None, .. }) => return Ok(()),
-            Some(Log {
-                file: Some(file), ..
-            }) => (file, suite.log_row().line()),
-            None => {
-                let row = suite.log_row();
-                let row = format!("{}\n{}", row.header(), row.line());
-                (self.begin_blocking()?, row)
-            }
+            Some(Log { file, .. }) => file,
+            None => None,
         };
-        writeln!(file, "{row}").map_err(|source| DataLogError::Write {
+        let failed = |source| DataLogError::Write {
             second: now_s,
             source,
-        })?;
+        };
+        let known = match known {
+            Some(path) => match OpenOptions::new().append(true).open(&path) {
+                Ok(file) => Some((path, file)),
+                // Another card is in the slot since the last row.
+                Err(error) if error.kind() == ErrorKind::NotFound => None,
+                Err(source) => return Err(failed(source)),
+            },
+            None => None,
+        };
+        let row = suite.log_row();
+        let (path, mut file, row) = match known {
+            Some((path, file)) => (path, file, row.line()),
+            None => {
+                let (path, file) = self.begin_blocking()?;
+                (path, file, format!("{}\n{}", row.header(), row.line()))
+            }
+        };
+        writeln!(file, "{row}").map_err(failed)?;
         self.log = Some(Log {
-            file: Some(file),
+            file: Some(path),
             row_s: now_s,
         });
         Ok(())
     }
 
     /// Begins the file with the first number that is free.
-    fn begin_blocking(&self) -> Result<File, DataLogError> {
+    fn begin_blocking(&self) -> Result<(PathBuf, File), DataLogError> {
         folder_blocking(&self.folder).map_err(|source| DataLogError::Begin {
             path: self.folder.clone(),
             source,
@@ -126,7 +139,7 @@ impl DataLog {
         for number in 1..=FILES {
             let path = self.folder.join(format!("log_{number:04}.csv"));
             match OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(file) => return Ok(file),
+                Ok(file) => return Ok((path, file)),
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
                 Err(source) => return Err(DataLogError::Begin { path, source }),
             }

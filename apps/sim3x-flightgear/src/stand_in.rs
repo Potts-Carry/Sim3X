@@ -127,7 +127,12 @@ impl StandIn {
     /// Starts it with the `command` this program tells the user. It listens on `inputs`,
     /// whose ports the command must name.
     pub(crate) fn start(command: &str, inputs: Arc<Inputs>) -> Self {
-        let words: Vec<&str> = command.split_whitespace().filter(|w| *w != "\\").collect();
+        // No word has a space in it here, and so quotes stand only around a whole one.
+        let words: Vec<&str> = command
+            .split_whitespace()
+            .filter(|word| *word != "\\")
+            .map(|word| word.trim_matches(['"', '\'']))
+            .collect();
         assert_eq!(words[0], "fgfs");
         let folder = words.iter().find_map(|word| word.strip_prefix("--data="));
         let folder = PathBuf::from(folder.unwrap());

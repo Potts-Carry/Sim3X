@@ -209,7 +209,9 @@ fn a_file_that_is_no_plan_or_far_too_long_is_refused() {
     let mut unit = Unit::on(folder.path());
     std::fs::write(card.join("bytes.fpl"), [0xff, 0xfe, 0]).unwrap();
     let long = std::fs::File::create(card.join("long.fpl")).unwrap();
-    long.set_len(1 << 40).unwrap();
+    // Windows wants room on the disk for all of it.
+    let far_too_long = if cfg!(windows) { 1 << 30 } else { 1 << 40 };
+    long.set_len(far_too_long).unwrap();
     unit.go_on();
     let mut import = |name: &str| {
         unit.ask(PlanCommand::Card(CardCommand::Import(name.to_owned())));

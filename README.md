@@ -30,6 +30,10 @@ in `Cargo.toml`; to build against a checkout beside this one, patch it in an ign
 On Linux `simulate-sim3x` and `sim3x-display` are heard only when built with `--features linux-sound`,
 which needs the headers of the ALSA library (`libasound2-dev`).
 
+On Windows `scripts/ci.sh` runs in Git Bash. What the tables below have in
+`~/Library/Application Support/Simulate` is in `%LOCALAPPDATA%\Simulate`, and folders in a list are
+separated by `;`.
+
 ## Options of `simulate-sim3x`
 
 It takes every option of Simulate, and these:

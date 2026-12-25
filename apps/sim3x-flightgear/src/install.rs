@@ -1,5 +1,6 @@
 //! FlightGear's part: the files that tell it what to send and to take, and its command line.
 
+mod shell;
 #[cfg(test)]
 mod tests;
 
@@ -10,6 +11,7 @@ use sim3x_flightgear::definitions;
 use tracing::info;
 
 use crate::{Arguments, HostError};
+use shell::Shell;
 
 /// How often FlightGear is to send a record and to look for the controls, a second. It does
 /// so once a frame when it draws fewer.
@@ -39,7 +41,7 @@ pub fn install_blocking(folder: &Path) -> Result<(), HostError> {
 }
 
 /// The command that starts FlightGear with the files in `folder`, talking to a host with
-/// `arguments`.
+/// `arguments`, for the shell that people have on this computer.
 #[must_use]
 pub fn command_line(folder: &Path, arguments: &Arguments) -> String {
     let folder = std::path::absolute(folder).unwrap_or_else(|_| folder.to_owned());
@@ -50,7 +52,7 @@ pub fn command_line(folder: &Path, arguments: &Arguments) -> String {
     let (own, theirs) = ends(arguments.records);
     let words = [
         "fgfs".to_owned(),
-        quoted(&format!("--data={}", folder.display())),
+        format!("--data={}", folder.display()),
         "--aircraft=c172p".to_owned(),
         format!(
             "--generic=socket,out,{OFTEN},{own},{},udp,{out}",
@@ -65,7 +67,7 @@ pub fn command_line(folder: &Path, arguments: &Arguments) -> String {
             arguments.settings_port
         ),
     ];
-    words.join(" \\\n  ")
+    Shell::HERE.line(&words)
 }
 
 /// Where FlightGear finds this program, which listens on `records`, and where it is to
@@ -77,15 +79,5 @@ fn ends(records: SocketAddr) -> (String, &'static str) {
         ("ADDRESS-OF-THIS-COMPUTER".to_owned(), "0.0.0.0")
     } else {
         (records.ip().to_string(), "0.0.0.0")
-    }
-}
-
-/// `word` as a shell takes it for one word.
-fn quoted(word: &str) -> String {
-    let plain = |letter: char| letter.is_ascii_alphanumeric() || "/._-+=:,@".contains(letter);
-    if word.chars().all(plain) {
-        word.to_owned()
-    } else {
-        format!("'{}'", word.replace('\'', r"'\''"))
     }
 }

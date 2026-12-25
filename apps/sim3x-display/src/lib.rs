@@ -13,6 +13,7 @@ mod app;
 mod arguments;
 mod error;
 mod notice;
+mod places;
 mod session;
 mod sound;
 mod stage;
