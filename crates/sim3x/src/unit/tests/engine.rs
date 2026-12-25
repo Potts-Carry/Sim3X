@@ -39,6 +39,11 @@ fn the_fuel_is_set_by_the_gallon_and_typed() {
         Act::Send(Command::Engine(EngineCommand::FuelRemaining(gal))) => (*gal > now) == more,
         _ => false,
     };
+    let [less, more] = [false, true].map(|more| crew.place(|act| nudge(act, more, before)));
+    assert!(
+        less.unwrap().x < more.unwrap().x,
+        "as the signs on them say"
+    );
     crew.tap_on(|act| nudge(act, false, before));
     crew.tap_on(|act| nudge(act, false, before - 1.0));
     crew.tap_on(|act| nudge(act, true, before - 2.0));

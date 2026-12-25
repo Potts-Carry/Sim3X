@@ -271,6 +271,19 @@ fn what_grows_worse_after_two_took_turns_is_told_at_once() {
     }
 }
 
+#[test]
+fn the_last_seconds_of_a_sink_are_told_with_pull_up_alone() {
+    let mut flier = far_from_any_airport();
+    for (fpm, pressing, voice) in [
+        (1_600.0, false, Sound::SinkRatePullUp),
+        (2_400.0, true, Sound::PullUp),
+    ] {
+        let told = (HazardKind::DescentRate, AlertLevel::Warning, pressing);
+        let found = look(&mut flier, [fpm, 350.0]);
+        assert_eq!(found, (Some(told), [voice].to_vec()), "{fpm}");
+    }
+}
+
 /// After twenty seconds of a caution the warning is another event, whether the crew has silenced
 /// the first or not.
 #[test]

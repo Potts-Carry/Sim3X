@@ -6,6 +6,7 @@ use core::cmp::Ordering;
 
 use super::Merit;
 use crate::demo::{FIELD, FIELD_FT, Flier, point};
+use crate::earth::LatLon;
 use crate::navdata::{NavDb, Obstacle, PointKind, RunwayLights, RunwaySurface, Usage};
 use crate::sensed::Metar;
 
@@ -59,6 +60,30 @@ fn an_obstacle_the_glide_does_not_clear_ends_it_there() {
     assert!((0.8..1.4).contains(&cut(0)), "{}", cut(0));
     for index in [2, 9, 18, 27, 34] {
         assert!(cut(index).abs() < 0.6, "{index}: {}", cut(index));
+    }
+}
+
+#[test]
+fn a_ridge_that_the_glide_does_not_clear_ends_it_there() {
+    // A high ridge to the north, and one to the south that the glide passes over.
+    fn relief(at: LatLon) -> f64 {
+        let north_nm = (at.lat_deg - FIELD.lat_deg) * 60.0;
+        FIELD_FT
+            + match north_nm {
+                nm if (4.0..5.0).contains(&nm) => 4_000.0,
+                nm if (-5.0..-4.0).contains(&nm) => 2_000.0,
+                _ => 0.0,
+            }
+    }
+    let mut flier = high(30.0, 6_000.0, 360.0);
+    flier.fly(LOOKS_S);
+    let open = reaches(&flier);
+    flier.world.relief = Some(relief);
+    flier.fly(LOOKS_S);
+    let now = reaches(&flier);
+    assert!(open[0] > 7.0 && (3.0..4.1).contains(&now[0]), "{}", now[0]);
+    for index in [9, 18, 27] {
+        assert!((open[index] - now[index]).abs() < 0.6, "{index}");
     }
 }
 

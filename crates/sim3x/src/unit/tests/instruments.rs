@@ -4,6 +4,7 @@ mod attitude;
 mod card;
 mod climb;
 mod compass;
+mod crossed;
 mod flashing;
 mod ground;
 mod left_out;

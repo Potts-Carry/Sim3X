@@ -52,6 +52,17 @@ fn on_approach(key: &str, nm: f64, altitude_ft: f64) -> Flier {
     flier
 }
 
+/// The same on the localizer, with the needle on it.
+fn on_localizer(nm: f64, altitude_ft: f64) -> Flier {
+    let mut flier = on_approach("I09", nm, altitude_ft);
+    let tune = RadioCommand::Active(TunerId::Nav(0), LOCALIZER_KHZ);
+    flier.send(Command::Radio(tune));
+    let source = NavCommand::Source(NavSource::Vloc(0));
+    flier.send(Command::Nav(source));
+    flier.fly(0.2);
+    flier
+}
+
 /// The aircraft is put in the middle of `gate`, level.
 fn put_in(flier: &mut Flier, gate: &Gate) {
     flier.at = gate.centre;
@@ -74,12 +85,7 @@ fn an_aircraft_in_a_gate_of_the_glidepath_has_no_deviation() {
 
 #[test]
 fn an_aircraft_in_a_gate_of_the_localizer_has_no_deviation() {
-    let mut flier = on_approach("I09", 6.2, 2_000.0);
-    let tune = RadioCommand::Active(TunerId::Nav(0), LOCALIZER_KHZ);
-    flier.send(Command::Radio(tune));
-    let source = NavCommand::Source(NavSource::Vloc(0));
-    flier.send(Command::Nav(source));
-    flier.fly(0.2);
+    let mut flier = on_localizer(6.2, 2_000.0);
     let way = ahead(&flier);
     assert!(way.len() >= 4 && way.iter().all(|gate| gate.colour == Theme::GREEN));
     for gate in &way {
@@ -170,6 +176,26 @@ fn a_gate_is_no_wider_than_half_the_full_scale() {
             let wide = gate.half_wide_ft * 2.0;
             assert!(wide <= 700.0 && wide <= scale_ft / 2.0 + 1.0, "{wide}");
         }
+    }
+}
+
+#[test]
+fn the_gates_of_a_localizer_grow_narrow_with_it() {
+    let far = ahead(&on_localizer(11.0, 3_000.0));
+    assert!(far.len() >= 4 && far.iter().all(|gate| gate.half_wide_ft == 350.0));
+    let mut flier = on_localizer(3.4, 1_100.0);
+    let near = ahead(&flier);
+    assert!(near.len() >= 4);
+    for gate in near {
+        // From the edge of a gate the needle stands at a quarter of its scale.
+        flier.at = gate.centre.moved(180.0, gate.half_wide_ft / FEET_PER_NM);
+        flier.altitude_ft = gate.altitude_ft;
+        flier.fly(0.1);
+        let right = flier.suite.nav.cdi.right.unwrap().abs();
+        assert!(
+            gate.half_wide_ft < 350.0 && (right - 0.25).abs() < 0.02,
+            "{right}"
+        );
     }
 }
 
