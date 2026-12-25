@@ -8,7 +8,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::thread::JoinHandle;
 
 use sim3x_avionics::command::{Command, Select};
-use sim3x_avionics::demo::Flier;
+use sim3x_avionics::demo::{Flier, STEP_S};
 use sim3x_panel::{CrewAction, PanelLink};
 
 use super::*;
@@ -27,7 +27,7 @@ const PICTURES: usize = 300;
 #[derive(Clone, Default)]
 struct Orders {
     stop: Arc<AtomicBool>,
-    /// The simulator does not stand still: something is another in each of its frames.
+    /// The aircraft flies, and its selected heading turns with each frame of the simulator.
     fly: Arc<AtomicBool>,
 }
 
@@ -38,12 +38,20 @@ fn avionics(orders: &Orders, tell: &Sender<SocketAddr>) {
     let mut link = PanelLink::listen(NOWHERE.parse().unwrap(), "Test", &[]).unwrap();
     tell.send(link.address()).unwrap();
     let mut frame = Instant::now();
+    let mut owed = Duration::ZERO;
+    let stood = flier.at;
     while !orders.stop.load(Ordering::Relaxed) {
         frame += SIMULATOR;
         std::thread::sleep(frame.saturating_duration_since(Instant::now()));
         let mut asked = Vec::new();
         link.hear(|action| asked.push(action));
         if orders.fly.load(Ordering::Relaxed) {
+            // It flies in steps longer than a frame, and less than one is none.
+            owed += SIMULATOR;
+            if let Some(rest) = owed.checked_sub(Duration::from_secs_f64(STEP_S)) {
+                flier.fly(STEP_S);
+                owed = rest;
+            }
             asked.push(CrewAction::Command(Command::Select(Select::TurnHeading(1))));
         }
         for action in asked {
@@ -53,6 +61,7 @@ fn avionics(orders: &Orders, tell: &Sender<SocketAddr>) {
         }
         link.show(&flier.suite, &flier.world);
     }
+    assert!(flier.at != stood, "it never flew");
 }
 
 /// The panel's program for the avionics at `simulator`.
