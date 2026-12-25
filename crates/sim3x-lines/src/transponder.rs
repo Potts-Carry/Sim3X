@@ -85,6 +85,9 @@ pub struct TransponderState {
     pub ident_left: Seconds,
     /// What is wrong with it.
     pub fault: Option<TransponderFault>,
+    /// It cannot broadcast positions, whether the crew lets it or not. Without a fault it still
+    /// answers. That there is no position to broadcast is not meant.
+    pub broadcast_failed: bool,
     /// The flight identification.
     pub flight_id: FlightId,
     /// The crew lets positions be broadcast. Whether there is one to broadcast is not said.

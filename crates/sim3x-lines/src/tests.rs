@@ -32,6 +32,7 @@ fn a_position_with_zeros_is_not_one_without_values() {
         height: None,
         ground_speed: None,
         track: None,
+        kind: None,
         accuracy: None,
         utc: None,
     };
@@ -60,4 +61,9 @@ fn a_position_with_zeros_is_not_one_without_values() {
     for zero in zeros {
         assert_ne!(zero, bare);
     }
+    let plain = PositionReport {
+        kind: Some(PositionKind::Unaugmented),
+        ..bare
+    };
+    assert_ne!(plain, bare);
 }

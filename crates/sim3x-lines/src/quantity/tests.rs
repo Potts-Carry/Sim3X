@@ -43,3 +43,8 @@ fn a_volume_that_is_no_number_is_refused() {
         assert_eq!(Volume::new(share), Err(Refused::ValueOutOfRange), "{share}");
     }
 }
+
+#[test]
+fn no_time_is_the_shortest_there_is() {
+    assert_eq!(Ok(Seconds::ZERO), Seconds::new(0.0));
+}
