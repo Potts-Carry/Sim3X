@@ -1,0 +1,150 @@
+//! What is set on the panel for equipment the simulator has too.
+
+use sim3x_avionics::Suite;
+use sim3x_avionics::suite::radios::Operation;
+
+use crate::variables::Record;
+use crate::wire::Order;
+
+/// The simulator lets the identification pulse last eighteen seconds from when it is told,
+/// which is how long the avionics' own does. It is told while more than this is left of
+/// theirs, seconds.
+const IDENT_FROM_S: f64 = 17.0;
+/// The altimeter's event counts sixteenths of a hectopascal, of which so many are an inch of
+/// mercury.
+const SIXTEENTHS_IN_INHG: f64 = 33.863_89 * 16.0;
+/// Two settings of the altimeter that differ less are the same, inches of mercury.
+const SAME_INHG: f64 = 0.003;
+
+/// The radios: the variable that says how one is set, and the event that sets it, whose value
+/// is in hertz.
+const RADIOS: [(&str, &str); 8] = [
+    ("COM ACTIVE FREQUENCY:1", "COM_RADIO_SET_HZ"),
+    ("COM STANDBY FREQUENCY:1", "COM_STBY_RADIO_SET_HZ"),
+    ("COM ACTIVE FREQUENCY:2", "COM2_RADIO_SET_HZ"),
+    ("COM STANDBY FREQUENCY:2", "COM2_STBY_RADIO_SET_HZ"),
+    ("NAV ACTIVE FREQUENCY:1", "NAV1_RADIO_SET_HZ"),
+    ("NAV STANDBY FREQUENCY:1", "NAV1_STBY_SET_HZ"),
+    ("NAV ACTIVE FREQUENCY:2", "NAV2_RADIO_SET_HZ"),
+    ("NAV STANDBY FREQUENCY:2", "NAV2_STBY_SET_HZ"),
+];
+const CODE: &str = "XPNDR_SET";
+const IDENT: &str = "XPNDR_IDENT_ON";
+const ALTIMETER: &str = "KOHLSMAN_SET";
+/// Turns the simulator's own autopilot off.
+const AUTOPILOT_OFF: &str = "AUTOPILOT_OFF";
+/// The events that are sent, which are numbered by their places here.
+const EVENTS: [&str; 4] = [CODE, IDENT, ALTIMETER, AUTOPILOT_OFF];
+/// The list with the mode of the transponder on it, which has no event.
+pub(crate) const MODE_LIST: u32 = 5;
+pub(crate) const MODE: (&str, &str) = ("TRANSPONDER STATE:1", "number");
+
+/// The names of all events that are sent.
+pub(crate) fn events() -> impl Iterator<Item = (u32, &'static str)> {
+    let radios = RADIOS.iter().map(|(_, event)| *event);
+    (0_u32..).zip(radios.chain(EVENTS))
+}
+
+fn event(name: &str, value: u32) -> Option<Order> {
+    let (number, name) = events().find(|(_, known)| *known == name)?;
+    Some(Order::send_event(number, name, value))
+}
+
+/// The radios, the transponder and the altimeter as the panel sets them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Settings {
+    /// Of each of [`RADIOS`], kilohertz.
+    khz: [u32; 8],
+    /// The code, in octal.
+    code: u16,
+    /// The simulator's number for how the transponder answers.
+    pub(crate) mode: f64,
+    ident: bool,
+    baro_inhg: f64,
+}
+
+impl Settings {
+    /// The settings of `suite`.
+    #[must_use]
+    pub fn of(suite: &Suite) -> Self {
+        let radios = &suite.radios;
+        let ([com1, com2], [nav1, nav2]) = (&radios.com, &radios.nav);
+        let transponder = &radios.transponder;
+        Self {
+            khz: [
+                com1.active_khz,
+                com1.standby_khz,
+                com2.active_khz,
+                com2.standby_khz,
+                nav1.active_khz,
+                nav1.standby_khz,
+                nav2.active_khz,
+                nav2.standby_khz,
+            ],
+            code: transponder.code,
+            mode: mode(transponder.operation(suite.sensed.on_ground)),
+            ident: transponder.ident_s > IDENT_FROM_S,
+            baro_inhg: suite.selections.baro_inhg,
+        }
+    }
+
+    /// The orders that set what `record` shows to be set otherwise, or not at all.
+    #[must_use]
+    pub fn orders(&self, record: &Record) -> Vec<Order> {
+        let is = |name: &str| record.flight.number(name);
+        let mut orders = Vec::new();
+        for ((name, tune), khz) in RADIOS.iter().zip(self.khz) {
+            if is(name).is_none_or(|is| is.round() != f64::from(khz)) {
+                orders.extend(event(tune, khz.saturating_mul(1_000)));
+            }
+        }
+        if is("TRANSPONDER CODE:1").is_none_or(|is| is != decimal(self.code)) {
+            orders.extend(event(CODE, coded(self.code)));
+        }
+        if is("TRANSPONDER STATE:1").is_none_or(|is| is != self.mode) {
+            orders.push(Order::set(MODE_LIST, &[self.mode], MODE.0));
+        }
+        if self.ident && !record.flight.flag("TRANSPONDER IDENT:1") {
+            orders.extend(event(IDENT, 0));
+        }
+        let baro = is("KOHLSMAN SETTING HG:1");
+        if baro.is_none_or(|is| (is - self.baro_inhg).abs() > SAME_INHG) {
+            let sixteenths = (self.baro_inhg * SIXTEENTHS_IN_INHG).round();
+            orders.extend(event(ALTIMETER, sixteenths as u32));
+        }
+        orders
+    }
+}
+
+/// The order that turns the simulator's own autopilot off.
+pub(crate) fn autopilot_off() -> Option<Order> {
+    event(AUTOPILOT_OFF, 0)
+}
+
+/// The simulator's number for how a transponder answers.
+const fn mode(operation: Operation) -> f64 {
+    match operation {
+        Operation::Standby => 1.0,
+        Operation::On => 3.0,
+        Operation::Altitude => 4.0,
+        Operation::Ground => 5.0,
+    }
+}
+
+fn digits(code: u16) -> impl Iterator<Item = u16> {
+    [9, 6, 3, 0]
+        .into_iter()
+        .map(move |shift| (code >> shift) & 0o7)
+}
+
+/// The number whose decimal digits are the octal ones of `code`, which is how the simulator
+/// tells a code.
+fn decimal(code: u16) -> f64 {
+    digits(code).fold(0.0, |number, digit| number * 10.0 + f64::from(digit))
+}
+
+/// The number whose hexadecimal digits are the octal ones of `code`, which is how the
+/// simulator is told a code.
+fn coded(code: u16) -> u32 {
+    digits(code).fold(0, |number, digit| (number << 4) | u32::from(digit))
+}

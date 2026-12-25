@@ -1,0 +1,223 @@
+//! The simulation variables that are asked for, and what they were in one frame.
+//!
+//! The simulator sends each value after the number the variable has here, and leaves out a
+//! variable it does not know. Such a one is then missing, where a zero would look like a
+//! reading.
+
+use std::collections::BTreeMap;
+
+use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::sensed::Traffic;
+
+use crate::wire::{Kind, Reader};
+
+/// The time the simulation has run, seconds. It hurries with the simulation.
+pub(crate) const CLOCK: &str = "SIMULATION TIME";
+const LATITUDE: &str = "GPS POSITION LAT";
+const LONGITUDE: &str = "GPS POSITION LON";
+
+/// A variable and the unit it is asked for in.
+pub(crate) type Variable = (&'static str, &'static str);
+
+/// What is asked of the user's aircraft with every frame.
+pub(crate) const FLIGHT: [Variable; 41] = [
+    (CLOCK, "seconds"),
+    ("ABSOLUTE TIME", "seconds"),
+    ("PLANE PITCH DEGREES", "degrees"),
+    ("PLANE BANK DEGREES", "degrees"),
+    ("PLANE HEADING DEGREES MAGNETIC", "degrees"),
+    ("TURN INDICATOR RATE", "degrees per second"),
+    ("ACCELERATION BODY X", "feet per second squared"),
+    ("G FORCE", "gforce"),
+    ("AIRSPEED INDICATED", "knots"),
+    ("PRESSURE ALTITUDE", "feet"),
+    ("AMBIENT TEMPERATURE", "celsius"),
+    ("MAGVAR", "degrees"),
+    (LATITUDE, "degrees"),
+    (LONGITUDE, "degrees"),
+    ("GPS POSITION ALT", "feet"),
+    ("GPS GROUND SPEED", "knots"),
+    ("GPS GROUND TRUE TRACK", "degrees"),
+    ("VELOCITY WORLD Y", "feet per second"),
+    ("SIM ON GROUND", "bool"),
+    ("MARKER BEACON STATE", "number"),
+    ("TRAILING EDGE FLAPS LEFT ANGLE", "degrees"),
+    ("GENERAL ENG RPM:1", "rpm"),
+    ("ENG MANIFOLD PRESSURE:1", "inches of mercury"),
+    ("ENG FUEL FLOW GPH:1", "gallons per hour"),
+    ("GENERAL ENG FUEL PRESSURE:1", "psi"),
+    ("ENG OIL PRESSURE:1", "psi"),
+    ("ENG OIL TEMPERATURE:1", "fahrenheit"),
+    ("ENG CYLINDER HEAD TEMPERATURE:1", "fahrenheit"),
+    ("ENG EXHAUST GAS TEMPERATURE:1", "fahrenheit"),
+    ("FUEL LEFT QUANTITY", "gallons"),
+    ("FUEL RIGHT QUANTITY", "gallons"),
+    ("ELECTRICAL MAIN BUS VOLTAGE", "volts"),
+    ("ELECTRICAL BATTERY LOAD", "amperes"),
+    ("AILERON POSITION", "position"),
+    ("ELEVATOR POSITION", "position"),
+    ("ELEVATOR TRIM POSITION", "degrees"),
+    ("ELEVATOR TRIM UP LIMIT", "degrees"),
+    ("ELEVATOR TRIM DOWN LIMIT", "degrees"),
+    ("AUTOPILOT MASTER", "bool"),
+    ("IS SLEW ACTIVE", "bool"),
+    ("CAMERA STATE", "number"),
+];
+/// The same of each of the two navigation receivers.
+const RECEIVER: [Variable; 9] = [
+    ("NAV HAS NAV", "bool"),
+    ("NAV HAS LOCALIZER", "bool"),
+    ("NAV RADIAL", "degrees"),
+    ("NAV LOCALIZER", "degrees"),
+    ("NAV RADIAL ERROR", "degrees"),
+    ("NAV GS FLAG", "bool"),
+    ("NAV GLIDE SLOPE ERROR", "degrees"),
+    ("NAV HAS DME", "bool"),
+    ("NAV DME", "nautical miles"),
+];
+/// The same of the radios, for which the panel says how they are set.
+const RADIOS: [Variable; 12] = [
+    ("COM ACTIVE FREQUENCY:1", "kilohertz"),
+    ("COM STANDBY FREQUENCY:1", "kilohertz"),
+    ("COM ACTIVE FREQUENCY:2", "kilohertz"),
+    ("COM STANDBY FREQUENCY:2", "kilohertz"),
+    ("NAV ACTIVE FREQUENCY:1", "kilohertz"),
+    ("NAV STANDBY FREQUENCY:1", "kilohertz"),
+    ("NAV ACTIVE FREQUENCY:2", "kilohertz"),
+    ("NAV STANDBY FREQUENCY:2", "kilohertz"),
+    ("TRANSPONDER CODE:1", "number"),
+    ("TRANSPONDER STATE:1", "number"),
+    ("TRANSPONDER IDENT:1", "bool"),
+    ("KOHLSMAN SETTING HG:1", "inches of mercury"),
+];
+/// What is asked of every aircraft around.
+const AROUND: [Variable; 7] = [
+    ("PLANE LATITUDE", "degrees"),
+    ("PLANE LONGITUDE", "degrees"),
+    ("PLANE ALTITUDE", "feet"),
+    ("VELOCITY WORLD Y", "feet per second"),
+    ("PLANE HEADING DEGREES TRUE", "degrees"),
+    ("GROUND VELOCITY", "knots"),
+    ("SIM ON GROUND", "bool"),
+];
+
+/// The variable `name` of navigation receiver `index`, counted from zero.
+pub(crate) fn receiver(index: usize, name: &str) -> String {
+    format!("{name}:{}", index + 1)
+}
+
+/// The variables on one list, each with its number there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct List(Vec<(String, &'static str, Kind)>);
+
+impl List {
+    fn of(numbers: impl IntoIterator<Item = (String, &'static str)>) -> Self {
+        let numbers = numbers.into_iter();
+        Self(
+            numbers
+                .map(|(name, unit)| (name, unit, Kind::Number))
+                .collect(),
+        )
+    }
+
+    /// What is sent with every frame.
+    pub(crate) fn flight() -> Self {
+        let own = FLIGHT.iter().chain(&RADIOS);
+        let own = own.map(|(name, unit)| ((*name).to_owned(), *unit));
+        let receivers = (0..2).flat_map(|n| RECEIVER.map(|(name, unit)| (receiver(n, name), unit)));
+        Self::of(own.chain(receivers))
+    }
+
+    /// What has a name, and is sent once a second.
+    pub(crate) fn names() -> Self {
+        let names = ["TITLE", "NAV IDENT:1", "NAV IDENT:2"];
+        Self(names.map(|name| (name.to_owned(), "", Kind::Text)).into())
+    }
+
+    /// What is asked of the aircraft around.
+    pub(crate) fn around() -> Self {
+        let mut list = Self::of(AROUND.map(|(name, unit)| (name.to_owned(), unit)));
+        list.0.push(("ATC ID".to_owned(), "", Kind::Text));
+        list
+    }
+
+    /// The variables with their numbers.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (u32, (&str, &str), Kind)> {
+        let numbered = (0_u32..).zip(&self.0);
+        numbered.map(|(n, (name, unit, kind))| (n, (name.as_str(), *unit), *kind))
+    }
+
+    /// Reads `count` values, each after the number of its variable. Those after one that
+    /// cannot be read are missing.
+    pub(crate) fn read(&self, count: u32, values: &[u8]) -> Values {
+        let mut reader = Reader(values);
+        let mut read = Values::default();
+        for _ in 0..count {
+            let Some((name, _, kind)) = reader.number().and_then(|n| self.0.get(n as usize)) else {
+                break;
+            };
+            let taken = match kind {
+                Kind::Number => reader.real().map(|number| {
+                    read.numbers.insert(name.clone(), number);
+                }),
+                Kind::Text => reader.text(kind.length()).map(|word| {
+                    read.words.insert(name.clone(), word);
+                }),
+            };
+            if taken.is_none() {
+                break;
+            }
+        }
+        read
+    }
+}
+
+/// The values of the variables on a list, by their names.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Values {
+    numbers: BTreeMap<String, f64>,
+    words: BTreeMap<String, String>,
+}
+
+impl Values {
+    /// The number `name` has, if the aircraft has the variable.
+    pub(crate) fn number(&self, name: &str) -> Option<f64> {
+        let number = self.numbers.get(name).copied();
+        number.filter(|number| number.is_finite())
+    }
+
+    /// Whether the variable `name` is set.
+    pub(crate) fn flag(&self, name: &str) -> bool {
+        self.number(name).is_some_and(|number| number != 0.0)
+    }
+
+    /// The word `name` has, unless it is empty.
+    pub(crate) fn word(&self, name: &str) -> Option<&str> {
+        let word = self.words.get(name)?.trim();
+        (!word.is_empty()).then_some(word)
+    }
+}
+
+/// What the simulator told in one frame.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Record {
+    pub(crate) clock_s: Option<f64>,
+    pub(crate) flight: Values,
+    pub(crate) names: Values,
+    pub(crate) traffic: Vec<Traffic>,
+}
+
+impl Record {
+    /// How long this flight has gone on, seconds.
+    #[must_use]
+    pub const fn clock_s(&self) -> Option<f64> {
+        self.clock_s
+    }
+
+    /// Where the aircraft is.
+    #[must_use]
+    pub fn at(&self) -> Option<LatLon> {
+        let number = |name| self.flight.number(name);
+        Some(LatLon::new(number(LATITUDE)?, number(LONGITUDE)?))
+    }
+}

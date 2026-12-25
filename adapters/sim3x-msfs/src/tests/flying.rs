@@ -1,0 +1,136 @@
+//! What is flown, and what is not.
+
+use super::{Aircraft, begun, event};
+use crate::variables::List;
+use crate::{Controls, News, Session};
+
+fn clock(news: &News) -> Option<f64> {
+    match news {
+        News::Record(record) => record.clock_s(),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_menus_are_no_flight() {
+    let aircraft = Aircraft::flying();
+    let mut session = Session::default();
+    assert_eq!(session.take(aircraft.frame()), News::Nothing, "not begun");
+    session.take(event(101, 1));
+    assert_eq!(clock(&session.take(aircraft.frame())), Some(0.0));
+    let mut menu = aircraft.clone();
+    menu.set("CAMERA STATE", 12.0);
+    assert_eq!(session.take(menu.frame()), News::Nothing);
+    session.take(event(101, 0));
+    assert_eq!(session.take(aircraft.frame()), News::Nothing, "ended");
+}
+
+#[test]
+fn time_that_is_not_flown_does_not_count() {
+    let mut aircraft = Aircraft::flying();
+    let mut session = begun();
+    let mut at = |session: &mut Session, clock_s: f64, slewed: f64| {
+        aircraft.set("SIMULATION TIME", clock_s);
+        aircraft.set("IS SLEW ACTIVE", slewed);
+        session.take(aircraft.frame())
+    };
+    assert_eq!(clock(&at(&mut session, 100.0, 0.0)), Some(0.0));
+    assert_eq!(clock(&at(&mut session, 100.5, 0.0)), Some(0.5));
+    session.take(event(102, 4));
+    assert!(session.is_paused());
+    assert_eq!(
+        at(&mut session, 160.0, 0.0),
+        News::Paused,
+        "held in the air"
+    );
+    session.take(event(102, 0));
+    assert_eq!(clock(&at(&mut session, 160.5, 0.0)), Some(1.0));
+    assert_eq!(at(&mut session, 170.0, 1.0), News::Paused, "moved by hand");
+    assert_eq!(clock(&at(&mut session, 170.25, 0.0)), Some(1.25));
+    // At four times the speed the frames are further apart, and all is flown.
+    assert_eq!(clock(&at(&mut session, 171.25, 0.0)), Some(2.25));
+    assert_eq!(
+        clock(&at(&mut session, 3.0, 0.0)),
+        Some(0.0),
+        "started anew"
+    );
+}
+
+#[test]
+fn a_frame_without_a_clock_is_none() {
+    let mut aircraft = Aircraft::flying();
+    aircraft.numbers.remove("SIMULATION TIME");
+    assert_eq!(begun().take(aircraft.frame()), News::Nothing);
+}
+
+#[test]
+fn the_aircraft_around_are_heard_once_all_are_told_of() {
+    let mut session = begun();
+    let other = |ident: &str| {
+        let mut other = Aircraft::default();
+        for (name, value) in [
+            ("PLANE LATITUDE", 39.2),
+            ("PLANE LONGITUDE", -75.4),
+            ("PLANE ALTITUDE", 4_100.0),
+            ("VELOCITY WORLD Y", -10.0),
+            ("PLANE HEADING DEGREES TRUE", 210.0),
+        ] {
+            other.set(name, value);
+        }
+        let ident = ("ATC ID".to_owned(), ident.to_owned());
+        other.words.extend([ident]);
+        other
+    };
+    let mut heard = |ident: &str, entry| {
+        session.take(other(ident).message(3, &List::around(), entry));
+        match session.take(Aircraft::flying().frame()) {
+            News::Record(record) => record.traffic,
+            news => panic!("{news:?}"),
+        }
+    };
+    assert!(heard("N77", [1, 2]).is_empty());
+    let all = heard("N78", [2, 2]);
+    let idents: Vec<&str> = all.iter().map(|one| one.ident.as_str()).collect();
+    assert_eq!(idents, ["N77", "N78"]);
+    assert_eq!((all[0].altitude_ft, all[0].vs_fpm), (Some(4_100.0), -600.0));
+    let after = heard("N78", [1, 1]);
+    assert_eq!(after.len(), 1, "the other is gone");
+}
+
+/// What is sent, by what it is about.
+fn sent(session: &mut Session) -> Vec<String> {
+    let orders = session.orders();
+    orders.iter().map(|one| one.about().to_owned()).collect()
+}
+
+#[test]
+fn the_servos_let_go_once_and_turn_the_rival_off() {
+    let mut session = begun();
+    session.orders();
+    session.release_controls();
+    assert!(
+        session.orders().is_empty(),
+        "they have nothing to let go of"
+    );
+    let held = Controls {
+        aileron: 0.1,
+        elevator: 0.3,
+        trim_deg: 4.0,
+    };
+    let mut aircraft = Aircraft::flying();
+    session.take(aircraft.frame());
+    session.move_controls(held);
+    assert_eq!(sent(&mut session), ["the controls"]);
+    aircraft.set("AUTOPILOT MASTER", 1.0);
+    session.take(aircraft.frame());
+    session.move_controls(held);
+    assert_eq!(sent(&mut session), ["AUTOPILOT_OFF", "the controls"]);
+    session.release_controls();
+    let released = Controls {
+        trim_deg: 4.0,
+        ..Controls::default()
+    };
+    assert_eq!(session.orders(), [released.order()]);
+    session.release_controls();
+    assert!(session.orders().is_empty());
+}

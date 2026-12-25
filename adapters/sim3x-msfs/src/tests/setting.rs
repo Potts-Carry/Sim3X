@@ -1,0 +1,109 @@
+//! What the simulator's own equipment is told.
+
+use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::c172s;
+use sim3x_avionics::suite::radios::TransponderMode;
+
+use super::Aircraft;
+use crate::Settings;
+
+/// A panel, and an aircraft whose equipment is set the same.
+fn in_step() -> (Suite, Aircraft) {
+    let mut suite = Suite::new(c172s("N642SP"));
+    suite.radios.transponder.set_code(0o4_271).unwrap();
+    let mut aircraft = Aircraft::flying();
+    let radios = &suite.radios;
+    for (name, radio) in [
+        ("COM", &radios.com[0]),
+        ("COM", &radios.com[1]),
+        ("NAV", &radios.nav[0]),
+        ("NAV", &radios.nav[1]),
+    ]
+    .into_iter()
+    .zip([1, 2, 1, 2])
+    .map(|((kind, radio), n)| ((kind, n), radio))
+    {
+        let (kind, n) = name;
+        aircraft.set(
+            &format!("{kind} ACTIVE FREQUENCY:{n}"),
+            f64::from(radio.active_khz),
+        );
+        aircraft.set(
+            &format!("{kind} STANDBY FREQUENCY:{n}"),
+            f64::from(radio.standby_khz),
+        );
+    }
+    aircraft.set("TRANSPONDER CODE:1", 4_271.0);
+    aircraft.set("TRANSPONDER STATE:1", 4.0);
+    aircraft.set("KOHLSMAN SETTING HG:1", suite.selections.baro_inhg);
+    (suite, aircraft)
+}
+
+/// What the simulator is told: the name of each order, and the last number in it.
+fn told(suite: &Suite, aircraft: &Aircraft) -> Vec<(String, u32)> {
+    let orders = Settings::of(suite).orders(&aircraft.record());
+    let value = |packet: Vec<u8>| u32::from_le_bytes(packet[24..28].try_into().unwrap());
+    let told = orders.iter();
+    told.map(|order| (order.about().to_owned(), value(order.packet(0))))
+        .collect()
+}
+
+#[test]
+fn equipment_that_is_set_as_the_panel_is_left_alone() {
+    let (suite, aircraft) = in_step();
+    assert_eq!(told(&suite, &aircraft), []);
+}
+
+#[test]
+fn a_radio_that_differs_is_tuned_in_hertz() {
+    let (mut suite, aircraft) = in_step();
+    suite.radios.com[0].active_khz = 124_355;
+    suite.radios.nav[1].standby_khz = 113_400;
+    let expected = [
+        ("COM_RADIO_SET_HZ".to_owned(), 124_355_000),
+        ("NAV2_STBY_SET_HZ".to_owned(), 113_400_000),
+    ];
+    assert_eq!(told(&suite, &aircraft), expected);
+}
+
+#[test]
+fn the_code_goes_out_with_a_digit_in_every_four_bits() {
+    let (suite, mut aircraft) = in_step();
+    aircraft.set("TRANSPONDER CODE:1", 1_200.0);
+    assert_eq!(told(&suite, &aircraft), [("XPNDR_SET".to_owned(), 0x4271)]);
+}
+
+#[test]
+fn the_altimeter_is_set_in_sixteenths_of_a_hectopascal() {
+    let (mut suite, aircraft) = in_step();
+    suite.selections.baro_inhg = 30.12;
+    // 30.12 inches are 1019.98 hectopascals.
+    let expected = [("KOHLSMAN_SET".to_owned(), 16_320)];
+    assert_eq!(told(&suite, &aircraft), expected);
+}
+
+#[test]
+fn the_transponder_answers_as_the_panel_says() {
+    let (mut suite, mut aircraft) = in_step();
+    let mode = |suite: &Suite| Settings::of(suite).mode;
+    assert_eq!(mode(&suite), 4.0, "with altitude");
+    suite.sensed.on_ground = true;
+    assert_eq!(mode(&suite), 5.0, "on the ground");
+    suite.radios.transponder.mode = TransponderMode::Standby;
+    assert_eq!(mode(&suite), 1.0);
+    suite.radios.transponder.mode = TransponderMode::On;
+    assert_eq!(mode(&suite), 3.0);
+    aircraft.set("TRANSPONDER STATE:1", 3.0);
+
+    suite.radios.transponder.ident_s = 18.0;
+    let names = |suite: &Suite, aircraft: &Aircraft| -> Vec<String> {
+        let told = told(suite, aircraft).into_iter();
+        told.map(|(name, _)| name).collect()
+    };
+    assert_eq!(names(&suite, &aircraft), ["XPNDR_IDENT_ON"]);
+    aircraft.set("TRANSPONDER IDENT:1", 1.0);
+    assert!(names(&suite, &aircraft).is_empty(), "it is told once");
+    aircraft.set("TRANSPONDER IDENT:1", 0.0);
+    suite.radios.transponder.ident_s = 16.9;
+    assert!(names(&suite, &aircraft).is_empty(), "it times the pulse");
+}
