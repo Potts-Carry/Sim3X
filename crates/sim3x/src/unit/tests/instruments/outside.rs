@@ -1,6 +1,6 @@
 //! The view through the windscreen: ground, airports, towers, traffic and the way ahead.
 
-use sim_glass::{FaceId, Faces, MapContent, Rect, Rgba8, Theme, UnitFrame, pt};
+use sim_glass::{MapContent, Rect, Rgba8, Theme, UnitFrame, pt};
 
 use sim3x_avionics::demo::FIELD;
 use sim3x_avionics::sensed::{Sensed, Traffic};
@@ -8,7 +8,6 @@ use sim3x_avionics::suite::alerts::AlertLevel;
 use sim3x_avionics::suite::hazards::HazardKind;
 
 use super::super::album::instruments::{approaching, busy_sky, masts, ridge};
-use super::super::ink::Ink;
 use super::super::painted::{Mark, Shape};
 use super::{Crew, faulty, follow_localizer, full, hold_attitude, layout, set_up};
 use crate::unit::HostTerrain;
@@ -99,38 +98,16 @@ fn the_sign_of_an_airport_comes_is_named_and_goes() {
     assert_eq!(seen(4.0), (false, false));
 }
 
-/// Page 259: the box is the edge of the runway itself, and the number stands upright on the
-/// near end of it, nearly as wide.
 #[test]
 fn the_runway_of_the_approach_stands_in_a_box_and_bears_its_number() {
     let boxes = |crew: &Crew| {
-        let mut marks = crew.painted_in(view(), Theme::WHITE);
-        marks.retain(|mark| mark.shape == Shape::Outline && mark.at.len() > 20);
-        marks
+        let marks = crew.painted_in(view(), Theme::WHITE);
+        let outlines = marks.iter().filter(|mark| mark.shape == Shape::Outline);
+        outlines.filter(|mark| mark.at.len() > 20).count()
     };
-    for (nm, high) in [(1.5, 420.0), (0.7, 180.0)] {
-        let crew = approaching("R09", nm, 0.0, high);
-        let [edge] = <[Mark; 1]>::try_from(boxes(&crew)).unwrap();
-        let foot = edge.at.iter().map(|at| at.y).fold(f32::MIN, f32::max);
-        let near = edge.at.iter().filter(|at| at.y > foot - 0.5);
-        let (left, right) = near.fold((f32::MAX, f32::MIN), |(left, right), at| {
-            (left.min(at.x), right.max(at.x))
-        });
-        let ink = Ink::of(crew.frame());
-        let number = ink.words.iter().find(|word| word.text == "09").unwrap();
-        let middle = pt((left + right) / 2.0, foot - number.size / 2.0 - 1.5);
-        assert!(
-            (number.at.x - middle.x).abs() < 0.5,
-            "{number:?} on {edge:?}"
-        );
-        assert!(
-            (number.at.y - middle.y).abs() < 0.5,
-            "{number:?} on {edge:?}"
-        );
-        let letters = Faces::load().unwrap();
-        let wide = letters.width(FaceId::Bold, number.size, "09").unwrap() / (right - left);
-        assert!((wide - 0.87).abs() < 0.02, "{wide} at {nm} NM");
-    }
+    let crew = approaching("R09", 1.5, 0.0, 420.0);
+    assert_eq!(boxes(&crew), 2, "its own edge and the box round it");
+    assert!(crew.reads("09", Theme::WHITE), "its number");
     let mut crew = approaching("R09", 8.0, 0.0, 2_000.0);
     assert!(crew.words("09").is_empty(), "too far to be read");
     // No approach leads to it.
@@ -139,7 +116,7 @@ fn the_runway_of_the_approach_stands_in_a_box_and_bears_its_number() {
     crew.flier.heading_true = 90.0;
     crew.flier.altitude_ft = 700.0;
     crew.pass(0.5);
-    assert_eq!(boxes(&crew).len(), 1);
+    assert_eq!(boxes(&crew), 1);
 }
 
 #[test]

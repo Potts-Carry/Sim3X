@@ -36,7 +36,7 @@ fn send(command: LinkCommand) -> Act {
 /// Draws the page, and the question whether both devices show the same key over it.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let link = &view.suite.radios.wireless;
-    let body = super::titled(ui, window, "Bluetooth Setup", Sign::Setup(Setup::Devices));
+    let body = super::titled(ui, window, "Bluetooth Setup", Some(Sign::Link));
     let (top, rest) = body.split_top(SWITCH);
     switches(ui, link, top);
     let under = [pt(rest.x, rest.y), pt(rest.right(), rest.y)];
@@ -236,8 +236,7 @@ pub(crate) fn menu() -> Popup {
 /// Draws the paired devices, each with what can be changed of it.
 pub(super) fn paired(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let paired = &view.suite.radios.wireless.paired;
-    let sign = Sign::Setup(Setup::Devices);
-    let body = super::titled(ui, window, "Manage Paired Devices", sign);
+    let body = ui.page(window, "Manage Paired Devices", Act::Nothing);
     if paired.is_empty() {
         forms::nothing(ui, body, "No Paired Devices");
         return;

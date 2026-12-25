@@ -6,7 +6,7 @@ use sim3x_avionics::Suite;
 
 use super::super::super::cache::{RELIEF_SIDE, Relief};
 use super::cells::{Cells, Shading, cells};
-use super::sky::UNSEEN;
+use super::sky::NOT_COVERED;
 
 /// Yellow of what stands within the caution elevation.
 const NEAR: Rgba8 = Rgba8::rgb(232, 204, 0);
@@ -92,6 +92,6 @@ pub(crate) fn relief(suite: &Suite, map: &MapProjection, relief: &Relief) -> Sha
     };
     cells(map, &grid, |index| match relief.heights_ft.get(index)? {
         Some(height) => bands.colour(f64::from(*height)),
-        None => Some(UNSEEN),
+        None => Some(NOT_COVERED),
     })
 }

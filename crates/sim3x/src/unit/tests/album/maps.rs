@@ -17,7 +17,6 @@ use super::{Shot, set_map, settings, show_page as page};
 use crate::unit::Key;
 use crate::unit::act::waypoint_tab::WEATHER;
 use crate::unit::act::{Act, MapAct, Page, Popup, Tabs};
-use crate::unit::state::RANGES_NM;
 
 fn zoom(crew: &mut Crew, steps: i32) {
     crew.unit.state.map.act(MapAct::Zoom(steps));
@@ -242,29 +241,6 @@ pub(super) const SHOTS: &[Shot] = &[
             map.navaids.airways = Airways::Both;
             map.layers.terrain = true;
         });
-        crew.pass(0.5);
-    }),
-    ("20-map-fuel-rings", |crew| {
-        set_map(crew, |map| map.fuel_range = true);
-        crew.unit.state.map.range = RANGES_NM.iter().position(|nm| *nm == 200.0).unwrap();
-        crew.pass(0.5);
-    }),
-    ("20-map-best-airport", |crew| {
-        set_map(crew, |map| map.best_airport_line = true);
-        crew.unit.state.map.range = RANGES_NM.iter().position(|nm| *nm == 0.5).unwrap();
-        crew.pass(6.0);
-    }),
-    ("20-map-altitude-arc", |crew| {
-        set_map(crew, |map| map.altitude_arc = true);
-        crew.flier.fault = |sensed| {
-            if let Some(air) = &mut sensed.air {
-                air.vs_fpm = 500.0;
-            }
-        };
-        crew.pass(6.0);
-        let altitude = crew.flier.suite.flight.altitude_ft.unwrap();
-        crew.flier.suite.selections.altitude_ft = Some(altitude + 1_000.0);
-        crew.unit.state.map.range = RANGES_NM.iter().position(|nm| *nm == 3.0).unwrap();
         crew.pass(0.5);
     }),
     ("20-map-detail-minus-1", |crew| declutter(crew, 1)),

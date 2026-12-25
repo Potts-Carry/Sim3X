@@ -8,6 +8,7 @@ use sim3x_avionics::sensed::TrafficService;
 use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
 use super::super::super::View;
+use super::super::super::detail::Shows;
 use super::super::super::state::look_ahead_s;
 use super::super::{features, scale_nm};
 use super::symbol::{self, Mark, Vector};
@@ -39,6 +40,7 @@ pub(crate) fn is_drawn(suite: &Suite, range_nm: f64) -> bool {
 /// The traffic, as the map is set up to show it.
 pub(crate) fn draw(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
     let suite = view.suite;
+    let ground = Shows::on(view, map).ground();
     let range_nm = scale_nm(map);
     let Some(fix) = suite.sensed.gps.filter(|_| is_drawn(suite, range_nm)) else {
         return;
@@ -69,13 +71,14 @@ pub(crate) fn draw(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
         };
         let mark = Mark {
             track,
-            back: false,
+            size: 8.0,
             turned_rad: track.traffic.track_deg.map(|deg| map.screen_angle(deg)),
             vector,
             label,
             ident: !chosen && setup.idents.at(range_nm, idents),
             chosen,
-            off_scale: None,
+            ground,
+            off_scale: false,
             small: true,
         };
         symbol::draw(c, place, &mark);
@@ -86,14 +89,6 @@ pub(crate) fn draw(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
 pub(crate) fn status(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     if is_drawn(suite, scale_nm(map)) {
         service(c, pt(map.rect.right() - 90.0, map.rect.y + 8.0), suite);
-    }
-}
-
-/// The same in the corner of the small map of a window, whose keys are at its foot: the
-/// figures of pages 10 and 14 have it there.
-pub(crate) fn status_in_corner(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
-    if is_drawn(suite, scale_nm(map)) {
-        service(c, pt(map.rect.right() - 27.0, map.rect.y + 3.0), suite);
     }
 }
 

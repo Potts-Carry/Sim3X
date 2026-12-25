@@ -9,7 +9,7 @@ use super::super::act::{Act, Entry, Popup, Tool};
 use super::super::style::{PLATE, compass, flash, flight};
 use super::hsi::MARKS;
 use super::left_out::LeftOut;
-use super::{Layout, Scene, framed, plates};
+use super::{Scene, framed, plates};
 use sim3x_avionics::command::{AlertCommand, Command};
 
 /// Crew alerts shown at once.
@@ -20,15 +20,6 @@ const ALERT_PX: f32 = 21.0;
 const PAD_PX: f32 = 3.5;
 /// Height of the mark that there are more.
 const MORE_PX: f32 = 20.0;
-
-/// How far right of the compass the window of the alerts begins, and its width.
-const ALERTS_PX: f32 = 138.5;
-const ALERTS_W: f32 = 134.5;
-
-/// Where the window of the alerts ends.
-pub(super) fn alerts_end(at: &Layout) -> f32 {
-    at.compass.x + ALERTS_PX + ALERTS_W
-}
 
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.layer(LayerId::Annunciation);
@@ -121,8 +112,9 @@ fn arrow(ui: &mut Ui<'_, '_, Act>, at: sim_glass::Point, deg: f32) {
 
 fn minimums(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let suite = scene.suite;
-    // Between round gauges only a set value has its box.
-    if scene.round_gauges() && suite.selections.minimums_ft.is_none() {
+    // Where round gauges leave little room, only a set value has its box.
+    let crowded = suite.settings.pfd.round_gauges && scene.at.wide;
+    if crowded && suite.selections.minimums_ft.is_none() {
         return;
     }
     let centre = scene.at.compass;
@@ -172,7 +164,7 @@ pub(super) fn alerts(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) -> LeftOut {
     let shown = alerts.len().min(room);
     let foot_px = if more { MORE_PX } else { 0.0 };
     let height = shown as f32 * ALERT_PX + 2.0 * PAD_PX + foot_px;
-    let window = Rect::new(centre.x + ALERTS_PX, top, ALERTS_W, height);
+    let window = Rect::new(centre.x + 138.5, top, 134.5, height);
     ui.canvas
         .rounded(window, 5.0, Some(Theme::BLACK), Some((3.0, MARKS)));
     let seen = Act::Send(Command::Alert(AlertCommand::Acknowledge));

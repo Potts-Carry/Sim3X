@@ -220,28 +220,10 @@ pub(crate) fn measured_setting(
     look: ButtonLook,
     act: Act,
 ) {
-    ui.button_body(place, look);
-    measured_beneath(ui, place, (name, figure), look);
-    if look.enabled {
-        ui.hit(place, act);
-    }
-}
-
-/// What such a button has on its body, for one that shares its body with others.
-pub(crate) fn measured_beneath(
-    ui: &mut Ui<'_, '_, Act>,
-    place: Rect,
-    (name, figure): (&str, (&str, &str)),
-    look: ButtonLook,
-) {
-    let [upper, lower] = Ui::<Act>::name_and_value(place);
-    let named = if look.enabled {
-        look.text
-    } else {
-        look.text.coloured(Theme::DISABLED)
-    };
-    ui.canvas.text_fitted(upper.centre(), named, upper.w, name);
-    measured_within(ui, lower.centre(), of_value(look), lower.w, figure);
+    ui.setting(place, name, "", look, act);
+    let lower = beneath_name(place);
+    let style = of_value(look);
+    measured_within(ui, lower.centre(), style, lower.w, figure);
 }
 
 /// How what is set is lettered on a button.

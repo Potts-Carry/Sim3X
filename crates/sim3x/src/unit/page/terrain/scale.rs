@@ -1,6 +1,6 @@
 //! What the colours of the terrain mean.
 
-use sim_glass::{Align, Lost, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{Align, PageCaps, Rect, Theme, Ui, pt};
 
 use super::super::super::View;
 use super::super::super::act::Act;
@@ -28,14 +28,6 @@ pub(crate) fn height(view: &View<'_>) -> f32 {
 /// that is not known, at the left edge of `rect` above its `foot`. It is crossed out while
 /// nothing is coloured after them.
 pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect, foot: f32) {
-    let plate = colours(ui, view, rect, foot);
-    if Bands::of(view.suite).is_none() {
-        ui.canvas.crossed(plate, Lost::ON_GROUND);
-    }
-}
-
-/// The same on a page that is crossed out as a whole; returns where it stands.
-pub(super) fn colours(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect, foot: f32) -> Rect {
     let steps = Bands::steps(view.suite);
     let top = rect.bottom() - foot - height(view) + 4.0;
     let known = STEP * (steps.len() + 2) as f32;
@@ -70,5 +62,7 @@ pub(super) fn colours(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect, foo
         let runs = runs.each_ref().map(|(style, text)| (*style, text.as_str()));
         ui.canvas.runs(at, Align::Right, &runs);
     }
-    plate
+    if Bands::of(view.suite).is_none() {
+        layers::crossed(ui.canvas, plate, 2.4);
+    }
 }

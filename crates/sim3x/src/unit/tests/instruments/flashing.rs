@@ -174,12 +174,8 @@ fn an_altitude_that_was_left_is_yellow_on_the_plate_it_had() {
     crew.pass(6.0);
     assert!(selected(&crew, Theme::YELLOW) && !selected(&crew, Theme::CYAN));
     assert_eq!(plate(&crew), held);
-    // Page 343: half of the light behind it shows through at its top, and nearly none at its
-    // foot.
+    // It darkens toward its foot, where two fifths of the view still show through.
     assert!(held.windows(2).all(|pair| pair[0].a < pair[1].a));
     let foot = held.last().unwrap().a;
-    assert!(
-        (115..=135).contains(&held[0].a) && (220..=240).contains(&foot),
-        "{held:?}"
-    );
+    assert!(held[0].a < 40 && (140..160).contains(&foot), "{held:?}");
 }

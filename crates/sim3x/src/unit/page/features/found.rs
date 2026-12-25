@@ -10,7 +10,7 @@ use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
 use super::super::super::View;
 use super::super::super::act::{Page, Told};
-use super::super::super::style::{distance, signed};
+use super::super::super::style::distance;
 use super::super::weather::{self, Pointed};
 use super::super::{scale_nm, traffic};
 use super::surface;
@@ -133,7 +133,7 @@ const fn point_kind(kind: PointKind) -> &'static str {
 }
 
 fn feet(ft: f64, datum: &str) -> String {
-    signed(format!("{ft:.0}ft{datum}"))
+    format!("{ft:.0}ft{datum}")
 }
 
 /// How far above or below the aircraft another flies, to the nearest hundred feet.
@@ -221,7 +221,7 @@ impl<'a> Feature<'a> {
         match self {
             Self::Traffic(track) => {
                 let traffic = &track.traffic;
-                let above = track.above_ft.map(|ft| signed(format!("{ft:+.0}ft")));
+                let above = track.above_ft.map(|ft| format!("{ft:+.0}ft"));
                 let mut facts = vec![
                     (
                         "Relative Altitude",
@@ -230,8 +230,7 @@ impl<'a> Feature<'a> {
                     ("Distance", format!("{}nm", distance(track.distance_nm))),
                     ("Ground Speed", format!("{:.0}kt", traffic.ground_speed_kt)),
                 ];
-                let climb = signed(format!("{:+.0}fpm", traffic.vs_fpm));
-                facts.push(("Vertical Speed", climb));
+                facts.push(("Vertical Speed", format!("{:+.0}fpm", traffic.vs_fpm)));
                 facts
             }
             Self::Obstacle(obstacle) => vec![

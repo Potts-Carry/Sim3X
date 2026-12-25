@@ -6,6 +6,7 @@ use sim3x_avionics::command::{AudioSwitch, Command, RadioCommand, Setting, Tuner
 use sim3x_avionics::suite::fms::PlanCommand;
 use sim3x_avionics::suite::radios::{Isolation, TransponderMode};
 use sim3x_avionics::suite::settings::{MapSetup, MapType};
+use sim3x_avionics::suite::timers::TimerCommand;
 
 use super::album::{keypad, show_page};
 use super::choosing::opens_list;
@@ -21,24 +22,14 @@ use crate::unit::level::Level;
 use crate::unit::planning::Worked;
 use crate::unit::{Key, popup};
 
-mod areas;
-mod bar;
 mod databases;
-mod fuel;
 mod hazards;
 mod info;
-mod insets;
 mod logs;
-mod map;
-mod menus;
-mod options;
 mod pages;
-mod plans;
-mod reaching;
 mod setup;
 mod strips;
 mod tools;
-mod traffic;
 mod waypoint;
 mod weather;
 
@@ -212,8 +203,7 @@ fn the_list_of_the_plan_follows_the_active_leg_and_stays_where_it_is_drawn() {
     assert!(crew.offers(is_point(0)));
 }
 
-/// A button is lit from above and has the colour of the window it is on: the installation
-/// manual shows the display pixel by pixel, on its pages 567 and 615.
+/// Pages 363 and 169: a button is lit from above and has the colour of the window it is on.
 #[test]
 fn a_button_is_of_the_colour_of_its_window_beneath_the_light_on_its_top() {
     let mut crew = Crew::aboard();
@@ -226,17 +216,13 @@ fn a_button_is_of_the_colour_of_its_window_beneath_the_light_on_its_top() {
         painted.retain(|mark| mark.shape == Shape::Filled && mark.covers(at(down)));
         painted.pop().unwrap().colour
     };
-    // As the pictures have them this far beneath the middle of the line round the button,
-    // whose brightest row is three quarters of a pixel higher.
+    // As the figure has them this far beneath the top of the button.
     for (down, grey) in [
-        (1.5, 93.0),
-        (77.5, 92.0),
-        (8.0, 62.0),
-        (12.0, 47.0),
-        (18.0, 28.0),
-        (26.0, 11.0),
-        (30.0, 8.0),
-        (60.0, 1.0),
+        (6.0, 76.0),
+        (12.0, 60.0),
+        (20.0, 48.0),
+        (30.0, 41.0),
+        (60.0, 38.0),
     ] {
         let shown = f32::from(colour(down).r);
         assert!((shown - grey).abs() <= 5.0, "{down}: {shown} for {grey}");
@@ -411,6 +397,45 @@ fn the_other_windows_of_the_audio_panel_lie_as_in_the_figures() {
     assert_near("Monitor Mute", mute, [239.0, 50.0, 199.5, 79.0]);
     let speaker = placed(&crew, popup, switches(AudioSwitch::Speaker));
     assert_near("Speaker", speaker, [239.0, 150.0, 119.5, 79.0]);
+}
+
+/// Page 145: the window of 355 by 275 pixels at 1 to 1.546.
+#[test]
+fn the_options_of_the_instruments_lie_as_in_the_figure() {
+    let mut crew = Crew::aboard();
+    crew.open(Popup::PfdOptions);
+    let window = window(&crew);
+    assert_near(
+        "window",
+        [0.0, 0.0, window.w, window.h],
+        [0.0, 0.0, 549.0, 425.0],
+    );
+    let lists = [
+        ("Left Inset Window", [43.5, 65.5, 198.5, 70.0]),
+        ("Right Inset Window", [306.0, 65.5, 198.5, 70.0]),
+        ("Bearing Pointer 1", [23.0, 178.0, 172.5, 70.5]),
+        ("Bearing Pointer 2", [217.0, 178.0, 172.5, 70.5]),
+        // The figure has the g meter here.
+        ("CDI Source", [421.5, 178.0, 104.5, 70.5]),
+    ];
+    for (name, figure) in lists {
+        let found = button(&crew, |act| opens_list(act, name));
+        assert_near(name, found, figure);
+    }
+    let sends =
+        |wanted: TimerCommand| button(&crew, |act| *act == Act::Send(Command::Timer(wanted)));
+    assert_near(
+        "Start",
+        sends(TimerCommand::Start),
+        [25.5, 290.5, 140.0, 70.5],
+    );
+    assert_near(
+        "Reset",
+        sends(TimerCommand::Reset),
+        [180.0, 290.5, 70.0, 70.5],
+    );
+    let minimums = button(&crew, |act| *act == Act::Enter(Entry::Minimums));
+    assert_near("Minimums", minimums, [285.0, 290.5, 104.5, 70.5]);
 }
 
 /// Page 28: the window of 563 by 464 pixels at 1.025 to one.

@@ -19,7 +19,7 @@ use super::{Layout, Scene};
 const TRAFFIC_FLASHES_S: f64 = 5.0;
 /// Where the words for terrain and for traffic stand beside the middle, pixels: beside a
 /// page, and on the full screen.
-const BESIDE_PX: [[f32; 2]; 2] = [[-87.0, 75.0], [-103.0, 100.5]];
+const BESIDE_PX: [[f32; 2]; 2] = [[-83.0, 75.0], [-99.0, 100.5]];
 /// Height of a line of what is compared.
 const LINE_PX: f32 = 17.0;
 
@@ -194,16 +194,12 @@ fn compared(suite: &Suite) -> Vec<(String, Rgba8)> {
     contradicted.chain(alone).collect()
 }
 
-/// Where the comparison stands at the lower right, while there is one.
+/// Where the comparison stands in the lower right corner, while there is one.
 pub(super) fn comparator_window(suite: &Suite, at: &Layout) -> Option<Rect> {
     let lines = suite.status.miscompares.len() + suite.status.uncompared.len();
     let height = lines as f32 * LINE_PX + 8.0;
-    // On the whole screen a new message stands beneath it, or the window of an inset.
-    let foot = match at.right_inset(suite) {
-        Some(inset) => inset.y - 4.0,
-        None if at.wide => at.area.bottom() - ADVISED_PX,
-        None => at.area.bottom() - 34.0,
-    };
+    // On the whole screen a new message stands beneath it.
+    let foot = at.area.bottom() - if at.wide { ADVISED_PX } else { 34.0 };
     let window = Rect::new(at.area.right() - 134.0, foot - height, 128.0, height);
     (lines > 0).then_some(window)
 }

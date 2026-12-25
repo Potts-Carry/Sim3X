@@ -302,7 +302,8 @@ fn heading_box(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.path(&pointer, 1.8, Theme::WHITE);
     let attitude = scene.suite.sensed.attitude;
     let Some(heading) = heading(scene.suite) else {
-        return crossed(ui, plate, ("HDG", FlightCaps::TAPE));
+        crossed(ui, plate, "HDG");
+        return;
     };
     let doubtful = attitude.is_some_and(|attitude| attitude.heading_doubtful);
     let colour = if doubtful {

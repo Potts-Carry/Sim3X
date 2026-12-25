@@ -1,7 +1,6 @@
 //! The external navigator at its own controls, and what the display tells of it.
 
 use sim3x_avionics::Command;
-use sim3x_avionics::command::NavCommand;
 use sim3x_avionics::sensed::NavigatorLink;
 use sim3x_avionics::suite::fms::{PlanCommand, PlanSource, StoredCommand};
 
@@ -41,6 +40,10 @@ fn receive(crew: &mut Crew) {
     let receive = PlanCommand::Receive(Box::new(plan));
     crew.flier.send(Command::Plan(receive));
     crew.look();
+}
+
+fn source_choices(act: &Act) -> bool {
+    matches!(act, Act::Open(Popup::Choices(choices)) if choices.title == "CDI Source")
 }
 
 pub(super) const SHOTS: &[Shot] = &[
@@ -108,7 +111,7 @@ pub(super) const SHOTS: &[Shot] = &[
     ("48-cdi-sources", |crew| {
         crew.hold(Key::Back);
         crew.key(Key::Menu);
-        crew.tap(&Act::Send(Command::Nav(NavCommand::NextSource)));
+        crew.tap_on(source_choices);
     }),
     ("48-scale-is-the-navigators", |crew| {
         crew.open(Popup::Setup(Setup::Pfd));

@@ -75,11 +75,8 @@ impl FlightCaps {
     /// The large digits in the windows of the two tapes.
     pub const READOUT: f32 = 22.3;
 
-    /// The large digits in the window of the round altimeter.
-    pub const DIAL: f32 = 27.0;
-
     /// All of them, the smallest first.
-    pub const ALL: [f32; 8] = [
+    pub const ALL: [f32; 7] = [
         Self::FINE,
         Self::UNIT,
         Self::LABEL,
@@ -87,7 +84,6 @@ impl FlightCaps {
         Self::VALUE,
         Self::TAPE,
         Self::READOUT,
-        Self::DIAL,
     ];
 }
 

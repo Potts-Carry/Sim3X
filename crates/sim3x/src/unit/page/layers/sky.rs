@@ -5,15 +5,12 @@ use sim_glass::{Canvas, MapProjection, Point, Rgba8, Theme};
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Advisory, AdvisoryKind, AirmetKind, Weather, WeatherGrid};
 
-use super::super::super::painter::SCREEN;
-use super::super::chart_frame::{Pattern, patterned};
+use super::super::chart_frame::dashed;
 use super::cells::{Cells, Shading, cells};
 use super::{may_show, traced};
 
 /// Where nothing is known: no radar sees there, or the height of the ground is not aboard.
-pub(crate) const NOT_COVERED: Rgba8 = Rgba8::rgb(80, 32, 96);
-/// The same on a map, whose lines show through it: over black ground it is that colour.
-pub(crate) const UNSEEN: Rgba8 = Rgba8::rgba(90, 37, 108, 200);
+pub(crate) const NOT_COVERED: Rgba8 = Rgba8::rgba(80, 32, 96, 200);
 
 /// The colour of a level of precipitation, one to seven.
 pub(crate) const fn rain_colour(level: u8) -> Option<Rgba8> {
@@ -26,7 +23,7 @@ pub(crate) const fn rain_colour(level: u8) -> Option<Rgba8> {
         5 => Rgba8::rgba(255, 112, 0, 220),
         6 => Rgba8::rgba(255, 0, 0, 220),
         WeatherGrid::HEAVIEST => Rgba8::rgba(186, 0, 0, 220),
-        _ => UNSEEN,
+        _ => NOT_COVERED,
     })
 }
 
@@ -102,7 +99,7 @@ fn beyond(map: &MapProjection, grid: &WeatherGrid) -> Shading {
         })
         .into_iter()
         .filter(|corners| may_show(corners, map.rect))
-        .map(|corners| (corners, UNSEEN))
+        .map(|corners| (corners, NOT_COVERED))
         .collect()
 }
 
@@ -153,7 +150,7 @@ pub(crate) const fn advisory_colour(kind: AdvisoryKind) -> Rgba8 {
         AdvisoryKind::FlightRestriction { active: true } => Theme::RED,
         AdvisoryKind::FlightRestriction { active: false } | AdvisoryKind::Sigmet => Theme::YELLOW,
         AdvisoryKind::CentreAdvisory => Rgba8::rgb(206, 124, 60),
-        AdvisoryKind::Airmet(AirmetKind::Turbulence) => Rgba8::rgb(248, 128, 0),
+        AdvisoryKind::Airmet(AirmetKind::Turbulence) => Rgba8::rgb(255, 150, 40),
         AdvisoryKind::Airmet(AirmetKind::Icing) => Rgba8::rgb(40, 190, 190),
         AdvisoryKind::Airmet(AirmetKind::LowVisibility) => Rgba8::rgb(236, 64, 236),
         AdvisoryKind::Airmet(AirmetKind::MountainObscuration) => Rgba8::rgb(160, 96, 240),
@@ -170,18 +167,8 @@ fn outlined(map: &MapProjection, advisory: &Advisory) -> Option<Vec<Point>> {
     shown.then_some(points)
 }
 
-/// The outline `points` of an area of `kind`: a line round what may not be entered, dashes
-/// round the weather. What lies within is as clear as without it.
-pub(crate) fn advisory_line(c: &mut Canvas<'_>, points: &[Point], kind: AdvisoryKind) {
-    let colour = advisory_colour(kind);
-    if matches!(kind, AdvisoryKind::FlightRestriction { .. }) {
-        c.path(points, 4.0, colour);
-    } else {
-        patterned(c, SCREEN, points, Pattern::WEATHER, 3.0, colour);
-    }
-}
-
-/// The outlines of `advisories`.
+/// The outlines of `advisories`: a line round what may not be entered, dashes round the
+/// weather.
 pub(crate) fn advisories<'a>(
     c: &mut Canvas<'_>,
     map: &MapProjection,
@@ -189,22 +176,20 @@ pub(crate) fn advisories<'a>(
 ) {
     let on_map = advisories.filter_map(|advisory| Some((advisory, outlined(map, advisory)?)));
     for (advisory, points) in on_map.take(60) {
-        advisory_line(c, &points, advisory.kind);
+        let colour = advisory_colour(advisory.kind);
+        if matches!(advisory.kind, AdvisoryKind::FlightRestriction { .. }) {
+            c.polygon(&points, Theme::with_alpha(colour, 48));
+            c.path(&points, 3.0, colour);
+        } else {
+            dashed(c, &points, 2.5, colour);
+        }
     }
 }
 
-/// The outline of the weather that is looked at, on a white band. That of a graphical AIRMET
-/// is wider and has a line without dashes on it.
+/// The outline of the advisory that is looked at.
 pub(crate) fn chosen_advisory(c: &mut Canvas<'_>, map: &MapProjection, advisory: &Advisory) {
-    let Some(points) = outlined(map, advisory) else {
-        return;
-    };
-    let colour = advisory_colour(advisory.kind);
-    if matches!(advisory.kind, AdvisoryKind::Airmet(_)) {
-        c.path(&points, 15.0, Theme::WHITE);
-        c.path(&points, 5.5, colour);
-    } else {
-        c.path(&points, 10.3, Theme::WHITE);
-        patterned(c, SCREEN, &points, Pattern::WEATHER, 3.8, colour);
+    if let Some(points) = outlined(map, advisory) {
+        c.path(&points, 7.0, Theme::WHITE);
+        dashed(c, &points, 3.0, advisory_colour(advisory.kind));
     }
 }

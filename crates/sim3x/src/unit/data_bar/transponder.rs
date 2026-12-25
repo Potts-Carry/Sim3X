@@ -1,6 +1,6 @@
 //! The transponder on the bar.
 
-use sim_glass::{Lost, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, RadioCommand};
@@ -8,6 +8,7 @@ use sim3x_avionics::sensed::units::TransponderFault;
 use sim3x_avionics::suite::radios::Operation;
 
 use super::super::act::{Act, Entry};
+use super::super::pfd::crossed;
 use super::super::style::bold;
 use super::{halves, three_lines, two_lines};
 
@@ -22,10 +23,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
     let sensed = &suite.sensed;
     if sensed.units.transponder == Some(TransponderFault::Silent) {
         ui.hit(area, Act::Enter(Entry::Code));
-        ui.canvas.lost(area.inset(-1.0), Lost::INSTRUMENT, |_| {});
-        let name = bold(PageCaps::LABEL, Theme::YELLOW);
-        let word = TransponderFault::Silent.message();
-        ui.canvas.text(area.centre(), name, word);
+        crossed(ui, area.inset(2.0), TransponderFault::Silent.message());
         return;
     }
     let [code, ident] = halves(ui, area, area.w - IDENT_W);
@@ -88,7 +86,8 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
     );
     let lamp = Rect::centred(pt(middle, area.y + 47.0), 44.0, 6.5);
     let identing = transponder.ident_s > 0.0 && !silent;
-    ui.lamp(lamp, identing);
+    let lit = if identing { Theme::GREEN } else { Theme::RULE };
+    ui.canvas.fill(lamp, lit);
     if !silent {
         ui.hit(ident, Act::Send(Command::Radio(RadioCommand::Ident)));
     }

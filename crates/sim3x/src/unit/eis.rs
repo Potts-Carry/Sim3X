@@ -1,7 +1,7 @@
 //! The engine strip beside the flight instruments.
 
 use sim_glass::{
-    Align, Canvas, GroupId, LayerId, Lost, PageCaps, Point, Rect, Rgba8, Theme, Ui, polar, pt,
+    Align, Canvas, GroupId, LayerId, PageCaps, Point, Rect, Rgba8, Theme, Ui, polar, pt,
 };
 
 use sim3x_avionics::Suite;
@@ -20,15 +20,15 @@ use super::style::{BAR, bold, flash};
 pub(crate) const WIDTH: f32 = 158.0;
 /// Radius of a dial, and where the middles of the two are in the strip.
 const DIAL: f32 = 69.5;
-const DIALS: [Point; 2] = [pt(81.0, 79.5), pt(81.0, 231.0)];
+const DIALS: [Point; 2] = [pt(81.0, 84.5), pt(81.0, 234.5)];
 /// Where the scale of a bar begins and ends, from the strip's left edge.
 const ENDS: [f32; 2] = [12.0, 153.0];
 /// How far down the strip each bar is lettered. One that values point at from both sides
 /// takes more room.
-const ROWS: [f32; 7] = [328.5, 380.5, 432.5, 484.5, 536.5, 588.5, 645.5];
+const ROWS: [f32; 7] = [331.5, 383.5, 435.5, 487.5, 539.5, 591.5, 648.5];
 
 /// What lean assist draws in.
-pub(crate) const PEAK: Rgba8 = Theme::CYAN;
+pub(crate) const PEAK: Rgba8 = Rgba8::rgb(152, 216, 216);
 
 /// How far a temperature is from a peak: above it with a sign, as below it.
 pub(crate) fn deviation(above_f: f64) -> String {
@@ -65,9 +65,7 @@ fn round(
     let named = right(PageCaps::LABEL, Theme::WHITE);
     let Some(value) = value else {
         let side = DIAL * 2.0 + 2.0;
-        c.lost(Rect::centred(centre, side, side), Lost::GAUGE, |c| {
-            scale::dial(c, centre, DIAL, gauge, angle);
-        });
+        failed(c, Rect::centred(centre, side, side));
         c.text(pt(corner.x - 3.0, corner.y), named, name);
         return;
     };
@@ -88,6 +86,21 @@ fn round(
         let style = right(PageCaps::VALUE, colour).of(GroupId::Engine);
         let below = pt(corner.x + 0.5, centre.y + 42.0);
         c.text(below, style, &format!("{value:.0}"));
+    }
+}
+
+/// Dark red over a scale that lost its sensor, through which its bands still show.
+pub(crate) const FAILED: Rgba8 = Rgba8::rgba(170, 20, 25, 120);
+
+/// The scale in `r` has no value: a red cross on dark red. Its name is drawn after it, or
+/// outside.
+pub(crate) fn failed(c: &mut Canvas<'_>, r: Rect) {
+    c.fill(r, FAILED);
+    let wide = if r.w.min(r.h) > 60.0 { 6.0 } else { 2.5 };
+    let inside = r.inset(wide / 2.0);
+    let (top, bottom) = (inside.y, inside.bottom());
+    for (from, to) in [(inside.x, inside.right()), (inside.right(), inside.x)] {
+        c.line(pt(from, top), pt(to, bottom), wide, Theme::RED);
     }
 }
 
@@ -137,8 +150,7 @@ fn bar(
     scale.draw(c, gauge);
     // Each of two values has its own half, beneath the pointer of the other.
     for (index, _) in (0_u8..).zip(values).filter(|(_, shown)| shown.0.is_none()) {
-        let part = scale.share(index, values.len());
-        c.lost(part, Lost::GAUGE, |c| scale.draw(c, gauge));
+        failed(c, scale.share(index, values.len()));
     }
     for (index, (value, letter)) in values.iter().enumerate() {
         let Some(value) = *value else { continue };

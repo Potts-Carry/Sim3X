@@ -9,22 +9,18 @@ use super::super::style::bold;
 use super::super::symbols;
 
 /// Its ground under the upper edge, and at the foot.
-const GROUND: [Rgba8; 2] = [Rgba8::rgb(60, 60, 60), Theme::BLACK];
+const GROUND: [Rgba8; 2] = [Rgba8::rgb(76, 74, 74), Rgba8::rgb(37, 42, 43)];
 /// Its upper edge, and the line between the name and the list.
 const LINE: Rgba8 = Rgba8::rgb(118, 127, 132);
 /// The ground of the lit name, and its letters.
-const LIT: [Rgba8; 2] = [Rgba8::rgb(2, 196, 253), Rgba8::rgb(16, 130, 255)];
+const LIT: [Rgba8; 2] = [Rgba8::rgb(6, 190, 243), Rgba8::rgb(38, 117, 194)];
 const LIT_INK: Rgba8 = Rgba8::rgb(8, 48, 72);
 /// Between two names of the list.
 const BETWEEN: f32 = 11.0;
 /// What an arrow at an end of the list takes.
 const ARROW_W: f32 = 12.0;
-/// What the names after the present one keep of the list while there are so many.
-const FOLLOWING: f32 = 112.0;
 /// Width of the line round the list.
 const FRAME: f32 = 2.0;
-/// The most the names take. Longer lists move beneath the arrows.
-const LIST_W: f32 = 371.0;
 /// Half the height of the page's symbol, and from the symbol to the name.
 const SYMBOL: [f32; 2] = [13.0, 8.0];
 /// Half the width of the three symbols of the page of a waypoint.
@@ -58,8 +54,8 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, bar: Rect) {
     ui.canvas.text(at, white.left(), name);
 }
 
-/// The names of the pages at the right end of `bar`, in no more than `room`. Gives the place
-/// they take.
+/// The names of the pages, as many as `room` allows, at the right end of `bar`. Gives the
+/// place they take.
 fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, bar: Rect, room: f32) -> Rect {
     let now = view.state.page;
     let pages = view.state.pages(view.suite);
@@ -68,33 +64,42 @@ fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, bar: Rect, room: f32) -> Rect
         .iter()
         .map(|page| ui.canvas.width(white, page_names(*page)[1]) + BETWEEN)
         .collect();
+    let at = pages.iter().position(|page| *page == now).unwrap_or(0);
     let whole: f32 = widths.iter().sum();
-    let wide = whole.min(room.min(LIST_W));
+    let room = if whole > room {
+        room - 2.0 * ARROW_W
+    } else {
+        room
+    };
+    let first = first_shown(&widths, at, room);
+    let shown: Vec<_> = pages
+        .iter()
+        .zip(&widths)
+        .skip(first)
+        .scan(0.0, |sum, (page, wide)| {
+            *sum += wide;
+            (*sum <= room).then_some((*page, *wide))
+        })
+        .collect();
+    let names: f32 = shown.iter().map(|(_, wide)| wide).sum();
+    let more = [first > 0, first + shown.len() < pages.len()];
+    let [before, after] = more.map(|more| if more { ARROW_W } else { 0.0 });
+    let wide = before + names + after;
     let right = bar.right() - 1.0 - FRAME;
     let place = Rect::new(right - wide, bar.y + 4.0, wide, bar.h - 8.0);
-    let at = pages.iter().position(|page| *page == now).unwrap_or(0);
-    let through: f32 = widths.iter().take(at + 1).sum();
-    let moved = (through + FOLLOWING - wide).clamp(0.0, whole - wide);
-    let more = [moved > 0.0, moved < whole - wide];
-    let [before, after] = more.map(|more| if more { ARROW_W } else { 0.0 });
-    let seen = Rect::new(place.x + before, place.y, wide - before - after, place.h);
-    ui.clip(seen, |ui| {
-        let mut x = place.x - moved;
-        for (page, wide) in pages.iter().zip(&widths) {
-            let cell = Rect::new(x, place.y, *wide, place.h);
-            let mut style = white;
-            if *page == now {
-                let [top, foot] = LIT;
-                ui.canvas.shade(cell, top, foot);
-                style = bold(PageCaps::ROW, LIT_INK);
-            }
-            if cell.right() > seen.x && cell.x < seen.right() {
-                let at = pt(cell.centre().x, bar.centre().y);
-                ui.canvas.text(at, style, page_names(*page)[1]);
-            }
-            x += wide;
+    let mut x = place.x + before;
+    for (page, wide) in shown {
+        let cell = Rect::new(x, place.y, wide, place.h);
+        let mut style = white;
+        if page == now {
+            let [top, foot] = LIT;
+            ui.canvas.shade(cell, top, foot);
+            style = bold(PageCaps::ROW, LIT_INK);
         }
-    });
+        let at = pt(cell.centre().x, bar.centre().y);
+        ui.canvas.text(at, style, page_names(page)[1]);
+        x += wide;
+    }
     let y = bar.centre().y;
     let ends = [pt(place.x + 5.5, y), pt(place.right() - 5.5, y)];
     for ((more, at), side) in more.into_iter().zip(ends).zip([-1.0, 1.0]) {
@@ -104,12 +109,21 @@ fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, bar: Rect, room: f32) -> Rect
     }
     // A knob turns the pages while no window is open.
     let edge = if view.state.popups.is_empty() {
-        Theme::FOCUS
+        Theme::CYAN
     } else {
         LINE
     };
     ui.canvas.frame(place.inset(-FRAME / 2.0), FRAME, edge);
     place
+}
+
+/// The first name shown so that the present one has its neighbours in sight.
+fn first_shown(widths: &[f32], at: usize, room: f32) -> usize {
+    let fits = |first: &usize| {
+        let through: f32 = widths.iter().skip(*first).take(at + 2 - first).sum();
+        through <= room
+    };
+    (0..=at).find(fits).unwrap_or(at)
 }
 
 /// The arrow that says there are more pages on that side.

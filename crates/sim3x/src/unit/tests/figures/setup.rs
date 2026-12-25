@@ -48,17 +48,14 @@ fn the_link_to_the_devices_is_set_up_as_in_the_figure() {
     assert_near("Search", search, [233.5, 47.0, 119.5, 80.0]);
     // One button is lit, and its lamp is as wide as in the figure.
     let lamps = Rect::new(PAGE.x + 364.0, PAGE.y + 47.0, 189.0, 80.0);
-    let [_, middle, _] = Theme::LAMP;
-    let lit = crew.painted_in(lamps, middle);
-    assert!(!lit.is_empty());
-    for lamp in lit {
-        assert_eq!(lamp.shape, Shape::Filled);
-        let sides = lamp.at.iter().map(|at| at.x);
-        let right = sides.clone().fold(f32::MIN, f32::max);
-        let left = sides.fold(f32::MAX, f32::min);
-        assert!(left > PAGE.x + 458.5, "the lamp of the right part");
-        assert!((right - left - 63.5).abs() <= 1.0, "{left} {right}");
-    }
+    let lit = crew.painted_in(lamps, Theme::GREEN);
+    let [lamp] = lit.as_slice() else {
+        panic!("{lit:?}");
+    };
+    assert_eq!(lamp.shape, Shape::Filled);
+    let sides = lamp.at.iter().map(|at| at.x);
+    let wide = sides.clone().fold(f32::MIN, f32::max) - sides.fold(f32::MAX, f32::min);
+    assert!((wide - 63.5).abs() <= 1.0, "{wide}");
     let first = crew.flier.suite.radios.wireless.found[0].clone();
     let pair = link(LinkCommand::Pair(first));
     let button = placed(&crew, PAGE, |act| *act == pair);

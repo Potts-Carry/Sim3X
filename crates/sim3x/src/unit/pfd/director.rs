@@ -16,7 +16,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, horizon: &Horizo
     let up = -horizon.below(asked.pitch_deg as f32).clamp(-110.0, 110.0);
     let bank = asked.roll_deg as f32 - horizon.roll;
     let centre = horizon.centre;
-    let dark = sim_glass::Rgba8::rgb(128, 0, 128);
+    let dark = sim_glass::Rgba8::rgb(110, 16, 110);
     if scene.suite.settings.pfd.dual_cue {
         let x = centre.x + (bank * ROLL_BAR_PX).clamp(-80.0, 80.0);
         let y = centre.y - up;

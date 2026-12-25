@@ -206,14 +206,6 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("04-insets-plan-and-nearest", |crew| {
         full(crew);
-        let load = PlanCommand::Load {
-            airport: "KTST".to_owned(),
-            key: "R09".to_owned(),
-            transition: Some("ALPHA".to_owned()),
-            activate: false,
-        };
-        crew.flier.send(Command::Plan(load));
-        crew.flier.send(Command::Plan(PlanCommand::ActivateLeg(2)));
         set_pfd(crew, |pfd| {
             pfd.insets = [Inset::FlightPlan, Inset::NearestAirports];
         });

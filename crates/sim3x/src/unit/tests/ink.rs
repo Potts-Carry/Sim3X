@@ -50,8 +50,6 @@ pub(super) struct Ink {
     pub(super) words: Vec<Word>,
     pub(super) fills: Vec<Fill>,
     pub(super) rings: Vec<Ring>,
-    /// The parts of circles drawn as lines: the dashes of a ring are so many.
-    pub(super) arcs: Vec<Ring>,
 }
 
 /// Where the coordinates and the paint of a scene are.
@@ -181,11 +179,6 @@ impl Ink {
                     self.fill(&pen, &edge, 0);
                 }
                 Cmd::Circle { cx, cy, r, .. } => self.rings.push(Ring {
-                    at: pen.place([cx, cy]),
-                    radius: r,
-                    colour: pen.stroke,
-                }),
-                Cmd::Arc { cx, cy, r, .. } => self.arcs.push(Ring {
                     at: pen.place([cx, cy]),
                     radius: r,
                     colour: pen.stroke,

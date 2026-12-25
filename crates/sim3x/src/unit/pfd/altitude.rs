@@ -1,7 +1,7 @@
 //! The altitude tape, with the selected altitude above it and the altimeter setting
 //! below.
 
-use sim_glass::{Align, Canvas, FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{Align, FlightCaps, GroupId, LayerId, Rect, Rgba8, Text, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::suite::alerts::MinimumsStage;
@@ -17,7 +17,7 @@ use super::{Scene, framed};
 /// Pixels a foot takes.
 const PX_PER_FT: f32 = 0.6;
 /// What stands in the window of the selected altitude until one is selected.
-const NONE_YET: &str = "_____";
+pub(super) const NONE_YET: &str = "_____";
 /// Hectopascals in an inch of mercury.
 pub(crate) const HPA_PER_INHG: f64 = 33.863_9;
 
@@ -25,13 +25,14 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let tape = scene.at.altitude;
     ui.canvas.layer(LayerId::Tapes);
     ui.canvas.fill(tape, TAPE);
-    ends(ui, scene, tape, true);
+    selected(ui, scene);
+    setting(ui, scene);
     let suite = scene.suite;
-    let middle = scene.at.centre.y;
     let Some(altitude) = suite.flight.altitude_ft else {
-        let marks = |c: &mut Canvas<'_>| resting(c, tape, middle);
-        return failed(ui, tape, ["ALTITUDE", "FAIL"], marks);
+        failed(ui, tape, "ALTITUDE\nFAIL");
+        return;
     };
+    let middle = scene.at.centre.y;
     let y = |ft: f64| middle - (ft - altitude) as f32 * PX_PER_FT;
     ui.canvas.clipped(tape, |c| {
         let first = ((altitude - 260.0) / 20.0).floor() * 20.0;
@@ -39,7 +40,9 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
             let ft = first + f64::from(step) * 20.0;
             let at = y(ft);
             let hundred = (ft / 100.0 - (ft / 100.0).round()).abs() < 0.01;
-            mark(c, pt(tape.x, at), hundred);
+            let long = if hundred { 12.0 } else { 7.0 };
+            let mark = Rect::new(tape.x, at - MARK_PX / 2.0, long, MARK_PX);
+            c.fill(mark, Theme::WHITE);
             if !hundred {
                 continue;
             }
@@ -73,23 +76,6 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     }
     minimums(ui, scene, &y);
     pointer(ui, scene, altitude);
-}
-
-/// A mark of the scale that begins at `left`.
-fn mark(c: &mut Canvas<'_>, left: Point, hundred: bool) {
-    let long = if hundred { 12.0 } else { 7.0 };
-    let mark = Rect::new(left.x, left.y - MARK_PX / 2.0, long, MARK_PX);
-    c.fill(mark, Theme::WHITE);
-}
-
-/// The marks of the tape as they rest without an altitude.
-fn resting(c: &mut Canvas<'_>, tape: Rect, middle: f32) {
-    let step_px = 20.0 * PX_PER_FT;
-    let steps = ((middle - tape.y) / step_px) as i8;
-    for step in -steps..=steps {
-        let y = middle - f32::from(step) * step_px;
-        mark(c, pt(tape.x, y), step % 5 == 0);
-    }
 }
 
 /// An altitude as it is lettered: its thousands, which stand out, and the rest.
@@ -146,22 +132,19 @@ fn ground(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, y: &impl Fn(f64) -> f32) 
 fn bug(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, at: f32) {
     let tape = scene.at.altitude;
     let y = at.clamp(tape.y, tape.bottom());
-    ui.canvas
-        .clipped(tape, |c| c.placed(pt(tape.x, y), 0.0, bug_mark));
-}
-
-/// The mark of a selected value. The edge of the scale is at 0, and the scale to the right.
-pub(super) fn bug_mark(c: &mut Canvas<'_>) {
+    let x = tape.x;
     let shape = [
-        pt(1.5, -14.5),
-        pt(10.5, -14.5),
-        pt(10.5, -6.5),
-        pt(3.3, 0.0),
-        pt(10.5, 6.5),
-        pt(10.5, 14.5),
-        pt(1.5, 14.5),
+        pt(x + 1.5, y - 14.5),
+        pt(x + 10.5, y - 14.5),
+        pt(x + 10.5, y - 6.5),
+        pt(x + 3.3, y),
+        pt(x + 10.5, y + 6.5),
+        pt(x + 10.5, y + 14.5),
+        pt(x + 1.5, y + 14.5),
     ];
-    c.edged_polygon(&shape, Theme::CYAN, 1.0, Theme::BLACK);
+    ui.canvas.clipped(tape, |c| {
+        c.edged_polygon(&shape, Theme::CYAN, 1.0, Theme::BLACK);
+    });
 }
 
 /// Colour of the minimums' bug and value.
@@ -183,12 +166,7 @@ fn minimums(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, y: &impl Fn(f64) -> f32
         return;
     }
     let colour = minimums_colour(scene.suite);
-    ui.canvas
-        .placed(pt(tape.x, at), 0.0, |c| minimums_mark(c, colour));
-}
-
-/// The mark of the minimums. The edge of the scale is at 0, and the scale to the right.
-pub(super) fn minimums_mark(c: &mut Canvas<'_>, colour: Rgba8) {
+    let x = tape.x;
     // A line 3 px wide with square ends, bent to its tip.
     let bracket = [
         (12.0, -18.0),
@@ -202,7 +180,8 @@ pub(super) fn minimums_mark(c: &mut Canvas<'_>, colour: Rgba8) {
         (6.4, 0.0),
         (12.0, -8.5),
     ];
-    c.polygon(&bracket.map(|(right, down)| pt(right, down)), colour);
+    let bracket = bracket.map(|(right, down)| pt(x + right, at + down));
+    ui.canvas.polygon(&bracket, colour);
 }
 
 fn pointer(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, altitude: f64) {
@@ -239,22 +218,6 @@ fn pointer(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, altitude: f64) {
     );
 }
 
-/// The selected altitude above `tape` and the altimeter setting beneath it, on plates that
-/// are open toward it if they are `joined` to it.
-pub(super) fn ends(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, tape: Rect, joined: bool) {
-    let above = Rect::new(tape.x, tape.y - END_PX, tape.w, END_PX);
-    let below = Rect::new(tape.x, tape.bottom(), tape.w, END_PX);
-    for (plate, is_above) in [(above, true), (below, false)] {
-        if joined {
-            end_plate(ui, plate, is_above);
-        } else {
-            framed::plate(ui.canvas, plate);
-        }
-    }
-    selected(ui, scene, above);
-    setting(ui, scene, below);
-}
-
 /// The framed plate at the end of the altitude tape, `above` it or below, open toward it.
 fn end_plate(ui: &mut Ui<'_, '_, Act>, plate: Rect, above: bool) {
     let (corner, edge) = (framed::CORNER, framed::EDGE);
@@ -267,9 +230,12 @@ fn end_plate(ui: &mut Ui<'_, '_, Act>, plate: Rect, above: bool) {
     });
 }
 
-/// The selected altitude on `plate`. It flashes as it is approached and when it is left.
-fn selected(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) {
+/// The selected altitude. It flashes as it is approached and when it is left.
+fn selected(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+    let tape = scene.at.altitude;
     let suite = scene.suite;
+    let plate = Rect::new(tape.x, tape.y - END_PX, tape.w, END_PX);
+    end_plate(ui, plate, true);
     ui.hit(plate, Act::Enter(Entry::Altitude));
     let y = plate.centre().y;
     let mark = [
@@ -329,9 +295,12 @@ fn marker_beacon(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) {
     );
 }
 
-/// The altimeter setting on `plate`.
-fn setting(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) {
+/// The altimeter setting.
+fn setting(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+    let tape = scene.at.altitude;
     let suite = scene.suite;
+    let plate = Rect::new(tape.x, tape.bottom(), tape.w, END_PX);
+    end_plate(ui, plate, false);
     ui.hit(plate, Act::Enter(Entry::Baro));
     let standard = (suite.selections.baro_inhg - STANDARD_INHG).abs() < 0.001;
     if standard && suite.flight.altitude_ft > Some(17_500.0) {
@@ -339,7 +308,7 @@ fn setting(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) {
         ui.canvas
             .text(plate.centre(), flight(FlightCaps::MARK, colour), "STD BARO");
     } else {
-        setting_figures(ui, scene, plate);
+        setting_figures(ui, scene, plate, FlightCaps::VALUE, unit);
     }
 }
 
@@ -356,8 +325,14 @@ fn setting_colour(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) -> R
     }
 }
 
-/// The figures of the altimeter setting on `plate`.
-fn setting_figures(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) {
+/// The figures of the altimeter setting, `px` high, with their `unit`, on `plate`.
+pub(super) fn setting_figures(
+    ui: &mut Ui<'_, '_, Act>,
+    scene: &Scene<'_>,
+    plate: Rect,
+    px: f32,
+    unit: fn(Rgba8) -> Text,
+) {
     let suite = scene.suite;
     let colour = setting_colour(ui, scene, plate);
     let inhg = suite.selections.baro_inhg;
@@ -368,10 +343,7 @@ fn setting_figures(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) {
         format!("{inhg:.2}")
     };
     let runs = [
-        (
-            flight(FlightCaps::VALUE, colour).of(GroupId::Air),
-            text.as_str(),
-        ),
+        (flight(px, colour).of(GroupId::Air), text.as_str()),
         (unit(colour), pressure.letters()),
     ];
     ui.canvas.runs(plate.centre(), Align::Centre, &runs);

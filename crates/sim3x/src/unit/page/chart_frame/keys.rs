@@ -13,8 +13,6 @@ const FIRST: [f32; 4] = [2.0, 4.5, 58.0, 57.0];
 const APART: f32 = 28.0;
 /// A key's place lets the map be seen, less so toward its foot.
 const GROUND: [Rgba8; 2] = [Rgba8::rgba(60, 66, 70, 128), Rgba8::rgba(0, 0, 0, 128)];
-/// The room they take at the left of a small map.
-pub(crate) const INSET_KEYS_W: f32 = 60.0;
 /// Radius of a round key.
 const KEY_PX: f32 = 22.0;
 
@@ -29,20 +27,7 @@ enum Key {
 /// Frames the keys that lie in `keys`: the ring of a knob does the same as they do.
 pub(crate) fn frame(c: &mut Canvas<'_>, keys: Rect) {
     let around = Rect::new(keys.x + 2.0, keys.y + 0.5, keys.w - 2.0, keys.h);
-    c.frame(around, Theme::FOCUS_PX, Theme::FOCUS);
-}
-
-/// The two keys that change the range of the small map in `rect`: one above the other in its
-/// lower left, where they leave the most of the ground ahead free.
-pub(crate) fn inset_keys(ui: &mut Ui<'_, '_, Act>, rect: Rect, [closer, wider]: [Act; 2]) {
-    let [_, _, w, h] = FIRST;
-    for (row, (key, act)) in [(Key::In, closer), (Key::Out, wider)]
-        .into_iter()
-        .enumerate()
-    {
-        let foot = rect.bottom() - 2.0 - PITCH * row as f32;
-        put(ui, Rect::new(rect.x, foot - h, w, h), key, act);
-    }
+    c.frame(around, 4.0, Theme::CYAN);
 }
 
 /// The two keys that change the range.
@@ -71,17 +56,14 @@ pub(super) fn strip(
         } else {
             row
         };
-        put(ui, Rect::new(left, y, w, h), key, act);
+        let cell = Rect::new(left, y, w, h);
+        let [top, bottom] = GROUND;
+        ui.canvas.shade(cell, top, bottom);
+        ui.canvas
+            .frame(cell, 1.2, Theme::with_alpha(Theme::EDGE, 130));
+        draw(ui.canvas, cell.centre(), key);
+        ui.hit(cell, act);
     }
-}
-
-fn put(ui: &mut Ui<'_, '_, Act>, cell: Rect, key: Key, act: Act) {
-    let [top, bottom] = GROUND;
-    ui.canvas.shade(cell, top, bottom);
-    ui.canvas
-        .frame(cell, 1.2, Theme::with_alpha(Theme::EDGE, 130));
-    draw(ui.canvas, cell.centre(), key);
-    ui.hit(cell, act);
 }
 
 fn draw(c: &mut Canvas<'_>, at: Point, key: Key) {

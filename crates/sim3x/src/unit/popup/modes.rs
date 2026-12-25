@@ -1,33 +1,23 @@
 //! The mode controller on the screen.
 
-use sim_glass::{Rect, Rgba8, Ui, pt};
+use sim_glass::{Rect, Theme, Ui, pt};
 
 use sim3x_avionics::command::Command;
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
 
 use super::super::View;
 use super::super::act::Act;
-use super::super::forms::Tile;
+use super::super::forms::{GAP, Tile};
 
-/// Size of the window, pixels.
-pub(super) const SIZE: [f32; 2] = [514.0, 637.0];
-/// Side of a button.
-const SIDE: f32 = 80.0;
-/// What the buttons of a row have between them and at its ends together, with the row itself.
-const SPREAD: f32 = 501.0;
-/// How far beneath the top of the window the rows of buttons are, and the lines between them.
-const ROWS: [f32; 4] = [74.5, 232.5, 390.5, 509.5];
-const RULES: [f32; 2] = [194.0, 352.0];
-/// Half the length of such a line, and its colour.
-const RULE: f32 = 214.0;
-const RULED: Rgba8 = Rgba8::rgb(171, 171, 171);
-/// Buttons in a full row of modes; the last row stands under the first of them.
-const MODES: usize = 4;
+/// Height of a button.
+const TALL: f32 = 76.0;
+/// Height of a row of buttons with the rule beneath it.
+const ROW: f32 = 112.0;
 
 /// Draws it.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let title = "Automatic Flight Control System";
-    ui.window(window, title, Some(Act::Nothing));
+    let inside = ui.window(window, title, Some(Act::Nothing));
     let afcs = &view.suite.afcs;
     let lateral = |modes: &[Lateral]| {
         let armed = afcs.lateral_armed.is_some_and(|mode| modes.contains(&mode));
@@ -90,24 +80,24 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         ],
         vec![wheel(up, 1), wheel(down, -1)],
     ];
-    lay_out(ui, window, rows);
+    lay_out(ui, inside, rows);
 }
 
-/// Spreads each row evenly over the window.
-fn lay_out(ui: &mut Ui<'_, '_, Act>, window: Rect, rows: [Vec<Tile>; 4]) {
-    let middle = window.centre().x;
-    for (row, down) in rows.into_iter().zip(ROWS) {
-        let places = row.len().max(MODES) as f32;
-        let gap = (SPREAD - places * SIDE) / (places + 1.0);
-        let left = middle - SPREAD / 2.0 + gap;
-        for (place, tile) in row.into_iter().enumerate() {
-            let x = left + place as f32 * (SIDE + gap);
-            tile.draw(ui, Rect::new(x, window.y + down, SIDE, SIDE));
+fn lay_out(ui: &mut Ui<'_, '_, Act>, inside: Rect, rows: [Vec<Tile>; 4]) {
+    let mut y = inside.y + GAP;
+    for (index, row) in rows.into_iter().enumerate() {
+        // The last row stands under the first two buttons of the one above it.
+        let columns = if index == 3 { 4 } else { row.len() } as f32;
+        let wide = (inside.w - GAP * (columns + 1.0)) / columns;
+        for (column, tile) in row.into_iter().enumerate() {
+            let x = inside.x + GAP + column as f32 * (wide + GAP);
+            tile.draw(ui, Rect::new(x, y, wide, TALL));
         }
-    }
-    for down in RULES {
-        let y = window.y + down;
-        let ends = [pt(middle - RULE, y), pt(middle + RULE, y)];
-        ui.canvas.path(&ends, 1.0, RULED);
+        y += if index < 2 { ROW } else { TALL + 2.0 * GAP };
+        if index < 2 {
+            let rule = y - (ROW - TALL) / 2.0;
+            let (from, to) = (pt(inside.x + 12.0, rule), pt(inside.right() - 12.0, rule));
+            ui.canvas.line(from, to, 1.5, Theme::RULE);
+        }
     }
 }

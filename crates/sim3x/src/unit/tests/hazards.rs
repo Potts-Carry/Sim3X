@@ -15,7 +15,7 @@ use crate::unit::act::{Act, Page, Popup};
 
 /// An aircraft that flies as the crew's does, `nm` away, `right_deg` to the right of its
 /// track and `above_ft` higher.
-pub(super) fn other(sensed: &Sensed, ident: &str, [nm, right_deg, above_ft]: [f64; 3]) -> Traffic {
+fn other(sensed: &Sensed, ident: &str, [nm, right_deg, above_ft]: [f64; 3]) -> Traffic {
     let fix = sensed.gps.unwrap();
     Traffic {
         ident: ident.to_owned(),
@@ -28,19 +28,19 @@ pub(super) fn other(sensed: &Sensed, ident: &str, [nm, right_deg, above_ft]: [f6
 }
 
 /// The crew with only the traffic `heard` around it.
-pub(super) fn among(heard: fn(&mut Sensed)) -> Crew {
+fn among(heard: fn(&mut Sensed)) -> Crew {
     let mut crew = Crew::aboard();
     crew.flier.fault = heard;
     crew.pass(0.2);
     crew
 }
 
-pub(super) fn silence(command: AlertCommand) -> Act {
+fn silence(command: AlertCommand) -> Act {
     Act::Send(Command::Alert(command))
 }
 
 /// Flying low toward rising hills, once the avionics have seen them.
-pub(super) fn over_hills() -> Crew {
+fn over_hills() -> Crew {
     use sim3x_avionics::navdata::NavDb;
     let mut crew = Crew::aboard();
     let hills = sim3x_avionics::demo::FIELD.moved(270.0, 30.0);

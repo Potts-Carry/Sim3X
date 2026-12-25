@@ -15,7 +15,6 @@ pub(super) fn size(view: &View<'_>, window: &HazardWindow) -> [f32; 2] {
     match window {
         HazardWindow::Sensitivity => [440.0, 210.0],
         HazardWindow::Legend => page::legend_size(view),
-        // The one about the data link is a page of its own.
         HazardWindow::WeatherInfo | HazardWindow::DataLink => [500.0, 620.0],
         HazardWindow::Stations => [500.0, 400.0],
         HazardWindow::DataLinkMenu | HazardWindow::SetupMenu => [380.0, 130.0],

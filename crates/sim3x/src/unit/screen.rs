@@ -78,7 +78,6 @@ fn hint(unit: &DisplayUnit, knob: Knob, suite: &Suite, now_s: f64) -> [&'static 
         KnobJob::Page => match unit.state.popups.last() {
             Some(Popup::Pad(pad)) if matches!(pad.entry, Entry::Frequency(_)) => ["kHz", "MHz"],
             Some(Popup::Pad(_)) => ["Enter", "Cursor"],
-            Some(menu) if popup::is_board(menu) => ["Scroll List", "Scroll List"],
             Some(_) => ["Move Selector", "Move Selector"],
             None if unit.changes_weather() => ["Zoom Map / Push Change Wx", "Select Page"],
             None if unit.maps() => ["Zoom Map", "Select Page"],
@@ -204,27 +203,25 @@ fn compose(
     let page = panes.page.map(|area| area.split_bottom(page::BAR_H).0);
     let page = page.unwrap_or(panes.instruments);
     p.pane(page);
-    let whole = panes.page.unwrap_or(panes.instruments);
-    if let Some(from) = over_page(p, view, [whole, page], windows)? {
+    if let Some(from) = over_page(p, view, page, windows)? {
         top_from = from;
     }
     p.scene(|ui| notice::advise(ui, view, page))?;
     Ok((projection, top_from))
 }
 
-/// The warnings over the `whole` of a page, and over them the open `windows` over what is
-/// above its bar. Returns where the regions of the one on top begin.
+/// The warnings over `page`, and over them the open `windows`. Returns where the regions of
+/// the one on top begin.
 fn over_page(
     p: &mut Painter<'_>,
     view: &View<'_>,
-    [whole, page]: [Rect; 2],
+    page: Rect,
     windows: &[Popup],
 ) -> Result<Option<usize>, GlassError> {
     if windows.first().is_some_and(|open| !popup::is_page(open)) {
         p.scene(|ui| popup::veil(ui, view))?;
     }
-    page::warn(p, view, whole)?;
-    p.pane(page);
+    page::warn(p, view, page)?;
     if level::has_shortcut(view) {
         p.scene(|ui| level::shortcut(ui, view))?;
     }
@@ -282,7 +279,7 @@ fn startup(p: &mut Painter<'_>, view: &View<'_>) -> Result<usize, GlassError> {
         ui.canvas.fill(SCREEN, Theme::BLACK);
         let middle = SCREEN.centre().x;
         ui.canvas.text(
-            pt(middle, 44.0),
+            pt(middle, 70.0),
             bold(PageCaps::BANNER, Theme::WHITE),
             "SIM3X",
         );
@@ -291,12 +288,13 @@ fn startup(p: &mut Painter<'_>, view: &View<'_>) -> Result<usize, GlassError> {
             view.suite.aircraft.type_name, view.suite.aircraft.registration
         );
         ui.canvas
-            .text(pt(middle, 90.0), bold(PageCaps::ROW, Theme::LABEL), &tail);
+            .text(pt(middle, 116.0), bold(PageCaps::ROW, Theme::LABEL), &tail);
         let words = "For simulation only. Not for navigation.";
         ui.canvas
-            .text(pt(middle, 120.0), bold(PageCaps::ROW, Theme::YELLOW), words);
-        let window = Rect::centred(pt(middle, 401.5), 600.0, 503.0);
-        popup::databases(ui, view, window);
+            .text(pt(middle, 146.0), bold(PageCaps::ROW, Theme::YELLOW), words);
+        let window = Rect::centred(pt(middle, 410.0), 780.0, 480.0);
+        let inside = ui.window(window, "Databases", None);
+        popup::databases(ui, view, inside);
         let button = Rect::centred(pt(middle, 706.0), 260.0, 72.0);
         let look = ButtonLook::default().sized(PageCaps::VALUE);
         ui.button(button, "Continue", look, Act::Continue);
@@ -325,8 +323,7 @@ fn focus(unit: &mut DisplayUnit, frame: UnitFrame) -> Result<UnitFrame, GlassErr
     p.scene(|ui: &mut Ui<'_, '_, Act>| {
         ui.canvas.layer(LayerId::Annunciation);
         if let Some(on) = on {
-            ui.canvas
-                .frame(on.inset(-1.0), Theme::FOCUS_PX, Theme::FOCUS);
+            ui.canvas.frame(on.inset(-1.0), 3.0, Theme::CYAN);
         } else if let Some(keys) = zoomed {
             page::frame_keys(ui.canvas, keys);
         }

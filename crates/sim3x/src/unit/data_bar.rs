@@ -14,14 +14,14 @@ pub(crate) use status::{Hints, STATUS_H, status};
 use sim_glass::{ButtonLook, LayerId, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::suite::settings::{DataField, Side};
+use sim3x_avionics::suite::settings::{BAR_FIELDS, DataField, Side};
 
 use super::act::{Act, FieldPlace, Popup};
 use super::level::VolumeWatch;
 use super::state::instruments_left;
 use super::style::{BAR, bold};
 use super::{fields, forms};
-use room::Asked;
+use audio::Format;
 
 /// Height of the bar.
 pub(crate) const HEIGHT: f32 = 60.0;
@@ -68,6 +68,30 @@ impl Room {
     }
 }
 
+/// The fields that are asked for, each with the width it needs: as many as there are, and no
+/// more than was set up.
+fn asked(ui: &mut Ui<'_, '_, Act>, suite: &Suite) -> Vec<(DataField, f32)> {
+    let setup = &suite.settings.data_bar;
+    let most = setup.most_fields.min(BAR_FIELDS);
+    let chosen = setup.fields.iter().take(most.into());
+    chosen
+        .map(|field| (*field, room::needed(ui, *field)))
+        .collect()
+}
+
+/// How many navigation receivers, and how much of the audio panel, `free` pixels hold.
+/// The panel gets smaller before a receiver goes: its window has all of it.
+fn shares(minimized: bool, free: f32) -> (u8, Format) {
+    [2_u8, 1]
+        .into_iter()
+        .find_map(|receivers| {
+            let left = free - f32::from(receivers) * RADIO_W;
+            let format = Format::fitting(minimized, left);
+            (format.width() <= left).then_some((receivers, format))
+        })
+        .unwrap_or((0, Format::fitting(minimized, free)))
+}
+
 pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, look: BarLook<'_>) {
     ui.canvas.layer(LayerId::Background);
     ui.canvas.fill(area, BAR);
@@ -94,9 +118,12 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, look: Ba
     radio::com(ui, suite, 1, second.inset(INSET), look);
 
     let timer = setup.timer.map_or(0.0, |_| TIMER_W);
-    let shares = room::shared(ui, suite, room.0.w - TRANSPONDER_W - timer);
-    let panel = room.take(setup.audio_side, shares.format.width());
-    audio::draw(ui, suite, panel.inset(INSET), shares.format);
+    let fields = asked(ui, suite);
+    let needed: f32 = fields.iter().map(|(_, wide)| wide).sum();
+    let free = room.0.w - TRANSPONDER_W - timer - needed;
+    let (receivers, format) = shares(setup.audio_minimized, free);
+    let panel = room.take(setup.audio_side, format.width());
+    audio::draw(ui, suite, panel.inset(INSET), format);
     let place = room.take(setup.transponder_side, TRANSPONDER_W);
     transponder::draw(ui, suite, place.inset(INSET));
     if let Some(side) = setup.timer {
@@ -111,39 +138,37 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, look: Ba
         let value = bold(PageCaps::ROW, Theme::CYAN);
         ui.canvas.text(value_y, value, &elapsed);
     }
-    let sides = [(0, Side::Left), (1, Side::Right)];
-    for ((index, side), there) in sides.into_iter().zip(shares.receivers) {
-        if there {
-            let place = room.take(side, RADIO_W);
-            radio::nav(ui, suite, index, place.inset(INSET), look);
-        }
+    for index in 0..receivers {
+        let side = if index == 0 { Side::Left } else { Side::Right };
+        let place = room.take(side, RADIO_W);
+        radio::nav(ui, suite, index, place.inset(INSET), look);
     }
-    data_fields(ui, suite, room.0, &shares.fields);
+    data_fields(ui, suite, room.0, &fields);
 }
 
 /// Draws those of the `asked` fields that `area` has room for.
-fn data_fields(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, asked: &[Asked]) {
+fn data_fields(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, asked: &[(DataField, f32)]) {
     let mut spare = area.w;
-    let there = asked.iter().take_while(|asked| {
-        let fits = asked.wide <= spare;
+    let there = asked.iter().take_while(|(_, wide)| {
+        let fits = *wide <= spare;
         if fits {
-            spare -= asked.wide;
+            spare -= wide;
         }
         fits
     });
-    let shown: Vec<Asked> = there.copied().collect();
+    let shown: Vec<(DataField, f32)> = there.copied().collect();
     let more = spare / shown.len().max(1) as f32;
     let mut rest = area;
-    for Asked { place, field, wide } in shown {
+    for (index, (field, wide)) in shown.iter().enumerate() {
         let (cell, after) = rest.split_left(wide + more);
         rest = after;
-        if field == DataField::Emergency {
+        if *field == DataField::Emergency {
             let look = ButtonLook::default().sized(PageCaps::LABEL);
             let act = Act::Open(Popup::Emergency);
             ui.button(cell.inset(3.0), field.label(), look, act);
             continue;
         }
-        ui.hit(cell, Act::Open(Popup::Field(FieldPlace::Bar(place))));
+        ui.hit(cell, Act::Open(Popup::Field(FieldPlace::Bar(index))));
         let [name_at, value_at] = TWO_LINES.map(|y| pt(cell.centre().x, cell.y + y));
         ui.canvas.text_fitted(
             name_at,
@@ -151,7 +176,7 @@ fn data_fields(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, asked: &[Ask
             cell.w - 4.0,
             field.label(),
         );
-        let shown = fields::value(suite, field);
+        let shown = fields::value(suite, *field);
         let shown = (shown.text.as_str(), shown.unit);
         let value = bold(PageCaps::VALUE, Theme::MAGENTA);
         forms::measured_within(ui, value_at, value, cell.w - 2.0, shown);

@@ -46,19 +46,6 @@ fn descent_to(crew: &mut Crew, key: &str) {
     full(crew);
 }
 
-/// The localizer in the lateral modes, and all that can wait in the vertical ones.
-fn everything_armed(crew: &mut Crew) {
-    descent_to(crew, "I09");
-    let keys = [
-        AfcsKey::Autopilot,
-        AfcsKey::Nav,
-        AfcsKey::VerticalSpeed,
-        AfcsKey::VerticalNav,
-        AfcsKey::Approach,
-    ];
-    fly(crew, &keys, 12.0);
-}
-
 pub(super) const SHOTS: &[Shot] = &[
     ("06-afcs-director-only", |crew| {
         full(crew);
@@ -206,14 +193,15 @@ pub(super) const SHOTS: &[Shot] = &[
         ];
         fly(crew, &keys, 2.0);
     }),
-    ("06-afcs-everything-armed", everything_armed),
-    ("06-afcs-everything-armed-beside-a-page", |crew| {
-        everything_armed(crew);
-        full(crew);
-        crew.pass(0.3);
-    }),
-    ("06-afcs-beside-a-page", |crew| {
-        let keys = [AfcsKey::Autopilot, AfcsKey::Heading];
+    ("06-afcs-everything-armed", |crew| {
+        descent_to(crew, "I09");
+        let keys = [
+            AfcsKey::Autopilot,
+            AfcsKey::Nav,
+            AfcsKey::VerticalSpeed,
+            AfcsKey::VerticalNav,
+            AfcsKey::Approach,
+        ];
         fly(crew, &keys, 12.0);
     }),
     ("06-afcs-back-course-armed", |crew| {

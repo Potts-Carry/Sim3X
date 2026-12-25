@@ -32,8 +32,7 @@ use super::painter::Painter;
 pub(crate) use alerting::sensitivity;
 pub(crate) use beside::draw as beside;
 pub(crate) use chart_frame::{
-    Framing, INSET_KEYS_W, frame, frame_keys, ground, inset_chrome, inset_keys, looking_at, night,
-    scale, scale_nm, zoom_buttons,
+    Framing, frame, frame_keys, ground, looking_at, night, scale, scale_nm, zoom_buttons,
 };
 pub(crate) use engine::cylinders;
 pub(crate) use features::{pointed, waypoints_at};

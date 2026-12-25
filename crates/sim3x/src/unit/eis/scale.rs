@@ -18,7 +18,7 @@ const END: [f32; 2] = [13.0, 24.0];
 const POINTER: [f32; 3] = [17.0, 9.0, 1.5];
 /// How much of its colour a band has at its edges, and how much of its width it takes from
 /// there to all of it.
-const SHADE: [f32; 2] = [0.66, 0.33];
+const SHADE: [f32; 2] = [0.6, 0.28];
 
 /// Colour of a band. A range that is neither good nor bad has none.
 pub(crate) const fn band_colour(kind: BandKind) -> Option<Rgba8> {

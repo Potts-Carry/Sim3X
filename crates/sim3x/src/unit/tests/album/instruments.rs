@@ -205,9 +205,6 @@ pub(super) const SHOTS: &[Shot] = &[
     ("11-view-runway-close-in", |crew| {
         *crew = approaching("R09", 1.5, 0.0, 420.0);
     }),
-    ("11-view-runway-short-final", |crew| {
-        *crew = approaching("R09", 0.7, 0.0, 180.0);
-    }),
     // The host draws the ground: only in the pictures over the real one is there any.
     ("11-view-over-ground-of-the-host", |crew| {
         *crew = approaching("R09", 3.6, 0.0, 1_090.0);

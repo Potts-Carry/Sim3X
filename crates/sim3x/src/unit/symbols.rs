@@ -1,8 +1,6 @@
 //! Map symbols.
 
-mod answers;
 mod chart;
-mod menu;
 mod pages;
 mod setup;
 mod spot;
@@ -11,12 +9,11 @@ mod tools;
 
 use sim_glass::{Canvas, Point, Rgba8, Theme, polar, pt};
 
-pub(crate) use answers::answer;
 pub(crate) use chart::{Ground, airport, known, navaid, place};
-pub(crate) use pages::page;
+pub(crate) use pages::{map_setup, page};
 pub(crate) use spot::Spot;
 pub(crate) use tabs::tab;
-pub(crate) use tools::{Sign, picture, sign};
+pub(crate) use tools::{Sign, sign};
 
 fn triangle(at: Point, half: f32) -> [Point; 3] {
     [0.0_f32, 120.0, 240.0].map(|deg| polar(at, half, deg.to_radians()))

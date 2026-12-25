@@ -12,7 +12,7 @@ use super::super::View;
 use super::super::act::{Act, Tabs, Tool};
 use super::super::forms::{self, Row};
 use super::super::symbols::{self, Sign};
-use super::{boards, card, cleaning, crew_alerts, databases, fuel_flow, stored, user_points};
+use super::{card, cleaning, crew_alerts, databases, fuel_flow, menus, stored, user_points};
 
 pub(super) use flight_log::draw_flight_map;
 pub(crate) use flight_log::flight_look;
@@ -27,10 +27,10 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, tool
         Tool::FlightLog | Tool::FlightMap(..) => ("Flight Log", Vec::new()),
         Tool::WeightBalance => ("Weight & Balance", Vec::new()),
         Tool::Databases => ("Database Information", Vec::new()),
+        Tool::More => ("Tools", Vec::new()),
         Tool::CrewAlerts => ("CAS Messages", Vec::new()),
-        Tool::More => return boards::tools(ui, view, window),
+        Tool::FlowCalibration => ("Fuel Flow Calibration", Vec::new()),
         Tool::Cleaning { right } => return cleaning::draw(ui, right),
-        Tool::FlowCalibration => return fuel_flow::draw(ui, view, window),
         Tool::UpdateDatabases => return databases::updates(ui, view, window),
         Tool::SaveTrack(_) => ("Save Active Track", Vec::new()),
         Tool::SavedTrack(_) => ("Saved Track", Vec::new()),
@@ -73,16 +73,18 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, tool
         Tool::Databases => databases::information(ui, view, body),
         Tool::SaveTrack(part) => track_log::save(ui, view, body, part),
         Tool::SavedTrack(index) => track_log::saved(ui, view, body, index),
+        Tool::More => menus::tools(ui, body),
         Tool::CrewAlerts => crew_alerts::draw(ui, view, body),
-        Tool::More | Tool::Cleaning { .. } | Tool::UpdateDatabases | Tool::FlowCalibration => {}
+        Tool::FlowCalibration => fuel_flow::draw(ui, view, body),
+        Tool::Cleaning { .. } | Tool::UpdateDatabases => {}
     }
 }
 
-/// Whether a tool has a page of its own. The others are windows over the page.
+/// Whether a tool has a page of its own. The others and their menu are windows over the page.
 pub(super) const fn is_page(tool: Tool) -> bool {
     !matches!(
         tool,
-        Tool::FlowCalibration | Tool::SaveTrack(_) | Tool::SavedTrack(_)
+        Tool::More | Tool::FlowCalibration | Tool::SaveTrack(_) | Tool::SavedTrack(_)
     )
 }
 

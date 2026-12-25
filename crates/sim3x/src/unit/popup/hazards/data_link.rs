@@ -1,6 +1,6 @@
 //! What the receiver of the data link says of itself, and how old each of its products is.
 
-use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, Ui, polar, pt};
+use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::sensed::{ReceiverState, TrafficService, WeatherProduct};
@@ -10,22 +10,10 @@ use super::super::super::act::Act;
 use super::super::super::forms;
 use super::super::super::style::bold;
 
-/// How far down the page the first line about the receiver stands, and from one to the next.
-const ABOUT: [f32; 2] = [64.5, 25.0];
-/// The same for the products. The figure of the guide has them 28 pixels apart, and five
-/// fewer than are broadcast now: the last must stay on the page.
-const PRODUCTS: [f32; 2] = [257.5, 27.6];
-/// How far down the line between them is.
-const RULE_DOWN: f32 = 241.5;
-/// Where the lines begin and end, from the left side and from the right one.
-const ABOUT_ENDS: [f32; 2] = [25.0, 20.0];
-const PRODUCT_ENDS: [f32; 2] = [36.5, 24.5];
-/// Bars of the signal of the ground station, the size of one, and from one to the next.
+/// Height of a line.
+const LINE_H: f32 = 23.0;
+/// Bars of the signal of the ground station.
 const BARS: u8 = 4;
-const BAR: [f32; 2] = [21.0, 15.0];
-const BAR_APART: f32 = 24.0;
-/// From the first letter of the title back to the middle of the mast.
-const MAST: f32 = 15.0;
 
 /// The products by the names this page has for them, in the order of the alphabet.
 const LISTED: [(&str, WeatherProduct); 16] = [
@@ -47,42 +35,45 @@ const LISTED: [(&str, WeatherProduct); 16] = [
     ("Winds Aloft", WeatherProduct::Aloft),
 ];
 
-/// Draws it over the whole of `page`.
-pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, page: Rect) {
+/// Draws the page into its window.
+pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let title = "Data Link Information";
-    let body = ui.page(page, title, Act::Nothing);
+    let inside = ui.window(window, title, Some(Act::Nothing)).inset(6.0);
     let half = ui.canvas.width(bold(PageCaps::TITLE, Theme::WHITE), title) / 2.0;
-    let band = pt(page.centre().x, (page.y + body.y) / 2.0);
-    mast(ui.canvas, pt(band.x - half - MAST, band.y));
+    let sign = pt(window.centre().x - half - 18.0, window.y + 18.0);
+    mast(ui.canvas, sign);
 
     let suite = view.suite;
-    let line = |[first, apart]: [f32; 2], [left, right]: [f32; 2], index: usize| {
-        let middle = page.y + first + index as f32 * apart;
-        let wide = page.w - left - right;
-        Rect::new(page.x + left, middle - apart / 2.0, wide, apart)
+    let mut y = inside.y;
+    let mut row = |h: f32| {
+        let cell = Rect::new(inside.x, y, inside.w, h);
+        y += h;
+        cell
     };
-    let about = |index| line(ABOUT, ABOUT_ENDS, index);
-    for (index, (name, value)) in receiver(suite).iter().enumerate() {
-        fact(ui, about(index), name, value);
+    for (name, value) in receiver(suite) {
+        fact(ui, row(LINE_H), name, &value);
     }
-    let pressure = about(3);
+    let pressure = row(LINE_H);
     fact(ui, pressure, "Pressure Altitude", "");
     let right = pt(pressure.right(), pressure.centre().y);
     let style = bold(PageCaps::LABEL, Theme::WHITE);
     forms::measured(ui, right, style, (&pressure_altitude(suite), "FT"));
-    let signal = about(4);
+    let signal = row(LINE_H);
     fact(ui, signal, "Ground Uplink Signal", "");
     bars(ui.canvas, signal, strongest(suite));
-    for (index, (name, value)) in traffic(suite).into_iter().enumerate() {
-        fact(ui, about(5 + index), name, value);
+    for (name, value) in traffic(suite) {
+        fact(ui, row(LINE_H), name, value);
     }
-    let y = page.y + RULE_DOWN;
-    ui.canvas
-        .path(&[pt(page.x, y), pt(page.right(), y)], 1.0, forms::GROUP);
+    let rule = row(9.0);
+    let middle = rule.centre().y;
+    let ends = [pt(rule.x, middle), pt(rule.right(), middle)];
+    ui.canvas.path(&ends, 1.0, Theme::EDGE);
     let weather = suite.sensed.weather.as_ref();
-    for (index, (name, product)) in LISTED.into_iter().enumerate() {
+    for (name, product) in LISTED {
+        let cell = row(LINE_H);
+        let within = Rect::new(cell.x + 10.0, cell.y, cell.w - 14.0, cell.h);
         let age = weather.and_then(|weather| weather.age_min(product));
-        fact(ui, line(PRODUCTS, PRODUCT_ENDS, index), name, &aged(age));
+        fact(ui, within, name, &aged(age));
     }
 }
 
@@ -152,9 +143,8 @@ fn strongest(suite: &Suite) -> u8 {
 
 fn bars(c: &mut Canvas<'_>, cell: Rect, filled: u8) {
     for bar in 0..BARS {
-        let [w, h] = BAR;
-        let right = cell.right() - 2.0 - f32::from(BARS - 1 - bar) * BAR_APART;
-        let at = Rect::new(right - w, cell.centre().y - h / 2.0, w, h);
+        let from_right = f32::from(BARS - bar) * 19.0;
+        let at = Rect::new(cell.right() - from_right, cell.y + 4.0, 16.0, 14.0);
         if bar < filled {
             c.fill(at, Theme::GREEN);
         }
@@ -173,22 +163,23 @@ fn aged(age_min: Option<f64>) -> String {
     )
 }
 
-/// A mast with rays round its top, in a sign of 19 by 29 pixels.
+/// A mast that sends.
 fn mast(c: &mut Canvas<'_>, at: Point) {
     let to = |x: f32, y: f32| pt(at.x + x, at.y + y);
-    let top = to(0.0, -7.0);
-    c.path(&[to(-6.0, 12.0), top, to(6.0, 12.0)], 1.5, Theme::FRAME);
-    let braces = [
-        [to(-1.6, -1.5), to(3.3, 3.0)],
-        [to(3.3, 3.0), to(-4.6, 7.5)],
-        [to(-4.6, 7.5), to(6.0, 12.0)],
-    ];
-    for [from, end] in braces {
-        c.line(from, end, 1.0, Theme::FRAME);
-    }
-    for ray in -3..=3_i8 {
-        let angle = f32::from(ray) * std::f32::consts::FRAC_PI_4;
-        let [near, far] = [3.0, 9.5].map(|far| polar(top, far, angle));
-        c.line(near, far, 1.3, Theme::CYAN);
+    c.path(
+        &[to(-5.0, 10.0), to(0.0, -4.0), to(5.0, 10.0)],
+        1.8,
+        Theme::WHITE,
+    );
+    c.line(to(-3.0, 4.0), to(3.0, 4.0), 1.2, Theme::WHITE);
+    for side in [-1.0_f32, 1.0] {
+        for far in [4.0_f32, 8.0] {
+            let wave = [
+                to(side * far, -4.0 - far * 0.7),
+                to(side * far * 1.3, -4.0),
+                to(side * far, -4.0 + far * 0.7),
+            ];
+            c.path(&wave, 1.4, Theme::CYAN);
+        }
     }
 }

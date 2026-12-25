@@ -9,11 +9,11 @@ use crate::unit::Key;
 use crate::unit::act::waypoint_tab::{CHARTS, FREQUENCIES, INFO};
 use crate::unit::act::{Act, Entry, Page, PointFor, Popup, Tabs};
 
-/// Whether the knob is on `act`: a light blue frame stands round it.
+/// Whether the knob is on `act`: a cyan frame stands round it.
 fn is_on(crew: &Crew, act: impl Fn(&Act) -> bool) -> bool {
     let mut hits = crew.unit.hits.iter();
     let place = hits.find(|hit| act(&hit.action)).unwrap().rect;
-    let around = crew.painted_in(place.inset(-3.0), Theme::FOCUS);
+    let around = crew.painted_in(place.inset(-3.0), Theme::CYAN);
     let mut frames = around
         .iter()
         .filter(|mark| mark.shape == Shape::Outline && mark.at.len() == 4);

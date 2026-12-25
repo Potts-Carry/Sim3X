@@ -3,7 +3,7 @@
 use sim_glass::{Knob, Rect, Theme, pt};
 
 use super::crew::Crew;
-use super::painted::{Mark, Shape};
+use super::painted::Shape;
 use crate::unit::Key;
 use crate::unit::act::{
     Act, CardWindow, Entry, FieldPlace, Page, PlanWindow, PointFor, Popup, RadioWindow, SavePart,
@@ -164,10 +164,7 @@ fn a_window_ends_above_the_bar_of_the_page_and_a_page_of_its_own_covers_it() {
     crew.unit.state.split = false;
     crew.open(Popup::MainMenu);
     let marks = crew.painted();
-    let veiled = |mark: &&Mark| {
-        mark.colour == Theme::VEIL && mark.covers(pt(300.0, 200.0)) && mark.covers(pt(900.0, 600.0))
-    };
-    assert_eq!(marks.iter().find(veiled).map(|mark| &mark.at), None);
+    assert!(marks.iter().all(|mark| mark.colour != Theme::VEIL));
 }
 
 #[test]

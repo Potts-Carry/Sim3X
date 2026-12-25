@@ -30,7 +30,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, what
         PlanWindow::Stored(index) => super::stored::editor(ui, view, window, index),
         PlanWindow::Approach => approach(ui, view, window),
         PlanWindow::Navigator => super::navigator::draw(ui, view, window),
-        PlanWindow::Received(worked) => super::received::draw(ui, view, window, worked),
+        PlanWindow::Received(worked) => super::navigator::received(ui, view, window, worked),
     }
 }
 

@@ -3,8 +3,7 @@
 
 use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
 
-use sim3x_avionics::Suite;
-use sim3x_avionics::command::{Command, NavCommand, Select, Setting};
+use sim3x_avionics::command::{Command, NavCommand, Setting};
 use sim3x_avionics::suite::alerts::MinimumsStage;
 use sim3x_avionics::suite::nav::BearingSource;
 use sim3x_avionics::suite::settings::{DataField, Inset, PfdSetup};
@@ -15,7 +14,6 @@ use super::super::act::{Act, Choices, Entry, FieldPlace, ListId, Popup, Setup};
 use super::super::fields;
 use super::super::forms::{self, Row};
 use super::super::style::{bold, duration};
-use super::super::{page, pfd};
 
 /// A choice among the values of a setting of the flight display.
 pub(super) fn pfd_choice<T: Copy + PartialEq>(
@@ -67,62 +65,15 @@ fn bearing(name: &str, index: u8, now: BearingSource) -> Row {
     Row::choice(name, chosen.unwrap_or(0), options)
 }
 
-/// Height of a row of that window with what is around it, pixels.
-const ROW_H: f32 = 113.0;
+/// Size of the window with the options of the flight instruments.
+pub(super) const PFD: [f32; 2] = [549.0, 425.0];
 
-/// Size of the window with the options of the flight instruments: as on page 145 of the guide,
-/// and a row higher where there is a choice of sources, as on page 333.
-pub(super) fn size(suite: &Suite) -> [f32; 2] {
-    let above = if has_sources(suite) { ROW_H } else { 0.0 };
-    [549.0, 425.0 + above]
-}
-
-/// Whether a navigator of another maker plans as well, and whether the needle follows more
-/// than the satellites.
-fn sources(suite: &Suite) -> [bool; 2] {
-    let aircraft = &suite.aircraft;
-    [aircraft.navigators.external, aircraft.nav_receivers > 0]
-}
-
-fn has_sources(suite: &Suite) -> bool {
-    sources(suite).contains(&true)
-}
-
-/// Whose plan is flown, and what the needle follows, each a button that turns to the next.
-fn pfd_sources(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, row: Rect) {
-    let suite = view.suite;
-    let look = ButtonLook::default().sized(PageCaps::ROW);
-    let plan = page::plan_source(view);
-    let needle = Act::Send(Command::Nav(NavCommand::NextSource));
-    let offered = [
-        ("FPL Source", plan.value.unwrap_or_default(), look, plan.act),
-        (
-            "CDI Source",
-            pfd::needle_name(suite),
-            look.coloured(pfd::needle_colour(suite)),
-            needle,
-        ),
-    ];
-    let offered = offered.into_iter().zip(sources(suite));
-    let offered: Vec<_> = offered.filter(|(_, there)| *there).collect();
-    let wide = 204.0 * offered.len() as f32 - 38.5;
-    for (index, ((name, shown, look, act), _)) in (0_u8..).zip(offered) {
-        let x = (row.w - wide) / 2.0 + 204.0 * f32::from(index);
-        forms::framed(ui, row.part([x, 48.5], [165.5, 97.5]), name);
-        let place = row.part([x + 14.0, 65.5], [137.5, TALL]);
-        ui.button(place, &shown, look, act);
-    }
-}
-
-/// The options of the flight instruments.
+/// The options of the flight instruments, page 145 of the guide. Where the figure has the
+/// button that resets the g meter, the source of the course needle is chosen, which page 65
+/// has here for an aircraft with more than one; the g meter is reset behind `More Options`,
+/// as on page 71.
 pub(super) fn pfd(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     ui.window(window, "PFD Options", Some(Act::Nothing));
-    let window = if has_sources(view.suite) {
-        pfd_sources(ui, view, window);
-        window.split_top(ROW_H).1
-    } else {
-        window
-    };
     let suite = view.suite;
     let setup = suite.settings.pfd;
     let [left, right] = setup.insets;
@@ -164,8 +115,15 @@ pub(super) fn pfd(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         ui.canvas.path(&between, 1.0, Theme::EDGE);
     }
     let look = ButtonLook::default().sized(PageCaps::ROW);
-    let (name, act) = beside_the_pointers();
-    ui.button(window.part([421.5, 178.0], SHORT), name, look, act);
+    if let Row::Value(name, chosen, act) = super::navigator::needle_source(suite) {
+        ui.setting(
+            window.part([421.5, 178.0], SHORT),
+            &name,
+            &chosen,
+            look,
+            act,
+        );
+    }
     let more = Act::Instead(Popup::Setup(Setup::Pfd));
     let place = window.part([421.5, 290.5], SHORT);
     ui.button(place, "More\nOptions...", look, more);
@@ -173,12 +131,6 @@ pub(super) fn pfd(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     pfd_minimums(ui, view, window.part([285.0, 290.5], SHORT));
     let foot = window.part([0.0, 383.0], [window.w, 32.0]);
     super::menus::to_main_menu(ui, foot);
-}
-
-/// The button beside the bearing pointers.
-fn beside_the_pointers() -> (&'static str, Act) {
-    let reset = Act::Send(Command::Select(Select::ResetG));
-    ("Reset\nG Meter", reset)
 }
 
 /// Height of the buttons of that window, and size of the short ones.
@@ -262,9 +214,9 @@ pub(super) fn fields(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, pl
             field.label(),
         );
         ui.canvas.text_fitted(
-            pt(cell.x + 144.0, y),
+            pt(cell.x + 126.0, y),
             bold(PageCaps::ROW, Theme::WHITE).left(),
-            cell.w - 274.0,
+            cell.w - 256.0,
             field.title(),
         );
         let value = bold(PageCaps::ROW, Theme::MAGENTA);

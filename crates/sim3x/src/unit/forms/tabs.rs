@@ -14,12 +14,8 @@ const APART: f32 = 10.0;
 const ASIDE: f32 = 11.5;
 /// How far what is on a tab is from the line round it, pixels.
 const WITHIN: f32 = 4.0;
-/// The light under the upper edge of the tab in front, from its left to its right, and in
-/// how many parts it is drawn.
-const LIGHT: [Rgba8; 2] = [Rgba8::rgb(10, 185, 225), Rgba8::rgb(45, 125, 210)];
-const LIGHT_PARTS: u8 = 12;
 /// The line round the tabs behind the one in front.
-pub(super) const BEHIND: Rgba8 = Rgba8::rgb(92, 94, 96);
+pub(super) const BEHIND: Rgba8 = Rgba8::rgb(102, 105, 108);
 
 /// Draws `title` in the middle of `bar` with a sign left of it, which `sign` draws round
 /// the point it is given, `wide` pixels wide.
@@ -56,15 +52,9 @@ pub(crate) fn tab(ui: &mut Ui<'_, '_, Act>, cell: Rect, name: &str, front: bool)
         let upper = Rect::new(cell.x, cell.y + 2.0, cell.w, cell.h * 0.45);
         ui.canvas.gloss(upper, Theme::BUTTON_TOP, Theme::WINDOW);
     } else {
-        let light = Rect::new(cell.x + 3.0, cell.y + 1.25, cell.w - 6.0, 3.5);
-        let [from, to] = LIGHT;
-        for part in 0..LIGHT_PARTS {
-            let part = f32::from(part);
-            let wide = light.w / f32::from(LIGHT_PARTS);
-            let colour = Theme::mix(from, to, part / f32::from(LIGHT_PARTS - 1));
-            let place = Rect::new(light.x + part * wide, light.y, wide, light.h);
-            ui.canvas.fill(place, colour);
-        }
+        let edge = |x: f32| pt(x, cell.y + 3.0);
+        let under = [edge(cell.x + 3.0), edge(cell.right() - 3.0)];
+        ui.canvas.path(&under, 3.5, Theme::LIT_TOP);
     }
     let (thick, edge) = if front {
         (2.5, Theme::FRAME)
