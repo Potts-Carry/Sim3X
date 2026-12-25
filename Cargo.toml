@@ -24,6 +24,7 @@ members = [
     "crates/sim-glass",
     "crates/sim3x",
     "crates/sim3x-avionics",
+    "crates/sim3x-lines",
     "crates/sim3x-sound",
 ]
 
@@ -45,6 +46,7 @@ sim3x-avionics = { path = "crates/sim3x-avionics" }
 sim3x-beside = { path = "adapters/sim3x-beside" }
 sim3x-cockpit = { path = "adapters/sim3x-cockpit" }
 sim3x-flightgear = { path = "adapters/sim3x-flightgear" }
+sim3x-lines = { path = "crates/sim3x-lines" }
 sim3x-msfs = { path = "adapters/sim3x-msfs" }
 sim3x-navdata = { path = "adapters/sim3x-navdata" }
 sim3x-panel = { path = "adapters/sim3x-panel" }

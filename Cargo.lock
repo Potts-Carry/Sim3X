@@ -6879,6 +6879,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-lines"
+version = "0.1.0"
+
+[[package]]
 name = "sim3x-msfs"
 version = "0.1.0"
 dependencies = [
