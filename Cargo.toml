@@ -19,6 +19,7 @@ members = [
     "apps/sim3x-flightgear",
     "apps/sim3x-msfs",
     "apps/sim3x-xplane",
+    "apps/sim3x-xplane-plugin",
     "apps/simulate-sim3x",
     "crates/sim-glass",
     "crates/sim3x",

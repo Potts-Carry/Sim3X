@@ -1,0 +1,56 @@
+[package]
+name = "sim3x-xplane-plugin"
+description = "Shows the Sim3X panel on a screen of X-Plane's own 3D cockpit, and takes the hands on it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# X-Plane loads the first. Cargo builds it for the test that does the same only beside the second,
+# which nothing uses.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The plugin itself, for Windows. Without it the library is empty, so that a build of the whole
+# workspace has nothing unsafe in it.
+plugin = []
+
+[dependencies]
+sim3x-cockpit = { workspace = true }
+
+[target.'cfg(windows)'.dev-dependencies]
+libloading = "0.8.9"
+tempfile = { workspace = true }
+
+# X-Plane before the plugin, for the test that loads it.
+[[example]]
+name = "xplm_stand_in"
+crate-type = ["cdylib"]
+required-features = ["plugin"]
+
+# The lints of the workspace, but for unsafe code: a plugin of X-Plane is a C library. It is
+# denied here too, and allowed by name in the modules that call C or are called by it.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+unwrap_used = "forbid"
+expect_used = "forbid"
+panic = "forbid"
+todo = "forbid"
+unimplemented = "forbid"
+unreachable = "forbid"
+exit = "forbid"
+mem_forget = "forbid"
+get_unwrap = "forbid"
+indexing_slicing = "deny"
+let_underscore_must_use = "deny"
+let_underscore_future = "deny"
+await_holding_lock = "deny"
+disallowed_types = "deny"
+disallowed_macros = "deny"

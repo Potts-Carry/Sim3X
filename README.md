@@ -17,6 +17,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `adapters/sim3x-navdata` | The navigation database: FAA waypoints, procedures, airspaces, obstacles, terrain and magnetic variation |
 | `adapters/sim3x-aircraft`, `sim3x-flightgear`, `sim3x-xplane` | The avionics in an aircraft of Simulate, and in one that FlightGear or X-Plane flies |
 | `adapters/sim3x-msfs` | SimConnect's messages without its library, and the avionics in an aircraft that Microsoft Flight Simulator flies |
+| `adapters/sim3x-cockpit` | The way between the panel and a screen inside a simulator's own cockpit: pictures to it, touches and knobs back |
 | `adapters/sim3x-beside` | The deck beside a simulator that flies the aircraft itself: its clocks, its panel for other devices, its memory and its navigation data |
 | `adapters/sim3x-servos` | The autopilot's servos, for the controls of any simulator |
 | `adapters/sim3x-simulate` | The deck as avionics that Simulate installs: chosen by the livery, with its panel, its memory and its link to other devices |
@@ -25,6 +26,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `apps/sim3x-display` | The panel on a tablet or a screen of its own; `ios/install-device.sh` puts it on an iPad or an iPhone |
 | `apps/sim3x-flightgear`, `sim3x-xplane` | Run the avionics beside FlightGear and beside X-Plane |
 | `apps/sim3x-msfs` | Runs the avionics beside Microsoft Flight Simulator 2024 |
+| `apps/sim3x-xplane-plugin` | The plugin that shows the panel in X-Plane's 3D cockpit; the only crate with unsafe code, and nothing depends on it |
 
 `cargo run -p simulate-sim3x` flies N642SP with the deck; the tail N172SP keeps its dials.
 `cargo run -p sim3x-display` flies a demonstration. Every crate of Simulate is taken at one revision, named
@@ -121,6 +123,22 @@ The avionics live on the first bus of the aircraft and lose their power with it,
 With an aircraft in level flight, 4,000 feet or more above the ground and at full throttle,
 `cargo test -p sim3x-msfs-host live -- --ignored --nocapture` has the autopilot hold, turn, climb and
 descend, and says how well it did.
+
+## Inside X-Plane's cockpit
+
+The panel takes the pilot's screen of any aircraft whose cockpit has X-Plane's device `G1000_PFD1`, such as the
+stock Cessna 172 SP with the glass cockpit. No file of the aircraft is changed. This is for Windows.
+
+1. `cargo build --release -p sim3x-xplane-plugin --features plugin` makes `sim3x_xplane_plugin.dll`. Copy it to
+   `Resources/plugins/sim3x/win_x64/sim3x.xpl` in X-Plane's folder, and start X-Plane.
+2. Run the avionics beside X-Plane.
+3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the plugin, in no window. It is heard only
+   with `SIM3X_DISPLAY_SOUND=on`.
+
+The screen, the knobs and the keys of the panel are worked with the mouse, and the knobs and keys around the screen
+work those of the panel that are like them. When the panel's program ends, X-Plane's own instrument comes back. The
+plugin and the program talk on port 46430 of this computer; `--cockpit IP:PORT` and the variable `SIM3X_COCKPIT_PORT`
+of X-Plane choose another.
 
 ## Licence
 

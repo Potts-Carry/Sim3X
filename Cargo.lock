@@ -7047,6 +7047,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-xplane-plugin"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "sim3x-cockpit",
+ "tempfile",
+]
+
+[[package]]
 name = "simba"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

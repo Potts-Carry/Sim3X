@@ -1,0 +1,257 @@
+//! What the plugin does, without anything unsafe.
+
+use std::ffi::c_int;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::time::Instant;
+
+use sim3x_cockpit::xplane::Keys;
+use sim3x_cockpit::{DEFAULT_PORT, Glass, Hand, Phase, Said, Screen, Tally};
+
+use crate::entry;
+use crate::gl::{self, Texture};
+use crate::raw::{COMMAND_BEGIN, COMMAND_END, MOUSE_DOWN, MOUSE_DRAG, MOUSE_UP};
+use crate::sim::{Device, EveryFrame, Sim, TakenCommands, Window};
+
+/// The size of the pilot's screen, texels.
+const SIZE: [u32; 2] = [1_024, 768];
+/// Environment variable with another port for the panel's program.
+const PORT_ENV: &str = "SIM3X_COCKPIT_PORT";
+
+/// The plugin while it is enabled. Its fields are dropped in this order: what X-Plane calls
+/// goes first.
+#[derive(Debug)]
+pub(crate) struct Plugin {
+    _loop: EveryFrame,
+    _commands: TakenCommands,
+    window: Window,
+    device: Device,
+    screen: Screen,
+    texture: Option<Texture>,
+    sim: Sim,
+    hand: Hand,
+    keys: Keys,
+    window_shown: bool,
+    linked: bool,
+    drawn: Tally,
+    filled: Tally,
+}
+
+impl Plugin {
+    /// Takes the pilot's screen, its knobs and its keys, and looks for the panel's program.
+    pub(crate) fn enable(sim: Sim) -> Option<Self> {
+        let port = std::env::var(PORT_ENV).ok();
+        let port = port.and_then(|port| port.trim().parse().ok());
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port.unwrap_or(DEFAULT_PORT)));
+        let screen = Screen::open(address, SIZE)
+            .inspect_err(|error| sim.log(&format!("no screen: {error}")))
+            .ok()?;
+        let Some(device) = sim.customize(entry::device()) else {
+            sim.log("X-Plane does not let the pilot's screen be drawn");
+            return None;
+        };
+        let window = sim.open_window(entry::window())?;
+        let commands = sim.take_commands(entry::command);
+        let known = commands.count();
+        sim.log(&format!(
+            "waits for sim3x-display --cockpit at {address}, with {known} knobs and keys"
+        ));
+        Some(Self {
+            _loop: sim.every_frame(entry::frame),
+            _commands: commands,
+            window,
+            device,
+            screen,
+            texture: None,
+            sim,
+            hand: Hand::over(SIZE),
+            keys: Keys::default(),
+            window_shown: false,
+            linked: false,
+            drawn: Tally::default(),
+            filled: Tally::default(),
+        })
+    }
+
+    /// Draws the pilot's screen, and says whether X-Plane is to draw its own instrument.
+    pub(crate) fn draw(&mut self) -> bool {
+        let began = Instant::now();
+        let ours = match self.screen.look() {
+            Glass::Dark => false,
+            // Before the first picture is in the texture there is nothing to go on with.
+            Glass::Same | Glass::Busy => self.is_filled(),
+            Glass::New(picture) => {
+                let sim = self.sim;
+                let first = self.texture.is_none();
+                let texture = self.texture.get_or_insert_with(|| Texture::new(sim));
+                let filled = texture.fill(&picture);
+                self.screen.give_back(picture);
+                self.filled.add(began.elapsed());
+                if first {
+                    let [_, _, width, height] = gl::viewport();
+                    sim.log(&format!(
+                        "the first picture is there: {filled}; X-Plane's screen is {width} x {height}"
+                    ));
+                }
+                self.is_filled()
+            }
+        };
+        if ours && let Some(texture) = &self.texture {
+            texture.draw();
+            self.drawn.add(began.elapsed());
+        }
+        !ours
+    }
+
+    fn is_filled(&self) -> bool {
+        self.texture.as_ref().is_some_and(Texture::is_filled)
+    }
+
+    /// Whether the panel is on the screen of this aircraft, so that hands on it are ours.
+    fn is_shown(&self) -> bool {
+        self.is_filled() && self.screen.is_live() && self.device.is_fitted()
+    }
+
+    /// Goes on, once for every frame.
+    ///
+    /// X-Plane tells a plugin of clicks on a screen in the 3D cockpit only where the aircraft
+    /// was made for it, but it always says whether the mouse is over the screen. As long as it
+    /// is, a window nobody sees takes the clicks, below every other window.
+    pub(crate) fn step(&mut self) {
+        let shown = self.is_shown();
+        self.point(shown);
+        if !shown {
+            self.lift(Phase::Cancel);
+        }
+        let wanted = self.hand.takes_clicks();
+        if wanted != self.window_shown {
+            self.window_shown = wanted;
+            if wanted {
+                self.window.show();
+            } else {
+                self.window.hide();
+            }
+        }
+        self.tell_news();
+    }
+
+    fn tell_news(&mut self) {
+        let linked = self.screen.is_linked();
+        if linked == self.linked {
+            return;
+        }
+        self.linked = linked;
+        let why = self.screen.take_news();
+        let why = why.map_or_else(String::new, |error| format!(": {error}"));
+        let line = if linked {
+            "the panel's program is there".to_owned()
+        } else {
+            format!("the panel's program is gone{why}")
+        };
+        self.sim.log(&line);
+    }
+
+    /// Notes where the mouse is on the screen, if it is `shown` and has power.
+    fn point(&mut self, shown: bool) {
+        let under = (shown && self.device.is_powered())
+            .then(|| self.device.under_mouse())
+            .flatten();
+        self.hand.point(under);
+    }
+
+    fn lift(&mut self, phase: Phase) {
+        let said = self.hand.lift(phase);
+        self.say(said);
+    }
+
+    fn say(&self, said: Option<Said>) {
+        if let Some(said) = said {
+            self.screen.say(said);
+        }
+    }
+
+    /// Takes the mouse button over the invisible window.
+    pub(crate) fn click(&mut self, status: c_int) {
+        let shown = self.is_shown();
+        self.point(shown);
+        self.button(status);
+    }
+
+    /// Takes the mouse button at a texel of the screen, where X-Plane tells of it, and says
+    /// whether it was for the panel.
+    pub(crate) fn touch(&mut self, texel: [c_int; 2], status: c_int) -> bool {
+        if !self.takes_touches() {
+            return false;
+        }
+        self.hand.point(Some(texel));
+        self.button(status);
+        true
+    }
+
+    /// In a window of its own the screen shows the panel without an aircraft that has it.
+    fn takes_touches(&self) -> bool {
+        self.is_filled() && self.screen.is_live()
+    }
+
+    fn button(&mut self, status: c_int) {
+        match status {
+            MOUSE_DOWN => {
+                let said = self.hand.press();
+                self.say(said);
+            }
+            MOUSE_DRAG => self.say(self.hand.drag()),
+            MOUSE_UP => self.lift(Phase::Up),
+            _ => {}
+        }
+    }
+
+    /// Takes the mouse wheel over the invisible window.
+    pub(crate) fn wheel(&mut self, rows: c_int) {
+        let shown = self.is_shown();
+        self.point(shown);
+        self.say(self.hand.turn_wheel(rows));
+    }
+
+    /// Takes the mouse wheel at a texel of the screen, where X-Plane tells of it, and says
+    /// whether it was for the panel.
+    pub(crate) fn wheel_at(&mut self, texel: [c_int; 2], rows: c_int) -> bool {
+        if !self.takes_touches() {
+            return false;
+        }
+        self.hand.point(Some(texel));
+        self.say(self.hand.turn_wheel(rows));
+        true
+    }
+
+    /// Takes a phase of the command at `index`, and says whether X-Plane is to have it.
+    pub(crate) fn command(&mut self, index: usize, phase: c_int) -> bool {
+        match phase {
+            COMMAND_BEGIN => {
+                let shown = self.is_shown();
+                let said = self.keys.begin(index, shown);
+                self.say(said);
+                !self.keys.holds(index)
+            }
+            COMMAND_END => {
+                let held = self.keys.holds(index);
+                let said = self.keys.end(index);
+                self.say(said);
+                !held
+            }
+            _ => !self.keys.holds(index),
+        }
+    }
+
+    /// Lets go of the screen when another aircraft comes.
+    pub(crate) fn change_aircraft(&mut self) {
+        self.lift(Phase::Cancel);
+    }
+}
+
+impl Drop for Plugin {
+    fn drop(&mut self) {
+        let (drawn, filled) = (self.drawn, self.filled);
+        self.sim.log(&format!("drew the screen {drawn}"));
+        self.sim
+            .log(&format!("of these with a new picture {filled}"));
+    }
+}
