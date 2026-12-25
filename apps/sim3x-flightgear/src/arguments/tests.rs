@@ -1,6 +1,7 @@
 //! The command line as a user types it.
 
 use super::*;
+use sim_glass_link::DEFAULT_PORT;
 use sim3x_avionics::sensed::failures::SatelliteFailure;
 
 fn parsed(words: &str) -> Arguments {

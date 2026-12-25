@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use sim3x_avionics::sensed::failures::{Failure, SatelliteFailure};
 use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanEdit, StoredCommand};
 use sim3x_navdata::demo;
+use sim3x_panel::Storage;
 
 use super::*;
 
@@ -13,7 +14,7 @@ const TODAY: &str = "2026-12-30";
 
 /// The first day of the airports, as the avionics fly with them.
 fn effective(together: &Together) -> String {
-    let editions = together.host.deck.database().editions();
+    let editions = together.host.0.database().editions();
     let airports = editions
         .into_iter()
         .find(|one| one.coverage == "Airports and Runways");
@@ -73,7 +74,7 @@ fn is_told_of_a_loss(together: &Together) -> bool {
 fn planned_in_2040() -> TempDir {
     let mut together = Together::in_folder(with_2040());
     begin(&mut together, IN_2040);
-    let database = together.host.deck.database();
+    let database = together.host.0.database();
     let field = database.airport(demo::AIRPORT_THEN).unwrap().point;
     let load = PlanCommand::Load {
         airport: demo::AIRPORT_THEN.to_owned(),

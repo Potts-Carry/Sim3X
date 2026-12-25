@@ -6797,6 +6797,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-beside"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "sim-glass-link",
+ "sim-glass-maps",
+ "sim3x-avionics",
+ "sim3x-navdata",
+ "sim3x-panel",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "sim3x-display"
 version = "0.1.0"
 dependencies = [
@@ -6844,8 +6859,8 @@ dependencies = [
  "clap",
  "signal-hook",
  "sim-glass-link",
- "sim-glass-maps",
  "sim3x-avionics",
+ "sim3x-beside",
  "sim3x-flightgear",
  "sim3x-navdata",
  "sim3x-panel",

@@ -1,0 +1,296 @@
+//! What a simulator that needs to be told so is told: that the controls are the pilot's
+//! again, and settings only as long as it has others.
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::time::Duration;
+
+use sim_glass_link::LinkError;
+use sim3x_avionics::command::{Command, Select};
+use sim3x_avionics::demo::Flier;
+use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::sensed::{Sensed, Yoke};
+use sim3x_avionics::suite::afcs::{AfcsKey, ServoCommands};
+use sim3x_panel::{CrewAction, StorageError};
+use tempfile::TempDir;
+
+use super::*;
+use crate::Equipment;
+
+const FRAME: Duration = Duration::from_millis(40);
+
+#[derive(Debug, thiserror::Error)]
+enum Failed {
+    #[error(transparent)]
+    Link(#[from] LinkError),
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+    #[error("the simulator is gone")]
+    Gone,
+}
+
+/// A moment in an aircraft that flies straight and level.
+struct Moment {
+    clock_s: f64,
+    sensed: Sensed,
+    disconnect: bool,
+}
+
+/// Servos that move the controls whenever the autopilot asks for anything.
+#[derive(Default)]
+struct Level;
+
+impl Equipment for Level {
+    type Record = Moment;
+    type Controls = ();
+
+    fn clock_s(record: &Moment) -> Option<f64> {
+        Some(record.clock_s)
+    }
+
+    fn at(record: &Moment) -> Option<LatLon> {
+        record.sensed.gps.as_ref().map(|gps| gps.at)
+    }
+
+    fn yoke(record: &Moment) -> Yoke {
+        Yoke {
+            disconnect: record.disconnect,
+            trim: 0,
+        }
+    }
+
+    fn sense(&mut self, record: &Moment, yoke: Yoke, uptime_s: f64, _: f64) -> Sensed {
+        let mut sensed = record.sensed.clone();
+        sensed.uptime_s = uptime_s;
+        sensed.servos.available = true;
+        sensed.servos.disconnect_held = yoke.disconnect;
+        sensed
+    }
+
+    fn drive(
+        &mut self,
+        _: &Moment,
+        asked: &ServoCommands,
+        yoke: Yoke,
+        _: &Sensed,
+        _: f64,
+    ) -> Option<()> {
+        asked.follow.filter(|_| !yoke.disconnect).map(|_| ())
+    }
+}
+
+/// What the simulator was told, and what it will say.
+#[derive(Default)]
+struct Said {
+    next: VecDeque<Heard<Moment>>,
+    is_gone: bool,
+    /// Whether the controls were sent, once for every time they were taken or given back.
+    controls: Vec<bool>,
+    /// The altimeter settings sent, and that which the simulator tells it has.
+    baro_inhg: Vec<f64>,
+    has_baro_inhg: Option<f64>,
+}
+
+#[derive(Clone, Default)]
+struct Fake(Rc<RefCell<Said>>);
+
+impl Simulator for Fake {
+    const NAME: &'static str = "Fake";
+    type Equipment = Level;
+    type Settings = f64;
+    type Error = Failed;
+
+    fn next_blocking(&mut self, _: bool) -> Result<Heard<Moment>, Failed> {
+        let mut said = self.0.borrow_mut();
+        if said.is_gone {
+            return Err(Failed::Gone);
+        }
+        Ok(said.next.pop_front().unwrap_or(Heard::Nothing))
+    }
+
+    fn send_controls(&mut self, (): &()) {
+        let mut said = self.0.borrow_mut();
+        if said.controls.last() != Some(&true) {
+            said.controls.push(true);
+        }
+    }
+
+    fn release_controls(&mut self) {
+        self.0.borrow_mut().controls.push(false);
+    }
+
+    fn settings(suite: &Suite) -> f64 {
+        suite.selections.baro_inhg
+    }
+
+    fn wants(&self, settings: &f64, sent_ago: Option<Duration>) -> bool {
+        let differs = self.0.borrow().has_baro_inhg != Some(*settings);
+        differs && sent_ago.is_none_or(|ago| ago >= Duration::from_secs(1))
+    }
+
+    fn send_settings(&mut self, settings: &f64) {
+        self.0.borrow_mut().baro_inhg.push(*settings);
+    }
+}
+
+struct Bench {
+    host: Host<Fake>,
+    fake: Fake,
+    sensed: Sensed,
+    clock_s: f64,
+    now: Instant,
+    _folder: TempDir,
+}
+
+impl Bench {
+    fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let fake = Fake::default();
+        let setup = Setup {
+            panel: "127.0.0.1:0".parse().unwrap(),
+            folder: folder.path().join("unit"),
+            navdata: vec![folder.path().join("no data")],
+            failures: Vec::new(),
+        };
+        Self {
+            host: Host::open_blocking(fake.clone(), setup).unwrap(),
+            fake,
+            sensed: Flier::at(270.0, 20.0, 90.0).suite.sensed.clone(),
+            clock_s: 10.0,
+            now: Instant::now(),
+            _folder: folder,
+        }
+    }
+
+    /// With the autopilot flying.
+    fn engaged() -> Self {
+        let mut bench = Self::new();
+        // The servos test themselves first.
+        bench.fly(11.0);
+        assert!(bench.controls().is_empty());
+        bench.command(Command::Afcs(AfcsKey::Autopilot));
+        bench.fly(1.0);
+        assert!(bench.host.suite().afcs.engaged);
+        assert_eq!(bench.controls(), [true]);
+        bench
+    }
+
+    fn command(&mut self, command: Command) {
+        self.host.deck.work(CrewAction::Command(command));
+    }
+
+    fn hear(&mut self, heard: Heard<Moment>) -> Stepped {
+        self.fake.0.borrow_mut().next.push_back(heard);
+        self.now += FRAME;
+        self.host.step_blocking(self.now).unwrap()
+    }
+
+    fn record(&self, disconnect: bool) -> Heard<Moment> {
+        Heard::Record(Moment {
+            clock_s: self.clock_s,
+            sensed: self.sensed.clone(),
+            disconnect,
+        })
+    }
+
+    fn fly(&mut self, seconds: f64) {
+        for _ in 0..(seconds / FRAME.as_secs_f64()).round() as u32 {
+            self.clock_s += FRAME.as_secs_f64();
+            self.hear(self.record(false));
+        }
+    }
+
+    fn controls(&self) -> Vec<bool> {
+        self.fake.0.borrow().controls.clone()
+    }
+}
+
+#[test]
+fn the_pilot_has_the_controls_back_when_the_servos_let_go() {
+    let mut bench = Bench::engaged();
+    bench.clock_s += FRAME.as_secs_f64();
+    assert_eq!(bench.hear(bench.record(true)), Stepped::Heard);
+    bench.fly(1.0);
+    assert!(!bench.host.suite().afcs.engaged);
+    assert_eq!(bench.controls(), [true, false], "and is told so once");
+}
+
+#[test]
+fn a_pause_that_is_told_of_stops_the_avionics_and_fails_no_sensor() {
+    let mut bench = Bench::engaged();
+    let before = bench.host.suite().clone();
+    for _ in 0..100 {
+        assert_eq!(bench.hear(Heard::Paused), Stepped::Alone);
+    }
+    assert_eq!(*bench.host.suite(), before);
+    assert_eq!(bench.controls(), [true, false]);
+    bench.fly(1.0);
+    assert!(bench.host.suite().afcs.engaged, "it goes on where it was");
+    assert_eq!(bench.controls(), [true, false, true]);
+}
+
+#[test]
+fn a_pause_does_not_bring_back_sensors_that_were_silent() {
+    let mut bench = Bench::engaged();
+    for _ in 0..100 {
+        bench.hear(Heard::Nothing);
+    }
+    assert!(bench.host.suite().sensed.attitude.is_none());
+    bench.hear(Heard::Paused);
+    assert!(bench.host.suite().sensed.attitude.is_none());
+    bench.fly(0.1);
+    assert!(bench.host.suite().sensed.attitude.is_some());
+}
+
+#[test]
+fn a_silence_gives_the_controls_back_and_a_hitch_does_not() {
+    let mut bench = Bench::engaged();
+    for _ in 0..20 {
+        bench.hear(Heard::Nothing);
+    }
+    assert_eq!(bench.controls(), [true]);
+    for _ in 0..20 {
+        bench.hear(Heard::Nothing);
+    }
+    assert_eq!(bench.controls(), [true, false]);
+}
+
+#[test]
+fn another_flight_begins_with_the_controls_at_the_pilot() {
+    let mut bench = Bench::engaged();
+    bench.clock_s = 1.0;
+    bench.fly(1.0);
+    assert!(!bench.host.suite().afcs.engaged);
+    assert_eq!(bench.controls(), [true, false]);
+}
+
+#[test]
+fn the_controls_are_given_back_before_the_program_ends() {
+    let bench = Bench::engaged();
+    let Bench { host, fake, .. } = bench;
+    host.run_blocking(&AtomicBool::new(true)).unwrap();
+    assert_eq!(fake.0.borrow().controls, [true, false]);
+
+    let bench = Bench::engaged();
+    bench.fake.0.borrow_mut().is_gone = true;
+    let Bench { host, fake, .. } = bench;
+    let ended = host.run_blocking(&AtomicBool::new(false));
+    assert!(matches!(ended, Err(Failed::Gone)));
+    assert_eq!(fake.0.borrow().controls, [true, false]);
+}
+
+#[test]
+fn settings_are_sent_until_the_simulator_has_them() {
+    let mut bench = Bench::new();
+    let standard = bench.host.suite().selections.baro_inhg;
+    bench.fake.0.borrow_mut().has_baro_inhg = Some(standard);
+    bench.fly(3.0);
+    assert!(bench.fake.0.borrow().baro_inhg.is_empty());
+    bench.command(Command::Select(Select::Baro(30.12)));
+    bench.fly(2.5);
+    assert_eq!(bench.fake.0.borrow().baro_inhg, [30.12; 3], "every second");
+    bench.fake.0.borrow_mut().has_baro_inhg = Some(30.12);
+    bench.fly(3.0);
+    assert_eq!(bench.fake.0.borrow().baro_inhg.len(), 3);
+}

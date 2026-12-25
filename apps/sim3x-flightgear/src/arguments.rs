@@ -5,12 +5,11 @@ mod tests;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::str::FromStr;
 
 use clap::builder::ValueParser;
-use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
-use sim_glass_link::DEFAULT_PORT;
+use clap::{Arg, ArgMatches, Command, value_parser};
 use sim3x_avionics::sensed::failures::{Failure, PlannedFailure};
+use sim3x_beside::{Setup, options};
 
 /// Where FlightGear's records come, unless told otherwise: from this computer alone.
 const RECORDS: SocketAddr = own(46_430);
@@ -49,7 +48,7 @@ impl Default for Arguments {
             records: RECORDS,
             servos_port: SERVOS_PORT,
             settings_port: SETTINGS_PORT,
-            panel: SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), DEFAULT_PORT),
+            panel: Setup::any_device(),
             folder: None,
             navdata: Vec::new(),
             install: None,
@@ -92,7 +91,6 @@ pub fn command() -> Command {
             .value_parser(parser)
     };
     let address = || ValueParser::from(value_parser!(SocketAddr));
-    let folder = || value_parser!(PathBuf);
     let port = || ValueParser::from(value_parser!(u16).range(1..));
     Command::new("sim3x-flightgear-host")
         .about(env!("CARGO_PKG_DESCRIPTION"))
@@ -109,37 +107,15 @@ pub fn command() -> Command {
              [default: {}]",
             otherwise.settings_port
         )))
-        .arg(option("panel", "ADDRESS", address()).help(format!(
-            "Where the devices that show the panel connect [default: {}]",
-            otherwise.panel
-        )))
+        .arg(options::panel())
+        .arg(options::folder())
+        .arg(options::navdata())
         .arg(
-            option("folder", "FOLDER", folder())
-                .help("The folder for the panel's memory and its card [default: the user's own]"),
-        )
-        .arg(
-            option("navdata", "DIRECTORY", folder())
-                .action(ArgAction::Append)
-                .help(
-                    "A directory with navigation data and charts, the most trusted first \
-                     [default: those this computer has]",
-                ),
-        )
-        .arg(option("write-protocol", "FOLDER", folder()).help(
-            "Write the files that tell FlightGear what to send and to take into the folder \
-             Protocol of FOLDER, say how to start FlightGear with them, and stop",
-        ))
-        .arg(
-            option(
-                "fault",
-                "NAME[@SECONDS]",
-                ValueParser::new(PlannedFailure::from_str),
-            )
-            .action(ArgAction::Append)
-            .help(
-                "Something aboard that fails, at once or so many seconds after the avionics \
-                 were switched on; may be given again for more",
+            option("write-protocol", "FOLDER", value_parser!(PathBuf)).help(
+                "Write the files that tell FlightGear what to send and to take into the folder \
+                 Protocol of FOLDER, say how to start FlightGear with them, and stop",
             ),
         )
+        .arg(options::fault())
         .after_long_help(format!("What can fail:\n{}", Failure::manual()))
 }

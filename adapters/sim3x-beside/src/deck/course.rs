@@ -1,4 +1,4 @@
-//! Where a record belongs in FlightGear's run: whether it goes on from the one before.
+//! Where a record belongs in the simulator's run: whether it goes on from the one before.
 
 #[cfg(test)]
 mod tests;
@@ -24,12 +24,12 @@ pub(super) enum Moment {
     Paused,
     /// It is older than the one before, and of no use any more.
     Late,
-    /// It is of another flight: FlightGear was started again, or the aircraft was put
+    /// It is of another flight: the simulator was started again, or the aircraft was put
     /// elsewhere.
     Elsewhere,
 }
 
-/// How far FlightGear's run has come.
+/// How far the simulator's run has come.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(super) struct Course {
     last: Option<(f64, Option<LatLon>)>,

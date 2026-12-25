@@ -1,5 +1,7 @@
 //! Flights in which everything works.
 
+use std::sync::atomic::Ordering;
+
 use sim3x_avionics::command::{RadioCommand, Select, TunerId};
 use sim3x_avionics::earth::wrap_180;
 use sim3x_avionics::sensed::Yoke;
