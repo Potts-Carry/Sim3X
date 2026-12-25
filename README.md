@@ -116,6 +116,8 @@ follow the panel.
 A stutter of the simulator is a pause for the avionics, for up to five seconds. After that they take their
 sensors for failed, and the autopilot disconnects.
 
+The avionics live on the first bus of the aircraft and lose their power with it, as beside FlightGear.
+
 With an aircraft in level flight, 4,000 feet or more above the ground and at full throttle,
 `cargo test -p sim3x-msfs-host live -- --ignored --nocapture` has the autopilot hold, turn, climb and
 descend, and says how well it did.

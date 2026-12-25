@@ -145,3 +145,23 @@ fn a_host_that_is_stopped_lets_go_of_the_controls() {
         together.msfs.attend();
     }
 }
+
+#[test]
+fn an_aircraft_without_power_is_left_to_its_pilot() {
+    let mut together = Together::with_the_autopilot();
+    let volts = "ELECTRICAL BUS VOLTAGE:1".to_owned();
+    together.msfs.variables.insert(volts.clone(), 0.0);
+    together.fly(FRAME_S);
+    let began = Instant::now();
+    while together.msfs.variables["AILERON POSITION"] != 0.0 {
+        assert!(began.elapsed() < PATIENCE, "the controls are still held");
+        together.msfs.attend();
+    }
+    together.fly(1.0);
+    let dark = together.shown();
+    assert!(!dark.status.display.is_on() && !dark.afcs.engaged);
+    together.msfs.variables.insert(volts, 24.0);
+    together.fly(1.0);
+    let back = together.shown();
+    assert!(back.status.display.is_on() && !back.afcs.engaged);
+}
