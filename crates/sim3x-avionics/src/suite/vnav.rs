@@ -5,11 +5,16 @@ use core::slice;
 use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
+use crate::sensed::GpsFix;
 
 use super::fms::{Fms, LegKind, PlanLeg};
 
+mod limit;
 #[cfg(test)]
 mod tests;
+
+use limit::Aim;
+pub use limit::VnavLimit;
 
 /// Slowest ground speed a profile is flown at, knots.
 const MIN_GROUND_SPEED_KT: f64 = 35.0;
@@ -99,6 +104,8 @@ pub struct Vnav {
     pub messages: bool,
     /// Where the aircraft is about it.
     pub path: Option<VnavPath>,
+    /// What keeps the external navigator from giving one now.
+    pub limit: Option<VnavLimit>,
     /// Slope held once the descent is near, feet per nautical mile: a change of speed no
     /// longer moves the path.
     held_slope: Option<f64>,
@@ -140,16 +147,31 @@ impl Vnav {
     pub(super) fn step(
         &mut self,
         fms: &Fms,
-        ground_speed_kt: Option<f64>,
+        fix: Option<&GpsFix>,
         altitude_ft: Option<f64>,
     ) -> Option<VnavEvent> {
         self.path = None;
+        self.limit = None;
         let profile = self.profile.as_ref()?;
-        let (speed, altitude) = (ground_speed_kt?, altitude_ft?);
+        let fix = fix?;
+        let speed = fix.ground_speed_kt;
         if speed < MIN_GROUND_SPEED_KT {
             return None;
         }
-        let (distance, elevation) = distance_to(fms, &profile.waypoint, speed)?;
+        let way = distance_to(fms, &profile.waypoint, speed);
+        if way.is_some_and(|(nm, _)| nm <= profile.before_nm) {
+            return None;
+        }
+        self.limit = Aim {
+            ident: &profile.waypoint,
+            is_near: way.is_some(),
+        }
+        .limit(fms, fix, altitude_ft);
+        if self.limit.is_some() {
+            return None;
+        }
+        let altitude = altitude_ft?;
+        let (distance, elevation) = way?;
         let target = if profile.above_waypoint {
             profile.altitude_ft + elevation?
         } else {
@@ -157,7 +179,7 @@ impl Vnav {
         };
         let to_target = distance - profile.before_nm;
         let slope = self.held_slope.unwrap_or(profile.rate_fpm * 60.0 / speed);
-        if to_target <= 0.0 || slope <= 0.0 {
+        if slope <= 0.0 {
             return None;
         }
         let to_descent_nm = to_target - (altitude - target).max(0.0) / slope;
