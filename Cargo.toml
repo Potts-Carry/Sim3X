@@ -6,6 +6,7 @@ members = [
     "adapters/sim-glass-view",
     "adapters/sim3x-aircraft",
     "adapters/sim3x-beside",
+    "adapters/sim3x-cockpit",
     "adapters/sim3x-flightgear",
     "adapters/sim3x-msfs",
     "adapters/sim3x-navdata",
@@ -41,6 +42,7 @@ sim3x = { path = "crates/sim3x" }
 sim3x-aircraft = { path = "adapters/sim3x-aircraft" }
 sim3x-avionics = { path = "crates/sim3x-avionics" }
 sim3x-beside = { path = "adapters/sim3x-beside" }
+sim3x-cockpit = { path = "adapters/sim3x-cockpit" }
 sim3x-flightgear = { path = "adapters/sim3x-flightgear" }
 sim3x-msfs = { path = "adapters/sim3x-msfs" }
 sim3x-navdata = { path = "adapters/sim3x-navdata" }

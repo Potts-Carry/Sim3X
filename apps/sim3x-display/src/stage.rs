@@ -117,14 +117,13 @@ impl Stage {
         let Some(renderer) = &self.renderer else {
             return;
         };
-        let maps = maps(renderer, &self.tiles, charts);
-        if let Err(error) = &maps {
-            warn!(
-                error = error as &dyn std::error::Error,
-                "the panel has no maps"
-            );
-        }
-        self.panel.use_maps(maps.ok());
+        let gpu = HostGpu {
+            instance: renderer.instance().clone(),
+            adapter: renderer.adapter().clone(),
+            device: renderer.device().clone(),
+            queue: renderer.queue().clone(),
+        };
+        self.panel.use_maps(maps_or_none(gpu, &self.tiles, charts));
     }
 
     /// Asks the system for the next frame.
@@ -234,13 +233,20 @@ fn renderer(window: &Arc<Window>) -> Result<Renderer, DisplayError> {
     Ok(renderer)
 }
 
-fn maps(renderer: &Renderer, tiles: &Path, charts: Charts) -> Result<GlassMaps, DisplayError> {
-    let gpu = HostGpu {
-        instance: renderer.instance().clone(),
-        adapter: renderer.adapter().clone(),
-        device: renderer.device().clone(),
-        queue: renderer.queue().clone(),
-    };
+/// The maps of a panel, with `charts` among them and tiles kept in the folder `tiles`; without
+/// them it crosses every map out.
+pub(crate) fn maps_or_none(gpu: HostGpu, tiles: &Path, charts: Charts) -> Option<GlassMaps> {
+    maps(gpu, tiles, charts)
+        .inspect_err(|error| {
+            warn!(
+                error = error as &dyn std::error::Error,
+                "the panel has no maps"
+            );
+        })
+        .ok()
+}
+
+fn maps(gpu: HostGpu, tiles: &Path, charts: Charts) -> Result<GlassMaps, DisplayError> {
     let loader = HybridTileLoader::new(None, Some(tiles.to_owned())).into_shared_loader();
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let runtime = SharedMapRuntime::new(gpu, TIER, format, Some(loader))?;
