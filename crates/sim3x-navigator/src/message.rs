@@ -1,0 +1,267 @@
+//! What the unit tells the crew.
+
+mod cause;
+
+use core::fmt;
+
+/// How many messages there are.
+pub(crate) const COUNT: usize = Message::ALL.len();
+
+/// A message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Message {
+    /// An output for a main flag of the course indicator is off (NMS-017).
+    Flag,
+    /// The radio for speech is too hot or its supply too low (NMS-019).
+    ComWeak,
+    /// The radio for speech does not answer (NMS-020).
+    ComInoperative,
+    /// The radio for speech asks for service (NMS-021).
+    ComService,
+    /// The module with the configuration cannot be reached (NMS-023).
+    ConfigurationModule,
+    /// The display is too hot (NMS-024).
+    Hot,
+    /// The fan does not turn as it should (NMS-025).
+    Fan,
+    /// The card in the slot cannot be read (NMS-032).
+    CardError,
+    /// The card was taken out (NMS-033).
+    CardRemoved,
+    /// What the crew had set is lost (NMS-034).
+    DataLost,
+    /// No heading arrives (NMS-035).
+    Heading,
+    /// No pressure altitude arrives (NMS-036).
+    PressureAltitude,
+    /// The receiver for the glide slope does not answer (NMS-045).
+    GlideslopeFailed,
+    /// The receiver for the glide slope asks for service (NMS-046).
+    GlideslopeService,
+    /// The position is wrong (NMS-047).
+    ErroneousPosition,
+    /// There are not enough satellites (NMS-048).
+    TooFewSatellites,
+    /// The receiver for satellites does not answer (NMS-049).
+    ReceiverFailed,
+    /// The receiver for satellites asks for service (NMS-050).
+    ReceiverService,
+    /// The battery of the receiver's clock is low (NMS-051).
+    ClockBattery,
+    /// The first position takes longer than usual (NMS-052).
+    SearchingSky,
+    /// The calibration of the unit is lost (NMS-053).
+    Calibration,
+    /// The card inside the unit has an error (NMS-055).
+    InnerCardError,
+    /// The card inside the unit has failed or is gone (NMS-056).
+    InnerCardRemoved,
+    /// The key for a direct course is stuck (NMS-057).
+    DirectToStuck,
+    /// The HOME key is stuck (NMS-058).
+    HomeStuck,
+    /// The press of the small knob is stuck (NMS-059).
+    SmallKnobStuck,
+    /// The press of the volume knob is stuck (NMS-060).
+    VolumeKnobStuck,
+    /// The integrity of the position is not sure (NMS-062).
+    LossOfIntegrity,
+    /// The variation is not to be relied on here (NMS-064).
+    Variation,
+    /// The receiver for navigation does not answer (NMS-085).
+    NavFailed,
+    /// The receiver for navigation asks for service (NMS-086).
+    NavService,
+}
+
+/// Words with a place for the short name of the unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Named {
+    words: &'static str,
+    name: &'static str,
+}
+
+/// Where the name stands.
+const NAME: &str = "{}";
+
+impl fmt::Display for Named {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.words.split_once(NAME) {
+            Some((before, after)) => write!(f, "{before}{}{after}", self.name),
+            None => f.write_str(self.words),
+        }
+    }
+}
+
+impl Message {
+    /// Every message. Those that come in the same moment stand in the list in this order; that
+    /// is assumed.
+    pub const ALL: [Self; 31] = [
+        Self::Flag,
+        Self::ComWeak,
+        Self::ComInoperative,
+        Self::ComService,
+        Self::ConfigurationModule,
+        Self::Hot,
+        Self::Fan,
+        Self::CardError,
+        Self::CardRemoved,
+        Self::DataLost,
+        Self::Heading,
+        Self::PressureAltitude,
+        Self::GlideslopeFailed,
+        Self::GlideslopeService,
+        Self::ErroneousPosition,
+        Self::TooFewSatellites,
+        Self::ReceiverFailed,
+        Self::ReceiverService,
+        Self::ClockBattery,
+        Self::SearchingSky,
+        Self::Calibration,
+        Self::InnerCardError,
+        Self::InnerCardRemoved,
+        Self::DirectToStuck,
+        Self::HomeStuck,
+        Self::SmallKnobStuck,
+        Self::VolumeKnobStuck,
+        Self::LossOfIntegrity,
+        Self::Variation,
+        Self::NavFailed,
+        Self::NavService,
+    ];
+
+    /// Its title, for a unit that is called `name` (NMS-005).
+    pub const fn title(self, name: &'static str) -> Named {
+        let words = match self {
+            Self::Flag => "CDI/HSI FLAG",
+            Self::ComWeak | Self::ComInoperative | Self::ComService => "COM RADIO",
+            Self::ConfigurationModule => "CONFIGURATION MODULE",
+            Self::Hot => "COOLING",
+            Self::Fan => "COOLING FAN",
+            Self::CardError => "DATACARD ERROR",
+            Self::CardRemoved => "DATACARD REMOVED",
+            Self::DataLost => "DATA LOST",
+            Self::Heading | Self::PressureAltitude => "DATA SOURCE",
+            Self::GlideslopeFailed | Self::GlideslopeService => "GLIDESLOPE",
+            Self::ErroneousPosition | Self::TooFewSatellites => "GPS NAVIGATION LOST",
+            Self::ReceiverFailed | Self::ReceiverService | Self::ClockBattery => "GPS RECEIVER",
+            Self::SearchingSky => "GPS SEARCHING SKY",
+            Self::Calibration => "{}",
+            Self::InnerCardError => "INTERNAL SD CARD ERROR",
+            Self::InnerCardRemoved => "INTERNAL SD CARD REMOVED",
+            Self::DirectToStuck | Self::HomeStuck => "KEY STUCK",
+            Self::SmallKnobStuck | Self::VolumeKnobStuck => "KNOB STUCK",
+            Self::LossOfIntegrity => "LOSS OF INTEGRITY (LOI)",
+            Self::Variation => "MAGNETIC VARIATION",
+            Self::NavFailed | Self::NavService => "VLOC RECEIVER",
+        };
+        Named { words, name }
+    }
+
+    /// The text under the title. The words are ours; what they say and ask of the crew is sourced
+    /// (NMS-005).
+    pub const fn text(self, name: &'static str) -> Named {
+        let words = match self {
+            Self::Flag => "A main flag of the CDI/HSI does not work.",
+            Self::ComWeak => "Com too hot or its supply too low. It sends with less power.",
+            Self::ComInoperative => "The com radio does not answer and may not work.",
+            Self::ComService => "Have the com radio serviced.",
+            Self::ConfigurationModule => "Have the {} configuration module serviced.",
+            Self::Hot => "{} too hot. The display is dimmed.",
+            Self::Fan => "The fan does not turn as it should.",
+            Self::CardError => "The SD card cannot be read.",
+            Self::CardRemoved => "Put the SD card back in.",
+            Self::DataLost => "Your stored data are gone. Check every setting.",
+            Self::Heading => "{} receives no heading. Check its source and the connection.",
+            Self::PressureAltitude => {
+                "{} receives no pressure altitude. Check its source and the connection."
+            }
+            Self::GlideslopeFailed => "The glideslope receiver does not work.",
+            Self::GlideslopeService => "Have the glideslope receiver serviced.",
+            Self::ErroneousPosition => "The position is wrong. Navigate by other means.",
+            Self::TooFewSatellites => "Satellites too few. Navigate by other means.",
+            Self::ReceiverFailed => {
+                "The GPS receiver does not work. Have its antenna cable checked for a short."
+            }
+            Self::ReceiverService => "Have the GPS receiver serviced.",
+            Self::ClockBattery => "The battery of the clock is nearly empty.",
+            Self::SearchingSky => "No position yet. The GPS antenna needs a clear view of the sky.",
+            Self::Calibration | Self::InnerCardError | Self::InnerCardRemoved => {
+                "Have {} serviced."
+            }
+            Self::DirectToStuck => "The Direct-To key stays pressed.",
+            Self::HomeStuck => "The HOME key stays pressed.",
+            Self::SmallKnobStuck => "The small knob stays pressed.",
+            Self::VolumeKnobStuck => "The volume knob stays pressed.",
+            Self::LossOfIntegrity => {
+                "The GPS position is not assured. Compare it with other means."
+            }
+            Self::Variation => "The variation is unsure here. Check every course.",
+            Self::NavFailed => "The navigation receiver does not work.",
+            Self::NavService => "Have the navigation receiver serviced.",
+        };
+        Named { words, name }
+    }
+}
+
+/// A message in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Listed {
+    message: Message,
+    is_read: bool,
+}
+
+/// The messages that hold, the newest first (NMS-008, assumed).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Messages {
+    places: [Option<Listed>; COUNT],
+}
+
+impl Messages {
+    pub(crate) const NONE: Self = Self {
+        places: [None; COUNT],
+    };
+
+    /// Those that `hold` now: new ones come to the top, unread, and those whose cause is over
+    /// go (NMS-007, assumed).
+    pub(crate) fn follow(&mut self, holds: impl Fn(Message) -> bool) {
+        let before = self.places;
+        let was_there =
+            |message: Message| before.iter().flatten().any(|old| old.message == message);
+        let new = Message::ALL
+            .into_iter()
+            .filter(|message| !was_there(*message))
+            .map(|message| Listed {
+                message,
+                is_read: false,
+            });
+        let all = new.chain(before.iter().flatten().copied());
+        let mut holding = all.filter(|listed| holds(listed.message));
+        for place in &mut self.places {
+            *place = holding.next();
+        }
+    }
+
+    /// The list is shown (NMS-006).
+    pub(crate) fn read(&mut self) {
+        for listed in self.places.iter_mut().flatten() {
+            listed.is_read = true;
+        }
+    }
+
+    pub(crate) fn has_unread(&self) -> bool {
+        self.iter().any(|listed| !listed.is_read)
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.iter().count()
+    }
+
+    pub(crate) fn from(&self, first: usize) -> impl Iterator<Item = Message> {
+        self.iter().skip(first).map(|listed| listed.message)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Listed> {
+        self.places.iter().flatten()
+    }
+}

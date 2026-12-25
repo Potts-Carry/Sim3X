@@ -6948,6 +6948,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-navigator"
+version = "0.1.0"
+dependencies = [
+ "sim3x-lines",
+]
+
+[[package]]
 name = "sim3x-panel"
 version = "0.1.0"
 dependencies = [

@@ -11,7 +11,8 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 |---|---|
 | `crates/sim3x-avionics` | The avionics of Sim3X: flight plan, navigation, autopilot, engine monitor, hazards and alerts, without a display, a clock or an operating system |
 | `crates/sim3x` | The pages and touch controls of its 10.6-inch display, drawn from a copy of the avionics |
-| `crates/sim3x-lines` | What the display and the units beside it say to each other: names, states and requests as plain values; used by `sim3x-avionics`, `sim3x-transponder` and `sim3x-units` |
+| `crates/sim3x-lines` | What the display and the units beside it say to each other: names, states and requests as plain values; used by `sim3x-avionics`, `sim3x-navigator`, `sim3x-transponder` and `sim3x-units` |
+| `crates/sim3x-navigator` | The navigator as a unit of its own beside the display: how it starts, its pages and its messages; nothing uses it yet |
 | `crates/sim3x-sound` | The voices and tones, worked out without a recording |
 | `crates/sim3x-transponder` | The transponder as a unit of its own beside the display: keys, code, modes and what it sends; nothing uses it yet |
 | `crates/sim3x-units` | What every unit beside the display is built on: supply, start and failure, lines and keys; no unit uses it yet |
