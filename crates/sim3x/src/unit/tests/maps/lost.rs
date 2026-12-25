@@ -8,6 +8,7 @@ use super::super::drawn::{on_screen, projection};
 use super::super::failing::{cross, crossed, keys_lie_over};
 use super::super::ink::{Ink, Line};
 use crate::unit::act::{Act, MapAct, Page};
+use sim3x_avionics::navdata::Obstacle;
 use sim3x_avionics::suite::settings::MapOrientation;
 
 /// A crew that loses the satellites on `page`.
@@ -61,6 +62,36 @@ fn a_map_without_satellites_can_still_be_moved_and_follows_again_with_them() {
     let at = on_screen(&map, here);
     assert!((at.x - map.rect.centre().x).abs() < 1.0, "{at:?}");
     assert!(!Ink::of(crew.frame()).says(map.rect, "GPS"));
+}
+
+/// Every obstacle has its heights beside it, so they tell whether it is there.
+#[test]
+fn no_obstacle_stays_on_a_map_without_a_position() {
+    for page in [Page::Map, Page::Terrain] {
+        let mut crew = losing(page);
+        crew.unit.state.map.zoom(4);
+        crew.flier.gps = true;
+        crew.pass(1.0);
+        let obstacle = Obstacle {
+            at: crew.flier.at.moved(crew.flier.heading_true, 0.3),
+            top_msl_ft: 1_234.0,
+            height_ft: 321.0,
+            lighted: true,
+        };
+        crew.flier.world.obstacles = vec![obstacle];
+        let mut seen = |gps: bool| {
+            crew.flier.gps = gps;
+            crew.pass(5.0);
+            let at = on_screen(&projection(&crew), obstacle.at);
+            crew.finger(&[at]);
+            let touched = crew.lettered("Obstacle") > 0;
+            crew.finger(&[]);
+            [crew.lettered("1234(321)") > 0, touched]
+        };
+        assert_eq!(seen(true), [true; 2], "{page:?}");
+        assert_eq!(seen(false), [false; 2], "{page:?}");
+        assert_eq!(seen(true), [true; 2], "{page:?}: they are back");
+    }
 }
 
 #[test]

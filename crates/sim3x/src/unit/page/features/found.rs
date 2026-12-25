@@ -10,6 +10,7 @@ use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
 use super::super::super::View;
 use super::super::super::act::{Page, Told};
+use super::super::super::detail::Shows;
 use super::super::super::style::distance;
 use super::super::weather::{self, Pointed};
 use super::super::{scale_nm, traffic};
@@ -73,7 +74,8 @@ pub(super) fn found<'a>(view: &View<'a>, map: &MapProjection, at: LatLon) -> Vec
     let drawn = traffic::is_drawn(suite, scale_nm(map));
     let traffic = suite.hazards.traffic.iter();
     let traffic = traffic.filter(|track| drawn && close(track.traffic.at));
-    let obstacles = around.obstacles.iter().filter(|o| close(o.at));
+    let obstacles = Shows::on(view, map).obstacles();
+    let obstacles = around.obstacles.iter().filter(|o| obstacles && close(o.at));
     let ground = surface::found(view, map, at).into_iter();
     let on_airway = |leg: &&AirwayLeg| {
         let ends = leg.ends.each_ref().map(|end| place(end.at));

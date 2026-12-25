@@ -71,8 +71,8 @@ pub(crate) struct Shows {
     ground: Ground,
     /// It is coloured for the night.
     night: bool,
-    /// The obstacles aboard cannot be read right.
-    failed: bool,
+    /// The obstacles aboard cannot be read right, or there is no position to show them about.
+    without_obstacles: bool,
 }
 
 impl Shows {
@@ -102,7 +102,7 @@ impl Shows {
                 Ground::Coloured
             },
             night: super::page::night(suite, suite.settings.display.map_colours),
-            failed: suite.sensed.terrain_failed,
+            without_obstacles: suite.sensed.terrain_failed || suite.sensed.gps.is_none(),
         }
     }
 
@@ -238,7 +238,7 @@ impl Shows {
     }
 
     pub(crate) fn obstacles(&self) -> bool {
-        if self.failed {
+        if self.without_obstacles {
             false
         } else if self.terrain {
             self.range_nm <= TERRAIN_OBSTACLES_NM
