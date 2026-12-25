@@ -4,16 +4,19 @@ use sim3x_cockpit::{Control, Glass, Picture, Screen};
 
 use super::*;
 
+mod delay;
+
 const SIZE: [u32; 2] = [1_024, 768];
+/// Any port of this computer.
+const NOWHERE: &str = "127.0.0.1:0";
 
 fn unit(folder: &std::path::Path) -> Unit {
-    let server = Server::listen("127.0.0.1:0".parse().unwrap()).unwrap();
     let arguments = Arguments {
         emergency_glide: true,
         ..Arguments::default()
     };
     let session = Session::begin(folder.to_owned(), 0, arguments);
-    Unit::new(server, session, folder.join("tiles")).unwrap()
+    Unit::new(NOWHERE.parse().unwrap(), session, folder.join("tiles")).unwrap()
 }
 
 /// Goes on until the screen has a new picture.

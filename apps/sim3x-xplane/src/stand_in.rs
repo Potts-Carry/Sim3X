@@ -3,6 +3,12 @@
 
 use std::collections::BTreeMap;
 use std::net::{SocketAddr, UdpSocket};
+use std::time::Duration;
+
+/// Far longer than a datagram takes on this computer.
+const PATIENCE: Duration = Duration::from_secs(10);
+/// What it sends itself, behind what others have sent.
+const LAST: &[u8] = b"LAST\0";
 
 /// Knots of airspeed it keeps, indicated and true.
 const IAS_KT: f64 = 100.0;
@@ -51,7 +57,7 @@ pub(crate) struct StandIn {
 impl StandIn {
     pub(crate) fn start() -> Self {
         let listens = UdpSocket::bind("127.0.0.1:0").unwrap();
-        listens.set_nonblocking(true).unwrap();
+        listens.set_read_timeout(Some(PATIENCE)).unwrap();
         let mut stand_in = Self {
             datarefs: BTreeMap::new(),
             listens,
@@ -104,12 +110,17 @@ impl StandIn {
         !self.asked.is_empty()
     }
 
-    /// Takes what has come.
+    /// Takes all that was sent until now. A datagram may still be on its way when it has been
+    /// sent, but one of its own comes behind it.
     pub(crate) fn take(&mut self) {
         let mut buffer = [0; 1_024];
-        // Windows tells here that a host is gone.
-        while let Some((length, from)) = received(&self.listens, &mut buffer) {
+        self.answers.send_to(LAST, self.address()).unwrap();
+        loop {
+            let (length, from) = received(&self.listens, &mut buffer);
             let datagram = &buffer[..length];
+            if datagram == LAST {
+                return;
+            }
             let word = |at: usize| -> [u8; 4] { datagram[at..at + 4].try_into().unwrap() };
             match &datagram[..5] {
                 b"RREF\0" => {
@@ -243,11 +254,12 @@ impl StandIn {
     }
 }
 
-fn received(socket: &UdpSocket, buffer: &mut [u8]) -> Option<(usize, SocketAddr)> {
+fn received(socket: &UdpSocket, buffer: &mut [u8]) -> (usize, SocketAddr) {
     loop {
         match socket.recv_from(buffer) {
+            // Windows tells here that a host is gone.
             Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => {}
-            other => return other.ok(),
+            other => return other.unwrap(),
         }
     }
 }

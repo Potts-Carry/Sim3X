@@ -1,7 +1,7 @@
 //! One screen in a cockpit, as the panel's program has it.
 
 use std::net::{Shutdown, TcpStream};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use super::locked;
@@ -15,7 +15,7 @@ const QUIET: Duration = Duration::from_secs(5);
 /// What to send next.
 #[derive(Debug)]
 pub(super) enum Next {
-    Picture(Vec<u8>),
+    Picture(Arc<Vec<u8>>),
     Same,
     Dark,
 }

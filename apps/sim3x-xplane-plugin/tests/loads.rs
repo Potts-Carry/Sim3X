@@ -180,7 +180,7 @@ mod loaded {
     /// One test, since the port is told to the plugin through the environment of the process.
     #[test]
     fn the_plugin_shows_the_panel_works_it_and_leaves_nothing() {
-        let mut server = Server::listen((Ipv4Addr::LOCALHOST, 0).into()).unwrap();
+        let mut server = Server::listen((Ipv4Addr::LOCALHOST, 0).into(), || {}).unwrap();
         let address = server.address();
         // SAFETY: no other thread of this process reads its environment now.
         unsafe { std::env::set_var("SIM3X_COCKPIT_PORT", address.port().to_string()) }
@@ -214,7 +214,7 @@ mod loaded {
             !xplane.servos(false)
         });
         assert!(xplane.command(Control::Menu, 0));
-        let mut server = Server::listen(address).unwrap();
+        let mut server = Server::listen(address, || {}).unwrap();
         until("the picture after a new start", || {
             server.show(Some(&picture));
             xplane.frame()

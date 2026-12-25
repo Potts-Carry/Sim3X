@@ -29,9 +29,10 @@ pub enum Heard {
     Left,
 }
 
-#[derive(Debug, Default)]
 struct Shared {
     stop: AtomicBool,
+    /// Called when something was heard.
+    bell: Box<dyn Fn() + Send + Sync>,
     /// The cockpit shown to, and how many there have been.
     viewer: Mutex<(Option<Arc<Viewer>>, u32)>,
     heard: Mutex<Vec<Heard>>,
@@ -47,30 +48,43 @@ impl Shared {
         if all.len() < MOST_HEARD {
             all.push(heard);
         }
+        drop(all);
+        (self.bell)();
     }
 }
 
 /// Shows pictures to the screen in a cockpit on this computer. The newest screen that calls is
 /// the one shown to.
-#[derive(Debug)]
 pub struct Server {
     shared: Arc<Shared>,
     address: SocketAddr,
     accepting: Option<JoinHandle<()>>,
     /// The picture sent last, to which screen, and when it was last spoken of.
-    last: Vec<u8>,
+    last: Arc<Vec<u8>>,
     last_to: Option<u32>,
     spoke: Option<Instant>,
 }
 
+impl std::fmt::Debug for Server {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Server")
+            .field("address", &self.address)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Server {
     /// Waits for a cockpit at `address`, which must be this computer's alone: whoever reaches
-    /// it can work the panel.
+    /// it can work the panel. Whenever something was [`heard`](Self::heard) `bell` is called, on
+    /// a thread of the server.
     ///
     /// # Errors
     ///
     /// When the address can be reached from outside or cannot be listened on.
-    pub fn listen(address: SocketAddr) -> Result<Self, CockpitError> {
+    pub fn listen(
+        address: SocketAddr,
+        bell: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self, CockpitError> {
         if !address.ip().is_loopback() {
             return Err(CockpitError::NotLocal(address));
         }
@@ -78,7 +92,12 @@ impl Server {
         let listener = TcpListener::bind(address).map_err(failed)?;
         listener.set_nonblocking(true).map_err(failed)?;
         let address = listener.local_addr().map_err(failed)?;
-        let shared = Arc::<Shared>::default();
+        let shared = Arc::new(Shared {
+            stop: AtomicBool::new(false),
+            bell: Box::new(bell),
+            viewer: Mutex::default(),
+            heard: Mutex::default(),
+        });
         let theirs = Arc::clone(&shared);
         let accepting = std::thread::Builder::new()
             .name("sim3x cockpit".to_owned())
@@ -88,7 +107,7 @@ impl Server {
             shared,
             address,
             accepting: Some(accepting),
-            last: Vec::new(),
+            last: Arc::default(),
             last_to: None,
             spoke: None,
         })
@@ -133,12 +152,18 @@ impl Server {
         if rgba.len() != width * height * 4 {
             return;
         }
-        if self.last_to != Some(number) || self.last != rgba {
-            self.last.clear();
-            self.last.extend_from_slice(rgba);
+        if self.last_to != Some(number) || *self.last != rgba {
+            // The one before is no longer read once the screen has it, and is written over.
+            match Arc::get_mut(&mut self.last) {
+                Some(last) => {
+                    last.clear();
+                    last.extend_from_slice(rgba);
+                }
+                None => self.last = Arc::new(rgba.to_vec()),
+            }
             self.last_to = Some(number);
             self.spoke = Some(Instant::now());
-            viewer.send(Next::Picture(rgba.to_vec()));
+            viewer.send(Next::Picture(Arc::clone(&self.last)));
         } else if self.is_due() {
             viewer.send(Next::Same);
         }
