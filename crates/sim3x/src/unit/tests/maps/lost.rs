@@ -5,7 +5,7 @@ use sim_glass::{Rect, Theme, pt};
 use super::super::album::{set_map, show_page};
 use super::super::crew::Crew;
 use super::super::drawn::{on_screen, projection};
-use super::super::failing::{cross, crossed, keys_lie_over};
+use super::super::failing::{cross, crossed, ends, keys_lie_over};
 use super::super::ink::{Ink, Line};
 use crate::unit::act::{Act, MapAct, Page};
 use sim3x_avionics::navdata::Obstacle;
@@ -153,13 +153,13 @@ fn a_side_view_that_was_put_away_stays_away_when_the_height_comes_back() {
 #[test]
 fn the_terrain_page_is_crossed_out_without_a_height() {
     let mut crew = losing(Page::Terrain);
-    assert!(!crossed(crew.frame(), projection(&crew).rect));
+    assert!(!crossed(crew.frame(), ends(projection(&crew).rect)));
     crew.pass(5.0);
     let map = projection(&crew).rect;
-    assert!(crossed(crew.frame(), map));
+    assert!(crossed(crew.frame(), ends(map)));
     // The keys lie over the cross, as in the guide, and still work.
     let ink = Ink::of(crew.frame());
-    let cross = cross(&ink, map).unwrap();
+    let cross = cross(&ink, ends(map)).unwrap();
     assert_eq!(cross.map(|line| ink.lines[line].width), [11.0; 2]);
     assert!(keys_lie_over(&crew, cross));
     // It goes over the small scale too, which has a cross of its own on the other map only.

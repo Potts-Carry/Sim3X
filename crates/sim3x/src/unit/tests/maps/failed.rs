@@ -6,7 +6,7 @@ use sim_glass::{MapContent, MapView, Rect, Theme};
 
 use super::super::album::{SHOTS, show, show_page};
 use super::super::crew::Crew;
-use super::super::failing::{cross, crossed, keys_lie_over};
+use super::super::failing::{cross, crossed, ends, keys_lie_over};
 use super::super::ink::{Fill, Ink};
 use crate::unit::act::{Act, MapAct, Page};
 use crate::unit::pfd::TERRAIN_AHEAD;
@@ -35,7 +35,9 @@ fn is_flown_on(ink: &Ink, rect: Rect) -> bool {
 /// Whether nothing but the crosses over `maps` came to what is drawn in `shot`: the aircraft,
 /// the plan and all other signs stay.
 fn assert_only_crossed(shot: &str, [before, after]: [&Ink; 2], maps: &[(String, Rect)]) {
-    let crosses = maps.iter().filter_map(|(_, rect)| cross(after, *rect));
+    let crosses = maps
+        .iter()
+        .filter_map(|(_, rect)| cross(after, ends(*rect)));
     let crosses: Vec<usize> = crosses.flatten().collect();
     let others = after.lines.iter().enumerate();
     let others = others.filter(|(index, _)| !crosses.contains(index));
@@ -74,14 +76,14 @@ fn every_map_that_failed_is_crossed_out_and_nothing_else_changes() {
         let (whole, words) = (crew.frame().clone(), lettered(&crew));
         let before = Ink::of(&whole);
         for (id, rect) in &maps {
-            assert!(!crossed(&whole, *rect), "{shot}: {id}");
+            assert!(!crossed(&whole, ends(*rect)), "{shot}: {id}");
         }
         let ids: Vec<String> = maps.iter().map(|(id, _)| id.clone()).collect();
         assert!(crew.unit.set_failed_maps(ids.clone()), "{shot}");
         assert!(!crew.unit.set_failed_maps(ids.clone()), "{shot}: no news");
         crew.look();
         for (id, rect) in &maps {
-            assert!(crossed(crew.frame(), *rect), "{shot}: {id}");
+            assert!(crossed(crew.frame(), ends(*rect)), "{shot}: {id}");
         }
         assert_eq!(lettered(&crew), words, "{shot}");
         let after = Ink::of(crew.frame());
@@ -118,7 +120,7 @@ fn failing(id: &str, act: fn(&mut Crew)) -> (Crew, [usize; 2], [f32; 2]) {
     crew.look();
     let ink = Ink::of(crew.frame());
     let map = crew.frame().maps().find(|map| map.id == id).unwrap();
-    let lines = cross(&ink, map.rect).unwrap();
+    let lines = cross(&ink, ends(map.rect)).unwrap();
     (crew, lines, lines.map(|line| ink.lines[line].width))
 }
 
@@ -151,5 +153,5 @@ fn a_view_ahead_that_failed_crosses_nothing_out() {
     let rect = asked.unwrap().rect;
     assert!(crew.unit.set_failed_maps(vec![TERRAIN_AHEAD.to_owned()]));
     crew.look();
-    assert!(!crossed(crew.frame(), rect));
+    assert!(!crossed(crew.frame(), ends(rect)));
 }
