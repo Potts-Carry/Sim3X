@@ -48,7 +48,7 @@ It takes every option of Simulate, and these:
 
 | Option or variable | Value | Meaning |
 |---|---|---|
-| `SIMULATE_GLASS_LINK` | `IP:port` / `off` (default `0.0.0.0:46420`) | Where `sim3x-display` on other devices reaches the panel while N642SP is flown; every device that does can see and work it. `off` or `--no-panel-bridge` keeps it to its window |
+| `SIMULATE_GLASS_LINK` | `IP:port` / `off` (default `127.0.0.1:46420`) | Where `sim3x-display` reaches the panel while N642SP is flown: from this computer alone, unless [opened to the network](#on-an-ipad-or-another-computer). `off` or `--no-panel-bridge` keeps it to its window |
 | `SIMULATE_GLASS_SOUND` | percentage / `off` (default `100`) | How loud its voices and tones are |
 | `SIMULATE_PANEL_DIR` | folder / `off` (default `~/Library/Application Support/Simulate/glass-panel`) | Its memory, and under `card/` the flight plans to import, the checklists (`*.ace`), data logs and pictures of the screen; `off` keeps nothing |
 | `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the cycle in force under `~/Flightbag`; of the files of one cycle of one authority the last correction that is not damaged is taken |
@@ -59,6 +59,19 @@ It takes every option of Simulate, and these:
 `SIM3X_DISPLAY_SOUND` says when it is heard: `on` or a percentage for always, `off` for never. Without it
 the display is heard only while it flies its demonstration, as the simulator speaks for the panel it shows.
 
+## On an iPad or another computer
+
+The simulator's computer shows its panel to nobody else until you say so, as nothing guards the link:
+**anyone on the network can then see the panel and work the autopilot.** Do it only on a network whose every
+user you trust. The log warns of it.
+
+- Beside FlightGear, X-Plane or Microsoft Flight Simulator, start the program with `--panel 0.0.0.0:46420`.
+- With Simulate, set `SIMULATE_GLASS_LINK=0.0.0.0:46420` before `simulate-sim3x` starts.
+
+`apps/sim3x-display/ios/install-device.sh` puts the display on an iPad or an iPhone. In the same network it finds
+the panel by itself. In place of `0.0.0.0` the address that the computer has in one network opens the panel to
+that network only; a display on the same computer then has to be given that address.
+
 ## Beside FlightGear
 
 The program runs the avionics and draws nothing; `sim3x-display` shows and works them.
@@ -66,7 +79,7 @@ The program runs the avionics and draws nothing; `sim3x-display` shows and works
 1. `cargo run -p sim3x-flightgear-host -- --write-protocol <FOLDER>` writes the protocol files that
    FlightGear reads and logs the command that starts it with them.
 2. `cargo run -p sim3x-flightgear-host` waits for FlightGear and for displays.
-3. Start FlightGear with that command, and `sim3x-display` on this computer or on a tablet in the same network.
+3. Start FlightGear with that command, and `sim3x-display` on this computer, or [on a tablet](#on-an-ipad-or-another-computer).
 
 `--help` lists the ports, the folder for the memory and the card, the directories with navigation data and
 what can fail. A joystick button works the yoke through the properties `/sim3x/yoke/disconnect` (`1` while
@@ -82,7 +95,7 @@ X-Plane 12 needs no plugin and no setting for it.
 
 1. `cargo run -p sim3x-xplane-host` waits for X-Plane on this computer and for displays. Start X-Plane before
    or after it.
-2. Start `sim3x-display` on this computer or on a tablet in the same network.
+2. Start `sim3x-display` on this computer, or [on a tablet](#on-an-ipad-or-another-computer).
 
 `--help` lists the address of X-Plane, the folder for the memory and the card, the directories with navigation
 data and what can fail. The radios, the transponder and the altimeter setting of the panel are set in X-Plane
@@ -110,7 +123,7 @@ is changed; it may be started, closed and started again while the program runs.
 
 1. `cargo run -p sim3x-msfs-host` connects to the simulator's SimConnect port, `127.0.0.1:500` as its
    `SimConnect.xml` has it, or the one that `--simconnect ADDRESS` names.
-2. Start a flight in a light aircraft, and `sim3x-display` on this computer or on a tablet in the same network.
+2. Start a flight in a light aircraft, and `sim3x-display` on this computer, or [on a tablet](#on-an-ipad-or-another-computer).
 
 The simulator's own autopilot is turned off while the one of the deck has the controls. When that lets go, or
 the program ends in any way, the ailerons and the elevator go to neutral. The trim stays where the autopilot

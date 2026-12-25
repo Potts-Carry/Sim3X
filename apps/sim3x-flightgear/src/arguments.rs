@@ -48,7 +48,7 @@ impl Default for Arguments {
             records: RECORDS,
             servos_port: SERVOS_PORT,
             settings_port: SETTINGS_PORT,
-            panel: Setup::any_device(),
+            panel: Setup::this_computer(),
             folder: None,
             navdata: Vec::new(),
             install: None,

@@ -60,7 +60,8 @@ pub enum OptionsError {
 impl Options {
     /// What a person asks for with the command-line `arguments` and with the environment,
     /// where `variable` looks a name up. What they leave open is as the panel is meant to
-    /// be: heard, shown to other devices, and with everything this computer has for it.
+    /// be: heard, shown to displays on this computer alone, and with everything it has for the
+    /// panel.
     ///
     /// # Errors
     ///
@@ -101,12 +102,12 @@ impl Options {
     }
 }
 
-/// The address to listen on, which is every one of this computer unless a person `wanted`
+/// The address to listen on, which only this computer reaches unless a person `wanted`
 /// another.
 fn link(wanted: String) -> Result<Option<SocketAddr>, OptionsError> {
     match wanted.as_str() {
         "" => Ok(Some(SocketAddr::new(
-            Ipv4Addr::UNSPECIFIED.into(),
+            Ipv4Addr::LOCALHOST.into(),
             DEFAULT_PORT,
         ))),
         "off" => Ok(None),

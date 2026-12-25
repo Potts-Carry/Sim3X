@@ -44,11 +44,11 @@ impl Elsewhere {
         {
             match PanelLink::listen(address, "Simulate", &files(&data(), deck.shared_database())) {
                 Ok(link) => {
-                    info!(address = %link.address(), "the panel can be shown on other devices");
+                    info!(address = %link.address(), "the panel can be shown with sim3x-display");
                     self.link = Some(link);
                 }
                 Err(error) => {
-                    warn!(%error, "the panel cannot be shown on other devices");
+                    warn!(%error, "the panel cannot be shown with sim3x-display");
                     self.address = None;
                 }
             }

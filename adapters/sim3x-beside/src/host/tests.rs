@@ -8,21 +8,21 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 
-use sim_glass_link::LinkError;
+use sim_glass_link::{LinkError, Station, search};
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::{AfcsKey, ServoCommands};
 use sim3x_avionics::suite::updates::DatabaseSlot;
-use sim3x_panel::{CrewAction, StorageError};
+use sim3x_panel::{CrewAction, PROTOCOL, Received, StorageError};
 use tempfile::TempDir;
 
 use super::*;
 use crate::Equipment;
 
 const FRAME: Duration = Duration::from_millis(40);
-/// How long the disk of a busy computer may take.
+/// How long a busy computer may take.
 const AT_LAST: Duration = Duration::from_secs(20);
 
 #[derive(Debug, thiserror::Error)]
@@ -150,10 +150,15 @@ struct Bench {
 
 impl Bench {
     fn new() -> Self {
+        Self::at("127.0.0.1:0".parse().unwrap())
+    }
+
+    /// With the panel shown to those who can reach it `at` an address.
+    fn at(panel: SocketAddr) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let fake = Fake::default();
         let setup = Setup {
-            panel: "127.0.0.1:0".parse().unwrap(),
+            panel,
             folder: folder.path().join("unit"),
             navdata: vec![folder.path().join("no data")],
             failures: Vec::new(),
@@ -338,4 +343,16 @@ fn only_records_tell_how_fast_the_simulators_frames_come() {
         after(&mut bench, 16, record);
     }
     assert!(!bench.host.link.has_slow_frames());
+}
+
+#[test]
+fn a_display_on_this_computer_finds_the_panel_and_joins() {
+    let own = SocketAddr::new(Setup::this_computer().ip(), 0);
+    let bench = Bench::at(own);
+    let address = bench.host.panel_address();
+    // This computer is asked first, whatever else the network has.
+    let found = search(address.port()).recv_timeout(AT_LAST).unwrap();
+    assert_eq!((found.address, found.name.as_str()), (address, Fake::NAME));
+    assert!(found.speaks(PROTOCOL));
+    Station::<Received, CrewAction>::connect_blocking(found.address, PROTOCOL, AT_LAST).unwrap();
 }
