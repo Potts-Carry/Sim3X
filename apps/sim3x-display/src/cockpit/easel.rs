@@ -8,13 +8,12 @@ use std::path::PathBuf;
 use std::sync::mpsc::channel;
 
 use sim_glass::Point;
-use sim_glass_maps::Charts;
+use sim_glass_maps::{Charts, MapSources};
 use sim_maplibre::HostGpu;
 use sim_render::{APERTURE_COLOUR_FORMAT, CompositorPass, CompositorTarget, HeadlessGpu};
 use sim3x::face::{FACE_PX, SCREEN};
 use sim3x_panel::{GlassSize, Panel, Shown};
 
-use super::ground;
 use crate::error::DisplayError;
 use crate::session::Session;
 use crate::stage::maps_or_none;
@@ -149,7 +148,7 @@ impl Easel {
         &mut self.panel
     }
 
-    /// Draws the maps anew, with `charts` among them, or none if they may not be read back.
+    /// Draws the maps anew, those of the window, with `charts` among them.
     pub(super) fn use_charts(&mut self, charts: Charts) {
         let gpu = HostGpu {
             instance: self.gpu.instance.clone(),
@@ -157,9 +156,8 @@ impl Easel {
             device: self.gpu.device.clone(),
             queue: self.gpu.queue.clone(),
         };
-        let sources = ground::sources(charts);
-        let maps = sources.and_then(|sources| maps_or_none(gpu, &self.tiles, sources));
-        self.panel.use_maps(maps);
+        let sources = MapSources::real_world().with_charts(charts);
+        self.panel.use_maps(maps_or_none(gpu, &self.tiles, sources));
     }
 
     /// Places the panel in a picture of `size`.

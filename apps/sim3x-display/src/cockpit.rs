@@ -5,7 +5,6 @@
 
 mod controls;
 mod easel;
-mod ground;
 #[cfg(test)]
 mod tests;
 
