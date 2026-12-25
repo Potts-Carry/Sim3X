@@ -154,14 +154,18 @@ fn engine(record: &Record) -> EngineSensors {
 
 /// The elevator trim as a share of its travel to that side, nose up positive.
 pub(crate) fn trim(record: &Record) -> Option<f64> {
-    let number = |name| record.flight.number(name);
-    let is = number("ELEVATOR TRIM POSITION")?;
-    let limit = number(if is < 0.0 {
+    let is = record.flight.number("ELEVATOR TRIM POSITION")?;
+    Some((is / trim_limit(record, is)?).clamp(-1.0, 1.0))
+}
+
+/// How far the elevator trim goes to the side that `toward` has the sign of, degrees.
+pub(crate) fn trim_limit(record: &Record, toward: f64) -> Option<f64> {
+    let limit = record.flight.number(if toward < 0.0 {
         "ELEVATOR TRIM DOWN LIMIT"
     } else {
         "ELEVATOR TRIM UP LIMIT"
     })?;
-    (limit.abs() > 0.0).then(|| (is / limit.abs()).clamp(-1.0, 1.0))
+    Some(limit.abs()).filter(|limit| *limit > 0.0)
 }
 
 fn nav(record: &Record, index: usize) -> Option<NavSignal> {

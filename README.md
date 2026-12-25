@@ -16,6 +16,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `adapters/sim-glass-view`, `sim-glass-maps`, `sim-glass-link` | A display unit's frame on the GPU, its maps by the map engine, and its panel on other devices |
 | `adapters/sim3x-navdata` | The navigation database: FAA waypoints, procedures, airspaces, obstacles, terrain and magnetic variation |
 | `adapters/sim3x-aircraft`, `sim3x-flightgear`, `sim3x-xplane` | The avionics in an aircraft of Simulate, and in one that FlightGear or X-Plane flies |
+| `adapters/sim3x-msfs` | SimConnect's messages without its library, and the avionics in an aircraft that Microsoft Flight Simulator flies |
 | `adapters/sim3x-beside` | The deck beside a simulator that flies the aircraft itself: its clocks, its panel for other devices, its memory and its navigation data |
 | `adapters/sim3x-servos` | The autopilot's servos, for the controls of any simulator |
 | `adapters/sim3x-simulate` | The deck as avionics that Simulate installs: chosen by the livery, with its panel, its memory and its link to other devices |
@@ -23,6 +24,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `apps/simulate-sim3x` | Simulate, for desktop and the browser, with the decks of this repository in its aircraft |
 | `apps/sim3x-display` | The panel on a tablet or a screen of its own; `ios/install-device.sh` puts it on an iPad or an iPhone |
 | `apps/sim3x-flightgear`, `sim3x-xplane` | Run the avionics beside FlightGear and beside X-Plane |
+| `apps/sim3x-msfs` | Runs the avionics beside Microsoft Flight Simulator 2024 |
 
 `cargo run -p simulate-sim3x` flies N642SP with the deck; the tail N172SP keeps its dials.
 `cargo run -p sim3x-display` flies a demonstration. Every crate of Simulate is taken at one revision, named
@@ -96,6 +98,22 @@ display.
 
 The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
 those of the higher one. Without both they lose their power, as beside FlightGear.
+
+## Beside Microsoft Flight Simulator
+
+It is made for Microsoft Flight Simulator 2024. Nothing is installed in the simulator and no setting of it
+is changed; it may be started, closed and started again while the program runs.
+
+1. `cargo run -p sim3x-msfs-host` connects to the simulator's SimConnect port, `127.0.0.1:500` as its
+   `SimConnect.xml` has it, or the one that `--simconnect ADDRESS` names.
+2. Start a flight in a light aircraft, and `sim3x-display` on this computer or on a tablet in the same network.
+
+The simulator's own autopilot is turned off while the one of the deck has the controls. As that lets go,
+the ailerons and the elevator go to neutral and the trim stays; a yoke with a device behind it has them again
+as soon as it moves. The radios, the transponder and the altimeter follow the panel.
+
+With an aircraft in level flight, `cargo test -p sim3x-msfs-host live -- --ignored --nocapture` has
+the autopilot hold, turn and climb, and says how well it did.
 
 ## Licence
 

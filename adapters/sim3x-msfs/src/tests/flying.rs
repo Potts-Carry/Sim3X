@@ -1,8 +1,11 @@
 //! What is flown, and what is not.
 
+use sim3x_avionics::sensed::Yoke;
+use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
+
 use super::{Aircraft, begun, event};
 use crate::variables::List;
-use crate::{Controls, News, Session};
+use crate::{Controls, News, Sensing, Servos, Session};
 
 fn clock(news: &News) -> Option<f64> {
     match news {
@@ -133,4 +136,40 @@ fn the_servos_let_go_once_and_turn_the_rival_off() {
     assert_eq!(session.orders(), [released.order()]);
     session.release_controls();
     assert!(session.orders().is_empty());
+}
+
+#[test]
+fn the_servos_move_with_the_simulators_signs_and_its_travel_of_the_trim() {
+    let mut aircraft = Aircraft::flying();
+    for name in ["PLANE PITCH DEGREES", "PLANE BANK DEGREES"] {
+        aircraft.set(name, 0.0);
+    }
+    let record = aircraft.record();
+    let mut servos = Servos::default();
+    let yoke = Yoke::default();
+    let sensed = Sensing::default().sense(&record, servos.report(yoke), 1.0, 0.02);
+    let asked = ServoCommands {
+        follow: Some(Commands {
+            roll_deg: 15.0,
+            pitch_deg: 5.0,
+        }),
+        ..ServoCommands::default()
+    };
+    let moved = servos
+        .drive(&record, (&asked, yoke), &sensed, 0.02)
+        .unwrap();
+    assert!(moved.aileron > 0.02, "to the right: {moved:?}");
+    assert!(moved.elevator > -0.05, "nose up: {moved:?}");
+
+    let none = ServoCommands::default();
+    let idle = servos.drive(&record, (&none, yoke), &sensed, 0.02);
+    assert_eq!(idle, None, "the pilot has them");
+    let mut trimmed = |trim: i8| {
+        let yoke = Yoke { trim, ..yoke };
+        let moved = servos.drive(&record, (&none, yoke), &sensed, 0.5);
+        moved.unwrap().trim_deg
+    };
+    // Three hundredths of the travel, of which 20 degrees are above neutral.
+    assert!((trimmed(1) - 3.6).abs() < 1e-9);
+    assert!((trimmed(-1) - 2.4).abs() < 1e-9);
 }
