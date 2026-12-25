@@ -187,10 +187,14 @@ fn held(suite: &Suite) -> Held {
     Held {
         pull_up: suite.hazards.pull_up().filter(|_| sounds),
         standing: Standing::of(suite.standing().filter(|_| sounds)),
-        disconnect: suite.afcs.disconnect.filter(|_| sounds).map(|how| match how {
-            Disconnect::Automatic => LetGo::ByItself,
-            Disconnect::Manual(_) => LetGo::ByHand,
-        }),
+        disconnect: suite
+            .afcs
+            .disconnect
+            .filter(|_| sounds)
+            .map(|how| match how {
+                Disconnect::Automatic => LetGo::ByItself,
+                Disconnect::Manual(_) => LetGo::ByHand,
+            }),
         marker: marker.and_then(|marker| match marker {
             0 => Some(Marker::Outer),
             1 => Some(Marker::Middle),

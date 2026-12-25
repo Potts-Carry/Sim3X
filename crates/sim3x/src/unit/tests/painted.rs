@@ -38,13 +38,15 @@ impl Mark {
         pt(sum(|at| at.x), sum(|at| at.y))
     }
 
-    /// Whether `place` lies between its corners.
+    /// Whether `place` lies within the line round its corners: a line to the right from there
+    /// crosses that one an odd number of times.
     pub(super) fn covers(&self, place: Point) -> bool {
-        let beyond = |far: fn(Point, Point) -> bool| self.at.iter().any(|at| far(*at, place));
-        beyond(|at, place| at.x <= place.x)
-            && beyond(|at, place| at.x >= place.x)
-            && beyond(|at, place| at.y <= place.y)
-            && beyond(|at, place| at.y >= place.y)
+        let next = self.at.iter().cycle().skip(1);
+        let crossed = self.at.iter().zip(next).filter(|(a, b)| {
+            let passes = (a.y > place.y) != (b.y > place.y);
+            passes && place.x < a.x + (b.x - a.x) * (place.y - a.y) / (b.y - a.y)
+        });
+        crossed.count() % 2 == 1
     }
 }
 
