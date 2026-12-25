@@ -62,8 +62,10 @@ fn backlight(view: &View<'_>, setup: DisplaySetup) -> Vec<Row> {
     rows
 }
 
-/// What is on the screen and where.
-fn screens(setup: DisplaySetup) -> [Row; 6] {
+/// What is on the screen and where. The side of the flight instruments is offered only by a
+/// display without the engine strip, and here every one carries it: see
+/// [`instruments_side`](super::super::super::state::instruments_side).
+fn screens(setup: DisplaySetup) -> [Row; 5] {
     [
         choice(
             &setup,
@@ -92,16 +94,6 @@ fn screens(setup: DisplaySetup) -> [Row; 6] {
             &[("Disable", false), ("Enable", true)],
             |s, v| {
                 s.back_splits = v;
-                Setting::Display(*s)
-            },
-        ),
-        choice(
-            &setup,
-            "PFD Split Screen Side",
-            setup.split_side,
-            &SIDES,
-            |s, v| {
-                s.split_side = v;
                 Setting::Display(*s)
             },
         ),

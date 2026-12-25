@@ -301,7 +301,7 @@ pub(super) const SHOTS: &[Shot] = &[
     ("20-map-night-colours-right-side", |crew| {
         show(crew, |display| {
             display.map_colours = ColourMode::Night;
-            display.split_side = Side::Right;
+            display.engine_side = Side::Right;
         });
     }),
     ("21-charts", |crew| page(crew, Page::Charts)),

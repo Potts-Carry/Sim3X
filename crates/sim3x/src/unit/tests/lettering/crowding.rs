@@ -29,6 +29,7 @@ const PANE_PX: f32 = 300.0;
 #[derive(Debug, Clone, Copy)]
 struct View {
     whole: bool,
+    /// The side of the engine strip.
     side: Side,
     synthetic: bool,
     pressure: PressureUnit,
@@ -44,7 +45,7 @@ fn crew(view: View) -> Crew {
         crew.hold(Key::Back);
     }
     let mut settings = crew.flier.suite.settings.clone();
-    settings.display.split_side = view.side;
+    settings.display.engine_side = view.side;
     settings.pfd.synthetic_vision = view.synthetic;
     settings.pfd.round_gauges = view.round;
     settings.units.pressure = view.pressure;
@@ -71,11 +72,14 @@ fn crew(view: View) -> Crew {
 fn pane(view: View) -> Rect {
     let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
     let (middle, _) = rest.split_bottom(data_bar::STATUS_H);
-    let pane = middle.split_left(eis::WIDTH).1;
-    match (view.whole, view.side) {
-        (true, _) => pane,
-        (false, Side::Left) => pane.split_left(pane.w / 2.0).0,
-        (false, Side::Right) => pane.split_left(pane.w / 2.0).1,
+    let pane = match view.side {
+        Side::Left => middle.split_left(eis::WIDTH).1,
+        Side::Right => middle.split_left(middle.w - eis::WIDTH).0,
+    };
+    if view.whole {
+        pane
+    } else {
+        pane.split_left(pane.w / 2.0).0
     }
 }
 
