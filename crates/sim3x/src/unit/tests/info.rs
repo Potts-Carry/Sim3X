@@ -102,6 +102,28 @@ fn a_searching_receiver_is_told_where_it_is() {
 }
 
 #[test]
+fn a_position_of_the_navigator_is_told_beside_the_status_of_the_receiver() {
+    // Where the word is from the end of the status, and how far beneath it.
+    let beside = |crew: &Crew| {
+        let ink = Ink::of(crew.frame());
+        let status = crew.flier.suite.receiver.state.text();
+        let find = |text: &str| ink.words.iter().find(|word| word.text == text);
+        let status = find(status).unwrap().at;
+        find("External").map(|word| (word.at.x - status.x, word.at.y - status.y))
+    };
+    let mut crew = on_the_page();
+    assert_eq!(beside(&crew), None);
+    crew.flier.navigator = |sensed| sensed.gps = None;
+    crew.pass(1.0);
+    assert!(crew.flier.suite.sensed.gps.is_some(), "it is lent");
+    let (right, down) = beside(&crew).unwrap();
+    assert!((60.0..200.0).contains(&right) && down == 0.0, "{right}");
+    crew.flier.navigator = |_| {};
+    crew.pass(1.0);
+    assert_eq!(beside(&crew), None);
+}
+
+#[test]
 fn the_position_is_told_from_a_landmark_of_the_pilots_choice() {
     let mut crew = on_the_page();
     let kind = |crew: &Crew| crew.unit.cache.landmark.as_ref().map(|point| point.kind);
