@@ -94,6 +94,8 @@ autopilot disconnects.
 X-Plane does not tell of the buttons on the yoke, so the disconnect button and the trim switch are those of the
 display.
 
+The avionics live on the first bus of the aircraft and lose their power with it, as beside FlightGear.
+
 ## Licence
 
 Copyright (C) 2026 Fang Luo. AGPL-3.0-or-later, see [LICENSE](LICENSE). It comes without any warranty.
