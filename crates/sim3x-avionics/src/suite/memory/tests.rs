@@ -9,7 +9,7 @@ use crate::aircraft::c172s;
 use crate::command::{Command, Setting};
 use crate::demo::{Flier, World, point};
 use crate::earth::LatLon;
-use crate::navdata::{EmptyNavDb, NavPoint, PointKind};
+use crate::navdata::{EmptyNavDb, NavDb, NavPoint, PointKind};
 use crate::suite::fms::{PlanCommand, PlanLeg, StoredCommand, UserCommand};
 use crate::suite::logs::flights::Flight;
 use crate::suite::proximity::ProximityPoint;

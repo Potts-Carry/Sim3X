@@ -1,5 +1,11 @@
 //! What the unit remembers while it has no power.
 
+mod engine;
+mod load;
+mod logs;
+mod plan;
+mod radios;
+mod settings;
 #[cfg(test)]
 mod tests;
 
@@ -10,15 +16,14 @@ use serde::{Deserialize, Serialize};
 
 use super::Suite;
 use super::engine::EngineLog;
-use super::fms::{Fms, PlanMemory};
+use super::fms::PlanMemory;
 use super::load::Load;
 use super::logs::Logs;
 use super::proximity::Proximity;
 use super::radios::Radios;
-use super::settings::{DisplaySetup, FuelUsedReset, GMeterView, Settings};
+use super::settings::Settings;
 use super::tanks::TankTimer;
 use crate::aircraft::Aircraft;
-use crate::navdata::NavDb;
 
 /// The words for lost memory. The guide of the display has none; these are the external
 /// navigator's.
@@ -88,11 +93,9 @@ impl Suite {
     /// What is to be kept should the power go now.
     #[must_use]
     pub fn memory(&self) -> Memory {
-        let on_ground = !self.timers.flying;
-        let landed = self.sensed.gps.filter(|_| on_ground).map(|fix| fix.at);
         Memory {
             settings: Some(self.settings.clone()),
-            plans: Some(self.fms.memory(landed)),
+            plans: Some(self.kept_plans()),
             radios: Some(self.radios.clone()),
             load: Some(self.load.clone()),
             engine: Some(self.engine.log()),
@@ -112,36 +115,16 @@ impl Suite {
     pub fn remembering(aircraft: Aircraft, memory: Memory) -> Self {
         let mut suite = Self::new(aircraft);
         let lost = memory.lost();
-        let plans = memory.plans.unwrap_or_default();
-        suite.fms = Fms::remembering(suite.aircraft.navigators, plans);
-        if let Some(settings) = memory.settings {
-            suite.settings = started(settings);
-        }
-        if let Some(radios) = memory.radios {
-            let mode = suite.radios.transponder.mode;
-            suite.radios = Radios {
-                transponder: radios.transponder.restarted(mode),
-                wireless: radios.wireless.restarted(),
-                ..radios
-            };
-        }
-        let stations = suite.load.stations_lb.len();
-        let load = memory.load;
-        if let Some(load) = load.filter(|load| load.stations_lb.len() == stations) {
-            suite.load = load;
-        }
-        if let Some(engine) = memory.engine.filter(EngineLog::is_sound) {
-            suite.engine.restore(&engine);
-        }
-        suite.tanks = memory.tanks.unwrap_or_default().sound();
-        if suite.settings.engine.fuel_used_reset == FuelUsedReset::Auto {
-            suite.tanks.used_gal = 0.0;
-        }
-        suite.logs = memory.logs.unwrap_or_default().sound();
-        suite.proximity = memory.proximity.unwrap_or_default().sound();
-        if let Some(messages) = memory.vertical_messages {
-            suite.vnav.messages = messages;
-        }
+        suite.recall_plans(memory.plans);
+        suite.recall_settings(memory.settings);
+        suite.recall_radios(memory.radios);
+        suite.recall_load(memory.load);
+        suite.recall_engine(memory.engine);
+        // Whether the tanks are counted on is one of the settings.
+        suite.recall_tanks(memory.tanks);
+        suite.recall_logs(memory.logs);
+        suite.recall_proximity(memory.proximity);
+        suite.recall_vertical(memory.vertical_messages);
         if !lost.is_empty() {
             let names = lost.join(", ");
             let told = format!("{LOST}: {names}. Recheck settings.");
@@ -162,28 +145,4 @@ impl Suite {
         }
         suite
     }
-
-    /// Takes the procedures of the flight plans as `db` has them, and tells the crew when one
-    /// is no longer in it. With a database that is not in force on the day of the flight this
-    /// would throw away what the crew has planned, and the memory would keep it so.
-    pub fn look_up_plans(&mut self, db: &dyn NavDb) {
-        if self.fms.look_up_again(db) {
-            let told = "Procedures not in the database were taken out of flight plans";
-            self.alerts.tell(told, self.sensed.uptime_s);
-        }
-    }
-}
-
-/// The settings a unit starts with: the light, the traffic alerts and the common altimeter
-/// setting are as when it was new, whatever they were, and the accelerometer has given the
-/// compass its place back.
-fn started(kept: Settings) -> Settings {
-    let mut settings = kept;
-    settings.display.backlight = DisplaySetup::default().backlight;
-    settings.hazards.traffic.alerts = true;
-    settings.pfd.baro_sync = true;
-    if settings.pfd.g_meter == GMeterView::On {
-        settings.pfd.g_meter = GMeterView::Auto;
-    }
-    settings
 }

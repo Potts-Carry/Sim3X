@@ -7,9 +7,10 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::c172s;
 use sim3x_avionics::command::{AlertCommand, Command};
 use sim3x_avionics::demo::point;
-use sim3x_avionics::navdata::PointKind;
-use sim3x_avionics::suite::fms::{PlanCommand, PlanMemory, StoredCommand, UserCommand};
+use sim3x_avionics::navdata::{EmptyNavDb, PointKind};
+use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit, PlanMemory, StoredCommand, UserCommand};
 use sim3x_avionics::suite::memory::Memory;
+use sim3x_avionics::suite::proximity::ProximityCommand;
 
 use super::{Storage, Unit};
 
@@ -221,4 +222,29 @@ fn what_is_left_is_written_down_as_the_avionics_come_on() {
     storage.step_blocking(&suite);
     let mut again = Storage::open_blocking(folder.path()).unwrap();
     assert_eq!(again.memory_blocking(), Some(suite.memory()));
+}
+
+/// A file of an older build must be read by a newer one. When this fails, the names, the order
+/// or the shape of what is remembered have changed: see that old files are still read, and
+/// write the new text into the file.
+#[test]
+fn the_file_is_written_as_it_was_before() {
+    let mut suite = Suite::new(c172s("N642SP"));
+    let place = |name| Box::new(point(name, PointKind::User, 0.0, 0.0));
+    for command in [
+        Command::Plan(PlanCommand::User(UserCommand::Store(place("DOCK")))),
+        Command::Plan(PlanCommand::Edit(PlanEdit::Insert(0, place("PIER")))),
+        Command::Plan(PlanCommand::Stored(StoredCommand::Save(None))),
+        Command::Proximity(ProximityCommand::Add(place("ROCK"))),
+    ] {
+        suite.command(command, &EmptyNavDb).unwrap();
+    }
+    let memory = suite.memory();
+    let written = serde_json::to_string_pretty(&memory).unwrap();
+    let before = include_str!("memory.json");
+    for (now, before) in written.lines().zip(before.lines()) {
+        assert_eq!(now, before);
+    }
+    assert_eq!(written, before.trim_end());
+    assert_eq!(serde_json::from_str::<Memory>(before).unwrap(), memory);
 }

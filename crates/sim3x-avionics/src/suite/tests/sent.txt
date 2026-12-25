@@ -1,0 +1,250 @@
+Select Heading: 00 00 00 00 00 00 00 00 00 00
+Select TurnHeading: 00 01 00
+Select HeadingToCurrent: 00 02
+Select Altitude: 00 03 00 00 00 00 00 00 00 00
+Select TurnAltitude: 00 04 00
+Select AltitudeToCurrent: 00 05
+Select Baro: 00 06 00 00 00 00 00 00 00 00
+Select TurnBaro: 00 07 00
+Select BaroForField: 00 08
+Select Course: 00 09 00 00 00 00 00 00 00 00
+Select TurnCourse: 00 0a 00
+Select CentreCourse: 00 0b
+Select Minimums None: 00 0c 00
+Select Minimums Some: 00 0c 01 00 00 00 00 00 00 00 00
+Select ResetG: 00 0d
+Select GpsSteering: 00 0e 00
+Nav NextSource: 01 00
+Nav Source Gps: 01 01 00
+Nav Source Vloc: 01 01 01 00
+Nav Bearing Off: 01 02 00 00
+Radio Swap Com: 02 00 00 00
+Radio Swap Nav: 02 00 01 00
+Radio Standby Com: 02 01 00 00 00
+Radio Standby Nav: 02 01 01 00 00
+Radio Active Com: 02 02 00 00 00
+Radio Active Nav: 02 02 01 00 00
+Radio Monitor Com: 02 03 00 00 00
+Radio Monitor Nav: 02 03 01 00 00
+Radio Volume Com: 02 04 00 00 00 00 00 00
+Radio Volume Nav: 02 04 01 00 00 00 00 00
+Radio Squelch Com: 02 05 00 00 00
+Radio Squelch Nav: 02 05 01 00 00
+Radio Hear Com: 02 06 00 00 00
+Radio Hear Nav: 02 06 01 00 00
+Radio Microphone: 02 07 00
+Radio Audio Split: 02 08 00
+Radio Audio Speaker: 02 08 01
+Radio Audio Marker: 02 08 02
+Radio Audio MarkerHigh: 02 08 03
+Radio Audio MonitorMute: 02 08 04
+Radio Audio RadioMutesIntercom: 02 08 05
+Radio Audio Radio3d: 02 08 06
+Radio Audio Intercom3d: 02 08 07
+Radio PlayBack: 02 09
+Radio Intercom: 02 0a 00 00 00 00 00
+Radio Code: 02 0b 00
+Radio VisualCode: 02 0c
+Radio Transponder Standby: 02 0d 00
+Radio Transponder On: 02 0d 01
+Radio Transponder Altitude: 02 0d 02
+Radio Ident: 02 0e
+Radio FlightId: 02 0f 00
+Radio Broadcast: 02 10 00
+Radio Isolate None: 02 11 00
+Radio Isolate Pilot: 02 11 01
+Radio Isolate Crew: 02 11 02
+Radio User Add Com: 02 12 00 00
+Radio User Name: 02 12 01 00 00
+Radio User Tune: 02 12 02 00 00
+Radio User Delete: 02 12 03 00
+Radio Link Switch: 02 13 00 00
+Radio Link Search: 02 13 01
+Radio Link Pair: 02 13 02 00
+Radio Link Confirm: 02 13 03 00
+Radio Link Connect: 02 13 04 00
+Radio Link Disconnect: 02 13 05 00
+Radio Link Reconnect: 02 13 06 00 00
+Radio Link Forget: 02 13 07 00
+Radio Link ForgetAll: 02 13 08
+Radio Link Rename: 02 13 09 00
+Radio Link RestoreDefault: 02 13 0a
+Plan Edit Insert NavPoint: 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Plan Edit InsertAirway: 03 00 01 00 00 00
+Plan Edit Remove: 03 00 02 00
+Plan Edit Move: 03 00 03 00 00
+Plan Edit Limit None: 03 00 04 00 00
+Plan Edit RemoveProcedure Departure: 03 00 05 00
+Plan Edit Invert: 03 00 06
+Plan Edit Name None: 03 00 07 00
+Plan Edit Fuel None: 03 00 08 00
+Plan Edit Speed None: 03 00 09 00
+Plan Clear: 03 01
+Plan Replace FlightPlan: 03 02 00 00 00 00 00
+Plan ActivateLeg: 03 03 00
+Plan DirectTo NavPoint: 03 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Plan CancelDirect: 03 05
+Plan Load: 03 06 00 00 00 00
+Plan ActivateApproach: 03 07
+Plan VectorsToFinal: 03 08
+Plan MissedApproach: 03 09
+Plan Obs None: 03 0a 00
+Plan Obs Some: 03 0a 01 00 00 00 00 00 00 00 00
+Plan Suspend: 03 0b
+Plan Resume: 03 0c
+Plan Stored New: 03 0d 00
+Plan Stored Save None: 03 0d 01 00
+Plan Stored Activate: 03 0d 02 00
+Plan Stored Edit Insert NavPoint: 03 0d 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Plan Stored Load: 03 0d 04 00 00 00 00
+Plan Stored Copy: 03 0d 05 00
+Plan Stored Delete: 03 0d 06 00
+Plan Stored DeleteAll: 03 0d 07
+Plan User Store NavPoint: 03 0e 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Plan User Change NavPoint: 03 0e 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Plan User Delete: 03 0e 02 00
+Plan Card Inserted: 03 0f 00 00
+Plan Card Removed: 03 0f 01
+Plan Card Text: 03 0f 02 00
+Plan Card Written: 03 0f 03
+Plan Card Failed: 03 0f 04
+Plan Card Import: 03 0f 05 00
+Plan Card ExportPlan: 03 0f 06 00
+Plan Card ExportPoints: 03 0f 07
+Plan Card Seen: 03 0f 08
+Plan Source Navigator: 03 10 00
+Plan Source Internal: 03 10 01
+Plan Scale Auto: 03 11 00
+Plan Scale Fixed Enroute: 03 11 01 00
+Plan SetTransition Auto: 03 12 00
+Plan SetTransition Distance: 03 12 01 00 00 00 00 00 00 00 00
+Plan Crossfill: 03 13 00
+Plan Send: 03 14
+Plan Receive FlightPlan: 03 15 00 00 00 00 00
+Plan Answer Ignore: 03 16 00
+Plan Answer Store: 03 16 01
+Plan Answer Activate: 03 16 02
+Navigator Plan Edit Insert NavPoint: 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Navigator Plan Clear: 04 00 01
+Navigator Plan Replace FlightPlan: 04 00 02 00 00 00 00 00
+Navigator Plan ActivateLeg: 04 00 03 00
+Navigator Plan DirectTo NavPoint: 04 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Navigator Plan CancelDirect: 04 00 05
+Navigator Plan Load: 04 00 06 00 00 00 00
+Navigator Plan ActivateApproach: 04 00 07
+Navigator Plan VectorsToFinal: 04 00 08
+Navigator Plan MissedApproach: 04 00 09
+Navigator Plan Obs None: 04 00 0a 00
+Navigator Plan Suspend: 04 00 0b
+Navigator Plan Resume: 04 00 0c
+Navigator Plan Stored New: 04 00 0d 00
+Navigator Plan User Store NavPoint: 04 00 0e 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Navigator Plan Card Inserted: 04 00 0f 00 00
+Navigator Plan Source Navigator: 04 00 10 00
+Navigator Plan Scale Auto: 04 00 11 00
+Navigator Plan SetTransition Auto: 04 00 12 00
+Navigator Plan Crossfill: 04 00 13 00
+Navigator Plan Send: 04 00 14
+Navigator Plan Receive FlightPlan: 04 00 15 00 00 00 00 00
+Navigator Plan Answer Ignore: 04 00 16 00
+Navigator ReadMessages: 04 01
+Navigator Scale Auto: 04 02 00
+Navigator Scale Enroute: 04 02 01
+Navigator Scale Terminal: 04 02 02
+Navigator Scale Approach: 04 02 03
+Vnav Set None: 05 00 00
+Vnav Set Some VnavProfile: 05 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Vnav Capture: 05 01
+Vnav Messages: 05 02 00
+Afcs Autopilot: 06 00
+Afcs Director: 06 01
+Afcs Level: 06 02
+Afcs Heading: 06 03
+Afcs Track: 06 04
+Afcs Nav: 06 05
+Afcs Approach: 06 06
+Afcs Altitude: 06 07
+Afcs VerticalSpeed: 06 08
+Afcs Airspeed: 06 09
+Afcs VerticalNav: 06 0a
+Afcs Wheel: 06 0b 00
+Afcs Bank: 06 0c 00
+Afcs YawDamper: 06 0d
+Afcs TakeoffGoAround: 06 0e
+Afcs Disconnect: 06 0f
+Afcs Protection: 06 10
+Afcs Acknowledge: 06 11
+EmergencyGlide Activate: 07 00
+EmergencyGlide NavigatorKey: 07 01
+EmergencyGlide Switch: 07 02
+EmergencyGlide Cancel: 07 03
+EmergencyGlide FlyOffered: 07 04
+Alert Acknowledge: 08 00
+Alert SeeMessages: 08 01
+Alert SilenceTerrain: 08 02
+Alert SilenceTraffic: 08 03
+Timer Start: 09 00
+Timer Stop: 09 01
+Timer Reset: 09 02
+Timer ResetFlight: 09 03
+Log DeleteFlight: 0a 00 00
+Log DeleteFlights: 0a 01
+Log HoursAndMinutes: 0a 02 00
+Log Track Clear: 0a 03 00
+Log Track Save Entire: 0a 03 01 00
+Log Track Rename: 0a 03 02 00 00
+Log Track Colour Black: 0a 03 03 00 00
+Log Track Show: 0a 03 04 00 00
+Log Track Export: 0a 03 05 00
+Log Track Delete: 0a 03 06 00
+Log Track DeleteAll: 0a 03 07
+Proximity Add NavPoint: 0b 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Proximity Radius: 0b 01 00 00 00 00 00 00 00 00 00
+Proximity Remove: 0b 02 00
+Proximity RemoveAll: 0b 03
+Gps Automatic: 0c 00
+Gps Location LatLon: 0c 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Set Units Units: 0d 00 00 00 00
+Set Pfd PfdSetup: 0d 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Set Display DisplaySetup: 0d 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Set Sound SoundSetup: 0d 03 00 00 00 00 00 00 00
+Set Time TimeSetup: 0d 04 00 00
+Set Position PositionSetup: 0d 05 00 00
+Set Alarms AlarmSetup: 0d 06 00 00 00 00 00 00 00 00 00 00 00 00
+Set Engine EngineSetup: 0d 07 00
+Set DataBar DataBarSetup: 0d 08 00 00 00 00 00 00 00 00 00 00 00
+Set Map MapSetup: 0d 09 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Set Hazards HazardSetup: 0d 0a 00 00 00 00 00 00 00 00 00 00 00 00
+Set Info InfoFields: 0d 0b 00
+Set Track TrackSetup: 0d 0c 00 00 00 00 00 00 00 00 00 00 00 00
+Set Nearest NearestSetup: 0d 0d 00 00 00 00 00 00 00 00 00 00 00 00
+Engine FuelRemaining: 0e 00 00 00 00 00 00 00 00 00
+Engine FuelUsed: 0e 01 00 00 00 00 00 00 00 00
+Engine ResetUsed: 0e 02
+Engine CalibrateFlow: 0e 03 00 00 00 00 00 00 00 00
+Engine AdjustFlow: 0e 04 00 00 00 00 00 00 00 00
+Engine LeanAssist: 0e 05 00
+Check Turn ListAt: 0f 00 00 00
+Check Item ListAt: 0f 01 00 00 00 00
+Check Clear ListAt: 0f 02 00 00
+Check ClearAll: 0f 03
+Check Card None: 0f 04 00
+Check Card Some CardLists: 0f 04 01 00 00 00 00 00 00 00 00 00 00
+Load Station: 10 00 00 00 00 00 00 00 00 00 00
+Load Fuel: 10 01 00 00 00 00 00 00 00 00
+Load Empty: 10 02
+Load ByMoment: 10 03 00
+MemoryFull: 11 00
+Databases Slot Unknown: 12 00 00
+Databases Slot Empty: 12 00 01
+Databases Slot Fixed: 12 00 02
+Databases Slot Card: 12 00 03 00
+Databases Copied: 12 01 00
+Databases Ended Installed: 12 02 00
+Databases Ended Damaged: 12 02 01
+Databases Ended CardFault: 12 02 02
+Databases Ended StorageFault: 12 02 03
+Databases Update: 12 03 00
+Databases UpdateAll: 12 04
+Databases Finish: 12 05
+RestartDisplay: 13
