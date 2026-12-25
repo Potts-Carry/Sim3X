@@ -3,7 +3,7 @@
 //!
 //! `cargo test -p sim3x-msfs-host live -- --ignored --nocapture`
 //!
-//! It takes about five minutes and flies the aircraft. `SIM3X_LIVE` names a folder for the
+//! It takes about nine minutes, with full throttle, and flies the aircraft. `SIM3X_LIVE` names a folder for the
 //! record of the flight, and `SIMCONNECT` the simulator's address where it is another than
 //! usual.
 
@@ -26,6 +26,11 @@ struct Flight {
     /// The record of the flight, as text with commas.
     record: String,
     written_s: f64,
+    /// How long the host stands still every three seconds, as in a stutter.
+    stutter: Duration,
+    stutters_at: Instant,
+    /// The aircraft is no longer flown: it banks or pitches far, or is slow.
+    lost: bool,
     /// Frames heard, and those in which the controls were moved.
     frames: [u32; 2],
 }
@@ -49,6 +54,9 @@ impl Flight {
             began: Instant::now(),
             record: "s,heading,roll,pitch,ias,altitude,vs,turn,lateral_g,engaged,phase\n".into(),
             written_s: f64::NEG_INFINITY,
+            stutter: Duration::ZERO,
+            stutters_at: Instant::now(),
+            lost: false,
             frames: [0; 2],
         }
     }
@@ -64,7 +72,11 @@ impl Flight {
     /// Runs for at most `seconds`, until `done`. Tells whether it was.
     fn run(&mut self, phase: &str, seconds: f64, done: impl Fn(&Suite) -> bool) -> bool {
         let until = Instant::now() + Duration::from_secs_f64(seconds);
-        while Instant::now() < until {
+        while Instant::now() < until && !self.lost {
+            if self.stutters_at.elapsed() > Duration::from_secs(3) {
+                self.stutters_at = Instant::now();
+                std::thread::sleep(self.stutter);
+            }
             let stepped = self.host.step_blocking(Instant::now()).unwrap();
             let heard = u32::from(stepped != Stepped::Alone);
             let moved = u32::from(stepped == Stepped::Moved);
@@ -89,6 +101,8 @@ impl Flight {
             return;
         };
         self.written_s = at_s;
+        let far = attitude.roll_deg.abs() > 45.0 || attitude.pitch_deg.abs() > 20.0;
+        self.lost |= self.host.suite().afcs.engaged && (far || air.ias_kt < 75.0);
         writeln!(
             self.record,
             "{at_s:.2},{:.2},{:.2},{:.2},{:.1},{:.1},{:.0},{:.2},{:.3},{},{phase}",
@@ -109,7 +123,7 @@ impl Flight {
     fn hold(&mut self, phase: &str, seconds: f64, heading_deg: f64, altitude_ft: f64) -> [f64; 2] {
         let mut worst = [0.0_f64; 2];
         let began = Instant::now();
-        while began.elapsed().as_secs_f64() < seconds {
+        while began.elapsed().as_secs_f64() < seconds && !self.lost {
             self.run(phase, 0.2, |_| false);
             let off_deg = wrap_180(heading(self.suite()) - heading_deg).abs();
             let off_ft = (altitude(self.suite()) - altitude_ft).abs();
@@ -151,6 +165,24 @@ fn the_deck_flies_the_simulators_aircraft() {
     assert!(failed.is_empty(), "{failed:?}");
 }
 
+/// Climbs or descends to `to_ft` with the vertical speed `clicks` ask for, and tells how far
+/// off it is there over a minute.
+fn level_change(
+    flight: &mut Flight,
+    phase: &str,
+    clicks: i32,
+    to_ft: f64,
+    heading_deg: f64,
+) -> f64 {
+    flight.press(Command::Select(Select::Altitude(to_ft)));
+    flight.press(Command::Afcs(AfcsKey::VerticalSpeed));
+    flight.press(Command::Afcs(AfcsKey::Wheel(clicks)));
+    flight.run(phase, 120.0, |suite| (altitude(suite) - to_ft).abs() < 20.0);
+    flight.run("level", 15.0, |_| false);
+    let [_, off_ft] = flight.hold("levelled", 60.0, heading_deg, to_ft);
+    off_ft
+}
+
 /// Flies, and tells what did not go as it should.
 fn checks(flight: &mut Flight) -> Vec<&'static str> {
     let mut failed = Vec::new();
@@ -185,17 +217,21 @@ fn checks(flight: &mut Flight) -> Vec<&'static str> {
     flight.run("turn", 60.0, |suite| {
         wrap_180(heading(suite) - turned_deg).abs() < 1.0
     });
-    let [off_deg, _] = flight.hold("turned", 20.0, turned_deg, held_ft);
+    let [off_deg, _] = flight.hold("turned", 60.0, turned_deg, held_ft);
     check("it turns 60 degrees and stays there", off_deg < 3.0);
 
     let above_ft = (held_ft / 100.0).round() * 100.0 + 500.0;
-    flight.press(Command::Select(Select::Altitude(above_ft)));
-    flight.press(Command::Afcs(AfcsKey::VerticalSpeed));
-    flight.press(Command::Afcs(AfcsKey::Wheel(4)));
-    flight.run("climb", 120.0, |suite| altitude(suite) > above_ft - 20.0);
-    flight.run("level", 15.0, |_| false);
-    let [_, off_ft] = flight.hold("climbed", 20.0, turned_deg, above_ft);
+    let off_ft = level_change(flight, "climb", 4, above_ft, turned_deg);
     check("it climbs 500 feet and levels off", off_ft < 50.0);
+    let off_ft = level_change(flight, "descend", -5, above_ft - 500.0, turned_deg);
+    check("it descends 500 feet and levels off", off_ft < 50.0);
+
+    flight.stutter = Duration::from_millis(500);
+    let [off_deg, off_ft] = flight.hold("stutter", 60.0, turned_deg, above_ft - 500.0);
+    flight.stutter = Duration::ZERO;
+    check("it holds through stutters", off_deg < 3.0 && off_ft < 50.0);
+    check("the aircraft is flown all the time", !flight.lost);
+    flight.lost = false;
 
     flight.press(Command::Afcs(AfcsKey::Disconnect));
     let off = flight.run("release", 5.0, |suite| !suite.afcs.engaged);

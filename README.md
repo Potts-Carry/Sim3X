@@ -108,12 +108,17 @@ is changed; it may be started, closed and started again while the program runs.
    `SimConnect.xml` has it, or the one that `--simconnect ADDRESS` names.
 2. Start a flight in a light aircraft, and `sim3x-display` on this computer or on a tablet in the same network.
 
-The simulator's own autopilot is turned off while the one of the deck has the controls. As that lets go,
-the ailerons and the elevator go to neutral and the trim stays; a yoke with a device behind it has them again
-as soon as it moves. The radios, the transponder and the altimeter follow the panel.
+The simulator's own autopilot is turned off while the one of the deck has the controls. When that lets go, or
+the program ends in any way, the ailerons and the elevator go to neutral. The trim stays where the autopilot
+last had it, as in an aircraft: be ready to fly and to trim. The radios, the transponder and the altimeter
+follow the panel.
 
-With an aircraft in level flight, `cargo test -p sim3x-msfs-host live -- --ignored --nocapture` has
-the autopilot hold, turn and climb, and says how well it did.
+A stutter of the simulator is a pause for the avionics, for up to five seconds. After that they take their
+sensors for failed, and the autopilot disconnects.
+
+With an aircraft in level flight, 4,000 feet or more above the ground and at full throttle,
+`cargo test -p sim3x-msfs-host live -- --ignored --nocapture` has the autopilot hold, turn, climb and
+descend, and says how well it did.
 
 ## Licence
 
