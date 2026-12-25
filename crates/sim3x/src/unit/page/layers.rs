@@ -38,7 +38,8 @@ pub(crate) use lost::{crossed, map as crossed_map};
 pub(crate) use points::{plan, planned, points};
 pub(crate) use relief::{Bands, relief};
 pub(crate) use reports::{
-    bolt, conditions, flag, flight_conditions, metars, pilot_report, pilot_reports, strikes,
+    bolt, conditions, flag, flag_beside, flight_conditions, metars, pilot_report, pilot_reports,
+    strikes,
 };
 pub(crate) use rings::rings;
 pub(crate) use room::{Plates, Room};

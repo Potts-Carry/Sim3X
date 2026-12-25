@@ -93,7 +93,10 @@ pub(super) fn found<'a>(view: &View<'a>, map: &MapProjection, at: LatLon) -> Vec
         .chain(spaces.map(Feature::Airspace))
         .collect();
     // Symbols go before what they lie on, the nearest first.
-    let off = |feature: &Feature<'_>| feature.at().map_or(f32::INFINITY, apart);
+    let off = |feature: &Feature<'_>| match feature.sign() {
+        Some(sign) => (sign.x - pointer.x).hypot(sign.y - pointer.y),
+        None => feature.at().map_or(f32::INFINITY, apart),
+    };
     found.sort_by(|a, b| off(a).total_cmp(&off(b)));
     found
 }
@@ -170,6 +173,14 @@ impl<'a> Feature<'a> {
             Self::Sky(part) => part.at,
             Self::Obstacle(obstacle) => Some(obstacle.at),
             Self::Airway(_) | Self::Airspace(_) | Self::Surface(_) => None,
+        }
+    }
+
+    /// Where its sign stands on the screen, when that is not the place it is at.
+    const fn sign(&self) -> Option<Point> {
+        match self {
+            Self::Sky(part) => part.sign,
+            _ => None,
         }
     }
 
