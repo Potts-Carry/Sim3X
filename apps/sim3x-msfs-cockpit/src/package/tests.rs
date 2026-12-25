@@ -1,0 +1,60 @@
+//! The package on the disk, and what its script has in common with the panel's end.
+
+use serde_json::Value;
+use sim3x_cockpit::{Control, DEFAULT_PORT};
+
+use super::*;
+
+const SCRIPT: &str = include_str!("../../package/html_ui/Sim3X/cockpit.js");
+
+#[test]
+fn the_layout_tells_of_every_file_as_it_is() {
+    let folder = tempfile::tempdir().unwrap();
+    let package = write_into(folder.path()).unwrap();
+    // A second time, over the first.
+    assert_eq!(write_into(folder.path()).unwrap(), package);
+    let read = |name: &str| fs::read_to_string(package.join(name)).unwrap();
+    let layout: Value = serde_json::from_str(&read("layout.json")).unwrap();
+    let content = layout["content"].as_array().unwrap();
+    assert_eq!(content.len(), FILES.len());
+    for file in content {
+        let text = read(file["path"].as_str().unwrap());
+        assert_eq!(file["size"].as_u64(), Some(text.len() as u64));
+    }
+    let manifest: Value = serde_json::from_str(&read("manifest.json")).unwrap();
+    assert_eq!(manifest["content_type"], "MISC");
+}
+
+#[test]
+fn nothing_is_written_where_there_is_no_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let missing = folder.path().join("Community");
+    let error = write_into(&missing).unwrap_err();
+    assert!(matches!(error, PackageError::NoFolder(_)), "{error}");
+    assert!(!missing.exists());
+}
+
+#[test]
+fn the_plugin_names_the_script_of_the_package() {
+    let (_, xml) = FILES[0];
+    assert!(xml.contains("coui://html_ui/Sim3X/cockpit.js"));
+    assert!(xml.contains("target=\"AS1000v2_PFD\""));
+}
+
+#[test]
+fn the_script_calls_the_panel_and_its_controls_by_their_numbers() {
+    assert!(SCRIPT.contains(&format!("\"ws://127.0.0.1:{DEFAULT_PORT}/\"")));
+    let keys = SCRIPT.lines().filter_map(|line| {
+        let (_, rest) = line.trim().strip_prefix("AS1000_PFD_")?.split_once(": [")?;
+        let (number, rest) = rest.split_once(',')?;
+        let (_, name) = rest.split_once("// ")?;
+        Some((number.parse::<u8>().unwrap(), name))
+    });
+    let mut found = 0;
+    for (number, name) in keys {
+        let control = Control::ALL.into_iter().find(|it| *it as u8 == number);
+        assert_eq!(format!("{:?}", control.unwrap()), name);
+        found += 1;
+    }
+    assert_eq!(found, 8);
+}

@@ -6825,6 +6825,9 @@ dependencies = [
 name = "sim3x-cockpit"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "image",
+ "sha1",
  "thiserror 2.0.21",
 ]
 
@@ -6895,6 +6898,16 @@ version = "0.1.0"
 dependencies = [
  "sim3x-avionics",
  "sim3x-servos",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sim3x-msfs-cockpit"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sim3x-cockpit",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
