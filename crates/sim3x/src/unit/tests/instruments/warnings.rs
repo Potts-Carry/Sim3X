@@ -343,9 +343,13 @@ fn a_failed_pitch_trim_is_told_whatever_the_autopilot_does() {
     assert!(crew.words("PTRIM").is_empty());
     let plate = |crew: &Crew| {
         let word = crew.words("PTRIM")[0].clone();
-        let at = Rect::centred(word.middle(), 66.0, 18.0);
-        assert!(word.colour == Theme::WHITE && word.middle().y > layout().centre.y);
-        !crew.painted_in(at, Theme::RED).is_empty()
+        let (at, centre) = (word.middle(), layout().centre);
+        // Left of the top of the roll scale: 190-02472-02, figure 5-5.
+        assert!((centre.x - at.x - 93.5).abs() < 0.5 && (centre.y - at.y - 132.0).abs() < 0.5);
+        let around = Rect::centred(at, 60.0, 22.0);
+        let frame = crew.painted_in(around, Theme::WHITE);
+        assert!(word.colour == Theme::WHITE && frame.iter().any(|m| m.shape == Shape::Outline));
+        !crew.painted_in(around, Theme::RED).is_empty()
     };
     crew.flier.servos.trim_failed = true;
     crew.pass(0.3);
@@ -363,7 +367,7 @@ fn a_failed_pitch_trim_is_told_whatever_the_autopilot_does() {
     // Out of trim and at a limit of the speed are two things to do something about.
     let shown = (0..10).any(|_| {
         crew.pass(0.1);
-        crew.reads("MIN SPEED", Theme::YELLOW)
+        crew.reads("MIN SPEED", Theme::BLACK)
     });
     assert!(shown && crew.reads("TRIM DOWN", Theme::BLACK));
 }

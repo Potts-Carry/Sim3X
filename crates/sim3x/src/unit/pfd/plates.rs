@@ -13,7 +13,7 @@ use super::super::act::Act;
 use super::super::notice::ADVISED_PX;
 use super::super::style::{flash, flight};
 use super::eye::Eye;
-use super::{Layout, Scene};
+use super::{Layout, Scene, rounds};
 
 /// Seconds the word of a traffic alert flashes.
 const TRAFFIC_FLASHES_S: f64 = 5.0;
@@ -28,11 +28,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye
     traffic(ui, scene, eye);
     speed_limit(ui, scene);
     trim(ui, scene);
-    if scene.suite.sensed.servos.trim_failed {
-        let centre = scene.at.centre;
-        let at = Rect::centred(pt(centre.x, centre.y + 54.0), 66.0, 18.0);
-        plate(ui, at, [Theme::RED, Theme::WHITE], "PTRIM", 0.0);
-    }
+    trim_failed(ui, scene);
     comparator(ui, scene);
 }
 
@@ -154,7 +150,21 @@ fn trim_needed(suite: &Suite) -> Option<f32> {
     told.then(|| effort.signum() as f32)
 }
 
-/// The speed that keeps the director from what it was asked to fly.
+/// The electric trim is lost: left of the top of the roll scale, where figure 5-5 of
+/// 190-02472-02 has it. The plate is wider than there, for our letters.
+fn trim_failed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
+    if !scene.suite.sensed.servos.trim_failed {
+        return;
+    }
+    let centre = scene.at.centre;
+    let at = Rect::centred(pt(centre.x - 93.5, centre.y - 132.0), 54.0, 18.0);
+    plate(ui, at, [Theme::RED, Theme::WHITE], "PTRIM", 0.0);
+    ui.canvas.frame(at.inset(0.5), 1.0, Theme::WHITE);
+}
+
+/// The speed that keeps the director from what it was asked to fly, over the head of the
+/// airspeed tape: 190-02291-02, section 7, and 190-01754-00, figure 10-8. Its height,
+/// and that it flashes, are assumed.
 fn speed_limit(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let Some(limit) = scene.suite.afcs.limit.filter(|_| flash(scene.now_s)) else {
         return;
@@ -163,14 +173,16 @@ fn speed_limit(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
         SpeedLimit::Minimum => "MIN SPEED",
         SpeedLimit::Maximum => "MAX SPEED",
     };
-    let centre = scene.at.centre;
-    let plate = Rect::centred(pt(centre.x, centre.y - 58.0), 130.0, 22.0);
-    ui.canvas.fill(plate, Theme::BLACK);
-    ui.canvas.text(
-        plate.centre(),
-        flight(FlightCaps::VALUE, Theme::YELLOW),
-        text,
-    );
+    let tape = if scene.round_gauges() {
+        rounds::airspeed_tape(scene)
+    } else {
+        scene.at.airspeed
+    };
+    let (plate, _) = tape.split_top(22.0);
+    ui.canvas.fill(plate, Theme::YELLOW);
+    let style = flight(FlightCaps::VALUE, Theme::BLACK);
+    ui.canvas
+        .text_fitted(plate.centre(), style, plate.w - 4.0, text);
 }
 
 /// The trim the autopilot asks the pilot for.
