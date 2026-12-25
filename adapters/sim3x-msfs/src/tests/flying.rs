@@ -5,7 +5,7 @@ use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
 
 use super::{Aircraft, begun, event};
 use crate::variables::List;
-use crate::{Controls, News, Sensing, Servos, Session};
+use crate::{Controls, News, Servos, Session, sense};
 
 fn clock(news: &News) -> Option<f64> {
     match news {
@@ -174,7 +174,7 @@ fn the_servos_move_with_the_simulators_signs_and_its_travel_of_the_trim() {
     let record = aircraft.record();
     let mut servos = Servos::default();
     let yoke = Yoke::default();
-    let sensed = Sensing::default().sense(&record, servos.report(yoke), 1.0, 0.02);
+    let sensed = sense(&record, servos.report(yoke), 1.0);
     let asked = ServoCommands {
         follow: Some(Commands {
             roll_deg: 15.0,

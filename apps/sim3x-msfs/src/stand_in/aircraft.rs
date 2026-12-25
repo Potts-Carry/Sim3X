@@ -32,6 +32,8 @@ pub(crate) struct Aircraft {
     /// Right and nose up are positive here, and only here.
     pub(crate) roll_deg: f64,
     pub(crate) pitch_deg: f64,
+    /// Its pressure altitude jumps now and then, as the simulator's own does.
+    pub(crate) jumps: bool,
     /// Rates of roll, pitch and turn, degrees per second.
     rates: [f64; 3],
 }
@@ -47,6 +49,7 @@ impl Default for Aircraft {
             heading_deg: 45.0,
             roll_deg: 0.0,
             pitch_deg: LEVEL_DEG,
+            jumps: false,
             rates: [0.0; 3],
         }
     }
@@ -84,9 +87,20 @@ impl Aircraft {
         self.clock_s += dt_s;
     }
 
-    fn climb_ft_s(&self) -> f64 {
+    /// How fast it climbs, feet per second.
+    pub(crate) fn climb_ft_s(&self) -> f64 {
         let along = TAS_KT * FEET_PER_NM / 3_600.0;
         along * (self.pitch_deg - LEVEL_DEG).to_radians().sin()
+    }
+
+    /// Up by twelve feet every other second, and back within half a second.
+    fn jump_ft(&self) -> f64 {
+        let since_s = self.clock_s.rem_euclid(2.0);
+        if self.jumps {
+            12.0 * (1.0 - since_s / 0.5).max(0.0)
+        } else {
+            0.0
+        }
     }
 
     /// Writes down what the simulator would have of it.
@@ -105,7 +119,8 @@ impl Aircraft {
             ("ACCELERATION BODY X", across),
             ("G FORCE", 1.0 / self.roll_deg.to_radians().cos()),
             ("AIRSPEED INDICATED", IAS_KT),
-            ("PRESSURE ALTITUDE", self.altitude_ft),
+            ("PRESSURE ALTITUDE", self.altitude_ft + self.jump_ft()),
+            ("VERTICAL SPEED", self.climb_ft_s() * 60.0),
             ("AMBIENT TEMPERATURE", 9.0),
             ("GPS POSITION LAT", self.latitude_deg),
             ("GPS POSITION LON", self.longitude_deg),

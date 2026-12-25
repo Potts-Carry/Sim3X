@@ -46,6 +46,39 @@ fn a_crew_at_a_tablet_turns_the_aircraft_and_levels_it_off() {
     assert!(aircraft.roll_deg.abs() < 5.0, "{aircraft:?}");
 }
 
+/// The simulator's pressure altitude jumps by several feet. Taken for a climb, a jump would begin
+/// the capture of the altitude far too early and have the aircraft hurry there.
+#[test]
+fn a_slow_climb_is_not_hurried_by_a_jumping_altitude() {
+    let mut together = Together::new();
+    together.msfs.aircraft.jumps = true;
+    together.until(12, |suite| suite.sensed.uptime_s > 9.0);
+    for command in [
+        Command::Select(Select::Altitude(3_250.0)),
+        Command::Afcs(AfcsKey::Autopilot),
+        Command::Afcs(AfcsKey::VerticalSpeed),
+        Command::Afcs(AfcsKey::Wheel(2)),
+    ] {
+        together.press(command);
+    }
+    let (mut left_ft, mut fastest_fpm) = (None, 0.0_f64);
+    together.until(5, |suite| suite.afcs.engaged);
+    for _ in 0..3_000 {
+        together.frame();
+        let aircraft = &together.msfs.aircraft;
+        if together.host.suite().afcs.vertical == Vertical::SelectedCapture {
+            left_ft.get_or_insert(3_250.0 - aircraft.altitude_ft);
+        }
+        if left_ft.is_some() {
+            fastest_fpm = fastest_fpm.max(aircraft.climb_ft_s() * 60.0);
+        }
+    }
+    assert!(left_ft.is_some_and(|left| left < 60.0), "{left_ft:?}");
+    assert!(fastest_fpm < 350.0, "{fastest_fpm} feet per minute");
+    let off_ft = together.msfs.aircraft.altitude_ft - 3_250.0;
+    assert!(off_ft.abs() < 30.0, "{off_ft} feet off");
+}
+
 #[test]
 fn the_controls_go_back_to_the_pilot_and_stay_there() {
     let mut together = Together::with_the_autopilot();
