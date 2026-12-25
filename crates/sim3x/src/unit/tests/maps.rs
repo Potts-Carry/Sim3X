@@ -2,6 +2,7 @@
 
 mod ahead;
 mod airspaces;
+mod chart_symbols;
 mod charted;
 mod crowded;
 mod failed;

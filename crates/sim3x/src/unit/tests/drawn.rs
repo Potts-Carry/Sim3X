@@ -75,6 +75,7 @@ fn the_scale_bar_is_as_long_as_it_says_at_every_range_and_on_every_map() {
         Page::Weather,
         Page::Terrain,
     ];
+    assert_eq!(RANGES_NM.len(), 23, "as many as the guide has");
     for page in pages {
         show_page(&mut crew, page);
         for (index, range) in RANGES_NM.into_iter().enumerate() {
@@ -204,6 +205,20 @@ fn vectors_to_final_draw_one_line_along_the_final_course() {
     let far = on_ground(&map, lines[0].points[0]);
     // The final course of the demonstration's runway is due east through the field.
     assert!(far.about(FIELD, 270.0).across_nm.abs() < 0.2);
+    // The line comes from far beyond the final approach fix, as bold as the active leg.
+    let fix = crew
+        .flier
+        .suite
+        .fms
+        .leg
+        .as_ref()
+        .unwrap()
+        .to
+        .place()
+        .unwrap();
+    let beyond = FIELD.distance_nm(far) - FIELD.distance_nm(fix);
+    assert!(beyond > 10.0, "{beyond}");
+    assert!(lines[0].width == LEG_PX[0] && LEG_PX[0] > 1.5 * LEG_PX[1]);
 }
 
 fn with_airspace(class: AirspaceClass, outline: Vec<LatLon>) -> (Crew, MapProjection, Ink) {

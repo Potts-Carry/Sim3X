@@ -276,9 +276,22 @@ fn what_taxies_is_on_the_map_only_when_the_aircraft_is_near_the_ground() {
     let mut crew = among(four);
     set_map(&mut crew, |map| map.traffic.labels = Shown::Off);
     assert_eq!(crew.lettered("AB4"), 0);
-    crew.flier.suite.flight.above_ground_ft = Some(1_400.0);
-    crew.look();
-    assert_eq!(crew.lettered("AB4"), 1);
+    for (above_ground_ft, on_ground, shown) in [
+        (Some(1_600.0), false, 0),
+        (Some(1_400.0), false, 1),
+        (None, false, 0),
+        (None, true, 1),
+    ] {
+        crew.flier.suite.flight.above_ground_ft = above_ground_ft;
+        crew.flier.suite.sensed.on_ground = on_ground;
+        crew.look();
+        assert_eq!(
+            crew.lettered("AB4"),
+            shown,
+            "{above_ground_ft:?} {on_ground}"
+        );
+    }
+    crew.flier.suite.sensed.on_ground = false;
     crew.unit.state.show(Page::Traffic);
     crew.flier.suite.flight.above_ground_ft = Some(5_000.0);
     crew.look();
