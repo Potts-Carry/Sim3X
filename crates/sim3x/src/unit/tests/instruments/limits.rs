@@ -3,7 +3,7 @@
 use sim_glass::{Rgba8, Theme};
 
 use super::super::painted::Shape;
-use super::{Crew, full, hold_attitude, layout};
+use super::{Crew, full, hold_attitude, layout, set_up};
 
 /// Where on the roll scale the bars of `colour` stand that lie across it, degrees right of
 /// its zero, with the aircraft banked `roll_deg`.
@@ -28,28 +28,43 @@ fn across_the_scale(crew: &Crew, colour: Rgba8, roll_deg: f32) -> Vec<f32> {
     found
 }
 
-fn stand_at(found: &[f32], bank_deg: f32) -> bool {
+fn stand_at(found: &[f32], at: [f32; 2]) -> bool {
     let [left, right] = found else { return false };
-    (left + bank_deg).abs() < 0.5 && (right - bank_deg).abs() < 0.5
+    (left - at[0]).abs() < 0.5 && (right - at[1]).abs() < 0.5
 }
 
-/// Pages 286 and 287: it comes on at 45 degrees, and lets go 15 degrees below.
+/// It comes on at 45 degrees, and lets go 15 degrees below: 190-02472-00, section 8.10. Only
+/// the limit that was crossed goes there: 190-02291-02, section 7 with figure 7-2.
 #[test]
-fn the_limits_of_the_bank_are_green_at_45_degrees_and_yellow_at_30_while_it_pushes() {
+fn the_limits_of_the_bank_are_green_and_the_one_crossed_moves_in_while_it_pushes() {
+    let ready = Some([-45.0, 45.0]);
     let mut crew = full();
     for (roll, green, yellow) in [
-        (0.0_f32, Some(45.0), None),
-        (35.0, Some(45.0), None),
-        (-35.0, Some(45.0), None),
-        (50.0, None, Some(30.0)),
-        (0.0, Some(45.0), None),
-        (-50.0, None, Some(30.0)),
+        (0.0_f32, ready, None),
+        (35.0, ready, None),
+        (-35.0, ready, None),
+        (50.0, None, Some([-45.0, 30.0])),
+        (0.0, ready, None),
+        (-50.0, None, Some([-30.0, 45.0])),
     ] {
         hold_attitude(&mut crew, f64::from(roll), 3.0);
         for (colour, wanted) in [(Theme::GREEN, green), (Theme::YELLOW, yellow)] {
             let found = across_the_scale(&crew, colour, roll);
-            let right = wanted.map_or(found.is_empty(), |deg| stand_at(&found, deg));
+            let right = wanted.map_or(found.is_empty(), |at| stand_at(&found, at));
             assert!(right, "banked {roll}: {found:?} in {colour:?}");
         }
+    }
+}
+
+/// Figure 7-2 of 190-02291-02: the scale stands still and its pointer goes to the left in a
+/// bank to the right, so the limit that was crossed is at the left.
+#[test]
+fn with_the_pointer_of_the_sky_the_limit_it_has_passed_moves_in() {
+    let mut crew = full();
+    set_up(&mut crew, |pfd| pfd.sky_pointer = true);
+    for (roll, wanted) in [(50.0, [-30.0, 45.0]), (-50.0, [-45.0, 30.0])] {
+        hold_attitude(&mut crew, roll, 3.0);
+        let found = across_the_scale(&crew, Theme::YELLOW, 0.0);
+        assert!(stand_at(&found, wanted), "banked {roll}: {found:?}");
     }
 }
