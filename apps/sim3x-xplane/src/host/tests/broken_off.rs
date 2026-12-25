@@ -94,6 +94,20 @@ fn an_xplane_that_stutters_does_not_cost_the_autopilot() {
     assert_eq!(together.servos()[0], 1.0);
 }
 
+/// Beside X-Plane 12.4.4 on a busy computer frames came up to 0.6 seconds late, many times in
+/// a flight.
+#[test]
+fn the_servos_keep_the_controls_through_a_late_frame() {
+    let mut together = Together::engaged();
+    let began = Instant::now();
+    let now = together.now;
+    while began.elapsed() < Duration::from_millis(600) {
+        together.now = now + began.elapsed();
+        together.turn_alone();
+        assert_eq!(together.servos()[0], 1.0, "{:?}", began.elapsed());
+    }
+}
+
 #[test]
 fn an_xplane_that_is_gone_is_told_from_one_that_stutters() {
     let mut together = Together::engaged();

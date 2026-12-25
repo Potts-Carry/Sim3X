@@ -102,10 +102,11 @@ impl Together {
         stepped
     }
 
-    /// One turn while nothing comes from X-Plane.
+    /// One turn while nothing comes from X-Plane, which takes what came.
     fn turn_alone(&mut self) {
         let now = self.now;
         assert_eq!(self.host().step_blocking(now).unwrap(), Stepped::Alone);
+        self.xplane.take();
     }
 
     /// Turns until the avionics hear X-Plane.

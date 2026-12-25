@@ -23,8 +23,9 @@ const ASK_AGAIN: Duration = Duration::from_secs(2);
 /// or the computer is busy, the simulation stands still, and no sensor has failed. This is how
 /// long a silence is taken for that.
 const STANDS_STILL: Duration = Duration::from_secs(5);
-/// A silence as short as this is only a late frame.
-const LATE: Duration = Duration::from_millis(300);
+/// A silence as short as this is only a late frame, through which the servos keep the controls.
+/// It has to end before the avionics take the simulator for silent, after a second.
+const LATE: Duration = Duration::from_millis(700);
 /// The longest wait, as the program ends, for X-Plane to tell that the servos are off.
 const FAREWELL: Duration = Duration::from_millis(500);
 
