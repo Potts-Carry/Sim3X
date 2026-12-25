@@ -1,0 +1,13 @@
+[package]
+name = "sim3x-cockpit"
+description = "Carries the picture of the Sim3X panel to a screen inside a simulator's cockpit, and the hands on that screen back"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }

@@ -18,7 +18,7 @@ fn patiently(together: &mut Together, as_wanted: impl Fn(&Suite) -> bool) {
 }
 
 fn has_areas(host: &Host) -> bool {
-    let editions = host.deck.database().editions();
+    let editions = host.0.database().editions();
     let areas = editions.iter().find(|one| one.coverage == "Airspace Areas");
     areas.is_some_and(|one| one.effective == "23-DEC-2026")
 }
@@ -64,12 +64,12 @@ fn a_missing_obstacle_database_is_told_until_one_is_installed() {
     std::fs::write(card.join("DOF.DAT"), tower).unwrap();
     patiently(&mut together, |suite| suite.updates.has_newer());
     let at = LatLon::new(39.758, -75.537);
-    assert!(together.host.deck.database().obstacles(at, 3.0).is_empty());
+    assert!(together.host.0.database().obstacles(at, 3.0).is_empty());
     update(&mut together, "DOF.DAT");
     finish(&mut together, "DOF.DAT");
     together.fly(1.0);
     assert!(!missing(&together));
-    assert_eq!(together.host.deck.database().obstacles(at, 3.0).len(), 1);
+    assert_eq!(together.host.0.database().obstacles(at, 3.0).len(), 1);
 }
 
 #[test]

@@ -1,13 +1,16 @@
-//! The avionics in an aircraft whose sensors are FlightGear's records.
+//! The avionics in an aircraft whose sensors are a simulator's records.
 //!
 //! Two clocks run here. As long as records come, the avionics live by the clock of the
 //! simulation, which the records carry: it stands still in a pause and hurries when the
 //! user has it hurry. When none comes any more they live by the clock on the wall, and
 //! their readings grow old by it until every instrument is flagged.
+//!
+//! They live on the power of the simulator's aircraft. Without it the servos let go at once,
+//! and soon after the avionics are off: dark, deaf to the crew, and started anew once the
+//! power is back. The readings of a simulator may stand still then and look sound.
 
 mod course;
-#[cfg(test)]
-mod tests;
+mod power;
 
 use std::time::{Duration, Instant};
 
@@ -19,14 +22,15 @@ use sim3x_avionics::sensed::failures::{Failures, PlannedFailure};
 use sim3x_avionics::sensed::{Ages, Sensed, Yoke};
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::memory::Memory;
-use sim3x_flightgear::{Controls, Record, Sensing, Servos, yoke};
 use sim3x_panel::CrewAction;
 use tracing::{debug, info, warn};
 
+use crate::Equipment;
 use course::{Course, Moment};
+use power::{Power, Supply};
 
 const REGISTRATION: &str = "N642SP";
-/// FlightGear may take this long over a frame, as when it loads scenery, without its sensors
+/// A simulator may take this long over a frame, as when it loads scenery, without its sensors
 /// having failed. The avionics wait with it.
 const HITCH: Duration = Duration::from_secs(1);
 /// More time than this between two records was not flown, seconds: the clock was put forward,
@@ -35,12 +39,17 @@ const LONGEST_S: f64 = 1.0;
 /// A reading older than this is of no use to anybody.
 const STALE: Duration = Duration::from_secs(2);
 
-/// The avionics, and what connects them with FlightGear.
-pub(crate) struct Deck {
+/// The avionics, and the equipment `E` that connects them with a simulator's aircraft.
+pub struct Deck<E> {
+    /// What the simulator is called.
+    simulator: &'static str,
     suite: Suite,
     database: Box<dyn NavDb + Send>,
-    sensing: Sensing,
-    servos: Servos,
+    equipment: E,
+    /// The servos have the controls.
+    has_controls: bool,
+    /// What the aircraft gives the avionics.
+    power: Power,
     course: Course,
     uptime_s: f64,
     /// They have been told the time since their power came on, and go by it.
@@ -59,7 +68,7 @@ pub(crate) struct Deck {
     failures: Failures,
 }
 
-impl std::fmt::Debug for Deck {
+impl<E> std::fmt::Debug for Deck<E> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Deck")
             .field("uptime_s", &self.uptime_s)
@@ -68,11 +77,12 @@ impl std::fmt::Debug for Deck {
     }
 }
 
-impl Deck {
-    /// The avionics as their power comes on at `now`, with the `memory` of the last time.
-    /// What `fails` does so on every flight anew.
+impl<E: Equipment> Deck<E> {
+    /// The avionics as their power comes on at `now`, with the `memory` of the last time,
+    /// beside what is called `simulator`. What `fails` does so on every flight anew.
     #[must_use]
     pub fn new(
+        simulator: &'static str,
         memory: Option<Memory>,
         database: Box<dyn NavDb + Send>,
         fails: &[PlannedFailure],
@@ -88,10 +98,12 @@ impl Deck {
             None => Suite::new(aircraft),
         };
         Self {
+            simulator,
             suite,
             database,
-            sensing: Sensing::default(),
-            servos: Servos::default(),
+            equipment: E::default(),
+            has_controls: false,
+            power: Power::default(),
             course: Course::default(),
             uptime_s: 0.0,
             knows_time: false,
@@ -116,16 +128,30 @@ impl Deck {
         self.database.as_ref()
     }
 
-    /// Whether FlightGear has said nothing of use for longer than a frame may take.
+    /// Whether the simulator has said nothing of use for longer than a frame may take.
     #[must_use]
     pub fn is_deaf(&self, now: Instant) -> bool {
         self.heard
             .is_none_or(|heard| now.saturating_duration_since(heard) > HITCH)
     }
 
-    /// Does what a hand on the panel asks. What the avionics refuse they tell the crew.
+    /// Whether the servos have the controls, which are where they were moved to last.
+    #[must_use]
+    pub const fn has_controls(&self) -> bool {
+        self.has_controls
+    }
+
+    /// Whether the aircraft has power for the avionics, as far as it has told.
+    #[must_use]
+    pub const fn has_power(&self) -> bool {
+        self.power.is_on()
+    }
+
+    /// Does what a hand on the panel asks. What the avionics refuse they tell the crew; those
+    /// without power say nothing.
     pub fn work(&mut self, action: CrewAction) {
         match action {
+            CrewAction::Command(_) if !self.has_power() => {}
             CrewAction::Command(command) => self.command(command),
             CrewAction::Hold(yoke) => self.held = yoke,
         }
@@ -140,22 +166,23 @@ impl Deck {
 
     /// Steps the avionics on the `record` that came at `now`, and gives where the controls
     /// are to go, unless the pilot has them.
-    pub fn hear(&mut self, record: &Record, now: Instant) -> Option<Controls> {
+    pub fn hear(&mut self, record: &E::Record, now: Instant) -> Option<E::Controls> {
         // Without the time of the simulation nothing can be said of the record.
-        let clock_s = record.clock_s()?;
+        let clock_s = E::clock_s(record)?;
         let deaf = self.is_deaf(now);
-        let dt_s = match self.course.judge(clock_s, record.at(), deaf) {
+        let dt_s = match self.course.judge(clock_s, E::at(record), deaf) {
             Moment::Late => return None,
             Moment::Paused if !deaf => {
-                self.heard = Some(now);
+                self.pause(now);
                 return None;
             }
             Moment::First => {
-                info!("FlightGear's records come in");
+                info!("{}'s records come in", self.simulator);
                 0.0
             }
             Moment::Elsewhere => {
                 info!("another flight begins: the avionics are switched off and on");
+                self.power = Power::default();
                 self.restart();
                 0.0
             }
@@ -165,25 +192,44 @@ impl Deck {
         };
         if deaf {
             // Rates across the gap would be of nothing that was flown.
-            self.sensing = Sensing::default();
-            self.servos = Servos::default();
+            self.equipment = E::default();
         }
         self.heard = Some(now);
         self.alone_s = 0.0;
-        self.fly(record, dt_s)
+        let controls = self.fly(record, dt_s);
+        self.has_controls = controls.is_some();
+        controls
+    }
+
+    /// Stands still at `now` with the simulation. One that was silent has to send a record
+    /// before its sensors are believed again.
+    pub fn pause(&mut self, now: Instant) {
+        if self.is_deaf(now) {
+            self.go_on(now);
+        } else {
+            self.heard = Some(now);
+            self.has_controls = false;
+        }
     }
 
     /// Goes on at `now`, when no record has come. The avionics wait for one that is only
-    /// late, and then find their sensors silent.
+    /// late, and then find their sensors silent. Those without power find nothing.
     pub fn go_on(&mut self, now: Instant) {
         if !self.is_deaf(now) {
+            return;
+        }
+        self.has_controls = false;
+        if !self.has_power() {
             return;
         }
         let silence = self.heard.map(|heard| now.saturating_duration_since(heard));
         if self.alone_s == 0.0 {
             self.alone_until = self.heard.unwrap_or(self.alone_until);
             if silence.is_some() {
-                warn!("nothing comes from FlightGear any more: the sensors have failed");
+                warn!(
+                    "nothing comes from {} any more: the sensors have failed",
+                    self.simulator
+                );
             }
         }
         let dt_s = now
@@ -207,7 +253,7 @@ impl Deck {
         self.suite.step(sensed, dt_s, self.database.as_ref());
     }
 
-    /// The time in seconds from 1970 that FlightGear told last, whether or not the avionics have
+    /// The time in seconds from 1970 that the simulator told last, whether or not the avionics have
     /// a receiver that works.
     #[must_use]
     pub fn utc_s(&self) -> Option<i64> {
@@ -215,9 +261,11 @@ impl Deck {
     }
 
     /// That time, until the plans that were kept have been [looked up](Self::look_up_plans).
+    /// Avionics without power are told it when they come on.
     #[must_use]
     pub fn first_utc_s(&self) -> Option<i64> {
-        self.utc_s().filter(|_| !self.knows_time)
+        self.utc_s()
+            .filter(|_| !self.knows_time && self.has_power())
     }
 
     /// Looks the plans that were kept up, now that the database is known to be in force.
@@ -236,28 +284,61 @@ impl Deck {
     /// know what they do after any night in the hangar.
     fn restart(&mut self) {
         self.suite = self.suite.restarted();
-        self.sensing = Sensing::default();
-        self.servos = Servos::default();
+        self.equipment = E::default();
+        self.has_controls = false;
         self.uptime_s = 0.0;
         self.knows_time = false;
     }
 
-    fn fly(&mut self, record: &Record, dt_s: f64) -> Option<Controls> {
+    fn fly(&mut self, record: &E::Record, dt_s: f64) -> Option<E::Controls> {
         self.uptime_s += dt_s;
-        let yoke = both(self.held, yoke(record));
-        let report = self.servos.report(yoke);
-        let mut sensed = self.sensing.sense(record, report, self.uptime_s, dt_s);
+        let yoke = both(self.held, E::yoke(record));
+        let mut sensed = self.equipment.sense(record, yoke, self.uptime_s, dt_s);
         self.sensed.clone_from(&sensed);
+        // By what the bus has, whatever becomes of the voltmeter.
+        let supply = self.power.follow(sensed.engine.volts, dt_s);
+        let dt_s = match supply {
+            Supply::Works => dt_s,
+            Supply::Dips => {
+                sensed.servos.available = false;
+                dt_s
+            }
+            Supply::Fails => {
+                self.darken();
+                return None;
+            }
+            Supply::Returns => {
+                info!("the avionics have power again and start");
+                self.restart();
+                sensed = self.equipment.sense(record, yoke, self.uptime_s, 0.0);
+                0.0
+            }
+        };
         self.failures.apply(&mut sensed);
         self.fuelled(&sensed);
         self.suite.step(sensed, dt_s, self.database.as_ref());
-        if dt_s == 0.0 {
+        if dt_s == 0.0 || supply == Supply::Dips {
             return None;
         }
         let asked = self.suite.afcs.servo_commands();
-        let controls = Controls::of(record);
-        self.servos
-            .drive(&asked, yoke, (&self.suite.sensed, controls), dt_s)
+        self.equipment
+            .drive(record, &asked, yoke, &self.suite.sensed, dt_s)
+    }
+
+    /// The avionics without power: the panel is dark, and time stands still for them. What
+    /// they had in mind is gone when they [start again](Self::restart).
+    fn darken(&mut self) {
+        if !self.suite.status.display.is_on() {
+            return;
+        }
+        info!("the avionics have no power: the panel is dark until it comes back");
+        let sensed = Sensed {
+            uptime_s: self.uptime_s,
+            on_ground: self.sensed.on_ground,
+            display_unpowered: true,
+            ..Sensed::default()
+        };
+        self.suite.step(sensed, 0.0, self.database.as_ref());
     }
 
     /// Tells a fuel computer that was never set what is in the tanks, as whoever filled them

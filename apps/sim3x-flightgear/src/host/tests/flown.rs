@@ -1,5 +1,7 @@
 //! Flights in which everything works.
 
+use std::sync::atomic::Ordering;
+
 use sim3x_avionics::command::{RadioCommand, Select, TunerId};
 use sim3x_avionics::earth::wrap_180;
 use sim3x_avionics::sensed::Yoke;
@@ -62,6 +64,8 @@ fn the_pilot_has_the_controls_while_the_autopilot_is_off() {
     assert_eq!(together.moved, 0);
     together.press(Command::Afcs(AfcsKey::Autopilot));
     together.until(5, |suite| suite.afcs.engaged);
+    // On a busy computer the key may have come after the last frame.
+    together.fly(1.0);
     let held = Yoke {
         disconnect: true,
         trim: 0,

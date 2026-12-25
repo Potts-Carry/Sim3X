@@ -44,10 +44,10 @@ fn barred(situation: &Situation<'_>) -> Option<DirectorRefusal> {
 }
 
 /// The descent may be armed: there is one ahead, and nothing says that its end has been
-/// passed.
+/// passed. The navigator's path comes back once the aircraft is within its limits again.
 pub(super) fn is_ahead(situation: &Situation<'_>) -> bool {
     let vnav = situation.vnav;
-    let ahead = vnav.path.is_some() || situation.fms.guidance.is_none();
+    let ahead = vnav.path.is_some() || vnav.limit.is_some() || situation.fms.guidance.is_none();
     vnav.profile.is_some() && ahead && barred(situation).is_none()
 }
 
@@ -79,6 +79,9 @@ impl Afcs {
         }
         if let Some(why) = barred(situation) {
             return Err(why.into());
+        }
+        if situation.vnav.limit.is_some() {
+            return Err(DirectorRefusal::NoVerticalPath.into());
         }
         situation.vnav.path.ok_or(Refusal::NoVerticalProfile)?;
         // A course that is only armed does not lead along the descent yet.

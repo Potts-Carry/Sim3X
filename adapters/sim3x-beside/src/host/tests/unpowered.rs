@@ -1,0 +1,118 @@
+//! An aircraft whose bus goes dead, with readings that stand still and look sound.
+
+use sim3x_avionics::command::{RadioCommand, TunerId};
+
+use super::*;
+
+impl Bench {
+    /// Flies on with these `volts` on the bus.
+    fn fly_at(&mut self, volts: f64, seconds: f64) {
+        self.sensed.engine.volts = Some(volts);
+        self.fly(seconds);
+    }
+
+    fn is_dark(&self) -> bool {
+        !self.host.suite().status.display.is_on()
+    }
+}
+
+#[test]
+fn the_servos_let_go_at_once_and_the_panel_goes_dark() {
+    let mut bench = Bench::engaged();
+    bench.fly_at(0.0, FRAME.as_secs_f64());
+    assert_eq!(bench.controls(), [true, false], "in the same frame");
+    assert!(!bench.host.suite().afcs.engaged);
+    assert!(!bench.is_dark());
+    bench.fly_at(0.0, 0.6);
+    assert!(bench.is_dark());
+    assert!(bench.host.suite().sensed.attitude.is_none());
+    let off = bench.host.suite().clone();
+    let standard = bench.host.suite().selections.baro_inhg;
+    let sent = bench.fake.0.borrow().baro_inhg.len();
+    for command in [
+        Command::Afcs(AfcsKey::Autopilot),
+        Command::Radio(RadioCommand::Active(TunerId::Com(0), 124_350)),
+        Command::Select(Select::Baro(30.12)),
+    ] {
+        bench.command(command);
+    }
+    bench.fly_at(0.0, 30.0);
+    for _ in 0..100 {
+        bench.hear(Heard::Nothing);
+    }
+    assert_eq!(*bench.host.suite(), off, "nobody is there");
+    assert_eq!(bench.host.suite().selections.baro_inhg, standard);
+    assert_eq!(bench.fake.0.borrow().baro_inhg.len(), sent);
+    assert_eq!(bench.controls(), [true, false]);
+}
+
+#[test]
+fn a_dip_drops_the_autopilot_and_nothing_else() {
+    let mut bench = Bench::engaged();
+    bench.command(Command::Select(Select::Baro(30.12)));
+    bench.fly_at(28.0, 1.0);
+    let uptime_s = bench.host.suite().sensed.uptime_s;
+    bench.fly_at(0.0, 0.4);
+    assert!(!bench.is_dark());
+    bench.fly_at(28.0, 1.0);
+    let suite = bench.host.suite();
+    assert!((suite.sensed.uptime_s - uptime_s - 1.4).abs() < 0.01);
+    assert_eq!(suite.selections.baro_inhg, 30.12);
+    assert!(!suite.afcs.engaged, "the crew has to engage it again");
+    assert_eq!(bench.controls(), [true, false]);
+    bench.command(Command::Afcs(AfcsKey::Autopilot));
+    bench.fly(1.0);
+    assert_eq!(bench.controls(), [true, false, true]);
+}
+
+#[test]
+fn a_starter_drops_nothing() {
+    let mut bench = Bench::engaged();
+    bench.fly_at(11.0, 5.0);
+    assert!(bench.host.suite().afcs.engaged);
+    assert_eq!(bench.controls(), [true]);
+}
+
+#[test]
+fn the_avionics_start_when_the_power_is_back() {
+    let mut bench = Bench::engaged();
+    bench.fly_at(0.0, 20.0);
+    bench.fly_at(24.0, 1.0);
+    assert!(!bench.is_dark());
+    let suite = bench.host.suite();
+    assert!(suite.sensed.uptime_s < 1.1, "{}", suite.sensed.uptime_s);
+    assert!(suite.sensed.attitude.is_some());
+    assert!(!suite.afcs.engaged);
+    bench.command(Command::Afcs(AfcsKey::Autopilot));
+    bench.fly(1.0);
+    assert!(!bench.host.suite().afcs.engaged, "it tests itself first");
+    bench.fly(10.0);
+    assert_eq!(bench.controls(), [true, false]);
+    bench.command(Command::Afcs(AfcsKey::Autopilot));
+    bench.fly(1.0);
+    assert_eq!(bench.controls(), [true, false, true]);
+}
+
+#[test]
+fn a_flight_that_begins_with_the_battery_off_begins_in_the_dark() {
+    let mut bench = Bench::new();
+    bench.fly_at(0.0, FRAME.as_secs_f64());
+    assert!(bench.is_dark());
+    bench.fly_at(0.0, 5.0);
+    assert!(bench.is_dark() && bench.fake.0.borrow().baro_inhg.is_empty());
+    bench.fly_at(24.0, 1.0);
+    assert!(!bench.is_dark());
+    // The next flight has its own battery.
+    bench.fly_at(0.0, 5.0);
+    bench.clock_s = 1.0;
+    bench.fly_at(24.0, 1.0);
+    assert!(!bench.is_dark());
+}
+
+#[test]
+fn an_aircraft_that_tells_of_no_voltage_keeps_its_avionics() {
+    let mut bench = Bench::engaged();
+    bench.sensed.engine.volts = None;
+    bench.fly(2.0);
+    assert!(bench.host.suite().afcs.engaged && !bench.is_dark());
+}

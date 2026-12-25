@@ -14,7 +14,7 @@ pub fn navigation_data(now: SystemTime) -> Vec<PathBuf> {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut directories: Vec<PathBuf> = unit_folder("navdata").into_iter().collect();
     directories.push(workspace.join("target/ipad-bundle-resources"));
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = std::env::home_dir();
     let since = now.duration_since(UNIX_EPOCH);
     let utc_s = since.map_or(0, |since| since.as_secs().cast_signed());
     let cycles = home.map(|home| home.join("Flightbag/dist/cycles"));

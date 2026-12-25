@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
 use crate::sensed::{NavigatorLink, Sensed};
+use crate::suite::vnav::VnavLimit;
 
 use super::guidance::Habits;
 use super::scale::Scaling;
@@ -22,6 +23,8 @@ pub enum NavigatorMessage {
     NoPosition,
     /// The approach has lost its glidepath.
     Downgraded,
+    /// It gives no vertical path.
+    NoDescent(VnavLimit),
 }
 
 impl NavigatorMessage {
@@ -32,6 +35,16 @@ impl NavigatorMessage {
             Self::PlanReceived => "Flight Plan Received",
             Self::NoPosition => "GPS position lost",
             Self::Downgraded => "Approach downgraded: no glidepath",
+            Self::NoDescent(VnavLimit::Leg) => {
+                "VNAV Unavailable. Upcoming flight plan leg not supported."
+            }
+            Self::NoDescent(VnavLimit::CrossTrack) => {
+                "VNAV Unavailable. Excessive cross track error."
+            }
+            Self::NoDescent(VnavLimit::TrackAngle) => {
+                "VNAV Unavailable. Excessive track angle error."
+            }
+            Self::NoDescent(VnavLimit::Altitude) => "VNAV Unavailable. Barometric altitude lost.",
         }
     }
 }
@@ -57,6 +70,8 @@ pub struct NavigatorUnit {
     pub lends_position: bool,
     /// The widest full scale its crew lets it use.
     pub widest: WidestScale,
+    /// What keeps it from giving a vertical path.
+    pub(in crate::suite) no_descent: Option<VnavLimit>,
     at: Option<LatLon>,
 }
 
@@ -73,6 +88,7 @@ impl NavigatorUnit {
             unread: false,
             lends_position: false,
             widest,
+            no_descent: None,
             at: None,
         }
     }
@@ -139,8 +155,9 @@ impl NavigatorUnit {
         ];
         let told: Vec<_> = holds
             .into_iter()
-            .filter(|(_, holds)| *holds && self.is_on())
-            .map(|(message, _)| message)
+            .filter_map(|(message, holds)| holds.then_some(message))
+            .chain(self.no_descent.map(NavigatorMessage::NoDescent))
+            .filter(|_| self.is_on())
             .collect();
         let new = told.iter().any(|message| !self.messages.contains(message));
         self.unread = self.is_on() && (self.unread && !told.is_empty() || new || elsewhere);

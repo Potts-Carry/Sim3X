@@ -6797,6 +6797,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-beside"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "sim-glass-link",
+ "sim3x-avionics",
+ "sim3x-navdata",
+ "sim3x-panel",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "sim3x-cockpit"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sim3x-display"
 version = "0.1.0"
 dependencies = [
@@ -6815,6 +6836,7 @@ dependencies = [
  "sim-render",
  "sim3x",
  "sim3x-avionics",
+ "sim3x-cockpit",
  "sim3x-navdata",
  "sim3x-panel",
  "sim3x-speaker",
@@ -6834,6 +6856,7 @@ dependencies = [
  "sim-glass",
  "sim3x",
  "sim3x-avionics",
+ "sim3x-servos",
  "thiserror 2.0.21",
 ]
 
@@ -6845,7 +6868,35 @@ dependencies = [
  "signal-hook",
  "sim-glass-link",
  "sim3x-avionics",
+ "sim3x-beside",
  "sim3x-flightgear",
+ "sim3x-navdata",
+ "sim3x-panel",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "sim3x-msfs"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
+ "sim3x-servos",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sim3x-msfs-host"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "signal-hook",
+ "sim-glass-link",
+ "sim3x-avionics",
+ "sim3x-beside",
+ "sim3x-msfs",
  "sim3x-navdata",
  "sim3x-panel",
  "tempfile",
@@ -6911,6 +6962,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-servos"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
+]
+
+[[package]]
 name = "sim3x-simulate"
 version = "0.1.0"
 dependencies = [
@@ -6959,6 +7017,41 @@ dependencies = [
  "sim3x-sound",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "sim3x-xplane"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
+ "sim3x-servos",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sim3x-xplane-host"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "signal-hook",
+ "sim-glass-link",
+ "sim3x-avionics",
+ "sim3x-beside",
+ "sim3x-panel",
+ "sim3x-xplane",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "sim3x-xplane-plugin"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "sim3x-cockpit",
+ "tempfile",
 ]
 
 [[package]]

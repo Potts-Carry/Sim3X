@@ -3,6 +3,8 @@
 #[cfg(all(test, not(target_os = "ios")))]
 mod tests;
 
+use std::net::SocketAddr;
+
 use sim3x_avionics::sensed::failures::PlannedFailure;
 
 /// What the program is told on its command line.
@@ -14,6 +16,9 @@ pub struct Arguments {
     /// The demonstration is flown in an aircraft with the emergency glide, and begins at
     /// once.
     pub emergency_glide: bool,
+    /// Where a simulator's plugin finds the panel, which is then drawn for the screen in that
+    /// cockpit and not in a window.
+    pub cockpit: Option<SocketAddr>,
 }
 
 impl Arguments {
@@ -26,6 +31,7 @@ impl Arguments {
 
 #[cfg(not(target_os = "ios"))]
 mod line {
+    use std::net::SocketAddr;
     use std::str::FromStr;
 
     use clap::builder::ValueParser;
@@ -33,6 +39,9 @@ mod line {
     use sim3x_avionics::sensed::failures::{Failure, PlannedFailure};
 
     use super::Arguments;
+
+    /// Where the plugin looks: [`sim3x_cockpit::DEFAULT_PORT`].
+    const COCKPIT: &str = "127.0.0.1:46430";
 
     impl Arguments {
         /// The arguments [`command`] found.
@@ -42,6 +51,7 @@ mod line {
             Self {
                 failures: failures.copied().collect(),
                 emergency_glide: found.get_flag("emergency-glide"),
+                cockpit: found.get_one("cockpit").copied(),
             }
         }
     }
@@ -65,9 +75,20 @@ mod line {
                 "Fly the demonstration in an aircraft whose external navigator can steer a \
                  glide without the engine, with a switch that asks for it",
             );
+        let cockpit = Arg::new("cockpit")
+            .long("cockpit")
+            .value_name("IP:PORT")
+            .num_args(0..=1)
+            .default_missing_value(COCKPIT)
+            .value_parser(ValueParser::new(SocketAddr::from_str))
+            .help(format!(
+                "Open no window, but show the panel on a screen inside X-Plane's cockpit, whose \
+                 plugin finds it at this address of this computer, {COCKPIT} unless another is \
+                 given"
+            ));
         Command::new("sim3x-display")
             .about(env!("CARGO_PKG_DESCRIPTION"))
-            .args([fault, glide])
+            .args([fault, glide, cockpit])
             .after_long_help(format!("What can fail:\n{}", Failure::manual()))
     }
 }

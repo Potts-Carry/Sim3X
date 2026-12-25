@@ -1,0 +1,13 @@
+[package]
+name = "sim3x-servos"
+description = "The autopilot's servos of the Sim3X flight deck, for the controls of any simulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sim3x-avionics = { workspace = true }

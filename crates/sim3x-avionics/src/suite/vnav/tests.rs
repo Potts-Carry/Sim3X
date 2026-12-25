@@ -8,6 +8,8 @@ use crate::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit, PlanSource};
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
 
+mod limits;
+
 fn plan(flier: &mut Flier, command: PlanCommand) {
     flier.ask(Command::Plan(command)).unwrap();
 }

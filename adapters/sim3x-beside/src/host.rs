@@ -1,0 +1,234 @@
+//! The simulator, the avionics, the panels that show them, and the unit's disk, together.
+
+#[cfg(test)]
+mod tests;
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Instant, SystemTime};
+
+use sim3x_avionics::Suite;
+use sim3x_avionics::navdata::NavDb;
+use sim3x_navdata::{Parts, Sim3xNavDb};
+use sim3x_panel::{PanelLink, Storage, navigation_data};
+use tracing::info;
+
+use crate::{Deck, Heard, RecordOf, Setup, Simulator};
+
+/// What a step did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stepped {
+    /// No record came that could be used, or the simulator said that it stands still.
+    Alone,
+    /// The avionics took a record, and the pilot has the controls.
+    Heard,
+    /// The avionics took a record, and moved the controls.
+    Moved,
+}
+
+/// The flight deck beside the simulator `S`.
+pub struct Host<S: Simulator> {
+    simulator: S,
+    deck: Deck<S::Equipment>,
+    /// The controls were sent, and not given back since.
+    moving: bool,
+    link: PanelLink,
+    storage: Storage,
+    /// Where the navigation data of this computer is, besides what was installed from the
+    /// unit's card.
+    navdata: Vec<PathBuf>,
+    /// Where the navigation data in use is, that installed from the card first.
+    directories: Vec<PathBuf>,
+    /// The settings sent last, and when.
+    set: Option<(S::Settings, Instant)>,
+}
+
+impl<S: Simulator> std::fmt::Debug for Host<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Host")
+            .field("simulator", &S::NAME)
+            .field("deck", &self.deck)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<S: Simulator> Host<S> {
+    /// Loads the navigation data and the unit's memory, and begins to listen for the
+    /// devices that show the panel. The `simulator` is connected already.
+    ///
+    /// # Errors
+    ///
+    /// When the address for the devices cannot be listened on, or the unit's folder cannot be used.
+    pub fn open_blocking(simulator: S, setup: Setup) -> Result<Self, S::Error> {
+        let mut storage = Storage::open_blocking(&setup.folder)?;
+        info!(folder = %setup.folder.display(), "the panel keeps its memory and its card");
+        let navdata = if setup.navdata.is_empty() {
+            navigation_data(SystemTime::now())
+        } else {
+            setup.navdata
+        };
+        let directories = storage.databases_blocking(navdata.clone());
+        let database = Sim3xNavDb::from_parts_that_read(Parts::find(&directories));
+        let offered = files(&directories, &database);
+        let link = PanelLink::listen(setup.panel, S::NAME, &offered)?;
+        info!(address = %link.address(), "the panel can be shown with sim3x-display");
+        let deck = Deck::new(
+            S::NAME,
+            storage.memory_blocking(),
+            Box::new(database),
+            &setup.failures,
+            Instant::now(),
+        );
+        storage.powered_on(deck.suite());
+        Ok(Self {
+            simulator,
+            deck,
+            moving: false,
+            link,
+            storage,
+            navdata,
+            directories,
+            set: None,
+        })
+    }
+
+    /// The connection with the simulator.
+    #[must_use]
+    pub const fn simulator(&self) -> &S {
+        &self.simulator
+    }
+
+    /// Where the devices that show the panel connect.
+    #[must_use]
+    pub const fn panel_address(&self) -> SocketAddr {
+        self.link.address()
+    }
+
+    /// The navigation database the avionics use.
+    #[must_use]
+    pub fn database(&self) -> &dyn NavDb {
+        self.deck.database()
+    }
+
+    /// The avionics.
+    #[must_use]
+    pub const fn suite(&self) -> &Suite {
+        self.deck.suite()
+    }
+
+    /// Runs until `stop` is set, and then keeps the unit's memory.
+    ///
+    /// # Errors
+    ///
+    /// When the simulator's records can no longer be received.
+    pub fn run_blocking(mut self, stop: &AtomicBool) -> Result<(), S::Error> {
+        let mut ran = Ok(());
+        while ran.is_ok() && !stop.load(Ordering::SeqCst) {
+            ran = self.step_blocking(Instant::now()).map(|_| ());
+        }
+        if self.moving {
+            self.simulator.release_controls();
+        }
+        self.storage.keep_blocking(self.deck.suite().memory());
+        info!("the panel's memory is kept");
+        ran
+    }
+
+    /// Waits a little for the next record and has the avionics go on with it, or without it.
+    /// Does what the crews at the panels ask, and shows them the outcome. It is `now` as this
+    /// begins.
+    ///
+    /// # Errors
+    ///
+    /// When the simulator's records can no longer be received.
+    pub fn step_blocking(&mut self, now: Instant) -> Result<Stepped, S::Error> {
+        let heard = self.simulator.next_blocking(self.deck.is_deaf(now))?;
+        self.link.hear(|action| self.deck.work(action));
+        let stepped = self.go_on(heard, now);
+        if !self.deck.is_deaf(now) && self.deck.has_power() {
+            self.set(now);
+        }
+        if let Some(command) = self.storage.step_blocking(self.deck.suite()) {
+            self.deck.command(command);
+        }
+        self.link.show(self.deck.suite(), self.deck.database());
+        if self.deck.suite().updates.restart {
+            info!("the panel starts again with the databases that were installed");
+            self.restart_blocking();
+        } else if let Some(utc_s) = self.deck.first_utc_s() {
+            self.learn_time_blocking(utc_s);
+        }
+        if self.moving && !self.deck.has_controls() {
+            self.simulator.release_controls();
+            self.moving = false;
+        }
+        Ok(stepped)
+    }
+
+    /// Has the avionics go on with what was `heard` at `now`, and moves the controls.
+    fn go_on(&mut self, heard: Heard<RecordOf<S>>, now: Instant) -> Stepped {
+        let record = match heard {
+            Heard::Record(record) => record,
+            Heard::Paused => {
+                self.deck.pause(now);
+                return Stepped::Alone;
+            }
+            Heard::Nothing => {
+                self.deck.go_on(now);
+                return Stepped::Alone;
+            }
+        };
+        let Some(controls) = self.deck.hear(&record, now) else {
+            return Stepped::Heard;
+        };
+        self.simulator.send_controls(&controls);
+        self.moving = true;
+        Stepped::Moved
+    }
+
+    /// Goes by the time that the simulator tells first in a flight: only now is it known which
+    /// airports are in force, and what the plans that were kept are to be looked up in. A cycle
+    /// that begins in flight changes nothing: the avionics keep what they began with.
+    fn learn_time_blocking(&mut self, utc_s: i64) {
+        if Parts::has_other_airports(&self.directories, utc_s, self.deck.database()) {
+            info!("the panel starts again with the airports that are in force on this day");
+            self.restart_blocking();
+        }
+        self.deck.look_up_plans();
+    }
+
+    /// Starts the unit again with the databases that are on the disk now and in force.
+    fn restart_blocking(&mut self) {
+        self.directories = self.storage.databases_blocking(self.navdata.clone());
+        let parts = self.deck.utc_s().map_or_else(
+            || Parts::find(&self.directories),
+            |utc_s| Parts::find_on(&self.directories, utc_s),
+        );
+        let database = Sim3xNavDb::from_parts_that_read(parts);
+        let offered = files(&self.directories, &database);
+        self.deck.restart_with(Box::new(database));
+        self.link.restart(&offered);
+    }
+
+    /// Sends the simulator the settings that it wants.
+    fn set(&mut self, now: Instant) {
+        let settings = S::settings(self.deck.suite());
+        let sent_ago = self
+            .set
+            .as_ref()
+            .filter(|(sent, _)| *sent == settings)
+            .map(|(_, at)| now.saturating_duration_since(*at));
+        if self.simulator.wants(&settings, sent_ago) {
+            self.simulator.send_settings(&settings);
+            self.set = Some((settings, now));
+        }
+    }
+}
+
+/// The files the devices draw the panel's maps, charts and pages from.
+fn files(directories: &[PathBuf], database: &Sim3xNavDb) -> Vec<PathBuf> {
+    let mut files = Parts::files(directories);
+    files.extend_from_slice(database.chart_files());
+    files
+}
