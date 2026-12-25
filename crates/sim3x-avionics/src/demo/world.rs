@@ -21,9 +21,9 @@ use super::{FIELD, FIELD_FT, LOCALIZER, VARIATION_DEG, VOR_KHZ, antenna};
 use crate::earth::LatLon;
 use crate::navdata::{
     Airport, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel, ApproachGuidance,
-    DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint, NavaidMark, Obstacle, PointKind,
-    ProcedureHead, ProcedureKind, ProcedureLeg, StationFacts, SurfacePart, TerminalChart,
-    UserSymbol,
+    Database, DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint, NavaidMark, Obstacle,
+    PointKind, ProcedureHead, ProcedureKind, ProcedureLeg, StationFacts, SurfacePart,
+    TerminalChart, UserSymbol,
 };
 
 /// A point of the world, by its true bearing and distance from the airport.
@@ -75,6 +75,8 @@ fn editions() -> Vec<Edition> {
 pub struct World {
     /// The databases it stands for.
     pub editions: Vec<Edition>,
+    /// The databases that are not installed.
+    pub missing: Vec<Database>,
     /// Height of the ground from ten miles east on, feet.
     pub ridge_ft: f64,
     /// Obstacles.
@@ -112,6 +114,7 @@ impl Default for World {
     fn default() -> Self {
         Self {
             editions: editions(),
+            missing: Vec::new(),
             ridge_ft: 0.0,
             obstacles: Vec::new(),
             airspaces: Vec::new(),
@@ -175,6 +178,9 @@ impl World {
 impl NavDb for World {
     fn editions(&self) -> Vec<Edition> {
         self.editions.clone()
+    }
+    fn missing(&self) -> Vec<Database> {
+        self.missing.clone()
     }
     fn airport(&self, ident: &str) -> Option<Airport> {
         let mut fields = self.fields.iter();

@@ -32,9 +32,9 @@ impl Afcs {
         }
         match cdi.kind {
             SourceKind::Gps => Some(Lateral::Gps),
-            SourceKind::Vor => situation.sensed.gps.map(|_| Lateral::Vor),
+            SourceKind::Vor => situation.may_receive().is_ok().then_some(Lateral::Vor),
             SourceKind::Localizer => {
-                situation.sensed.gps?;
+                situation.may_receive().ok()?;
                 localizer_course(state, cdi.course_deg)
             }
         }
@@ -58,7 +58,7 @@ impl Afcs {
             return;
         };
         let cdi = &situation.nav.cdi;
-        if cdi.kind != SourceKind::Gps && situation.sensed.gps.is_none() {
+        if cdi.kind != SourceKind::Gps && situation.may_receive().is_err() {
             return;
         }
         let mode = match (armed, cdi.kind) {
@@ -119,7 +119,7 @@ impl Afcs {
         let goes_on = !situation.fms.is_suspended() && situation.fms.obs_deg().is_none();
         let kind = match path {
             Vertical::Glidepath if goes_on => VerticalKind::Glidepath,
-            Vertical::Glideslope if situation.sensed.gps.is_some() => VerticalKind::Glideslope,
+            Vertical::Glideslope if situation.may_receive().is_ok() => VerticalKind::Glideslope,
             _ => return false,
         };
         course_of(path, situation) == Some(self.lateral) && near_path(situation, kind)

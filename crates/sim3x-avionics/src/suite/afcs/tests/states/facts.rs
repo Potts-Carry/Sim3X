@@ -15,6 +15,8 @@ pub(super) enum Fact {
     Air,
     Position,
     Servos,
+    /// There is no navigation database.
+    NoNavdata,
     /// The aircraft is on the ground.
     Ground,
     /// The disconnect button is held, or the trim switch is.

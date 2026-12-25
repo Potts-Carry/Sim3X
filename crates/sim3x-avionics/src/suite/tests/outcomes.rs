@@ -3,6 +3,7 @@
 use super::*;
 use crate::command::{CheckCommand, VnavCommand};
 use crate::demo::LOCALIZER_KHZ;
+use crate::navdata::Database;
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::suite::afcs::{AfcsKey, Lateral, Vertical};
 use crate::suite::engine::EngineCommand;
@@ -184,6 +185,10 @@ fn conditions() -> Vec<Flier> {
     engaged.fly(2.0);
     made.push(engaged);
     made.push(inbound(false));
+    let mut unmapped = inbound(false);
+    unmapped.world.missing = vec![Database::Navigation];
+    unmapped.fly(6.0);
+    made.push(unmapped);
     made.push(inbound(true));
     made.push(descending(false));
     made.push(descending(true));
@@ -245,6 +250,7 @@ fn a_refused_command_changes_nothing() {
         Refusal::FrequencyOutOfRange,
         Refusal::CodeOutOfRange,
         Refusal::NoPosition,
+        Refusal::NoDatabase,
         Refusal::NoSuchWaypoint,
         Refusal::AirwayNotJoined,
         Refusal::NoSuchProcedure,

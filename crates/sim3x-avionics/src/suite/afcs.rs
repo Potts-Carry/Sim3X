@@ -26,6 +26,7 @@ pub use status::{AutopilotStatus, YawDamperStatus};
 use serde::{Deserialize, Serialize};
 
 use crate::aircraft::AutopilotLimits;
+use crate::refusal::Refusal;
 use crate::sensed::Sensed;
 
 use super::fms::Fms;
@@ -165,6 +166,8 @@ pub(super) struct Situation<'a> {
     pub(super) nav: &'a Nav,
     pub(super) fms: &'a Fms,
     pub(super) vnav: &'a Vnav,
+    /// The navigation database can be read, whatever its date.
+    pub(super) has_navdata: bool,
     pub(super) limits: &'a AutopilotLimits,
 }
 
@@ -180,6 +183,13 @@ impl Situation<'_> {
             ground_speed_kt: self.sensed.gps.map(|fix| fix.ground_speed_kt),
             air: self.air(),
         })
+    }
+
+    /// What a receiver gives is flown only by an aircraft that knows where it is, and only
+    /// with a navigation database aboard.
+    fn may_receive(&self) -> Result<(), Refusal> {
+        self.sensed.gps.ok_or(Refusal::NoPosition)?;
+        self.has_navdata.then_some(()).ok_or(Refusal::NoDatabase)
     }
 
     fn air(&self) -> Option<AirState> {
@@ -334,6 +344,7 @@ impl Afcs {
         ServoCommands {
             follow: self.engaged.then_some(self.commands).flatten(),
             push: self.protection.push(),
+            trim_dead: !self.attitude_valid,
         }
     }
 }
@@ -345,4 +356,7 @@ pub struct ServoCommands {
     pub follow: Option<Commands>,
     /// Force to apply against the pilot at the edge of the envelope.
     pub push: EnvelopePush,
+    /// The director and the autopilot have failed, and the electric trim with them: the
+    /// switch on the yoke moves nothing.
+    pub trim_dead: bool,
 }

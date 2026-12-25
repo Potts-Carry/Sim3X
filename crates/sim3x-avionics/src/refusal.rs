@@ -29,6 +29,8 @@ pub enum Refusal {
     CodeOutOfRange,
     /// The satellite receiver has no position.
     NoPosition,
+    /// There is no navigation database.
+    NoDatabase,
     /// The plan has no such waypoint.
     NoSuchWaypoint,
     /// The airway does not join the waypoints.
@@ -258,6 +260,7 @@ impl Refusal {
             Self::NoSuchRadio => "No such radio",
             Self::FrequencyOutOfRange => "Frequency out of range",
             Self::CodeOutOfRange => "Invalid transponder code",
+            Self::NoDatabase => "Navigation database missing",
             Self::NoPosition => "No GPS position",
             Self::NoSuchWaypoint => "No such waypoint",
             Self::AirwayNotJoined => "Airway does not join those waypoints",

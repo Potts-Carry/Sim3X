@@ -55,6 +55,19 @@ fn armed_vertical_needs(mode: Vertical) -> &'static [&'static [Fact]] {
     }
 }
 
+/// A lateral mode can stay as it is. What a receiver gives is not flown without a navigation
+/// database (p. 325).
+fn lateral_stays(mode: Lateral, facts: Facts) -> bool {
+    let receives = matches!(mode, Vor | Lateral::Localizer | BackCourse);
+    !(receives && facts.has(NoNavdata)) && given(facts, lateral_needs(mode))
+}
+
+/// The same of an armed one. A station is waited for whatever is missing.
+fn armed_lateral_stays(mode: Lateral, facts: Facts) -> bool {
+    let receives = matches!(mode, Lateral::Localizer | BackCourse);
+    !(receives && facts.has(NoNavdata)) && given(facts, armed_lateral_needs(mode))
+}
+
 /// A vertical mode can stay as it is, by what is there and by what bars it. A descent ends
 /// too where the selected altitude is not below the aircraft (supplement, section 4).
 fn vertical_stays(mode: Vertical, facts: Facts) -> bool {
@@ -79,7 +92,7 @@ pub(in super::super) fn sourceless(modes: Modes, facts: Facts) -> bool {
     let lateral = modes.lateral_armed;
     let descent = modes.descent_armed.map(|_| Profile);
     let paths = [modes.path_armed, descent];
-    lateral.is_some_and(|mode| !given(facts, armed_lateral_needs(mode)))
+    lateral.is_some_and(|mode| !armed_lateral_stays(mode, facts))
         || paths.into_iter().flatten().any(|path| {
             !armed_vertical_stays(path, facts)
                 || course_of(path, facts).is_some_and(|course| !modes.on(course))
@@ -115,7 +128,7 @@ pub(in super::super) fn stepped(modes: Modes, facts: Facts) -> Modes {
 
 /// Every mode whose source is gone gives way (pp. 303, 313, 314, 322, 323).
 fn loses(mut modes: Modes, facts: Facts) -> Modes {
-    let keeps = |mode: &Lateral| given(facts, armed_lateral_needs(*mode));
+    let keeps = |mode: &Lateral| armed_lateral_stays(*mode, facts);
     // The source that has changed itself brings its localizer (p. 322).
     let now = facts.has(SwitchedItself) && !modes.switch_answered;
     modes.switch_answered = facts.has(SwitchedItself);
@@ -124,7 +137,7 @@ fn loses(mut modes: Modes, facts: Facts) -> Modes {
         modes.lateral_armed = Some(LOC);
     }
     modes.lateral_armed = modes.lateral_armed.filter(keeps);
-    if !given(facts, lateral_needs(modes.lateral)) {
+    if !lateral_stays(modes.lateral, facts) {
         if modes.lateral == Vor && facts.has(Range) {
             modes.lateral_armed = Some(Vor);
         }
@@ -165,7 +178,7 @@ fn captures(mut modes: Modes, facts: Facts) -> Modes {
             Gps => facts.has(GpsSource),
             _ => facts.has(RangeHeard),
         };
-        let located = facts.has(GpsSource) || facts.has(Position);
+        let located = facts.has(GpsSource) || (facts.has(Position) && !facts.has(NoNavdata));
         if there && located && facts.has(Near) {
             (modes.lateral, modes.lateral_armed) = (course, None);
         }

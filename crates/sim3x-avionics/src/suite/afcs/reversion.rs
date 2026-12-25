@@ -76,7 +76,7 @@ impl Afcs {
         match self.vertical {
             Vertical::Glidepath => signal(VerticalKind::Glidepath),
             Vertical::Glideslope => {
-                situation.sensed.gps.is_some() && signal(VerticalKind::Glideslope)
+                situation.may_receive().is_ok() && signal(VerticalKind::Glideslope)
             }
             Vertical::Profile => state
                 .air
@@ -200,11 +200,10 @@ impl Afcs {
     }
 }
 
-/// The selected receiver gives a signal of `kind`. What a receiver gives is flown only by an
-/// aircraft that knows where it is.
+/// The selected receiver gives a signal of `kind` that may be flown.
 fn received(situation: &Situation<'_>, kind: SourceKind) -> bool {
     let cdi = &situation.nav.cdi;
-    situation.sensed.gps.is_some() && cdi.kind == kind && cdi.right.is_some()
+    situation.may_receive().is_ok() && cdi.kind == kind && cdi.right.is_some()
 }
 
 /// `mode` may be armed: the source it is to follow is there, or comes by itself.
@@ -216,7 +215,7 @@ fn may_wait(mode: Lateral, situation: &Situation<'_>) -> bool {
         Lateral::Vor => kind == SourceKind::Vor,
         Lateral::Localizer => {
             received(situation, SourceKind::Localizer)
-                || (situation.sensed.gps.is_some() && localizer_ahead(situation))
+                || (situation.may_receive().is_ok() && localizer_ahead(situation))
         }
         Lateral::BackCourse => received(situation, SourceKind::Localizer),
         _ => false,

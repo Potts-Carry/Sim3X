@@ -303,8 +303,8 @@ impl Afcs {
     /// Arms the course of the selected source, or flies it where it is near.
     fn arm_course(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
         let cdi = &situation.nav.cdi;
-        if cdi.kind != SourceKind::Gps && situation.sensed.gps.is_none() {
-            return Err(Refusal::NoPosition);
+        if cdi.kind != SourceKind::Gps {
+            situation.may_receive()?;
         }
         let mode = Self::lateral_for_source(situation, state).ok_or(Refusal::NoGuidance)?;
         self.turn_on(state);
@@ -344,7 +344,9 @@ impl Afcs {
         if !situation.nav.cdi.is_guided() {
             return Err(Refusal::NoGuidance);
         }
-        if situation.sensed.gps.is_none() {
+        if lateral == Lateral::Localizer {
+            situation.may_receive()?;
+        } else if situation.sensed.gps.is_none() {
             return Err(Refusal::NoPosition);
         }
         if state.air.is_none() {

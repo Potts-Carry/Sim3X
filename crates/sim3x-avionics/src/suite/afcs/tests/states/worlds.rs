@@ -14,6 +14,7 @@ use super::facts::{Facts, LOSSES};
 use crate::aircraft::AutopilotFit;
 use crate::command::{Command, NavCommand, Select};
 use crate::demo::{Flier, STEP_S};
+use crate::navdata::Database;
 use crate::sensed::{NavGuidance, Sensed};
 use crate::suite::Suite;
 use crate::suite::fms::PlanCommand;
@@ -198,6 +199,13 @@ fn descent_past_final_fix() -> Flier {
     flier
 }
 
+/// The same place with the navigation database gone.
+fn without_navdata(mut flier: Flier) -> Flier {
+    flier.world.missing = [Database::Navigation].to_vec();
+    flier.fly(6.0);
+    flier
+}
+
 /// A name, the way there and what holds there.
 type Place = (&'static str, fn() -> Flier, &'static [&'static [Fact]]);
 
@@ -214,6 +222,16 @@ const PLACES: &[Place] = &[
         "localizer",
         table::on_localizer,
         &[&[Localizer, Slope, Near]],
+    ),
+    (
+        "radial without a database",
+        || without_navdata(table::on_radial()),
+        &[&[Range, RangeHeard, Near, NoNavdata]],
+    ),
+    (
+        "localizer without a database",
+        || without_navdata(table::on_localizer()),
+        &[&[Localizer, Slope, Near, NoNavdata]],
     ),
     (
         "beside localizer",

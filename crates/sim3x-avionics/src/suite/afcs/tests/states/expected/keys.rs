@@ -262,6 +262,12 @@ const KEYS: &[Row] = &[
     ),
     row(
         AfcsKey::Nav,
+        325,
+        |_, f| !f.has(GpsSource) && f.has(NoNavdata),
+        Does::Refuses(Refusal::NoDatabase),
+    ),
+    row(
+        AfcsKey::Nav,
         321,
         |_, f| !has_course(f),
         Does::Refuses(Refusal::NoGuidance),
@@ -296,6 +302,12 @@ const KEYS: &[Row] = &[
     ),
     row(
         AfcsKey::Approach,
+        325,
+        |_, f| !f.has(GpsSource) && f.has(NoNavdata) && !approach_given(f),
+        Does::Refuses(Refusal::NoDatabase),
+    ),
+    row(
+        AfcsKey::Approach,
         321,
         |_, f| !has_course(f) && !f.has(Localizer),
         Does::Refuses(Refusal::NoGuidance),
@@ -305,6 +317,12 @@ const KEYS: &[Row] = &[
         316,
         |_, f| approach_given(f) && !f.has(Position),
         Does::Refuses(Refusal::NoPosition),
+    ),
+    row(
+        AfcsKey::Approach,
+        325,
+        |_, f| f.has(Localizer) && f.has(NoNavdata),
+        Does::Refuses(Refusal::NoDatabase),
     ),
     row(
         AfcsKey::Approach,

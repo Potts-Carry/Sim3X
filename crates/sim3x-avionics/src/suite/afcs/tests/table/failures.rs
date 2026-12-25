@@ -1,6 +1,8 @@
 //! The autopilot is disconnected, by the crew or by a failure.
 
 use super::*;
+use crate::navdata::Database;
+use crate::refusal::Refusal;
 use crate::suite::afcs::Disconnect;
 use crate::suite::alerts::Sound;
 
@@ -27,6 +29,55 @@ fn without_air_data(flier: &mut Flier) {
 fn without_attitude(flier: &mut Flier) {
     flier.fault = |sensed| sensed.attitude = None;
     flier.fly(0.1);
+}
+
+/// The guide wants a valid navigation database for the modes of a receiver (p. 325). One out
+/// of date is good enough, and the satellites need none.
+#[test]
+fn what_a_receiver_gives_is_flown_only_with_a_navigation_database() {
+    let lose = |f: &mut Flier| {
+        f.world.missing = [Database::Navigation].to_vec();
+        f.fly(6.0);
+    };
+    let refused = Err(Refusal::NoDatabase);
+    for (from, key) in [
+        (on_radial as fn() -> Flier, AfcsKey::Nav),
+        (on_localizer, AfcsKey::Nav),
+        (on_localizer, AfcsKey::Approach),
+    ] {
+        let mut flier = from();
+        lose(&mut flier);
+        assert_eq!(flier.ask(Command::Afcs(key)), refused, "{key:?}");
+        assert!(!flier.suite.afcs.director);
+        let mut expired = from();
+        for edition in &mut expired.world.editions {
+            edition.expires_utc_s = Some(1_000_000_000);
+        }
+        expired.fly(6.0);
+        assert_eq!(expired.ask(Command::Afcs(key)), Ok(()), "{key:?}");
+    }
+    let flown = |keys: &'static [AfcsKey]| {
+        move |f: &mut Flier| {
+            press(f, keys);
+            f.fly(1.0);
+        }
+    };
+    const NAV: &[AfcsKey] = &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav];
+    for (from, before, after) in [
+        (
+            on_course as fn() -> Flier,
+            "AP | GPS | ALT",
+            "AP | GPS | ALT",
+        ),
+        (on_radial, "AP | VOR | ALT", "AP | [VOR] VOR! ROL | ALT"),
+        (on_localizer, "AP | LOC | ALT", "AP | LOC! ROL | ALT"),
+    ] {
+        let mut flier = from();
+        flown(NAV)(&mut flier);
+        assert_eq!(status_box(&flier).replace('*', ""), before);
+        lose(&mut flier);
+        assert_eq!(status_box(&flier), after);
+    }
 }
 
 #[test]

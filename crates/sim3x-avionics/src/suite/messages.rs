@@ -191,6 +191,11 @@ impl Installed {
         }
         Self { missing, notices }
     }
+
+    /// There is a navigation database.
+    pub(super) fn has_navigation(&self) -> bool {
+        !self.missing.contains(&Database::Navigation)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
