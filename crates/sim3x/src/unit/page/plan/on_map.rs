@@ -1,6 +1,6 @@
 //! The map with a flight plan over it that is being changed.
 
-use sim_glass::{ButtonLook, GlassError, MapProjection, Point, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, GlassError, MapProjection, PageCaps, Point, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::earth::LatLon;
 
@@ -28,12 +28,7 @@ pub(in super::super) fn draw(
     draft: &Draft,
 ) -> Result<Option<MapProjection>, GlassError> {
     let (chart, foot) = area.split_bottom(FOOT_H);
-    let range_nm = view.state.map.range_nm();
-    let framing = Framing {
-        rect: chart,
-        range_nm,
-        ahead: false,
-    };
+    let framing = Framing::of_scale(chart, view.state.map.scale_nm());
     p.scene(|ui| buttons(ui, view, foot, draft))?;
     let Some(map) = chart_frame::frame(view.suite, &view.state.map, framing) else {
         p.scene(|ui| layers::no_position(ui.canvas, chart))?;
@@ -77,10 +72,7 @@ fn route(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection, draft: 
     for planned in points {
         let at = place(planned.point.at);
         if map.rect.inset(4.0).contains(at) {
-            symbols::known(ui.canvas, view.db, (at, 10.5), &planned.point, ground);
-            let above = pt(at.x + 6.0, at.y - 20.0);
-            let name = &planned.point.ident;
-            layers::label(ui.canvas, (above, 11.5), Theme::CYAN, name, ground);
+            layers::planned(ui.canvas, view.db, (at, &planned.point), false, ground);
         }
     }
 }
@@ -104,9 +96,9 @@ fn boxes(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection, draft: 
         let y = cell.centre().y;
         let symbol = (pt(cell.x + 18.0, y), 9.0);
         symbols::known(ui.canvas, view.db, symbol, point, Ground::Coloured);
-        let ident = bold(13.0, Theme::CYAN).left();
+        let ident = bold(PageCaps::ROW, Theme::CYAN).left();
         ui.canvas
-            .text_within(pt(cell.x + 36.0, y), ident, w - 42.0, &point.ident);
+            .text_fitted(pt(cell.x + 36.0, y), ident, w - 42.0, &point.ident);
         let insert = DraftAct::Insert(Box::new(point.clone()));
         ui.hit(cell, Act::Draft(insert));
     }
@@ -130,8 +122,8 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, foot: Rect, draft: &Draft)
         None => format!("Add after {}", ident(points.len() - 1)),
     };
     let middle = words.centre();
-    let title = bold(12.5, Theme::WHITE);
-    ui.canvas.text_within(
+    let title = bold(PageCaps::LABEL, Theme::WHITE);
+    ui.canvas.text_fitted(
         pt(middle.x, middle.y - 10.0),
         title,
         words.w - 12.0,
@@ -143,7 +135,7 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, foot: Rect, draft: &Draft)
     };
     let under = pt(middle.x, middle.y + 11.0);
     ui.canvas
-        .text_within(under, plain(11.5, colour), words.w - 12.0, note);
+        .text_fitted(under, plain(PageCaps::LABEL, colour), words.w - 12.0, note);
     Tile::new("Cancel", Act::Draft(DraftAct::Cancel)).draw(ui, cancel);
     Tile::new("Save", Act::Draft(DraftAct::Save))
         .enabled(draft.changed())

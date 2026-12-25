@@ -5,7 +5,7 @@ use sim_glass::{MapProjection, Point, Rect, Theme, pt};
 use super::album::{set_map, show_page};
 use super::crew::Crew;
 use super::ink::{Ink, Line};
-use crate::unit::act::Page;
+use crate::unit::act::{Act, Page};
 use crate::unit::page::layers::LEG_PX;
 use crate::unit::state::RANGES_NM;
 use sim3x_avionics::command::Command;
@@ -13,7 +13,7 @@ use sim3x_avionics::demo::{FIELD, VARIATION_DEG};
 use sim3x_avionics::earth::{FEET_PER_NM, LatLon};
 use sim3x_avionics::navdata::{Airspace, AirspaceClass};
 use sim3x_avionics::suite::fms::PlanCommand;
-use sim3x_avionics::suite::settings::MapOrientation;
+use sim3x_avionics::suite::settings::{Inset, MapOrientation};
 
 pub(super) fn projection(crew: &Crew) -> MapProjection {
     crew.unit.projection.unwrap()
@@ -43,16 +43,18 @@ fn scale_of(crew: &Crew) -> [f64; 2] {
         .map(|word| word.text.as_str())
         .collect();
     let number: f64 = words.iter().find_map(|word| word.parse().ok()).unwrap();
-    let says = if words.contains(&"FT") {
+    let says = if words.contains(&"f") {
         number / FEET_PER_NM
     } else {
-        assert!(words.contains(&"NM"), "{words:?}");
+        assert!(words.contains(&"n"), "{words:?}");
         number
     };
     let bar =
         |line: &&Line| line.points.len() == 4 && line.points.iter().all(|p| corner.contains(*p));
     let bar = ink.lines.iter().find(bar).unwrap();
     let ends = [bar.points[0], bar.points[3]];
+    // As long on every map, whatever its width.
+    assert!((ends[1].x - ends[0].x - 62.0).abs() < 0.4, "{ends:?}");
     let spans = f64::from(ends[1].x - ends[0].x) * map.metres_per_pixel() / 1_852.0;
     if says <= 12.0 {
         // The scale of a wider map differs between its corner and its middle.
@@ -89,6 +91,44 @@ fn the_scale_bar_is_as_long_as_it_says_at_every_range_and_on_every_map() {
             );
         }
     }
+}
+
+#[test]
+fn the_scale_bar_of_a_small_map_is_as_long_as_that_of_a_page() {
+    let mut crew = Crew::aboard();
+    crew.unit.state.split = false;
+    crew.flier.suite.settings.pfd.insets = [Inset::Map, Inset::GMeter];
+    crew.look();
+    crew.unit.state.zoom_inset(0, 50);
+    crew.look();
+    let mut said = Vec::new();
+    for _ in RANGES_NM.iter().skip(2) {
+        let ink = Ink::of(crew.frame());
+        let ends = ink.lines.iter().filter_map(|line| {
+            let [a, b, c, d] = *line.points.as_slice() else {
+                return None;
+            };
+            let upright = (a.x - b.x).abs() < 0.1 && (c.x - d.x).abs() < 0.1;
+            (upright && line.width == 2.0).then_some((b, c))
+        });
+        let ends: Vec<_> = ends.collect();
+        let [(left, right)] = ends[..] else {
+            panic!("{ends:?}")
+        };
+        assert!((right.x - left.x - 62.0).abs() < 0.4, "{left:?} {right:?}");
+        let over = Rect::new(left.x, left.y - 26.0, 62.0, 24.0);
+        let mut words = ink.words_in(over);
+        said.push(
+            words
+                .find_map(|word| word.text.parse::<f64>().ok())
+                .unwrap(),
+        );
+        crew.tap(&Act::ZoomInset(0, -1));
+    }
+    // Each step of the keys is a step of the bar: from 200 feet to 300 miles.
+    assert_eq!((said[0], said[said.len() - 1]), (200.0, 300.0));
+    said.dedup();
+    assert_eq!(said.len(), RANGES_NM.len() - 2);
 }
 
 #[test]

@@ -2,55 +2,37 @@
 
 mod directory;
 mod facts;
+mod frame;
 mod frequencies;
 mod morse;
 mod terminal;
 
-use sim_glass::{ButtonLook, GlassError, MapProjection, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{GlassError, MapProjection, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::navdata::{NavPoint, PointKind, ProcedureKind};
 
 use super::super::View;
-use super::super::act::waypoint_tab::{
-    CHARTS, DIRECTORY, FREQUENCIES, INFO, NOTICES, RUNWAYS, WEATHER,
-};
-use super::super::act::{Act, Entry, MapAct, PointFor, Popup, Tabs};
+use super::super::act::waypoint_tab::{CHARTS, FREQUENCIES, INFO, NOTICES, RUNWAYS, WEATHER};
+use super::super::act::{Act, MapAct, PointFor, Popup, Tabs};
 use super::super::detail::Shows;
-use super::super::fields::magnetic;
-use super::super::forms::Row;
+use super::super::fields::to_magnetic;
+use super::super::forms::{self, Row};
 use super::super::painter::Painter;
 use super::super::planning::Worked;
 use super::super::popup::{choose_radio, deleting, editing, is_stored};
-use super::super::position::written;
-use super::super::style::{bold, distance, plain};
-use super::super::symbols::{self, Ground};
+use super::super::position::{self, written};
+use super::super::style::{bold, compass, distance};
+use super::super::symbols;
 use super::chart_frame::{self, Framing};
 use super::{features, map, runways, weather};
 
+pub(crate) use frame::Frame;
 pub(crate) use frequencies::list as frequency_list;
 
-/// Height of the box with the name.
-const HEAD_H: f32 = 58.0;
-/// Width of the column of tabs.
-const TABS_W: f32 = 74.0;
-
-/// The tabs in their order.
-const TABS: [(usize, &str); 7] = [
-    (INFO, "Info"),
-    (FREQUENCIES, "Freq"),
-    (RUNWAYS, "Runway"),
-    (WEATHER, "Weather"),
-    (NOTICES, "NOTAM"),
-    (DIRECTORY, "Directory"),
-    (CHARTS, "Charts"),
-];
-
-/// The tabs there are.
-fn tabs(view: &View<'_>) -> impl Iterator<Item = (usize, &'static str)> {
-    let directory = view.db.has_directory();
-    let tabs = TABS.into_iter();
-    tabs.filter(move |(index, _)| *index != DIRECTORY || directory)
-}
+/// Between the sides of the panel and what is in it, pixels.
+const SIDES: [f32; 2] = [10.0, 9.5];
+/// Between the panel's top and foot and the map of the tab in front, pixels.
+const MAP: [f32; 2] = [73.0, 50.0];
 
 /// The page.
 pub(super) fn draw(
@@ -58,139 +40,52 @@ pub(super) fn draw(
     view: &View<'_>,
     area: Rect,
 ) -> Result<Option<MapProjection>, GlassError> {
-    let (head, rest) = area.split_top(HEAD_H);
     let point = view.state.subject(view.suite);
     if let Some(chart) = terminal::expanded(view, point) {
         return terminal::page(p, view, area, chart).map(|()| None);
     }
-    let airport = point.is_some_and(|point| point.kind == PointKind::Airport);
-    let body = if airport {
-        rest.split_left(rest.w - TABS_W).0
-    } else {
-        rest
-    };
-    p.scene(|ui| {
-        ui.canvas.fill(head, Theme::PANEL);
-        header(ui, view, head.inset(3.0), point);
-        if airport {
-            side_tabs(ui, view, Rect::new(body.right(), rest.y, TABS_W, rest.h));
-        }
-    })?;
+    let frame = Frame::of(area, point);
     let Some(point) = point else {
-        p.scene(|ui| map::words(ui, rest, "Touch above to enter a waypoint"))?;
+        p.scene(|ui| {
+            frame.draw(ui, view, None);
+            forms::nothing(ui, frame.panel, "Touch above to enter a waypoint");
+        })?;
         return Ok(None);
     };
     let chosen = view.state.tab(Tabs::Waypoint);
-    let mut there = tabs(view).filter(|(index, _)| airport && *index == chosen);
+    let is_airport = frame::is_airport(Some(point));
+    let mut there = frame::tabs(view).filter(|(index, _)| is_airport && *index == chosen);
     let tab = there.next().map_or(INFO, |(index, _)| index);
     match tab {
-        INFO => return about(p, view, body, point).map(Some),
-        RUNWAYS => runways::draw(p, view, body, point)?,
-        CHARTS => terminal::draw(p, view, body, point)?,
+        INFO => return about(p, view, &frame, point).map(Some),
+        RUNWAYS => runways::draw(p, view, &frame, point)?,
+        CHARTS => terminal::draw(p, view, &frame, point)?,
         _ => p.scene(|ui| {
-            ui.canvas.fill(body, Theme::PANEL);
+            frame.draw(ui, view, None);
+            let inside = frame.panel.inset(4.0);
             match tab {
-                FREQUENCIES => frequencies::draw(ui, view, body, point),
-                WEATHER => weather::report(ui, view, body, &point.ident),
-                NOTICES => weather::notices(ui, view, body, &point.ident),
-                _ => directory::draw(ui, view, body, point),
+                FREQUENCIES => frequencies::draw(ui, view, inside, point),
+                WEATHER => weather::report(ui, view, inside, &point.ident),
+                NOTICES => weather::notices(ui, view, inside, &point.ident),
+                _ => directory::draw(ui, view, frame.panel, point),
             }
         })?,
     }
     Ok(None)
 }
 
-/// The identifier and the names, which are pressed to look at another waypoint.
-fn header(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, head: Rect, point: Option<&NavPoint>) {
-    ui.button_body(head, ButtonLook::default());
-    ui.hit(head, Act::Enter(Entry::Point(PointFor::Look)));
-    let Some(point) = point else {
-        ui.lines(head, "Enter Waypoint", bold(14.0, Theme::CYAN));
-        return;
-    };
-    let detail = view.cache.detail(&point.ident);
-    let airport = detail
-        .map(|detail| &detail.airport)
-        .filter(|_| point.kind == PointKind::Airport);
-    let place = (pt(head.x + 24.0, head.centre().y), 11.0);
-    symbols::known(ui.canvas, view.db, place, point, Ground::Coloured);
-    let left = head.x + 48.0;
-    ui.canvas.text(
-        pt(left, head.y + 17.0),
-        bold(16.0, Theme::CYAN).left(),
-        &point.ident,
-    );
-    let white = plain(11.5, Theme::WHITE);
-    ui.canvas.text_within(
-        pt(left, head.y + 38.0),
-        white.left(),
-        head.w * 0.56,
-        &point.name,
-    );
-    let right = head.right() - 10.0;
-    ui.canvas.text(
-        pt(right, head.y + 17.0),
-        white.right(),
-        &facts::kind(point, airport),
-    );
-    ui.canvas.text_within(
-        pt(right, head.y + 38.0),
-        white.right(),
-        head.w * 0.34,
-        &facts::whereabouts(view, point, airport),
-    );
-}
-
-/// The tabs down the right side.
-fn side_tabs(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
-    ui.canvas.fill(area, Theme::PANEL);
-    let chosen = view.state.tab(Tabs::Waypoint);
-    for (place, (index, name)) in tabs(view).enumerate() {
-        let cell = Rect::new(
-            area.x + 2.0,
-            area.y + place as f32 * 70.0,
-            area.w - 4.0,
-            66.0,
-        );
-        // The tab that is open is of a piece with what lies beside it.
-        let ground = if index == chosen {
-            Theme::BLACK
-        } else {
-            Rgba8::rgb(44, 48, 52)
-        };
-        ui.canvas
-            .rounded(cell, 6.0, Some(ground), Some((1.5, Theme::EDGE)));
-        if index == chosen {
-            let light = Rect::new(cell.right() - 6.0, cell.y + 4.0, 4.0, cell.h - 8.0);
-            ui.canvas.fill(light, Rgba8::rgb(20, 150, 232));
-        }
-        symbols::tab(ui.canvas, pt(cell.centre().x, cell.y + 26.0), 12.0, index);
-        let at = pt(cell.centre().x, cell.bottom() - 12.0);
-        ui.canvas.text(at, bold(10.5, Theme::WHITE), name);
-        ui.hit(cell, Act::Tab(Tabs::Waypoint, index));
-    }
-}
-
 /// The map round the waypoint and where it is.
 fn about(
     p: &mut Painter<'_>,
     view: &View<'_>,
-    area: Rect,
+    frame: &Frame<'_>,
     point: &NavPoint,
 ) -> Result<MapProjection, GlassError> {
-    let airport = view
-        .cache
-        .detail(&point.ident)
-        .map(|detail| &detail.airport)
-        .filter(|_| point.kind == PointKind::Airport);
-    let (facts_at, rest) = area.split_top(46.0);
-    let (rect, foot) = rest.split_bottom(40.0);
-    let range_nm = view.state.map.range_nm();
-    let framing = Framing {
-        rect,
-        range_nm,
-        ahead: false,
-    };
+    let panel = frame.panel;
+    let [above, beneath] = MAP;
+    let inside = panel.part([SIDES[0], 0.0], [panel.w - SIDES[0] - SIDES[1], panel.h]);
+    let rect = inside.part([0.0, above], [inside.w, panel.h - above - beneath]);
+    let framing = Framing::of_scale(rect, view.state.map.scale_nm());
     let centre = view.state.map.centre.unwrap_or(point.at);
     let up = chart_frame::up(view.suite, &view.state.map, framing);
     let map = chart_frame::looking_at(centre, up, framing);
@@ -206,28 +101,39 @@ fn about(
             chart_frame::chrome(ui, view, &map);
             features::draw(ui, view, &map);
         });
-        facts::draw(ui, view, facts_at, (point, airport));
-        ui.canvas.fill(foot, Theme::PANEL);
-        position(ui, view, foot.inset(4.0), point);
+        frame.draw(ui, view, Some(rect));
+        for y in [rect.y - 3.6, rect.bottom() + 3.4] {
+            let line = [pt(rect.x, y), pt(rect.right(), y)];
+            ui.canvas.path(&line, 1.0, forms::GROUP);
+        }
+        facts::draw(ui, view, inside, (point, frame::airport(view, point)));
+        position(ui, view, panel, point);
     })?;
     Ok(map)
 }
 
-fn position(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, foot: Rect, point: &NavPoint) {
+/// The way there and where it is, at the foot of `panel`.
+fn position(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, point: &NavPoint) {
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
     if let Some(fix) = view.suite.sensed.gps {
-        let text = format!(
-            "Brg {}   Dist {}NM",
-            magnetic(view.suite, fix.at.course_deg(point.at)),
-            distance(fix.at.distance_nm(point.at))
-        );
-        let at = pt(foot.x + 4.0, foot.centre().y);
-        ui.canvas.text(at, bold(12.0, Theme::WHITE).left(), &text);
+        let bearing = compass(to_magnetic(view.suite, fix.at.course_deg(point.at)));
+        let nm = distance(fix.at.distance_nm(point.at));
+        let y = panel.bottom() - 24.0;
+        for (name, figure, unit, x) in [("Brg", bearing, "°M", 15.0), ("Dist", nm, "NM", 115.5)] {
+            let left = panel.x + x;
+            let label = style.coloured(Theme::LABEL).left();
+            ui.canvas.text(pt(left, y), label, name);
+            let after = left + ui.canvas.width(style, name) + 8.0;
+            forms::measured_from(ui, pt(after, y), style, (&figure, unit));
+        }
     }
-    let [north, east] = written(point.at, view.suite.settings.position);
-    for (index, line) in (0_u8..).zip([north, east]) {
-        let at = pt(foot.right() - 4.0, foot.y + 8.0 + f32::from(index) * 16.0);
-        ui.canvas.text(at, plain(11.0, Theme::WHITE).right(), &line);
-    }
+    let lines = written(point.at, view.suite.settings.position);
+    let widths = lines
+        .each_ref()
+        .map(|line| ui.canvas.width(style.right(), line));
+    let half = widths.into_iter().fold(0.0, f32::max) / 2.0;
+    let at = pt(panel.right() - 14.0 - half, panel.bottom() - 25.3);
+    position::letter(ui.canvas, at, style, 15.5, &lines);
 }
 
 /// Which radio a frequency goes to.

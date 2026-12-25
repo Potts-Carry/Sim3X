@@ -15,7 +15,7 @@ use super::super::ink::{Fill, Ink, Line, Word};
 use crate::unit::Key;
 use crate::unit::act::{Act, Page, Popup};
 use crate::unit::page::Bands;
-use crate::unit::page::layers::NOT_COVERED;
+use crate::unit::page::layers::{NOT_COVERED, UNSEEN};
 
 /// Yellow of ground near the aircraft's altitude.
 const NEAR: Rgba8 = Rgba8::rgb(232, 204, 0);
@@ -190,7 +190,7 @@ fn unknown(crew: &Crew) -> Vec<Fill> {
     let map = projection(crew).rect;
     let (upper, _) = map.split_top(map.h * 0.6);
     let mut fills = Ink::of(crew.frame()).fills;
-    fills.retain(|fill| fill.colour == NOT_COVERED && upper.contains(fill.at));
+    fills.retain(|fill| fill.colour == UNSEEN && upper.contains(fill.at));
     fills
 }
 
@@ -245,7 +245,7 @@ fn side_view(crew: &Crew) -> (Vec<f64>, Vec<Fill>) {
     let ink = Ink::of(crew.frame());
     let map = projection(crew).rect;
     let under = Rect::new(map.x, map.bottom(), map.w, 400.0);
-    let heights = ink.words_in(under).filter(|word| word.at.x < map.x + 42.0);
+    let heights = ink.words_in(under).filter(|word| word.at.x < map.x + 60.0);
     let heights = heights.filter_map(|word| word.text.parse().ok()).collect();
     let fills = ink.fills.iter();
     let gaps = fills.filter(|fill| fill.colour == NOT_COVERED && under.contains(fill.at));
@@ -267,8 +267,9 @@ fn ground_that_is_not_known_is_a_gap_in_the_side_view_and_no_height_on_its_scale
     crew.pass(0.5);
     let (heights, gaps) = side_view(&crew);
     assert!(gaps.is_empty());
-    let lowest = heights.iter().copied().fold(f64::INFINITY, f64::min);
-    assert!((5_500.0..=6_000.0).contains(&lowest), "{heights:?}");
+    // As far beneath the aircraft as above it, whatever the ground is.
+    let named: Vec<f64> = (5_u8..=11).map(|step| f64::from(step) * 1_000.0).collect();
+    assert_eq!(heights, named);
 
     let track = crew.flier.suite.sensed.gps.unwrap().track_deg;
     crew.flier.world.uncharted = vec![(crew.flier.at.moved(track, 20.0), 5.0)];
@@ -280,14 +281,14 @@ fn ground_that_is_not_known_is_a_gap_in_the_side_view_and_no_height_on_its_scale
     };
     let ink = Ink::of(crew.frame());
     let map = projection(&crew).rect;
-    // The short marks beneath the plot stand at each ten miles.
+    // The longer marks beneath the plot stand at each ten miles.
     let marks = ink.lines.iter().filter(|line| {
         let [a, b] = [line.points[0], line.points[1]];
-        a.x == b.x && (b.y - a.y - 3.0).abs() < 0.1 && a.y > map.bottom() + 100.0
+        a.x == b.x && (b.y - a.y - 5.0).abs() < 0.1 && a.y > map.bottom() + 100.0
     });
     let marks: Vec<f32> = marks.map(|line| line.points[0].x).collect();
-    assert_eq!(marks.len(), 4, "{marks:?}");
-    let mile_px = (marks[3] - marks[0]) / 30.0;
+    assert_eq!(marks.len(), 5, "{marks:?}");
+    let mile_px = (marks[4] - marks[0]) / 40.0;
     // Half a mile is a little more than one step of what is looked at.
     let within = |x: f32, nm: f32| (x - (marks[0] + nm * mile_px)).abs() < 0.5 * mile_px;
     assert!(within(gap.over.x, 15.0), "{gap:?}");
@@ -339,12 +340,13 @@ fn the_side_view_is_measured_in_whole_steps_with_the_unit_at_both_ends() {
     let mut crew = on_page();
     crew.unit.state.map.zoom(-2);
     crew.look();
+    // Half of the 560 pixels of the page, 62 of them to 8 miles.
     let range_nm = crew.unit.state.map.range_nm();
-    assert_eq!(range_nm, 40.0);
+    assert!((range_nm - 36.129).abs() < 1e-3, "{range_nm}");
     let ink = Ink::of(crew.frame());
     let map = crew.unit.projection.unwrap().rect;
     let under = Rect::new(map.x, map.bottom(), map.w, 400.0);
-    let axis = |word: &&Word| word.text == "0" && word.at.x > map.x + 42.0;
+    let axis = |word: &&Word| word.text == "0" && word.at.x > map.x + 60.0;
     let zero = ink.words_in(under).find(axis).unwrap().at;
     let on_row = ink
         .words_in(under)
@@ -352,7 +354,7 @@ fn the_side_view_is_measured_in_whole_steps_with_the_unit_at_both_ends() {
     let mut on_row: Vec<_> = on_row.collect();
     on_row.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
     let told: Vec<&str> = on_row.iter().map(|word| word.text.as_str()).collect();
-    assert_eq!(told, ["0", "NM", "10", "20", "30", "NM"]);
+    assert_eq!(told, ["0", "n", "m", "10", "20", "30", "40", "n", "m"]);
 }
 
 #[test]

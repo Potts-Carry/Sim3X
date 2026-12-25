@@ -1,6 +1,6 @@
 //! Winds and temperatures aloft.
 
-use sim_glass::{Canvas, MapProjection, Point, Rect, Rgba8, Theme, polar, pt};
+use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, polar, pt};
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Aloft, AloftStation};
@@ -10,7 +10,7 @@ use super::super::chart_frame::scale_nm;
 
 const GREEN: Rgba8 = Rgba8::rgb(40, 226, 40);
 /// Length of a barb's staff, pixels.
-const STAFF: f32 = 30.0;
+const STAFF: f32 = 40.0;
 /// The widest range at which the winds are drawn as barbs, nautical miles. On a wider map
 /// they would run into each other.
 const BARBS_NM: f64 = 80.0;
@@ -28,8 +28,9 @@ fn at_level(station: &AloftStation, altitude_ft: f64) -> Option<(LatLon, &Aloft)
 /// A wind barb: a dot where the wind blows and a staff to where it comes from, with a short
 /// flag for five knots, a long one for ten and a triangle for fifty.
 pub(crate) fn barb(c: &mut Canvas<'_>, at: Point, from_rad: f32, speed_kt: f64) {
-    const GAP: f32 = 5.0;
-    c.disc(at, 3.6, GREEN);
+    const GAP: f32 = 6.5;
+    const FLAG: f32 = 16.0;
+    c.disc(at, 6.5, GREEN);
     if speed_kt < CALM_KT {
         return;
     }
@@ -39,12 +40,12 @@ pub(crate) fn barb(c: &mut Canvas<'_>, at: Point, from_rad: f32, speed_kt: f64) 
         c.line(pt(0.0, 0.0), pt(0.0, -STAFF), 1.8, GREEN);
         let mut along = -STAFF;
         for _ in 0..fifties {
-            let flag = [pt(0.0, along), pt(11.0, along), pt(0.0, along + GAP + 1.0)];
+            let flag = [pt(0.0, along), pt(FLAG, along), pt(0.0, along + GAP - 1.0)];
             c.polygon(&flag, GREEN);
-            along += GAP + 2.5;
+            along += GAP;
         }
-        let long = (0..tens).map(|_| 11.0);
-        for flag in long.chain((0..five).map(|_| 6.0)) {
+        let long = (0..tens).map(|_| FLAG);
+        for flag in long.chain((0..five).map(|_| FLAG / 2.0)) {
             c.line(pt(0.0, along), pt(flag, along), 1.8, GREEN);
             along += GAP;
         }
@@ -146,7 +147,7 @@ pub(crate) fn temperatures(
             continue;
         }
         taken.push(at);
-        let style = bold(12.0, Theme::CYAN);
+        let style = bold(PageCaps::LABEL, Theme::CYAN);
         let text = written(level.temperature_c);
         let plate = Rect::centred(at, c.width(style, &text) + 6.0, 17.0);
         c.fill(plate, Theme::DARK_SHADE);

@@ -44,12 +44,12 @@ const ALIKE: [(char, char, &[Place]); 15] = [
     ('8', '9', &[(LEFT, FOOT)]),
 ];
 
-/// The fine cells a sign's ink covers at the cap height `size`, counted from its left edge
-/// and its top.
-fn ink(faces: &Faces, size: f32, sign: char) -> Vec<[usize; 2]> {
+/// The fine cells a sign's ink covers in `slot` at the cap height `size`, counted from its
+/// left edge and its top.
+fn ink(faces: &Faces, slot: FaceId, size: f32, sign: char) -> Vec<[usize; 2]> {
     let mut triangles: Vec<Triangle> = Vec::new();
     let table = faces.table();
-    let face = table.face(FaceId::Flight as u8);
+    let face = table.face(slot as u8);
     let sink = |triangle| triangles.push(triangle);
     tessellate_run(&face, size, &sign.to_string(), 0.01, sink).unwrap();
     let edge = |axis: usize| {
@@ -120,24 +120,34 @@ fn apart(one: &[[usize; 2]], other: &[[usize; 2]], places: &[Place]) -> f32 {
         .fold(f32::INFINITY, f32::min)
 }
 
+/// The signs of `slot` that read the same at the cap height `size`.
+fn close(slot: FaceId, size: f32) -> Vec<(char, char, f32)> {
+    let faces = Faces::load().unwrap();
+    let ink = |sign: char| ink(&faces, slot, size, sign);
+    let pairs = ALIKE.iter().map(|(one, other, places)| {
+        let apart = apart(&ink(*one), &ink(*other), places);
+        (*one, *other, apart)
+    });
+    pairs.filter(|(.., apart)| *apart < CLEAR).collect()
+}
+
 #[test]
 fn no_sign_of_the_flight_face_can_be_taken_for_another() {
-    let faces = Faces::load().unwrap();
-    let close: Vec<_> = ALIKE
-        .iter()
-        .map(|(one, other, places)| {
-            let ink = |sign: &char| ink(&faces, Faces::SMALLEST_FLIGHT, *sign);
-            (one, other, apart(&ink(one), &ink(other), places))
-        })
-        .filter(|(.., apart)| *apart < CLEAR)
-        .collect();
+    let close = close(FaceId::Flight, Faces::SMALLEST_FLIGHT);
+    assert!(close.is_empty(), "read the same: {close:?}");
+}
+
+/// Its heavier pen fills more of a small sign, so the plain face does not answer for it.
+#[test]
+fn no_sign_lettered_with_an_edge_can_be_taken_for_another() {
+    let close = close(FaceId::FlightBold, crate::FlightCaps::UNIT);
     assert!(close.is_empty(), "read the same: {close:?}");
 }
 
 /// At the size of the box with the wind, the smallest a direction is lettered at.
 #[test]
 fn the_degree_sign_is_a_ring_and_not_a_dot() {
-    let ink = ink(&Faces::load().unwrap(), 10.5, '°');
+    let ink = ink(&Faces::load().unwrap(), FaceId::Flight, 10.5, '°');
     let last = ink.iter().map(|[_, y]| *y).max().unwrap();
     let mut across: Vec<usize> = ink
         .iter()

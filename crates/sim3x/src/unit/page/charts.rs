@@ -27,16 +27,11 @@ pub(super) fn draw(
     let mut body = area;
     p.scene(|ui| {
         let (bar, _) = area.split_top(40.0);
-        ui.canvas.fill(bar, sim_glass::Theme::PANEL);
-        body = super::super::forms::tabs(ui, view.state, area, Tabs::Chart, &names);
+        ui.canvas.fill(bar, sim_glass::Theme::BENEATH);
+        body = super::super::forms::tabs_round(ui, view.state, area, Tabs::Chart, &names);
     })?;
     let suite = view.suite;
-    let range_nm = view.state.map.range_nm();
-    let framing = Framing {
-        rect: body,
-        range_nm,
-        ahead: false,
-    };
+    let framing = Framing::of_scale(body, view.state.map.scale_nm());
     let Some(last) = suite.flight.last_fix.map(|fix| fix.at) else {
         p.scene(|ui| layers::no_position(ui.canvas, body))?;
         return Ok(None);

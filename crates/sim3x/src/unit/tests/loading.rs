@@ -1,6 +1,6 @@
 //! Weight and balance.
 
-use sim_glass::Theme;
+use sim_glass::{Theme, pt};
 
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::suite::load::{Balance, LoadCommand};
@@ -42,7 +42,7 @@ fn stations_are_loaded_and_the_graph_follows() {
     let after = balance(&crew);
     assert!((after.weight_lb - before.weight_lb - 340.0).abs() < 0.1);
     assert_eq!(
-        crew.lettered(&format!("{:.1} lbs", after.weight_lb)),
+        crew.lettered(&format!("{:.1}lbs", after.weight_lb)),
         1,
         "{after:?}"
     );
@@ -74,7 +74,7 @@ fn a_station_over_its_limit_is_kept_as_it_was_typed() {
     load(&mut crew, 1, "900");
     assert_eq!(crew.flier.suite.load.stations_lb[1], 900.0);
     assert!(!crew.flier.suite.aircraft.mass.stations[1].holds(900.0));
-    assert_eq!(crew.lettered("900.0 lbs"), 1);
+    assert_eq!(crew.lettered("900.0lbs"), 1);
     assert_ne!(plain, *crew.frame());
 }
 
@@ -88,8 +88,8 @@ fn weights_are_shown_and_typed_in_kilograms() {
     load(&mut crew, 0, "100");
     let lb = crew.flier.suite.load.stations_lb[0];
     assert!((lb - 220.46).abs() < 0.05, "{lb}");
-    assert_eq!(crew.lettered("100.0 kg"), 1);
-    assert_eq!(crew.lettered(" lbs"), 0);
+    assert_eq!(crew.lettered("100.0kg"), 1);
+    assert_eq!(crew.lettered("lbs"), 0);
 }
 
 #[test]
@@ -110,12 +110,12 @@ fn the_stations_stand_beside_the_graph_on_the_full_screen() {
     }
     // The load stands on the button beneath the name of its station.
     load(&mut crew, 0, "340");
-    assert!(crew.reads("340.0 lbs", Theme::CYAN) && crew.reads("Arm +37.0", Theme::WHITE));
+    assert!(crew.reads("340.0lbs", Theme::CYAN) && crew.reads("Arm +37.0", Theme::WHITE));
     let down = |text: &str| crew.words(text)[0].middle();
-    let (name, value) = (down("Front Seats"), down("340.0 lbs"));
+    let (name, value) = (down("Front Seats"), down("340.0lbs"));
     assert!((name.x - value.x).abs() < 1.0 && value.y > name.y);
     load(&mut crew, 0, "900");
-    assert!(crew.reads("900.0 lbs", Theme::YELLOW) && crew.reads("Arm +37.0", Theme::YELLOW));
+    assert!(crew.reads("900.0lbs", Theme::YELLOW) && crew.reads("Arm +37.0", Theme::YELLOW));
 }
 
 #[test]
@@ -130,6 +130,42 @@ fn the_graph_shows_moments_when_asked() {
     assert_eq!(crew.lettered("Moment +11100"), 1);
     let whole = format!("{:+.0}", balance(&crew).moment());
     assert_eq!(crew.lettered(&whole), 1, "{whole}");
+}
+
+/// Page 371: a small white mark beside that of the balance tells where it goes as the fuel
+/// is burnt.
+#[test]
+fn the_graph_of_the_moments_marks_the_balance_without_fuel() {
+    let mut crew = Crew::aboard();
+    open(&mut crew);
+    let marks = |crew: &Crew| {
+        let painted = crew.painted().into_iter();
+        let white = painted.filter(|mark| mark.colour == Theme::WHITE && mark.at.len() == 3);
+        white
+            .filter(|mark| mark.shape == Shape::Filled && mark.at[0].x > 720.0)
+            .map(|mark| pt(mark.at[0].x, mark.at[0].y + 4.0))
+            .collect::<Vec<_>>()
+    };
+    let here = |crew: &Crew| {
+        let painted = crew.painted().into_iter();
+        let mut discs = painted.filter(|mark| {
+            let round = matches!(mark.shape, Shape::Disc(radius) if radius < 5.0);
+            round && mark.colour == Theme::CYAN && mark.at[0].x > 720.0
+        });
+        discs.next().unwrap().at[0]
+    };
+    assert_eq!(marks(&crew), [], "not among the centres of gravity");
+    let moment = Act::SendClose(Command::Load(LoadCommand::ByMoment(true)));
+    crew.menu(|act| *act == moment);
+    crew.flier.send(Command::Load(LoadCommand::Fuel(40.0)));
+    crew.look();
+    let (full, burnt) = (here(&crew), marks(&crew)[0]);
+    assert!(burnt.x < full.x && burnt.y > full.y);
+    crew.flier.send(Command::Load(LoadCommand::Fuel(0.0)));
+    crew.look();
+    let (dry, mark) = (here(&crew), marks(&crew)[0]);
+    assert!((dry.x - mark.x).abs() < 0.1 && (dry.y - mark.y).abs() < 0.1);
+    assert!((dry.x - burnt.x).abs() < 0.1 && (dry.y - burnt.y).abs() < 0.1);
 }
 
 #[test]
@@ -153,8 +189,9 @@ fn the_graph_names_the_category_and_strokes_the_narrower_one() {
     let strokes = |crew: &Crew| {
         let marks = crew.painted().into_iter();
         let green = |mark: &Mark| mark.colour.g > mark.colour.r && mark.colour.g > mark.colour.b;
+        // Down to the right, as in the figure of page 368.
         let slanting = |mark: &Mark| match mark.at.as_slice() {
-            [a, b] => (a.x + a.y - b.x - b.y).abs() < 0.1 && (a.x - b.x).abs() > 1.0,
+            [a, b] => (a.x - a.y - b.x + b.y).abs() < 0.1 && (a.x - b.x).abs() > 1.0,
             _ => false,
         };
         marks

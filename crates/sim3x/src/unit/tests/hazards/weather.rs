@@ -41,23 +41,21 @@ fn on_page(product: usize) -> Crew {
     crew
 }
 
-/// Touches a product in the column, which scrolls down or up until it is there.
+/// Touches a product in the column, which is drawn down until it is there.
 fn turn_to(crew: &mut Crew, product: usize) {
     let button = Act::Tab(Tabs::Weather, product);
     crew.look();
-    for px in [0.0, 1_000.0, -1_000.0] {
-        // As far as the list lets itself be drawn.
-        let limit = crew.unit.hits.iter().find_map(|hit| match hit.action {
-            Act::Scroll(ListId::Page, limit) => Some(limit),
-            _ => None,
-        });
-        crew.unit.state.scroll_by(ListId::Page, px, limit.unwrap());
+    let mut hits = crew.unit.hits.iter();
+    let limit = hits.find_map(|hit| match hit.action {
+        Act::Scroll(ListId::Products, limit) => Some(limit),
+        _ => None,
+    });
+    let limit = limit.unwrap();
+    let mut drawn = -1_000_000.0;
+    while !crew.offers(|act| *act == button) {
+        crew.unit.state.scroll_by(ListId::Products, drawn, limit);
         crew.look();
-        // What is scrolled out of the column has no height left.
-        let mut hits = crew.unit.hits.iter();
-        if hits.any(|hit| hit.action == button && hit.rect.h > 20.0) {
-            break;
-        }
+        drawn = 122.0;
     }
     crew.tap(&button);
 }
@@ -307,7 +305,9 @@ fn one_kind_of_airmet_is_shown_alone() {
         crew.tap(&Act::Tab(Tabs::Sky(WeatherChoice::Airmets), kind));
     }
     assert!(!crew.offers(|act| *act == Act::Map(MapAct::TurnFeature(1))));
-    assert_eq!(crew.lettered("MOD TURB"), 1);
+    let ink = Ink::of(crew.frame());
+    let told: Vec<_> = ink.words.iter().map(|word| word.text.as_str()).collect();
+    assert_eq!(told.join(" ").matches("MOD TURB").count(), 1, "{told:?}");
 }
 
 #[test]
@@ -420,10 +420,9 @@ fn the_legend_opens_at_the_product_and_turns_to_the_others() {
     assert_eq!(crew.lettered("Marginal VFR"), 1);
     crew.tap(&Act::Tab(Tabs::Sky(WeatherChoice::Legend), 5));
     assert_eq!(crew.lettered("Mtn Obscuration"), 1);
-    // The map's menu has it among the rest of its rows.
+    // The map's menu has it too.
     crew.unit.state.show(Page::Map);
     crew.key(Key::Menu);
-    crew.tap(&Act::Instead(Popup::Hazard(HazardWindow::MapMore)));
     crew.tap_on(legend);
     assert_eq!(crew.lettered("No Radar Coverage"), 1);
 }

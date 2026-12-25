@@ -6,6 +6,7 @@ use super::super::album::{set_map, show_page};
 use super::super::crew::Crew;
 use super::super::drawn::{on_screen, projection};
 use super::super::ink::Ink;
+use super::super::painted::{Mark, Shape};
 use crate::unit::act::{Act, MapAct, Page};
 use sim3x_avionics::suite::settings::MapOrientation;
 
@@ -70,7 +71,9 @@ fn the_terrain_page_is_crossed_out_without_a_height() {
         let lines = ink.lines_of(Theme::RED);
         let from_corner = lines.filter(|line| {
             let [a, b] = [line.points[0], line.points[1]];
-            (a.x - b.x).abs() > rect.w - 1.0 && (a.y - b.y).abs() > rect.h - 1.0
+            // The ends keep off the corners.
+            let [wide, high] = [rect.w - 25.2, rect.h - 25.2];
+            ((a.x - b.x).abs() - wide).abs() < 1.0 && ((a.y - b.y).abs() - high).abs() < 1.0
         });
         from_corner.count()
     };
@@ -78,4 +81,26 @@ fn the_terrain_page_is_crossed_out_without_a_height() {
     assert_eq!(whole(&crew), 0);
     crew.pass(5.0);
     assert_eq!(whole(&crew), 2);
+    // As the guide's figure on p. 391 has it, the scale has no cross of its own here and the
+    // keys lie over that of the page.
+    let marks = crew.painted();
+    let pane = projection(&crew).rect;
+    let line = |mark: &Mark| {
+        mark.colour == Theme::RED && mark.shape == Shape::Stroke && pane.contains(mark.middle())
+    };
+    let crosses: Vec<_> = (0..marks.len()).filter(|at| line(&marks[*at])).collect();
+    // The other two lie over the aircraft.
+    let at_scale = |at: &&usize| marks[**at].middle().x < pane.x + 80.0;
+    assert_eq!(
+        (crosses.len(), crosses.iter().filter(at_scale).count()),
+        (4, 0)
+    );
+    let key = crew
+        .place(|act| matches!(act, Act::Map(MapAct::Zoom(1))))
+        .unwrap();
+    let over = marks
+        .iter()
+        .skip(crosses[3])
+        .any(|mark| matches!(mark.shape, Shape::Disc(_)) && mark.covers(key));
+    assert!(over);
 }

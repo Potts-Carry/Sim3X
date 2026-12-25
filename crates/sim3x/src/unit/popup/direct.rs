@@ -1,18 +1,18 @@
 //! Direct to a waypoint.
 
-use sim_glass::{Align, ButtonLook, GlassError, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, GlassError, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::navdata::{NavPoint, PointKind, ProcedureKind};
 use sim3x_avionics::suite::fms::{LegKind, PlanCommand};
 
 use super::super::View;
 use super::super::act::{Act, Entry, NumberFor, PlaceFor, PointFor, Popup};
-use super::super::fields::{self, magnetic};
+use super::super::fields::{self, to_magnetic};
 use super::super::forms::{self, Row, Tile};
 use super::super::page;
 use super::super::painter::Painter;
 use super::super::planning::Worked;
-use super::super::style::{bold, distance, plain};
+use super::super::style::{bold, compass, distance, signed};
 use super::super::symbols::{self, Ground};
 use super::menus::procedures_airport;
 
@@ -50,7 +50,7 @@ fn waypoint(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, head: Rect, point: Option
     ui.button_body(head, ButtonLook::default());
     ui.hit(head, Act::Enter(Entry::Point(PointFor::Direct)));
     let left = head.x + 56.0;
-    let ident = bold(20.0, Theme::CYAN).left();
+    let ident = bold(PageCaps::TITLE, Theme::CYAN).left();
     let Some(point) = point else {
         ui.canvas.text(pt(left, head.centre().y), ident, "_____");
         return;
@@ -59,9 +59,9 @@ fn waypoint(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, head: Rect, point: Option
     symbols::known(ui.canvas, view.db, place, point, Ground::Coloured);
     ui.canvas.text(pt(left, head.y + 23.0), ident, &point.ident);
     let name = format!("{}  {}", point.name, point.region);
-    ui.canvas.text_within(
+    ui.canvas.text_fitted(
         pt(left, head.y + 50.0),
-        plain(12.5, Theme::WHITE).left(),
+        bold(PageCaps::LABEL, Theme::WHITE).left(),
         head.w - 70.0,
         &name,
     );
@@ -73,14 +73,16 @@ fn facts(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<&N
     let here = suite.sensed.gps.map(|fix| fix.at);
     let nothing = || "___".to_owned();
     let to = here.zip(point);
-    let bearing = to.map_or_else(nothing, |(at, p)| magnetic(suite, at.course_deg(p.at)));
+    let bearing = to.map_or_else(nothing, |(at, p)| {
+        compass(to_magnetic(suite, at.course_deg(p.at)))
+    });
     let reach = to.map_or_else(nothing, |(at, p)| distance(at.distance_nm(p.at)));
     let height = point.and_then(|p| p.elevation_ft);
-    let elevation = height.map_or_else(nothing, |ft| format!("{ft:.0}"));
+    let elevation = height.map_or_else(nothing, |ft| signed(format!("{ft:.0}")));
     let tuned = point.and_then(|p| p.khz);
     let (frequency, unit) = tuned.map_or_else(Default::default, fields::frequency);
     let cells = [
-        ("Bearing", bearing, ""),
+        ("Bearing", bearing, "°M"),
         ("Distance", reach, "NM"),
         ("Elevation", elevation, "FT"),
         ("Frequency", frequency, unit),
@@ -89,15 +91,11 @@ fn facts(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<&N
         let cell = area.cell([2, 2], [index % 2, index / 2], 6.0);
         ui.canvas.frame(cell, 1.0, Theme::RULE);
         let top = pt(cell.centre().x, cell.y + 14.0);
-        ui.canvas.text(top, plain(11.0, Theme::LABEL), name);
-        ui.canvas.runs(
-            pt(cell.centre().x, cell.y + 36.0),
-            Align::Centre,
-            &[
-                (bold(17.0, Theme::WHITE), &value),
-                (bold(9.0, Theme::WHITE), unit),
-            ],
-        );
+        ui.canvas
+            .text(top, bold(PageCaps::LABEL, Theme::LABEL), name);
+        let at = pt(cell.centre().x, cell.y + 36.0);
+        let style = bold(PageCaps::TITLE, Theme::WHITE);
+        forms::measured_within(ui, at, style, cell.w - 12.0, (&value, unit));
     }
 }
 

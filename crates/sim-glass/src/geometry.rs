@@ -52,6 +52,13 @@ impl Rect {
         Self::new(centre.x - w / 2.0, centre.y - h / 2.0, w, h)
     }
 
+    /// The part that begins at `at`, from the top-left corner, and is as large as `size`.
+    #[must_use]
+    pub fn part(&self, at: [f32; 2], size: [f32; 2]) -> Self {
+        let ([x, y], [w, h]) = (at, size);
+        Self::new(self.x + x, self.y + y, w, h)
+    }
+
     /// Right edge.
     #[must_use]
     pub fn right(&self) -> f32 {

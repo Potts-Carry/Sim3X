@@ -130,11 +130,35 @@ fn the_ground_no_radar_sees_is_marked_and_is_not_the_same_as_no_rain() {
     fill(&mut crew, WeatherGrid::HEAVIEST);
     assert_eq!(echo_in_the_middle(&crew), layers::rain_colour(7));
     fill(&mut crew, WeatherGrid::NOT_COVERED);
-    assert_eq!(echo_in_the_middle(&crew), Some(layers::NOT_COVERED));
+    assert_eq!(echo_in_the_middle(&crew), Some(layers::UNSEEN));
     // Far away from the whole picture.
     fill(&mut crew, 0);
     let far = sim3x_avionics::demo::FIELD.moved(270.0, 900.0);
     crew.unit.state.map.act(MapAct::Go(far));
     crew.pass(0.2);
-    assert_eq!(echo_in_the_middle(&crew), Some(layers::NOT_COVERED));
+    assert_eq!(echo_in_the_middle(&crew), Some(layers::UNSEEN));
+}
+
+/// Pages 195 to 197: over the black ground of the map it is the purple of the legend, though
+/// the lines of the map show through it.
+#[test]
+fn what_no_radar_sees_has_the_colour_of_the_legend() {
+    let mut crew = on_page(RADAR, |_| {});
+    let far = sim3x_avionics::demo::FIELD.moved(270.0, 900.0);
+    crew.unit.state.map.act(MapAct::Go(far));
+    crew.pass(0.2);
+    let unseen = echo_in_the_middle(&crew).unwrap();
+    // The display mixes light, not the numbers that stand for it.
+    let share = f64::from(unseen.a) / 255.0;
+    let over_black = |part: u8| f64::from(part) * share.powf(1.0 / 2.2);
+    let legend = layers::NOT_COVERED;
+    for (part, wanted) in [
+        (unseen.r, legend.r),
+        (unseen.g, legend.g),
+        (unseen.b, legend.b),
+    ] {
+        let off = over_black(part) - f64::from(wanted);
+        assert!(off.abs() < 2.0, "{unseen:?} for {legend:?}");
+    }
+    assert_eq!(legend, Rgba8::rgb(80, 32, 96));
 }

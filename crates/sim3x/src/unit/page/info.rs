@@ -2,7 +2,7 @@
 
 mod satellites;
 
-use sim_glass::{Align, ButtonLook, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::Command;
@@ -17,7 +17,7 @@ use super::super::act::{Act, Choices, Entry, FieldPlace, PointFor, Popup, Tabs};
 use super::super::fields;
 use super::super::forms::{self, Row};
 use super::super::popup::mark_here;
-use super::super::position::written;
+use super::super::position::{letter, written};
 use super::super::style::{bold, compass, distance};
 use super::super::symbols::{self, Ground};
 
@@ -35,16 +35,33 @@ const LANDMARKS: [(&str, Option<PointKind>); 7] = [
     ("Waypoint", Some(PointKind::User)),
 ];
 
+/// The panel with the position: where it begins from the corner of the page and how high it
+/// is, pixels.
+const HEAD: [f32; 2] = [2.0, 135.0];
+/// The tabs: how far their top and the panel beneath are from the top of the page, and the
+/// width of one.
+const TABS: [f32; 2] = [145.0, 180.5];
+const TAB_W: f32 = 188.0;
+
 /// The page.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
-    let (head, rest) = area.inset(6.0).split_top(156.0);
-    position(ui, view, head);
+    ui.canvas.fill(area, Theme::BENEATH);
+    let [aside, tall] = HEAD;
+    let page = Rect::new(area.x + aside, area.y, area.w - 2.0 * aside, area.h - aside);
+    let head = Rect::new(page.x, page.y + aside, page.w, tall);
+    ui.panel(head, Some(Theme::WINDOW));
+    let shine = Rect::new(head.x + 2.5, head.y + 2.0, head.w - 5.0, 26.0);
+    ui.canvas.gloss(shine, Theme::BUTTON_TOP, Theme::WINDOW);
+    position(ui, view, area);
+    let [top, panel] = TABS;
+    let rest = Rect::new(page.x, page.y + top, page.w, page.h - top);
     let names = ["Satellite Status", "Data Fields"];
-    let body = forms::tabs(ui, view.state, rest, Tabs::Info, &names);
+    let size = [TAB_W, panel - top];
+    let body = forms::tabs_apart(ui, view.state, rest, (Tabs::Info, &names), size);
     if view.state.tab(Tabs::Info) == 0 {
         satellites::draw(ui, view.suite, body);
     } else {
-        data_fields(ui, view.suite, body);
+        data_fields(ui, view.suite, body.inset(4.0));
     }
 }
 
@@ -54,36 +71,38 @@ fn mark(view: &View<'_>, fix: GpsFix) -> Popup {
     Popup::asking(question, mark_here(view, fix.at))
 }
 
-fn position(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
+/// Letters the position and how well it is known, and where that is from a landmark.
+fn position(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, page: Rect) {
     let suite = view.suite;
-    let top = pt(area.centre().x, area.y + 14.0);
+    let at = |x: f32, y: f32| pt(page.x + x, page.y + y);
+    let title = bold(PageCaps::ROW, Theme::WHITE);
     ui.canvas
-        .text(top, bold(PageCaps::ROW, Theme::WHITE), "Current Position");
-    let box_at = Rect::new(area.x + 8.0, area.y + 30.0, area.w * 0.46, 58.0);
-    ui.button_body(box_at, ButtonLook::default());
-    let right = pt(area.right() - 10.0, box_at.y + 14.0);
-    let (label, value) = (
-        bold(PageCaps::LABEL, Theme::WHITE),
-        bold(PageCaps::TITLE, Theme::WHITE),
+        .text(at(page.w / 2.0, 14.8), title, "Current Position");
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
+    let fix = suite.sensed.gps;
+    let nowhere = || ["N  __°__.___'", "W ___°__.___'"].map(str::to_owned);
+    let lines = fix.map_or_else(nowhere, |fix| written(fix.at, suite.settings.position));
+    // The lines of a grid are longer than those in degrees.
+    let widths = lines.iter().map(|line| ui.canvas.width(style, line));
+    let wide = widths.fold(125.0, f32::max) + 16.0;
+    let button = Rect::new(page.x + 9.0, page.y + 30.0, wide, 43.0);
+    ui.button_body(button, ButtonLook::default());
+    letter(ui.canvas, button.centre(), style, 15.3, &lines);
+    if let Some(fix) = fix {
+        ui.hit(button, Act::Open(mark(view, fix)));
+    }
+    let accuracy = fix.map_or_else(
+        || "____".to_owned(),
+        |fix| format!("{:.0}", fix.accuracy_ft),
     );
-    let Some(fix) = suite.sensed.gps else {
-        ui.lines(box_at, "___°__.___'\n___°__.___'", value);
-        let accuracy = [(label, "Accuracy   "), (value, "____"), (label, " FT")];
-        ui.canvas.runs(right, Align::Right, &accuracy);
-        return;
-    };
-    ui.lines(
-        box_at,
-        &written(fix.at, suite.settings.position).join("\n"),
-        value,
-    );
-    ui.hit(box_at, Act::Open(mark(view, fix)));
-    let accuracy = format!("{:.0}", fix.accuracy_ft);
-    let accuracy = [(label, "Accuracy   "), (value, &accuracy), (label, " FT")];
-    ui.canvas.runs(right, Align::Right, &accuracy);
-    if let Some(landmark) = &view.cache.landmark {
-        let below = Rect::new(area.x + 10.0, box_at.bottom() + 4.0, area.w - 20.0, 56.0);
-        from_landmark(ui, view, fix, landmark, below);
+    forms::measured(ui, at(page.w - 15.0, 40.9), style, (&accuracy, "FT"));
+    let taken = ui.canvas.width(style, &accuracy) + 24.0;
+    let name = at(page.w - 15.0 - taken.max(50.0), 40.9);
+    ui.canvas.text(name, style.right(), "Accuracy");
+    let rule = [at(9.0, 80.0), at(page.w - 8.0, 80.0)];
+    ui.canvas.path(&rule, 1.0, Theme::EDGE);
+    if let Some((fix, landmark)) = fix.zip(view.cache.landmark.as_ref()) {
+        from_landmark(ui, view, fix, landmark, page);
     }
 }
 
@@ -93,8 +112,9 @@ fn from_landmark(
     view: &View<'_>,
     fix: GpsFix,
     landmark: &NavPoint,
-    area: Rect,
+    page: Rect,
 ) {
+    let at = |x: f32, y: f32| pt(page.x + x, page.y + y);
     let named = if landmark.name.is_empty() || landmark.name == landmark.ident {
         landmark.ident.clone()
     } else if landmark.kind == PointKind::City {
@@ -103,25 +123,20 @@ fn from_landmark(
         format!("{} ({})", landmark.name, landmark.ident)
     };
     let title = format!("From {named}:");
-    let style = bold(PageCaps::ROW, Theme::WHITE).left();
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
     ui.canvas
-        .text_fitted(pt(area.x, area.y + 12.0), style, area.w, &title);
-    let y = area.y + 38.0;
-    let place = (pt(area.x + 14.0, y), 11.0);
+        .text_fitted(at(9.7, 92.2), style.left(), page.w - 20.0, &title);
+    const Y: f32 = 118.4;
+    let place = (at(20.8, Y), 10.0);
     symbols::known(ui.canvas, view.db, place, landmark, Ground::Coloured);
     let course = landmark.at.course_deg(fix.at);
     let toward = (wrap_360(course + 22.5) / 45.0) as usize;
     let far = distance(landmark.at.distance_nm(fix.at));
     let bearing = compass(course - view.suite.flight.variation_deg);
     let toward = POINTS.get(toward).copied().unwrap_or("N");
-    ui.canvas.runs(
-        pt(area.x + 42.0, y),
-        Align::Left,
-        &[(style, &far), (style.sized(PageCaps::UNIT), "NM")],
-    );
-    ui.canvas.text(pt(area.x + 150.0, y), style, toward);
-    let bearing = format!("{bearing}°");
-    ui.canvas.text(pt(area.x + 210.0, y), style, &bearing);
+    forms::measured(ui, at(94.5, Y), style, (&far, "NM"));
+    ui.canvas.text(at(129.0, Y), style, toward);
+    forms::measured(ui, at(207.7, Y), style, (&bearing, "°M"));
 }
 
 fn data_fields(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
@@ -132,10 +147,10 @@ fn data_fields(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
     for (index, field) in chosen.iter().enumerate() {
         let cell = grid.cell([2, rows], [index % 2, index / 2], 6.0);
         let shown = fields::value(suite, *field);
-        let value = format!("{} {}", shown.text, shown.unit);
         let look = ButtonLook::default();
         let act = Act::Open(Popup::Field(FieldPlace::Page(index)));
-        ui.setting(cell, field.title(), value.trim(), look, act);
+        let figure = (shown.text.as_str(), shown.unit);
+        forms::measured_setting(ui, cell, (field.title(), figure), look, act);
     }
 }
 

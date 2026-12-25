@@ -19,6 +19,8 @@ pub(super) struct Word {
     pub(super) size: f32,
     pub(super) face: FaceSlot,
     pub(super) colour: Rgba8,
+    /// The colour of the edge round its letters.
+    pub(super) edge: Option<Rgba8>,
 }
 
 /// Something filled with a colour.
@@ -48,6 +50,8 @@ pub(super) struct Ink {
     pub(super) words: Vec<Word>,
     pub(super) fills: Vec<Fill>,
     pub(super) rings: Vec<Ring>,
+    /// The parts of circles drawn as lines: the dashes of a ring are so many.
+    pub(super) arcs: Vec<Ring>,
 }
 
 /// Where the coordinates and the paint of a scene are.
@@ -84,6 +88,42 @@ fn fills(mode: PaintMode) -> bool {
 }
 
 impl Ink {
+    /// How often `figure` stands beside its unit, whichever way that is written.
+    pub(super) fn figures(&self, figure: &str, unit: &str) -> usize {
+        match unit.chars().count() {
+            0 => self.count(figure),
+            2 => self.measured(figure, unit),
+            _ => {
+                let stands = |words: &&[Word]| {
+                    let [after, word] = words else {
+                        return false;
+                    };
+                    let foot = |word: &Word| word.at.y + word.size / 2.0;
+                    let level = (foot(word) - foot(after)).abs() < 0.01;
+                    let named = after.text == unit.to_lowercase();
+                    level && word.at.x < after.at.x && word.text == figure && named
+                };
+                self.words.windows(2).filter(stands).count()
+            }
+        }
+    }
+
+    /// How often `figure` is lettered with the two letters of its unit beside it, the first
+    /// over the second. The degree sign is a ring as large as a small letter.
+    pub(super) fn measured(&self, figure: &str, unit: &str) -> usize {
+        let unit = unit.replace('°', "o");
+        let stands = |words: &&[Word]| {
+            let [upper, lower, word] = words else {
+                return false;
+            };
+            let beside = upper.at.x == lower.at.x && word.at.x < upper.at.x;
+            let over = upper.at.y < word.at.y && word.at.y < lower.at.y;
+            let written = format!("{}{}", upper.text, lower.text);
+            beside && over && word.text == figure && written.eq_ignore_ascii_case(&unit)
+        };
+        self.words.windows(3).filter(stands).count()
+    }
+
     /// The ink of every scene of `frame`.
     pub(super) fn of(frame: &UnitFrame) -> Self {
         let mut ink = Self::default();
@@ -125,6 +165,7 @@ impl Ink {
                     size,
                     face: pen.face,
                     colour: pen.fill,
+                    edge: None,
                 }),
                 Cmd::FillColor { color } => pen.fill = color,
                 Cmd::Polygon { mode, points } if fills(mode) => {
@@ -144,6 +185,11 @@ impl Ink {
                     radius: r,
                     colour: pen.stroke,
                 }),
+                Cmd::Arc { cx, cy, r, .. } => self.arcs.push(Ring {
+                    at: pen.place([cx, cy]),
+                    radius: r,
+                    colour: pen.stroke,
+                }),
                 _ => {}
             }
         }
@@ -151,7 +197,7 @@ impl Ink {
 
     /// Takes a word. The edge round its letters is the word itself, lettered beneath it a
     /// little to every side.
-    fn word(&mut self, word: Word) {
+    fn word(&mut self, mut word: Word) {
         const EDGE_PX: f32 = 2.0;
         let is_edge = |under: &Word| {
             let off = (under.at.x - word.at.x).hypot(under.at.y - word.at.y);
@@ -162,6 +208,8 @@ impl Ink {
         // The edge is drawn whole or not at all.
         if edges.len() < 8 {
             self.words.extend(edges);
+        } else {
+            word.edge = edges.last().map(|under| under.colour);
         }
         self.words.push(word);
     }

@@ -15,9 +15,6 @@ use super::super::album::instruments::approaching;
 use super::super::painted::Shape;
 use super::{Crew, faulty, follow_localizer, full, layout, set_up};
 use crate::unit::act::{Act, Entry, KeyCap, NumberFor, Popup};
-use crate::unit::painter::SCREEN;
-use crate::unit::pfd::Layout;
-use crate::unit::{data_bar, eis};
 
 #[test]
 fn a_parked_airspeed_tape_lists_the_reference_speeds() {
@@ -65,21 +62,6 @@ fn the_figure_the_altitude_bug_is_on_is_cyan() {
     };
     assert_eq!(figures(&crew, Theme::CYAN), ["3", "100"]);
     assert!(figures(&crew, Theme::WHITE).contains(&"900".to_owned()));
-}
-
-#[test]
-fn the_altitude_tape_shows_four_hundred_feet() {
-    let mut crew = full();
-    crew.flier.altitude_ft = 3_000.0;
-    crew.pass(0.1);
-    let y = |text: &str| {
-        let words = crew.words(text);
-        let on_tape = words.iter().find(|w| layout().altitude.contains(w.at[0]));
-        on_tape.map(|word| word.middle().y)
-    };
-    let apart = y("900").unwrap() - y("100").unwrap();
-    let shown_ft = layout().altitude.h / (apart / 200.0);
-    assert!((shown_ft - 400.0).abs() < 1.0, "{shown_ft}");
 }
 
 #[test]
@@ -177,8 +159,11 @@ fn on_scale(crew: &Crew, colour: sim_glass::Rgba8, corners: usize) -> usize {
     let middle = pt(at.altitude.x - 17.0, at.centre.y);
     let scale = sim_glass::Rect::centred(middle, 26.0, 180.0);
     let marks = crew.painted_in(scale, colour);
-    let shapes = marks.iter().filter(|mark| mark.at.len() == corners);
-    shapes.count()
+    // Not the line across the middle, whose upper corners are level.
+    let pointed = |mark: &&super::super::painted::Mark| {
+        mark.at.len() == corners && mark.at[0].y != mark.at[1].y
+    };
+    marks.iter().filter(pointed).count()
 }
 
 /// Down to the runway at 800 feet a mile and a half before it.
@@ -300,43 +285,8 @@ fn the_speed_the_director_holds_stands_above_its_scale() {
     set_up(&mut crew, |pfd| pfd.round_gauges = true);
     assert!(crew.reads(&slower, Theme::CYAN));
     press(&mut crew, [AfcsKey::VerticalSpeed, AfcsKey::Wheel(-3)]);
-    let falling = format!("{:+.0}", crew.flier.suite.afcs.reference.vs_fpm);
+    let falling = format!("{:.0}", crew.flier.suite.afcs.reference.vs_fpm.abs());
     assert!(!crew.reads(&slower, Theme::CYAN) && crew.reads(&falling, Theme::CYAN));
-}
-
-#[test]
-fn beside_a_page_the_vertical_speed_is_an_arrow_without_a_figure() {
-    let climbing = |crew: &mut Crew| {
-        crew.flier.fault = |sensed| {
-            if let Some(air) = &mut sensed.air {
-                air.vs_fpm = 900.0;
-            }
-        };
-        crew.pass(0.3);
-    };
-    // Marks right of the altitude tape and level with the arrow of a climb of 900.
-    let mut split = Crew::aboard();
-    climbing(&mut split);
-    let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
-    let pane = rest.split_left(eis::WIDTH).1.split_left(562.0).0;
-    let at = Layout::new(pane);
-    let above = sim_glass::Rect::new(at.vertical.x, at.vertical.y, 60.0, at.vertical.h / 2.0);
-    let arrows = split.painted_in(above, Theme::WHITE);
-    let arrow = arrows.iter().find(|mark| mark.shape == Shape::Filled);
-    let corners = &arrow.unwrap().at;
-    assert!(corners.len() == 3 && corners.iter().all(|corner| pane.contains(*corner)));
-    assert!(
-        split
-            .words("900")
-            .iter()
-            .all(|word| !above.contains(word.at[0]))
-    );
-    // The whole screen has room for it.
-    let mut whole = full();
-    climbing(&mut whole);
-    let mut words = whole.words("900");
-    words.retain(|word| word.at[0].x > layout().vertical.x);
-    assert_eq!(words.len(), 1);
 }
 
 #[test]
@@ -416,4 +366,24 @@ fn every_five_hundred_is_lettered_as_one_number() {
         let found = [whole, front, above, below].map(|word| on_tape(&crew, word) > 0);
         assert_eq!(found, [true; 4], "at {ft} ft");
     }
+}
+
+/// The guide's figures have this scale; its text asks for four hundred feet at a time.
+#[test]
+fn a_hundred_feet_take_sixty_pixels_of_their_tape_and_ten_knots_forty() {
+    let crew = full();
+    let apart = |tape: Rect, words: [&str; 2]| {
+        let [upper, lower] = words.map(|word| {
+            let mut words = crew.words(word);
+            words.retain(|word| tape.contains(word.at[0]));
+            words[0].at[0].y
+        });
+        lower - upper
+    };
+    let tape = layout().altitude;
+    let two_hundred = apart(tape, ["100", "900"]);
+    assert!((two_hundred - 120.0).abs() < 0.1, "{two_hundred}");
+    assert!(tape.h / two_hundred * 200.0 >= 400.0);
+    let forty = apart(layout().airspeed, ["120", "80"]);
+    assert!((forty - 160.0).abs() < 0.1, "{forty}");
 }

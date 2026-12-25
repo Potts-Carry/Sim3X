@@ -1,6 +1,6 @@
 //! The airspaces the aircraft is in, near or heading for.
 
-use sim_glass::{ButtonLook, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::navdata::Airspace;
 use sim3x_avionics::suite::hazards::{Nearness, Standing, standing};
@@ -9,16 +9,16 @@ use super::super::super::View;
 use super::super::super::act::{Act, ListId, PointWindow, Popup};
 use super::super::super::fields::enroute;
 use super::super::super::forms;
-use super::super::super::style::{bold, plain};
+use super::super::super::style::bold;
 
 /// The floor and the ceiling, from the ground up where that is the floor.
 pub(crate) fn limits(space: &Airspace) -> String {
     let floor = if space.floor_ft > 0.0 {
-        format!("{:.0}FT", space.floor_ft)
+        format!("{:.0}ft", space.floor_ft)
     } else {
         "SFC".to_owned()
     };
-    format!("{floor} - {:.0}FT", space.ceiling_ft)
+    format!("{floor} - {:.0}ft", space.ceiling_ft)
 }
 
 /// How an airspace stands to the aircraft now.
@@ -67,15 +67,15 @@ fn row(ui: &mut Ui<'_, '_, Act>, cell: Rect, space: &Airspace, standing: Standin
     ui.button_body(cell, ButtonLook::default());
     let left = cell.x + 12.0;
     let right = cell.right() - 12.0;
-    let small = plain(11.0, Theme::WHITE);
-    ui.canvas.text_within(
+    let small = bold(PageCaps::LABEL, Theme::WHITE);
+    ui.canvas.text_fitted(
         pt(left, cell.y + 16.0),
-        bold(13.0, Theme::CYAN).left(),
+        bold(PageCaps::ROW, Theme::CYAN).left(),
         cell.w - 160.0,
         &space.name,
     );
     let agency = space.agency.as_deref().unwrap_or("____");
-    ui.canvas.text_within(
+    ui.canvas.text_fitted(
         pt(left, cell.y + 36.0),
         small.left(),
         cell.w - 160.0,
@@ -85,12 +85,18 @@ fn row(ui: &mut Ui<'_, '_, Act>, cell: Rect, space: &Airspace, standing: Standin
     ui.canvas
         .text(pt(left, cell.y + 55.0), small.left(), &about);
     let (words, colour) = status(standing);
-    ui.canvas
-        .text(pt(right, cell.y + 24.0), bold(12.5, colour).right(), words);
+    ui.canvas.text(
+        pt(right, cell.y + 24.0),
+        bold(PageCaps::ROW, colour).right(),
+        words,
+    );
     if let Some(seconds) = standing.entry_s {
         let at = pt(right, cell.y + 46.0);
-        ui.canvas
-            .text(at, bold(12.5, Theme::WHITE).right(), &enroute(seconds));
+        ui.canvas.text(
+            at,
+            bold(PageCaps::ROW, Theme::WHITE).right(),
+            &enroute(seconds),
+        );
     }
     let window = PointWindow::Airspace(Box::new(space.clone()));
     ui.hit(cell, Act::Open(Popup::Point(window)));

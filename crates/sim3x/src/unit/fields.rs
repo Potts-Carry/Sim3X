@@ -62,7 +62,7 @@ fn known(value: Option<f64>, unit: &'static str, write: impl Fn(f64) -> String) 
 
 /// A magnetic direction, marked so.
 fn direction(value: Option<f64>) -> Shown {
-    known(value, "M", |deg| format!("{}°", compass(deg)))
+    known(value, "°M", compass)
 }
 
 /// A true direction turned to the north the pilot steers by.

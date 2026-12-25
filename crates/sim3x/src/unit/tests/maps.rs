@@ -4,10 +4,11 @@ mod ahead;
 mod airspaces;
 mod charted;
 mod foot;
+mod keys;
 mod lettering;
 mod lost;
 mod marks;
-mod pointing;
+pub(super) mod pointing;
 mod ranging;
 mod reaching;
 mod setting_up;
@@ -64,6 +65,9 @@ fn two_fingers_zoom() {
 #[test]
 fn touching_a_symbol_names_it_and_leads_to_its_page() {
     let mut crew = Crew::aboard();
+    // The point is 15 miles away, and the map begins with 13.5 to each side.
+    crew.unit.state.map.zoom(-1);
+    crew.look();
     let map = crew.unit.projection.unwrap();
     let waypoint = crew.flier.suite.fms.plan.points[0].point.clone();
     crew.finger(&[map.project(waypoint.at.lat_deg, waypoint.at.lon_deg)]);
@@ -183,6 +187,5 @@ fn an_airport_flown_to_is_lettered_once() {
     let direct = PlanCommand::DirectTo(Box::new(airport.unwrap().point.clone()), None);
     crew.flier.send(Command::Plan(direct));
     crew.pass(0.1);
-    // Once on the map, and once in the data bar as where the leg leads.
-    assert_eq!(crew.lettered("KABL"), 2);
+    assert_eq!(crew.lettered("KABL"), 1);
 }

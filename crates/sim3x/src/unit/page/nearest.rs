@@ -3,7 +3,7 @@
 pub(crate) mod airspaces;
 mod reports;
 
-use sim_glass::{Align, ButtonLook, GlassError, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, GlassError, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::earth::LatLon;
@@ -13,11 +13,11 @@ use sim3x_avionics::suite::settings::NearestSetup;
 use super::super::View;
 use super::super::act::{Act, Entry, ListId, Nearest, NumberFor, PointFor};
 use super::super::cache::NEAREST_NM;
-use super::super::fields::{self, magnetic};
+use super::super::fields::{self, to_magnetic};
 use super::super::forms::{self, Row};
 use super::super::painter::Painter;
 use super::super::popup::find_row;
-use super::super::style::{bold, distance, plain};
+use super::super::style::{bold, compass, distance};
 use super::super::symbols::{self, Ground};
 use super::{beside, waypoint};
 
@@ -82,7 +82,7 @@ pub(super) fn menu(view: &View<'_>, nearest: Nearest) -> Vec<Row> {
         let act = Act::SendClose(Command::Set(Setting::Nearest(setup)));
         (name.to_owned(), act)
     });
-    let length = format!("{:.0} FT", now.criteria.runway_ft);
+    let length = format!("{:.0}ft", now.criteria.runway_ft);
     vec![
         Row::choice("Runway Surface", chosen.unwrap_or(0), options.to_vec()),
         Row::typed(
@@ -145,9 +145,9 @@ fn answers(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, point: &NavPoi
         return;
     };
     let text = format!("VOR {} {}", voice.ident, fields::frequency(voice.khz).0);
-    let at = pt(cell.x + 92.0, cell.centre().y - 9.0);
-    let style = plain(10.5, Theme::WHITE).left();
-    ui.canvas.text_within(at, style, cell.w - 236.0, &text);
+    let at = pt(cell.x + 98.0, cell.centre().y - 10.0);
+    let style = bold(PageCaps::SMALL, Theme::WHITE).left();
+    ui.canvas.text_fitted(at, style, cell.w - 250.0, &text);
 }
 
 /// The button that offers a frequency to a radio. A beacon's is for no radio here.
@@ -155,7 +155,9 @@ fn tune(ui: &mut Ui<'_, '_, Act>, cell: Rect, name: &str, khz: u32) {
     let place = Rect::new(cell.x + 4.0, cell.y, cell.w - 4.0, cell.h);
     let beacon = khz < 108_000;
     let (text, _) = fields::frequency(khz);
-    let look = ButtonLook::default().sized(13.0).coloured(Theme::CYAN);
+    let look = ButtonLook::default()
+        .sized(PageCaps::ROW)
+        .coloured(Theme::CYAN);
     let act = waypoint::radios(name, khz);
     ui.button(place, &text, look.enabled(!beacon), act);
 }
@@ -178,7 +180,7 @@ pub(crate) fn called(airport: &Airport) -> Option<(&str, u32)> {
 fn airports(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let airports = &view.cache.airports;
     let (head, body) = area.split_top(22.0);
-    let label = plain(10.5, Theme::LABEL);
+    let label = bold(PageCaps::LABEL, Theme::LABEL);
     let columns = [0.48_f32, 0.62, 0.755];
     for (name, x) in ["BRG", "DIS", "RWY"].into_iter().zip(columns) {
         let at = pt(head.x + head.w * x, head.centre().y);
@@ -203,13 +205,13 @@ fn airports(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         let left = named.x + 36.0;
         ui.canvas.text(
             pt(left, y - 10.0),
-            bold(14.0, Theme::CYAN).left(),
+            bold(PageCaps::VALUE, Theme::CYAN).left(),
             &point.ident,
         );
-        ui.canvas.text_within(
-            pt(left, y + 11.0),
-            plain(10.0, Theme::WHITE).left(),
-            named.w * 0.44,
+        ui.canvas.text_fitted(
+            pt(left, y + 12.0),
+            bold(PageCaps::ROW, Theme::WHITE).left(),
+            named.w * 0.4,
             if view.suite.settings.nearest.city_names {
                 &airport.city
             } else {
@@ -220,19 +222,13 @@ fn airports(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         let feet = point
             .longest_runway_ft
             .map_or_else(|| "____".to_owned(), |ft| format!("{ft:.0}"));
-        ui.canvas.runs(
-            pt(cell.x + cell.w * 0.755, y),
-            Align::Right,
-            &[
-                (bold(12.5, Theme::WHITE), &feet),
-                (bold(8.0, Theme::WHITE), "FT"),
-            ],
-        );
+        let right = pt(cell.x + cell.w * 0.755, y);
+        forms::measured(ui, right, bold(PageCaps::ROW, Theme::WHITE), (&feet, "FT"));
         ui.hit(named, Act::Take(PointFor::Look, Box::new(point.clone())));
         if let Some((service, khz)) = called(airport) {
             let place = Rect::new(tuned.x + 4.0, tuned.y, tuned.w - 4.0, tuned.h);
             let text = format!("{:.3}", f64::from(khz) / 1_000.0);
-            let look = ButtonLook::default().sized(11.0);
+            let look = ButtonLook::default().sized(PageCaps::ROW);
             let name = format!("{} {service}", point.ident);
             ui.setting(place, service, &text, look, waypoint::radios(&name, khz));
         }
@@ -252,16 +248,10 @@ pub(crate) fn figures(
     };
     let [bearing_x, distance_x, _] = columns;
     let y = cell.centre().y;
-    let style = bold(12.5, Theme::WHITE);
-    ui.canvas.text(
-        pt(cell.x + cell.w * bearing_x, y),
-        style.right(),
-        &magnetic(view.suite, fix.at.course_deg(at)),
-    );
+    let style = bold(PageCaps::ROW, Theme::WHITE);
+    let bearing = compass(to_magnetic(view.suite, fix.at.course_deg(at)));
     let nm = distance(fix.at.distance_nm(at));
-    ui.canvas.runs(
-        pt(cell.x + cell.w * distance_x, y),
-        Align::Right,
-        &[(style, &nm), (style.sized(8.0), "NM")],
-    );
+    for (x, figure, unit) in [(bearing_x, bearing, "°M"), (distance_x, nm, "NM")] {
+        forms::measured(ui, pt(cell.x + cell.w * x, y), style, (&figure, unit));
+    }
 }

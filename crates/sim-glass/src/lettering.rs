@@ -28,13 +28,17 @@ impl PageCaps {
     pub const TITLE: f32 = 16.0;
     /// Frequencies, values in the bar at the top and what is typed.
     pub const VALUE: f32 = 18.0;
-    /// Keys of a keypad.
+    /// What is dialled on a keypad of figures.
+    pub const DIALLED: f32 = 21.0;
+    /// Keys of a keypad with letters.
     pub const KEY: f32 = 24.0;
+    /// Keys of a keypad of figures.
+    pub const FIGURE: f32 = 27.8;
     /// The name of the display while it starts.
     pub const BANNER: f32 = 34.0;
 
     /// All of them, the smallest first.
-    pub const ALL: [f32; 9] = [
+    pub const ALL: [f32; 11] = [
         Self::FINE,
         Self::UNIT,
         Self::SMALL,
@@ -42,7 +46,9 @@ impl PageCaps {
         Self::ROW,
         Self::TITLE,
         Self::VALUE,
+        Self::DIALLED,
         Self::KEY,
+        Self::FIGURE,
         Self::BANNER,
     ];
 }
@@ -69,8 +75,11 @@ impl FlightCaps {
     /// The large digits in the windows of the two tapes.
     pub const READOUT: f32 = 22.3;
 
+    /// The large digits in the window of the round altimeter.
+    pub const DIAL: f32 = 27.0;
+
     /// All of them, the smallest first.
-    pub const ALL: [f32; 7] = [
+    pub const ALL: [f32; 8] = [
         Self::FINE,
         Self::UNIT,
         Self::LABEL,
@@ -78,6 +87,7 @@ impl FlightCaps {
         Self::VALUE,
         Self::TAPE,
         Self::READOUT,
+        Self::DIAL,
     ];
 }
 

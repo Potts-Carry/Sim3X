@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{LatLon, wrap_180};
 use sim3x_avionics::navdata::{NavPoint, PointKind};
+use sim3x_avionics::suite::fms::Navigation;
 use sim3x_avionics::suite::settings::{DisplaySetup, Inset, Side, StartupPage};
 
 use super::HostTerrain;
@@ -20,18 +21,22 @@ use super::cache::Cache;
 use super::draft::Draft;
 use super::level::VolumeWatch;
 use super::notice::Advised;
+use super::planning::Worked;
 
 pub(crate) use beside::Beside;
 pub(crate) use chart::{ChartAct, ChartLook, Extent};
 pub(crate) use hazards::{HazardLook, look_ahead_s};
-pub(crate) use look::{BARS, MapLook, RANGES_NM, nearest_range, north_is_set};
+pub(crate) use look::{BAR_PX, BARS, MapLook, RANGES_NM, nearest_range, north_is_set};
 
 /// What half the width of a small map spans at first, by its place in the list of ranges:
 /// 8 nautical miles.
 const FIRST_INSET: usize = 12;
+/// The closest a small map can be, by its place there: its scale bar spans the least of all
+/// ranges.
+const CLOSEST_INSET: i32 = 2;
 
 /// Scale bars across half the width of a small map.
-const INSET_BARS: f64 = 2.65;
+pub(crate) const INSET_BARS: f64 = 148.4 / BAR_PX;
 /// Seconds the heading stays drawn on the map's compass arc.
 const HEADING_S: f64 = 10.0;
 /// How far the heading turns before it is drawn again, degrees.
@@ -120,6 +125,8 @@ pub(crate) struct State {
     pub(crate) picking: Option<PointFor>,
     /// The kind of landmark the present position is given from.
     pub(crate) landmark: Option<PointKind>,
+    /// The leg that the list of the flight plan was drawn up to.
+    pub(crate) plan_leg: Option<usize>,
 }
 
 impl State {
@@ -154,6 +161,7 @@ impl State {
             advised: None,
             picking: None,
             landmark: None,
+            plan_leg: None,
         }
     }
 
@@ -170,6 +178,7 @@ impl State {
             self.looked_up = None;
         }
         self.map.follow(suite);
+        self.follow_plan(suite);
         self.beside.follow(self.beside(suite));
         let airport = self.subject(suite).map(|point| point.ident.clone());
         self.chart.follow(airport.as_deref());
@@ -180,6 +189,19 @@ impl State {
         self.traffic_since_s = traffic.map(|_| self.traffic_since_s.unwrap_or(now_s));
         let window = self.starting || !self.popups.is_empty();
         self.advised = Advised::follow(self.advised, suite, window, now_s);
+    }
+
+    /// The list of the flight plan shows the active leg as the page comes up and as the leg
+    /// changes. In between it stays where the pilot draws it.
+    fn follow_plan(&mut self, suite: &Suite) {
+        let on_page = self.split && self.page == Page::Plan;
+        let leg = Worked::Active.flown(suite).filter(|_| on_page);
+        let leg = leg.and_then(Navigation::active_index);
+        if leg != self.plan_leg {
+            self.plan_leg = leg;
+            let up = leg.map_or(0.0, |leg| super::page::plan_drawn_up(suite, leg));
+            self.scrolls.insert(ListId::Page, up);
+        }
     }
 
     /// The heading comes up on the compass arc with the map, and again after a turn.
@@ -262,7 +284,7 @@ impl State {
     pub(crate) fn zoom_inset(&mut self, inset: usize, steps: i32) {
         let last = RANGES_NM.len() as i32 - 1;
         if let Some(range) = self.inset_range.get_mut(inset) {
-            *range = (*range as i32 - steps).clamp(0, last) as usize;
+            *range = (*range as i32 - steps).clamp(CLOSEST_INSET, last) as usize;
         }
     }
 
@@ -332,6 +354,7 @@ impl State {
         self.draft = None;
         self.popups.clear();
         self.scrolls.remove(&ListId::Page);
+        self.plan_leg = None;
         self.focus = None;
     }
 

@@ -4,7 +4,9 @@ mod obstacle;
 mod profile;
 pub(crate) mod scale;
 
-use sim_glass::{Canvas, GlassError, MapProjection, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{
+    Canvas, GlassError, Lost, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt,
+};
 
 use sim3x_avionics::suite::settings::{CautionElevation, LookAhead};
 
@@ -28,7 +30,7 @@ pub(super) fn with_profile(area: Rect, shown: bool) -> (Rect, Option<Rect>) {
     if !shown {
         return (area, None);
     }
-    let (map, side) = area.split_top(area.h * 0.6);
+    let (map, side) = area.split_top(area.h * 0.503);
     (map, Some(side))
 }
 
@@ -40,11 +42,9 @@ pub(super) fn draw(
 ) -> Result<Option<MapProjection>, GlassError> {
     let suite = view.suite;
     let (rect, side) = with_profile(area, suite.settings.hazards.terrain.profile);
-    let range_nm = view.state.map.range_nm();
     let framing = Framing {
-        rect,
-        range_nm,
         ahead: true,
+        ..Framing::of_scale(rect, view.state.map.scale_nm())
     };
     let Some(map) = chart_frame::frame(suite, &view.state.map, framing) else {
         p.scene(|ui| layers::no_position(ui.canvas, area))?;
@@ -55,10 +55,10 @@ pub(super) fn draw(
         ui.hit(rect, Act::Map(MapAct::Look));
     })?;
     p.shade(rect, &layers::relief(suite, &map, &view.cache.relief))?;
+    let room = &mut layers::Room::on(view, &map);
+    layers::points(p, view, &map, room)?;
     p.scene(|ui| {
         ui.clip(rect, |ui| {
-            let room = &mut layers::Room::on(view, &map);
-            layers::points(ui.canvas, view, &map, room);
             layers::plan(ui.canvas, view, &map);
             if Shows::on(view, &map).obstacles() {
                 obstacle::draw(ui.canvas, view, &map, room);
@@ -69,21 +69,21 @@ pub(super) fn draw(
         ui.clip(rect, |ui| {
             impact(ui, view, &map);
             layers::ownship(ui.canvas, suite, &map);
-            chart_frame::chrome(ui, view, &map);
             features::draw(ui, view, &map);
-            scale::draw(ui, view, rect, features::left_h(view));
-            if !suite.settings.hazards.terrain.alerts {
-                let at = pt(rect.centre().x, rect.y + 14.0);
-                let words = bold(11.0, Theme::YELLOW);
-                ui.canvas.text(at, words, "ALERTS INHIBITED");
-            }
+            scale::colours(ui, view, rect, features::left_h(view, rect.w));
             // The height of the aircraft or that of the ground is not known.
             if layers::Bands::of(suite).is_none() {
-                layers::crossed(ui.canvas, rect, 3.0);
+                ui.canvas.crossed(rect, Lost::ON_GROUND);
+            }
+            chart_frame::chrome(ui, view, &map);
+            if !suite.settings.hazards.terrain.alerts {
+                let at = pt(rect.centre().x, rect.y + 14.0);
+                let words = bold(PageCaps::LABEL, Theme::YELLOW);
+                ui.canvas.text(at, words, "ALERTS INHIBITED");
             }
         });
         if let Some(side) = side {
-            profile::draw(ui, view, side, range_nm);
+            profile::draw(ui, view, side);
         }
     })?;
     Ok(Some(map))
@@ -96,10 +96,12 @@ fn impact(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection) {
         return;
     };
     let place = map.project(at.lat_deg, at.lon_deg);
-    cross(ui.canvas, place, 9.0, level_colour(alert.level));
+    cross(ui.canvas, place, level_colour(alert.level));
 }
 
-pub(super) fn cross(c: &mut Canvas<'_>, at: Point, half: f32, colour: Rgba8) {
+/// A cross as large as those of page 222: 17 pixels with its edge.
+pub(super) fn cross(c: &mut Canvas<'_>, at: Point, colour: Rgba8) {
+    let half = 6.4;
     for (width, colour) in [(6.0, Theme::BLACK), (3.0, colour)] {
         for side in [-1.0_f32, 1.0] {
             let from = pt(at.x - side * half, at.y - half);

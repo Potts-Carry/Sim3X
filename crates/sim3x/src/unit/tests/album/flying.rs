@@ -141,6 +141,14 @@ pub(super) const SHOTS: &[Shot] = &[
             .send(Command::Nav(NavCommand::Source(NavSource::Vloc(1))));
         crew.pass(1.0);
     }),
+    ("03-hsi-second-receiver", |crew| {
+        full(crew);
+        let tune = RadioCommand::Active(TunerId::Nav(1), VOR_KHZ);
+        crew.flier.send(Command::Radio(tune));
+        crew.flier
+            .send(Command::Nav(NavCommand::Source(NavSource::Vloc(1))));
+        crew.pass(1.0);
+    }),
     ("03-hsi-bearing-pointers", |crew| {
         full(crew);
         for (pointer, source) in [(0, BearingSource::Gps), (1, BearingSource::NearestAirport)] {
@@ -198,6 +206,14 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("04-insets-plan-and-nearest", |crew| {
         full(crew);
+        let load = PlanCommand::Load {
+            airport: "KTST".to_owned(),
+            key: "R09".to_owned(),
+            transition: Some("ALPHA".to_owned()),
+            activate: false,
+        };
+        crew.flier.send(Command::Plan(load));
+        crew.flier.send(Command::Plan(PlanCommand::ActivateLeg(2)));
         set_pfd(crew, |pfd| {
             pfd.insets = [Inset::FlightPlan, Inset::NearestAirports];
         });
@@ -309,7 +325,7 @@ fn marker(crew: &mut Crew, which: u8) {
     crew.pass(0.5);
 }
 
-pub(super) fn descend(crew: &mut Crew, before_nm: f64) {
+pub(in crate::unit::tests) fn descend(crew: &mut Crew, before_nm: f64) {
     let points = &crew.flier.suite.fms.plan.points;
     let last = points.last().map(|planned| planned.point.ident.clone());
     let profile = VnavProfile {

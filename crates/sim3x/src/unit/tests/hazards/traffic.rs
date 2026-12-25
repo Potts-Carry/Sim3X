@@ -140,22 +140,24 @@ fn the_box_says_how_the_receiver_is_and_which_heights_are_shown() {
     }
 }
 
-/// The dots between the quarters of the rings, and the aircraft in their middle, on the page.
+/// The marks at the quarters of the two rings, and the aircraft in their middle, on the page.
 fn rings_and_own(crew: &Crew) -> [usize; 2] {
     let page = screen::panes(&crew.flier.suite, true).page.unwrap();
-    let marks = crew.painted_in(page, Theme::LABEL);
-    let dots = marks.iter().filter(|mark| mark.shape == Shape::Disc(1.8));
     let marks = crew.painted_in(page, Theme::WHITE);
-    let own = marks
-        .iter()
-        .filter(|mark| mark.shape == Shape::Filled && mark.at.len() > 12);
-    [dots.count(), own.count()]
+    let filled = marks.iter().filter(|mark| mark.shape == Shape::Filled);
+    let filled: Vec<_> = filled.collect();
+    let quarters = filled.iter().filter(|mark| {
+        let [across, down] = [mark.at[0].x - mark.at[2].x, mark.at[0].y - mark.at[2].y];
+        mark.at.len() == 4 && (across.abs() - 7.0).abs() < 0.1 && (down.abs() - 7.0).abs() < 0.1
+    });
+    let own = filled.iter().filter(|mark| mark.at.len() > 12);
+    [quarters.count(), own.count()]
 }
 
 #[test]
 fn without_a_position_the_page_cannot_be_taken_for_an_empty_sky() {
     let mut crew = on_page();
-    assert_eq!(rings_and_own(&crew), [16, 1]);
+    assert_eq!(rings_and_own(&crew), [8, 1]);
     assert!(crew.words("No Position").is_empty());
     // The receiver goes on hearing the others and says that it works.
     crew.flier.fault = |sensed| {
@@ -349,4 +351,39 @@ fn the_maps_menu_switches_the_traffic_and_the_terrain() {
     crew.key(Key::Back);
     assert_eq!(crew.lettered("AB1"), 0);
     assert!(crew.flier.suite.settings.map.layers.terrain);
+}
+
+/// Pages 237 and 246, and 248 for the map. The edge breaks the lines and rings beneath.
+#[test]
+fn the_letters_beside_traffic_have_an_edge_and_are_a_step_smaller_on_a_map() {
+    let told = |crew: &Crew| {
+        let ink = Ink::of(crew.frame());
+        ["+10", "AB1"].map(|text| {
+            let mut words = ink.words.iter();
+            let word = words.find(|word| word.text == text).unwrap();
+            (word.size, word.edge)
+        })
+    };
+    let mut crew = among(four);
+    assert_eq!(
+        told(&crew),
+        [(10.2, Some(Theme::BLACK)), (8.0, Some(Theme::BLACK))]
+    );
+    crew.unit.state.show(Page::Traffic);
+    crew.flier.suite.settings.hazards.traffic.idents = true;
+    crew.look();
+    assert_eq!(
+        told(&crew),
+        [(12.2, Some(Theme::BLACK)), (10.2, Some(Theme::BLACK))]
+    );
+    // The number of a ring, with its unit on its side.
+    let ink = Ink::of(crew.frame());
+    let mut words = ink.words.iter();
+    let ring = words.find(|word| word.text == "6" && word.size == 12.2);
+    let ring = ring.unwrap().at;
+    let unit = ink.words.iter().find(|word| {
+        let far = (word.at.x - ring.x).hypot(word.at.y - ring.y);
+        word.text == "n" && far < 14.0
+    });
+    assert_eq!(unit.map(|word| word.size), Some(6.5));
 }

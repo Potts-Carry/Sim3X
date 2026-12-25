@@ -262,16 +262,16 @@ impl Default for DataBarSetup {
     fn default() -> Self {
         Self {
             fields: vec![
-                DataField::Plan(PlanField::Waypoint),
                 DataField::Plan(PlanField::Bearing),
                 DataField::Plan(PlanField::Distance),
                 DataField::Plan(PlanField::TimeEnroute),
+                DataField::Plan(PlanField::Waypoint),
                 DataField::Flight(FlightField::GroundSpeed),
                 DataField::Flight(FlightField::Track),
                 DataField::Plan(PlanField::ArrivalTime),
                 DataField::Plan(PlanField::DistanceToDestination),
             ],
-            most_fields: 4,
+            most_fields: 3,
             mode_side: None,
             com_volume: true,
             com_shortcut: false,

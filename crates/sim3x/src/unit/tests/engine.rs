@@ -1,6 +1,8 @@
 //! The engine strip, its page, the fuel computer and the crew alerts.
 
-use sim_glass::{Rect, Theme};
+mod shapes;
+
+use sim_glass::{Lost, Rect, Theme};
 
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::sensed::{EngineSensors, Sensed};
@@ -12,7 +14,6 @@ use super::crew::Crew;
 use super::painted::{Mark, Shape};
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, KeyCap, NumberFor, Page, Popup, Tabs, Tool};
-use crate::unit::eis::FAILED;
 
 fn on_page(tab: usize) -> Crew {
     let mut crew = Crew::aboard();
@@ -84,7 +85,9 @@ fn a_preset_amount_of_fuel_is_taken_with_enter() {
 /// The plates that hide what lost its sensor.
 fn lost(crew: &Crew) -> Vec<Mark> {
     let marks = crew.painted().into_iter();
-    marks.filter(|mark| mark.colour == FAILED).collect()
+    marks
+        .filter(|mark| mark.colour == Lost::GAUGE.over(Theme::BLACK))
+        .collect()
 }
 
 #[test]
@@ -99,7 +102,7 @@ fn a_gauge_that_lost_its_sensor_is_crossed_on_dark_red_beside_its_name() {
     for (name, covered) in [
         ("MAN IN", true),
         ("RPM", true),
-        ("GPH", false),
+        ("FUEL GPH", false),
         ("OIL PSI", false),
         ("FUEL QTY", false),
         ("VOLTS", false),
@@ -191,6 +194,11 @@ fn the_flow_is_calibrated_from_the_menu_by_percent() {
     crew.enter("10");
     assert!((flow(&crew) / before - 1.1).abs() < 0.02);
     assert!(crew.lettered("+10.0%") > 0);
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FlowAdjustment)));
+    crew.enter("0");
+    assert_eq!((crew.lettered("0.0%"), crew.lettered("+0.0%")), (1, 0));
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FlowAdjustment)));
+    crew.enter("10");
     // More than the sensor can be wrong by is refused, and says what is not.
     crew.tap(&Act::Enter(Entry::Number(NumberFor::FlowAdjustment)));
     crew.enter("300");

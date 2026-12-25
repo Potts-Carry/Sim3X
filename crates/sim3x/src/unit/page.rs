@@ -1,6 +1,7 @@
 //! The pages of the multi-function side.
 
 mod alerting;
+mod bar;
 mod beside;
 mod chart_frame;
 mod charts;
@@ -21,20 +22,18 @@ mod warning;
 mod waypoint;
 mod weather;
 
-use sim_glass::{GlassError, MapProjection, PageCaps, Rect, Rgba8, Theme, pt};
+use sim_glass::{GlassError, MapProjection, Rect, Theme};
 
 use super::View;
-use super::act::{Act, Page, Popup};
+use super::act::Page;
 use super::forms::Row;
 use super::painter::Painter;
-use super::state::page_names;
-use super::style::{BAR, bold};
-use super::symbols;
 
 pub(crate) use alerting::sensitivity;
 pub(crate) use beside::draw as beside;
 pub(crate) use chart_frame::{
-    Framing, frame, ground, looking_at, night, scale, scale_nm, zoom_buttons,
+    Framing, INSET_KEYS_W, frame, frame_keys, ground, inset_chrome, inset_keys, looking_at, night,
+    scale, scale_nm, zoom_buttons,
 };
 pub(crate) use engine::cylinders;
 pub(crate) use features::{pointed, waypoints_at};
@@ -42,7 +41,7 @@ pub(crate) use features::{pointed, waypoints_at};
 pub(crate) use layers::Bands;
 pub(crate) use layers::Shading;
 pub(crate) use layers::flown;
-pub(crate) use map::{MAP_OPTIONS, map_options, more as more_of_map, small as small_map};
+pub(crate) use map::{MAP_OPTIONS, map_options, small as small_map};
 pub(crate) use map_setup::{map_setup, menu as map_setup_menu, turned_to as turned_to_tab};
 pub(crate) use nearest::airspaces::{
     limits as airspace_limits, standing_of as airspace_standing, status as airspace_status,
@@ -50,14 +49,15 @@ pub(crate) use nearest::airspaces::{
 pub(crate) use nearest::{called, figures};
 pub(crate) use picking::picked;
 pub(crate) use plan::{
-    Listed, choices as plan_choices, of_approach, plan_list, role, source as plan_source,
+    Listed, choices as plan_choices, of_approach, plan_drawn_up, plan_list, role,
+    source as plan_source,
 };
 pub(crate) use traffic::Scope;
 pub(crate) use warning::draw as warn;
 pub(crate) use waypoint::frequency_list;
 pub(crate) use weather::{
-    data_link_menu, legend as weather_legend, products as weather_products,
-    stations as ground_stations,
+    data_link_menu, legend as weather_legend, legend_size, next_product,
+    products as weather_products, stations as ground_stations, turned_to_product,
 };
 
 /// Height of the bar that names the pages.
@@ -70,7 +70,7 @@ pub(crate) fn draw(
     view: &View<'_>,
     area: Rect,
 ) -> Result<Option<MapProjection>, GlassError> {
-    let (body, bar) = area.split_bottom(BAR_H);
+    let (body, foot) = area.split_bottom(BAR_H);
     let map = match view.state.page {
         Page::Map => match &view.state.draft {
             Some(draft) => plan::on_map::draw(p, view, body, draft)?,
@@ -98,8 +98,8 @@ pub(crate) fn draw(
             None
         }
     };
-    p.pane(bar);
-    p.scene(|ui| page_bar(ui, view, bar))?;
+    p.pane(foot);
+    p.scene(|ui| bar::draw(ui, view, foot))?;
     Ok(map)
 }
 
@@ -118,78 +118,4 @@ pub(crate) fn menu(view: &View<'_>) -> Vec<Row> {
         Page::Checklists => checklists::menu(),
         Page::Nearest(nearest) => nearest::menu(view, nearest),
     }
-}
-
-/// The page's name, and the names of the others with the present one lit.
-fn page_bar(ui: &mut sim_glass::Ui<'_, '_, Act>, view: &View<'_>, bar: Rect) {
-    ui.canvas.shade(bar, Rgba8::rgb(58, 63, 68), BAR);
-    ui.canvas
-        .line(pt(bar.x, bar.y), pt(bar.right(), bar.y), 1.5, Theme::EDGE);
-    let now = view.state.page;
-    let [name, _] = page_names(now);
-    let y = bar.centre().y;
-    symbols::page(ui.canvas, pt(bar.x + 22.0, y), 10.0, now);
-    ui.canvas.text(
-        pt(bar.x + 42.0, y),
-        bold(PageCaps::ROW, Theme::WHITE).left(),
-        name,
-    );
-    ui.hit(bar, Act::Open(Popup::SelectPage));
-    let pages = view.state.pages(view.suite);
-    let style = bold(PageCaps::ROW, Theme::WHITE);
-    let widths: Vec<f32> = pages
-        .iter()
-        .map(|page| ui.canvas.width(style, page_names(*page)[1]) + 11.0)
-        .collect();
-    let named = ui.canvas.width(bold(PageCaps::ROW, Theme::WHITE), name) + 56.0;
-    let room = bar.w - named - 24.0;
-    let at = pages.iter().position(|page| *page == now).unwrap_or(0);
-    let first = first_shown(&widths, at, room);
-    let shown: Vec<(usize, f32)> = widths
-        .iter()
-        .copied()
-        .enumerate()
-        .skip(first)
-        .scan(0.0, |sum, (index, wide)| {
-            *sum += wide;
-            (*sum <= room).then_some((index, wide))
-        })
-        .collect();
-    let total: f32 = shown.iter().map(|(_, wide)| wide).sum();
-    let mut x = bar.right() - 14.0 - total;
-    if first > 0 {
-        more(ui, pt(x - 5.0, y), -1.0);
-    }
-    if first + shown.len() < pages.len() {
-        more(ui, pt(bar.right() - 7.0, y), 1.0);
-    }
-    for (index, wide) in shown {
-        let Some(page) = pages.get(index) else { break };
-        let cell = Rect::new(x, bar.y + 4.0, wide, bar.h - 8.0);
-        if *page == now {
-            ui.canvas.fill(cell, Rgba8::rgb(20, 130, 176));
-            ui.canvas.frame(cell, 1.5, Theme::CYAN);
-        }
-        ui.canvas.text(cell.centre(), style, page_names(*page)[1]);
-        x += wide;
-    }
-}
-
-/// The first name shown so that the present one has its neighbours in sight.
-fn first_shown(widths: &[f32], at: usize, room: f32) -> usize {
-    let fits = |first: &usize| {
-        let through: f32 = widths.iter().skip(*first).take(at + 2 - first).sum();
-        through <= room
-    };
-    (0..=at).find(fits).unwrap_or(at)
-}
-
-/// The arrow that says there are more pages on that side.
-fn more(ui: &mut sim_glass::Ui<'_, '_, Act>, at: sim_glass::Point, side: f32) {
-    let shape = [
-        pt(at.x + side * 4.0, at.y),
-        pt(at.x - side * 3.0, at.y - 6.0),
-        pt(at.x - side * 3.0, at.y + 6.0),
-    ];
-    ui.canvas.polygon(&shape, Theme::CYAN);
 }

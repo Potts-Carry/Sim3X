@@ -1,13 +1,12 @@
 //! The menus.
 
-use sim_glass::{ButtonLook, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
 
-use sim3x_avionics::command::TunerId;
 use sim3x_avionics::suite::fms::FlightPlan;
 
 use super::super::View;
-use super::super::act::{Act, Entry, HazardWindow, ListId, Page, PlanWindow, Popup, Setup, Tool};
-use super::super::forms::{self, GAP, Row, Tile};
+use super::super::act::{Act, ListId, Page, PlanWindow, Popup, Tool};
+use super::super::forms::{self, Row};
 use super::super::page;
 use super::super::planning::Worked;
 use super::super::state::{main_pages, nearest_pages, page_names};
@@ -27,61 +26,46 @@ pub(crate) fn procedures_airport(view: &View<'_>) -> Option<String> {
     loaded.or(airport)
 }
 
-/// The main menu.
-pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
-    let inside = ui.window(window, "Main Menu", Some(Act::Nothing));
-    let open = |label: &str, popup: Popup| Tile::new(label, Act::Instead(popup));
-    let tune = |label: &str, id| Tile::new(label, Act::Enter(Entry::Frequency(id)));
-    let mut tiles = vec![
-        tune("COM 1\nRadio", TunerId::Com(0)),
-        tune("COM 2\nRadio", TunerId::Com(1)),
-        tune("NAV 1\nRadio", TunerId::Nav(0)),
-        tune("NAV 2\nRadio", TunerId::Nav(1)),
-        open("Audio\nPanel", Popup::Audio),
-        Tile::new("XPDR", Act::Enter(Entry::Code)),
-        open("Flight\nControls", Popup::ModeController),
-        open("PFD", Popup::PfdOptions),
-        Tile::new("Direct-To", Act::DirectTo),
-        open("GPS\nNavigator", Popup::Plan(PlanWindow::Navigator)),
-        open("VNAV", Popup::Vnav),
-        open("Flight Plan\nList", Popup::Tool(Tool::StoredPlans)),
-        open("User\nWaypoints", Popup::Tool(Tool::UserPoints)),
-        open("User\nTimer", Popup::Timer),
-        // With the instruments on the whole screen there is no page to put them on.
-        open("Track\nLog", Popup::Tool(Tool::TrackLog)).enabled(view.state.split),
-        open("Flight\nLog", Popup::Tool(Tool::FlightLog)).enabled(view.state.split),
-        open("Weight &\nBalance", Popup::Tool(Tool::WeightBalance)),
-    ];
-    // A list that is not there is not offered.
-    if !view.suite.checklists().is_empty() {
-        tiles.push(Tile::new("Checklists", Act::Show(Page::Checklists)));
-    }
-    tiles.extend([
-        open("Data\nLink", Popup::Hazard(HazardWindow::DataLink)),
-        open("Emergency", Popup::Emergency),
-        Tile::new("Tools", Act::Open(Popup::Tool(Tool::More))),
-        Tile::new("Setup", Act::Open(Popup::SetupMenu)),
-    ]);
-    forms::grid(ui, inside, 4, 92.0, tiles);
-}
-
 /// Tells that the same key leads on to the main menu.
-fn to_main_menu(ui: &mut Ui<'_, '_, Act>, foot: Rect) {
+pub(super) fn to_main_menu(ui: &mut Ui<'_, '_, Act>, foot: Rect) {
     let middle = foot.centre();
-    let key = Rect::centred(pt(middle.x - 56.0, middle.y), 54.0, 20.0);
+    let key = Rect::centred(pt(middle.x - 62.0, middle.y), 48.0, 24.0);
     let grey = Theme::LABEL;
     ui.canvas.rounded(key, 5.0, None, Some((1.5, grey)));
-    ui.canvas.text(key.centre(), bold(10.5, grey), "MENU");
-    let words = bold(12.0, Theme::WHITE).left();
+    ui.canvas
+        .text(key.centre(), bold(PageCaps::UNIT, grey), "MENU");
+    let words = bold(PageCaps::ROW, Theme::WHITE).left();
     ui.canvas
         .text(pt(key.right() + 8.0, middle.y), words, "for Main Menu");
+}
+
+/// Height of the line that names the key for the main menu.
+const FOOT: f32 = 32.0;
+
+/// How high the window of a menu with `rows` is: it ends beneath the last of them.
+fn tall(rows: &[Row]) -> f32 {
+    let rows = rows.len().max(1) as f32;
+    Ui::<Act>::window_tall(rows * forms::ROW + FOOT)
+}
+
+/// Size of the window with the page's own menu.
+pub(super) fn page_size(view: &View<'_>) -> [f32; 2] {
+    if view.state.page == Page::Map {
+        return page::MAP_OPTIONS;
+    }
+    [550.0, tall(&page::menu(view))]
+}
+
+/// Size of the menu of the window beneath.
+pub(super) fn window_size(view: &View<'_>) -> [f32; 2] {
+    [420.0, tall(&window_rows(view))]
 }
 
 /// The page's own menu.
 pub(super) fn page(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let [name, _] = page_names(view.state.page);
     let inside = ui.window(window, &format!("{name} Options"), Some(Act::Nothing));
-    let (body, foot) = inside.split_bottom(32.0);
+    let (body, foot) = inside.split_bottom(FOOT);
     to_main_menu(ui, foot);
     if view.state.page == Page::Map {
         page::map_options(ui, view, body);
@@ -132,7 +116,7 @@ fn window_rows(view: &View<'_>) -> Vec<Row> {
 /// Draws it.
 pub(super) fn of_window(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let inside = ui.window(window, "Options", Some(Act::Nothing));
-    let (body, foot) = inside.split_bottom(32.0);
+    let (body, foot) = inside.split_bottom(FOOT);
     let rows = window_rows(view);
     if rows.is_empty() {
         forms::nothing(ui, body, "No Options");
@@ -140,6 +124,9 @@ pub(super) fn of_window(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect)
     forms::form(ui, view.state, ListId::Popup, body, &rows);
     to_main_menu(ui, foot);
 }
+
+/// Size of the window with the pages, page 28 of the guide.
+pub(super) const SELECT_PAGE: [f32; 2] = [549.0, 453.0];
 
 /// Every page of the present group.
 pub(super) fn select_page(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
@@ -149,28 +136,31 @@ pub(super) fn select_page(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rec
     } else {
         "Select Page"
     };
-    let inside = ui.window(window, title, Some(Act::Nothing));
+    ui.window(window, title, Some(Act::Nothing));
     let pages = if nearest {
         nearest_pages(view.suite)
     } else {
         main_pages(view.suite)
     };
-    const TALL: f32 = 96.0;
     for (index, page) in pages.into_iter().enumerate() {
-        let wide = (inside.w - 3.0 * GAP) / 4.0;
-        let cell = Rect::new(
-            inside.x + (index % 4) as f32 * (wide + GAP),
-            inside.y + (index / 4) as f32 * (TALL + GAP),
-            wide,
-            TALL,
-        );
+        let (column, row) = ((index % 4) as f32, (index / 4) as f32);
+        let at = [19.5 + column * 135.7, 48.0 + row * 140.4];
+        let cell = window.part(at, [104.0, 104.0]);
         let here = page == view.state.page;
         ui.button_body(cell, ButtonLook::default());
-        symbols::page(ui.canvas, pt(cell.centre().x, cell.y + 34.0), 20.0, page);
-        let name = Rect::new(cell.x, cell.y + 58.0, cell.w, 34.0);
-        ui.lines(name, tile_name(page), bold(11.0, Theme::WHITE));
+        let name = tile_name(page);
+        // A name of two lines leaves less room for the sign.
+        let (sign, half, beneath) = if name.contains('\n') {
+            (35.0, 25.0, 82.0)
+        } else {
+            (45.0, 30.0, 90.7)
+        };
+        let middle = cell.centre().x;
+        symbols::page(ui.canvas, pt(middle, cell.y + sign), half, page);
+        let words = Rect::centred(pt(middle, cell.y + beneath), cell.w - 8.0, 36.0);
+        ui.lines(words, name, bold(PageCaps::LABEL, Theme::WHITE));
         if here {
-            ui.canvas.frame(cell, 3.0, Theme::CYAN);
+            ui.canvas.frame(cell, Theme::FOCUS_PX, Theme::FOCUS);
         }
         ui.hit(cell, Act::Show(page));
     }
@@ -186,45 +176,4 @@ const fn tile_name(page: Page) -> &'static str {
             name
         }
     }
-}
-
-/// The tools.
-pub(super) fn tools(ui: &mut Ui<'_, '_, Act>, area: Rect) {
-    let open = |label: &str, popup: Popup| Tile::new(label, Act::Open(popup));
-    let tiles = vec![
-        open("Messages", Popup::Messages),
-        open("Data\nLink", Popup::Hazard(HazardWindow::DataLink)),
-        open("CAS\nMessages", Popup::Tool(Tool::CrewAlerts)),
-        open("Database\nInformation", Popup::Tool(Tool::Databases)),
-        open(
-            "Screen\nCleaning",
-            Popup::Tool(Tool::Cleaning { right: true }),
-        ),
-    ];
-    forms::grid(ui, area, 3, 84.0, tiles);
-}
-
-/// The pages of the setup.
-pub(super) fn setup(ui: &mut Ui<'_, '_, Act>, window: Rect) {
-    let inside = ui.window(window, "Setup", Some(Act::Nothing));
-    let tiles = [
-        ("Data Bar", Setup::DataBar),
-        ("Display", Setup::Display),
-        ("Sound", Setup::Sound),
-        ("Units", Setup::Units),
-        ("Time", Setup::Time),
-        ("Map", Setup::Map),
-        ("Position", Setup::Position),
-        ("Alarms", Setup::Alarms),
-        ("Airspace", Setup::Airspace),
-        ("Bluetooth", Setup::Devices),
-        ("PFD", Setup::Pfd),
-        ("XPDR", Setup::Transponder),
-        ("Autopilot", Setup::Autopilot),
-        ("Flight\nDirector", Setup::Director),
-        ("Navigation", Setup::Navigation),
-        ("Keyboard", Setup::Keyboard),
-    ]
-    .map(|(name, page)| Tile::new(name, Act::Open(Popup::Setup(page))));
-    forms::grid(ui, inside, 3, 84.0, tiles.to_vec());
 }

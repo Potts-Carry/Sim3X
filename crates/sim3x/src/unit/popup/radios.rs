@@ -6,7 +6,7 @@ mod own;
 pub(super) use find::find;
 pub(crate) use find::frequency;
 
-use sim_glass::{Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, PageCaps, Rect, Ui};
 
 use sim3x_avionics::command::{AudioSwitch, Command, RadioCommand, TunerId};
 use sim3x_avionics::navdata::{NavPoint, PointKind};
@@ -14,12 +14,11 @@ use sim3x_avionics::suite::radios::Isolation;
 
 use super::super::View;
 use super::super::act::{Act, Channel, Entry, Pad, Popup, RadioWindow, Tabs};
-use super::super::forms::{self, GAP, Tile};
+use super::super::forms::{self, Tile};
 use super::super::level::{self, Level};
 use super::super::pad::keys::{Sign, key};
 use super::super::pad::radio_name;
 use super::super::state::State;
-use super::super::style::bold;
 
 fn send(command: RadioCommand) -> Act {
     Act::Send(Command::Radio(command))
@@ -29,41 +28,13 @@ fn switch(switch: AudioSwitch) -> Act {
     send(RadioCommand::Audio(switch))
 }
 
-/// A framed group of buttons under a name.
-pub(crate) fn group(
-    ui: &mut Ui<'_, '_, Act>,
-    area: Rect,
-    name: &str,
-    columns: usize,
-    tiles: Vec<Tile>,
-) {
-    let inside = frame(ui, area, name);
-    let rows = tiles.len().div_ceil(columns) as f32;
-    let tall = (inside.h - GAP * (rows - 1.0)) / rows;
-    forms::grid(ui, inside, columns, tall, tiles);
-}
-
-/// A frame with a name in its upper edge. Returns what is inside.
-pub(super) fn frame(ui: &mut Ui<'_, '_, Act>, area: Rect, name: &str) -> Rect {
-    let (title, body) = area.split_top(22.0);
-    let y = title.centre().y;
-    let edge = Rect::new(area.x, y, area.w, area.bottom() - y);
-    ui.canvas.frame(edge, 1.5, Theme::RULE);
-    let style = bold(11.0, Theme::WHITE);
-    let wide = ui.canvas.width(style, name) + 16.0;
-    ui.canvas
-        .fill(Rect::centred(title.centre(), wide, 18.0), Theme::WINDOW);
-    ui.canvas.text(title.centre(), style, name);
-    body.inset(8.0)
-}
-
 /// Size of one of these windows.
 pub(super) fn size(window: &RadioWindow) -> [f32; 2] {
     match window {
         RadioWindow::Volume(_) => [420.0, 118.0],
-        RadioWindow::Choose(_) => [400.0, 250.0],
-        RadioWindow::MoreRadios => [440.0, 236.0],
-        RadioWindow::MoreIntercom => [440.0, 380.0],
+        RadioWindow::Choose(_) => [333.0, 303.0],
+        RadioWindow::MoreRadios => [459.0, 256.0],
+        RadioWindow::MoreIntercom => [420.0, 468.0],
         RadioWindow::Find(_) | RadioWindow::Airport(..) | RadioWindow::Own(_) => [548.0, 660.0],
     }
 }
@@ -81,132 +52,151 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, whic
     }
 }
 
+/// The audio panel, pages 110 to 115.
+pub(super) const AUDIO: [f32; 2] = [549.0, 631.0];
+/// Size of a button that has a short name, and of one with a longer one.
+const SHORT: [f32; 2] = [119.5, 79.0];
+const LONG: [f32; 2] = [160.0, 80.0];
+
 /// The audio panel. The aircraft has neither a telephone nor music, so it has no tabs for
 /// them.
 pub(super) fn audio(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
-    let inside = ui.window(window, "Audio / Intercom", Some(Act::Nothing));
+    ui.window(window, "Audio / Intercom", Some(Act::Nothing));
     let names = ["Radios", "Intercom"];
-    let body = forms::tabs(ui, view.state, inside, Tabs::Audio, &names);
+    let area = window.part([5.5, 34.0], [537.5, 592.0]);
+    forms::first_tabs(ui, view.state, area, (Tabs::Audio, &names), 4.0);
     if view.state.tab(Tabs::Audio) == 0 {
-        radios(ui, view, body);
+        radios(ui, view, window);
     } else {
-        intercom(ui, view, body);
+        intercom(ui, view, window);
     }
 }
 
-/// `Back` at the left and the way to what else there is at the right of the foot. Returns
-/// the place between them.
-fn foot(ui: &mut Ui<'_, '_, Act>, area: Rect, more: RadioWindow) -> Rect {
-    let (_, strip) = area.split_bottom(60.0);
-    let cell = |place| strip.cell([3, 1], [place, 0], 2.0 * GAP);
-    key(ui, cell(0), Sign::Back, Act::Close);
-    let look = sim_glass::ButtonLook::default().sized(12.0);
+/// The way to what else there is.
+fn more(ui: &mut Ui<'_, '_, Act>, place: Rect, more: RadioWindow) {
+    let look = ButtonLook::default().sized(PageCaps::ROW);
     let act = Act::Open(Popup::Radio(more));
-    ui.button(cell(2), "More\nOptions...", look, act);
-    cell(1)
+    ui.button(place, "More\nOptions...", look, act);
 }
 
-fn radios(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
+/// Pages 110 and 111, the speaker on the second window as on page 112.
+fn radios(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let audio = &view.suite.radios.audio;
     let [com1, com2] = audio.com_selected();
     let [nav1, nav2] = audio.nav_heard;
-    let half = area.w * 0.64;
-    let left = Rect::new(area.x, area.y, half, 270.0);
-    let com = frame(ui, left, "COM Radios");
     let hear = |id, on: bool| send(RadioCommand::Hear(id, !on));
     let talk = |index| send(RadioCommand::Microphone(index));
+    let com = window.part([33.0, 144.5], [299.0, 329.0]);
+    forms::framed(ui, com, "COM Radios");
+    let nav = window.part([355.0, 144.5], [159.0, 229.0]);
+    forms::framed(ui, nav, "NAV Radios");
+    let marker = switch(AudioSwitch::Marker);
+    let split = switch(AudioSwitch::Split);
     // While the radios are split each pilot has one, and nothing is left to select.
-    let tiles = vec![
-        Tile::new("COM 1", hear(TunerId::Com(0), com1)).lamp(com1),
-        Tile::new("COM 2", hear(TunerId::Com(1), com2)).lamp(com2),
-        Tile::new("COM 1\nMIC", talk(0)).lamp(audio.keys(0)),
-        Tile::new("COM 2\nMIC", talk(1)).lamp(audio.keys(1)),
+    let switches = [
+        ("COM 1", hear(TunerId::Com(0), com1), com1, [53.0, 174.5]),
+        ("COM 2", hear(TunerId::Com(1), com2), com2, [193.0, 174.5]),
+        ("COM 1\nMIC", talk(0), audio.keys(0), [53.0, 274.5]),
+        ("COM 2\nMIC", talk(1), audio.keys(1), [193.0, 274.5]),
+        ("Split\nCOM", split, audio.split, [123.0, 374.5]),
+        ("NAV 1", hear(TunerId::Nav(0), nav1), nav1, [375.0, 174.5]),
+        ("NAV 2", hear(TunerId::Nav(1), nav2), nav2, [375.0, 274.5]),
+        ("Marker\nBeacon", marker, audio.marker_heard, [375.0, 394.5]),
     ];
-    forms::grid(ui, com, 2, 74.0, tiles);
-    let below = Rect::new(com.x, com.y + 160.0, com.w, 74.0);
-    let split = Rect::centred(below.centre(), below.w / 2.0, below.h);
-    let tile = Tile::new("Split\nCOM", switch(AudioSwitch::Split)).lamp(audio.split);
-    tile.draw(ui, split);
-
-    let right = Rect::new(area.x + half + GAP, area.y, area.w - half - GAP, 190.0);
-    let nav = vec![
-        Tile::new("NAV 1", hear(TunerId::Nav(0), nav1)).lamp(nav1),
-        Tile::new("NAV 2", hear(TunerId::Nav(1), nav2)).lamp(nav2),
-    ];
-    group(ui, right, "NAV Radios", 1, nav);
-    let marker = Rect::new(right.x + 8.0, right.bottom() + 8.0, right.w - 16.0, 72.0);
-    let act = switch(AudioSwitch::Marker);
-    let tile = Tile::new("Marker\nBeacon", act).lamp(audio.marker_heard);
-    tile.draw(ui, marker);
-    let between = foot(ui, area, RadioWindow::MoreRadios);
-    key(ui, between, Sign::Play, send(RadioCommand::PlayBack));
+    for (name, act, on, at) in switches {
+        Tile::new(name, act)
+            .lamp(on)
+            .draw(ui, window.part(at, SHORT));
+    }
+    let foot = |x: f32| window.part([x, 507.5], SHORT);
+    key(ui, foot(53.0), Sign::Back, Act::Close);
+    key(ui, foot(193.0), Sign::Play, send(RadioCommand::PlayBack));
+    more(ui, foot(375.0), RadioWindow::MoreRadios);
 }
 
+/// Page 112, without the radios the aircraft has not.
 fn more_radios(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let audio = &view.suite.radios.audio;
-    let inside = ui.window(window, "Radios", Some(Act::Nothing));
+    ui.window(window, "Radios", Some(Act::Nothing));
     let sensitivity = if audio.marker_high { "High" } else { "Low" };
-    let tiles = vec![
-        Tile::new("Marker Sensitivity", switch(AudioSwitch::MarkerHigh)).value(sensitivity),
-        Tile::new(
-            "COM Receive\nMonitor Mute",
-            switch(AudioSwitch::MonitorMute),
-        )
-        .lamp(audio.monitor_mute),
-        Tile::back(),
-        Tile::new("Speaker", switch(AudioSwitch::Speaker)).lamp(audio.speaker),
-    ];
-    forms::grid(ui, inside.inset(6.0), 2, 84.0, tiles);
+    let marker = switch(AudioSwitch::MarkerHigh);
+    let marker = Tile::new("Marker Sensitivity", marker).value(sensitivity);
+    marker.draw(ui, window.part([19.0, 50.0], [199.5, 79.0]));
+    let mute = switch(AudioSwitch::MonitorMute);
+    let mute = Tile::new("COM Receive\nMonitor Mute", mute).lamp(audio.monitor_mute);
+    mute.draw(ui, window.part([239.0, 50.0], [199.5, 79.0]));
+    Tile::back().draw(ui, window.part([99.0, 150.0], SHORT));
+    let speaker = switch(AudioSwitch::Speaker);
+    let speaker = Tile::new("Speaker", speaker).lamp(audio.speaker);
+    speaker.draw(ui, window.part([239.0, 150.0], SHORT));
 }
 
-fn intercom(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
+/// Page 115.
+fn intercom(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let audio = &view.suite.radios.audio;
-    let volumes = frame(ui, Rect::new(area.x, area.y, area.w, 210.0), "ICS Volume");
-    let wide = (volumes.w - GAP) / 2.0;
-    let places = [
-        (volumes.x, volumes.y),
-        (volumes.x + wide + GAP, volumes.y),
-        (volumes.centre().x - wide / 2.0, volumes.y + 88.0),
-    ];
-    for (who, (x, y)) in (0_u8..).zip(places) {
+    let volumes = window.part([87.0, 122.0], [379.0, 228.5]);
+    forms::framed(ui, volumes, "ICS Volume");
+    let places = [[106.0, 151.0], [286.0, 151.0], [196.0, 251.0]];
+    for (who, at) in (0_u8..).zip(places) {
         let level = Level::Intercom(who);
         let open = Act::Open(Popup::Radio(RadioWindow::Volume(level)));
         let tile = Tile::new(&level.name(), open).value(level.percent(view.suite));
-        tile.draw(ui, Rect::new(x, y, wide, 80.0));
+        tile.draw(ui, window.part(at, LONG));
     }
-    let isolate = |who| {
+    let isolation = window.part([87.0, 377.0], [379.0, 128.5]);
+    forms::framed(ui, isolation, "ICS Isolation");
+    let isolate = [
+        ("Pilot\nIsolate", Isolation::Pilot, 106.0),
+        ("Crew\nIsolate", Isolation::Crew, 286.0),
+    ];
+    for (name, who, x) in isolate {
         let on = audio.isolation == who;
         let next = if on { Isolation::None } else { who };
-        (send(RadioCommand::Isolate(next)), on)
-    };
-    let (pilot, pilot_on) = isolate(Isolation::Pilot);
-    let (crew, crew_on) = isolate(Isolation::Crew);
-    let tiles = vec![
-        Tile::new("Pilot\nIsolate", pilot).lamp(pilot_on),
-        Tile::new("Crew\nIsolate", crew).lamp(crew_on),
-    ];
-    let below = Rect::new(area.x, area.y + 222.0, area.w, 116.0);
-    group(ui, below, "ICS Isolation", 2, tiles);
-    foot(ui, area, RadioWindow::MoreIntercom);
+        let tile = Tile::new(name, send(RadioCommand::Isolate(next))).lamp(on);
+        tile.draw(ui, window.part([x, 406.0], LONG));
+    }
+    let back = window.part([126.0, 526.0], SHORT);
+    key(ui, back, Sign::Back, Act::Close);
+    more(
+        ui,
+        window.part([286.0, 526.0], LONG),
+        RadioWindow::MoreIntercom,
+    );
 }
 
+/// Page 116, without the row for the music the aircraft has not.
 fn more_intercom(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let audio = &view.suite.radios.audio;
-    let inside = ui.window(window, "Intercom", Some(Act::Nothing));
-    let directions = vec![
-        Tile::new("Radio\n3D Audio", switch(AudioSwitch::Radio3d)).lamp(audio.radio_3d),
-        Tile::new("ICS\n3D Audio", switch(AudioSwitch::Intercom3d)).lamp(audio.intercom_3d),
+    ui.window(window, "Intercom", Some(Act::Nothing));
+    forms::framed(ui, window.part([20.0, 54.0], [380.0, 129.0]), "3D Audio");
+    forms::framed(ui, window.part([20.0, 214.0], [380.0, 129.0]), "Muting");
+    let muting = switch(AudioSwitch::RadioMutesIntercom);
+    let switches = [
+        (
+            "Radio\n3D Audio",
+            switch(AudioSwitch::Radio3d),
+            audio.radio_3d,
+            [40.0, 83.0],
+        ),
+        (
+            "ICS\n3D Audio",
+            switch(AudioSwitch::Intercom3d),
+            audio.intercom_3d,
+            [220.0, 83.0],
+        ),
+        (
+            "Radio\nMutes ICS",
+            muting,
+            audio.radio_mutes_intercom,
+            [130.0, 243.0],
+        ),
     ];
-    let above = Rect::new(inside.x, inside.y, inside.w, 122.0);
-    group(ui, above, "3D Audio", 2, directions);
-    let act = switch(AudioSwitch::RadioMutesIntercom);
-    let muting = Tile::new("Radio\nMutes ICS", act).lamp(audio.radio_mutes_intercom);
-    let below = Rect::new(inside.x, inside.y + 134.0, inside.w, 122.0);
-    let framed = frame(ui, below, "Muting");
-    let wide = framed.w / 2.0;
-    muting.draw(ui, Rect::centred(framed.centre(), wide, framed.h));
-    let back = pt(inside.centre().x, inside.bottom() - 32.0);
-    Tile::back().draw(ui, Rect::centred(back, 150.0, 56.0));
+    for (name, act, on, at) in switches {
+        Tile::new(name, act)
+            .lamp(on)
+            .draw(ui, window.part(at, LONG));
+    }
+    Tile::back().draw(ui, window.part([150.0, 363.0], SHORT));
 }
 
 fn volume(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, level: Level) {
@@ -215,7 +205,7 @@ fn volume(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, level: Level)
     level::slider(ui, view, inside, level);
 }
 
-/// Asks which radio gets a frequency.
+/// Asks which radio gets a frequency, page 105.
 fn choose(ui: &mut Ui<'_, '_, Act>, window: Rect, channel: &Channel) {
     let radios: [fn(u8) -> TunerId; 2] = [TunerId::Com, TunerId::Nav];
     let [com, nav] = radios;
@@ -224,20 +214,19 @@ fn choose(ui: &mut Ui<'_, '_, Act>, window: Rect, channel: &Channel) {
     } else {
         ("Select COM Radio", com)
     };
-    let inside = ui.window(window, title, Some(Act::Nothing));
-    let row = Rect::new(inside.x, inside.y, inside.w, 48.0);
+    ui.window(window, title, Some(Act::Nothing));
+    let row = window.part([1.0, 35.0], [window.w - 2.0, 53.0]);
     find::station(ui, row, &channel.name, channel.khz);
-    let tiles = [0_u8, 1]
-        .map(|index| {
-            let tune = RadioCommand::Standby(id(index), channel.khz);
-            let act = Act::SendClose(Command::Radio(tune));
-            Tile::new(&radio_name(id(index)), act)
-        })
-        .to_vec();
-    let body = Rect::new(inside.x, inside.y + 58.0, inside.w, 70.0);
-    forms::grid(ui, body, 2, 70.0, tiles);
-    let cancel = Rect::centred(pt(inside.centre().x, inside.bottom() - 26.0), 150.0, 50.0);
-    Tile::new("Cancel", Act::Close).draw(ui, cancel);
+    let button = [112.0, 76.0];
+    for (index, x) in (0_u8..).zip([37.0, 184.0]) {
+        let tune = RadioCommand::Standby(id(index), channel.khz);
+        let act = Act::SendClose(Command::Radio(tune));
+        let look = ButtonLook::default().sized(PageCaps::ROW);
+        let name = radio_name(id(index));
+        ui.button(window.part([x, 106.0], button), &name, look, act);
+    }
+    let cancel = window.part([110.5, 203.5], button);
+    key(ui, cancel, Sign::Cancel, Act::Close);
 }
 
 /// Asks which radio gets the frequency `khz` of `name`.

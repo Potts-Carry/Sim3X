@@ -23,7 +23,7 @@ fn rest(flier: &mut Flier) {
 }
 
 /// A crew on its second flight, two minutes after the engine was started again.
-fn on_the_second_flight() -> Crew {
+pub(super) fn on_the_second_flight() -> Crew {
     let mut crew = Crew::aboard();
     crew.pass(150.0);
     rest(&mut crew.flier);

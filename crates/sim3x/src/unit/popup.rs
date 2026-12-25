@@ -1,5 +1,6 @@
 //! Windows over the page.
 
+mod boards;
 mod card;
 mod checklist;
 mod cleaning;
@@ -20,6 +21,7 @@ mod plan;
 mod point;
 mod procedures;
 mod radios;
+mod received;
 mod setup;
 mod stored;
 mod tools;
@@ -31,7 +33,7 @@ pub(crate) use find::row as find_row;
 pub(crate) use menus::{has_menu, procedures_airport};
 pub(crate) use options::chooser;
 pub(crate) use plan::limit;
-pub(crate) use radios::{choose_radio, frequency, group};
+pub(crate) use radios::{choose_radio, frequency};
 pub(crate) use setup::{devices_menu, position_menu};
 pub(crate) use tools::flight_look;
 pub(crate) use user_points::{deleting, editing, is_stored, mark_here, new_user_point, storing};
@@ -41,7 +43,7 @@ use sim_glass::{ButtonLook, GlassError, PageCaps, Rect, Theme, Ui, pt};
 use sim3x_avionics::Suite;
 
 use super::View;
-use super::act::{Act, Choices, ListId, Page, PlanWindow, PointWindow, Popup, Setup, Tool};
+use super::act::{Act, Choices, HazardWindow, ListId, PlanWindow, PointWindow, Popup, Setup, Tool};
 use super::eis;
 use super::forms::{self, GAP, Tile};
 use super::page;
@@ -49,6 +51,40 @@ use super::painter::{Painter, SCREEN};
 use super::screen;
 use super::state::State;
 use super::style::bold;
+
+/// Between the edge of a page of its own and what is on it, pixels.
+const MARGIN: f32 = 7.0;
+
+/// Whether `popup` is a page of its own, as the menus, the setup and the tools are: it takes the whole
+/// half and the bar of the page with it. The others are windows over the page.
+pub(crate) const fn is_page(popup: &Popup) -> bool {
+    match popup {
+        Popup::MainMenu
+        | Popup::SetupMenu
+        | Popup::Setup(_)
+        | Popup::Messages
+        | Popup::Hazard(HazardWindow::DataLink)
+        | Popup::Plan(PlanWindow::Stored(_)) => true,
+        Popup::Tool(tool) => tools::is_page(*tool),
+        _ => false,
+    }
+}
+
+/// Whether `popup` is one of the menus whose buttons have signs.
+pub(crate) const fn is_board(popup: &Popup) -> bool {
+    matches!(
+        popup,
+        Popup::MainMenu | Popup::SetupMenu | Popup::Tool(Tool::More)
+    )
+}
+
+/// Darkens the page a window stands over, with its bar. The flight instruments stay as they
+/// are.
+pub(crate) fn veil(ui: &mut Ui<'_, '_, Act>, view: &View<'_>) {
+    if view.state.split {
+        ui.canvas.fill(area(view.suite), Theme::VEIL);
+    }
+}
 
 /// Where windows stand: over the page, or where one would be.
 pub(crate) fn area(suite: &Suite) -> Rect {
@@ -70,6 +106,26 @@ fn place(view: &View<'_>, popup: &Popup) -> Rect {
     Rect::new(eis::WIDTH, half.y, SCREEN.w - eis::WIDTH, half.h)
 }
 
+/// The place of the window or of the page `popup` on the screen. A window stands in the middle
+/// of the half, and ends where the bar of the page begins.
+fn outline(view: &View<'_>, popup: &Popup) -> Rect {
+    let area = place(view, popup);
+    if is_page(popup) {
+        return area;
+    }
+    let [w, h] = match popup {
+        Popup::PageMenu => menus::page_size(view),
+        Popup::WindowMenu => menus::window_size(view),
+        Popup::Hazard(about) => hazards::size(view, about),
+        Popup::PfdOptions => options::size(view.suite),
+        popup => size(popup),
+    };
+    let (body, _) = area.split_bottom(page::BAR_H);
+    let window = Rect::centred(area.centre(), w.min(area.w - 8.0), h.min(body.h - 13.0));
+    let y = window.y.min(body.bottom() - window.h);
+    Rect::new(window.x, y, window.w, window.h)
+}
+
 /// Size of a window, pixels, no larger than its area.
 fn size(popup: &Popup) -> [f32; 2] {
     match popup {
@@ -79,30 +135,25 @@ fn size(popup: &Popup) -> [f32; 2] {
             [360.0, 56.0 + rows * forms::ROW]
         }
         Popup::Confirm { .. } => [380.0, 210.0],
-        Popup::WindowMenu => [420.0, 480.0],
         Popup::Timer => [300.0, 126.0],
-        Popup::Hazard(about) => hazards::size(about),
+        Popup::Audio => radios::AUDIO,
+        Popup::SelectPage => menus::SELECT_PAGE,
         Popup::Radio(which) => radios::size(which),
         Popup::Plan(PlanWindow::Point(_)) => [400.0, 520.0],
         Popup::Plan(PlanWindow::Approach | PlanWindow::Options(_)) => [380.0, 340.0],
-        Popup::Plan(PlanWindow::Received(_)) => [460.0, 270.0],
+        Popup::Plan(PlanWindow::Received(_)) => received::SIZE,
         Popup::Card(_) => [440.0, 420.0],
-        Popup::ModeController => [420.0, 456.0],
-        Popup::PfdOptions => [440.0, 560.0],
+        Popup::ModeController => modes::SIZE,
+        Popup::Feature(_) => feature::SIZE,
         Popup::Emergency => [480.0, 470.0],
-        Popup::Setup(Setup::Keyboard | Setup::Units | Setup::Position | Setup::Autopilot) => {
-            [500.0, 330.0]
-        }
         Popup::Point(
             PointWindow::Airspace(_) | PointWindow::Frequency(..) | PointWindow::Controllers(_),
         ) => [440.0, 360.0],
         Popup::Point(PointWindow::User(_)) => [500.0, 330.0],
         Popup::Point(PointWindow::Symbols(_)) => [420.0, 380.0],
-        Popup::Tool(Tool::Databases) => [548.0, 560.0],
-        Popup::Tool(Tool::FlowCalibration) => [440.0, 240.0],
-        Popup::Tool(Tool::WeightBalance) => [SCREEN.w, 660.0],
+        Popup::Tool(Tool::FlowCalibration) => fuel_flow::SIZE,
         Popup::Tool(Tool::SaveTrack(_) | Tool::SavedTrack(_)) => [460.0, 330.0],
-        _ => [548.0, 660.0],
+        _ => [550.0, 637.0],
     }
 }
 
@@ -144,19 +195,9 @@ pub(crate) fn draw_mapped<'v>(
 
 /// Draws `popup`.
 pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, popup: &Popup) {
-    let area = place(view, popup);
-    let window = if *popup == Popup::Tool(Tool::UpdateDatabases) {
-        // It is a page of its own.
-        area
-    } else {
-        let [w, h] = match popup {
-            Popup::PageMenu if view.state.page == Page::Map => page::MAP_OPTIONS,
-            popup => size(popup),
-        };
-        Rect::centred(area.centre(), w.min(area.w - 8.0), h.min(area.h - 8.0))
-    };
+    let window = outline(view, popup);
     // Nothing beneath the window is reached past its edge.
-    ui.hit(area, Act::Nothing);
+    ui.hit(place(view, popup), Act::Nothing);
     match popup {
         Popup::Pad(pad) => {
             super::pad::show(ui, view, pad, window);
@@ -168,11 +209,11 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, popup: &Popup) {
         Popup::Messages => tools::messages(ui, view, window),
         Popup::Field(place) => options::fields(ui, view, window, *place),
         Popup::Emergency => emergency::draw(ui, view, window),
-        Popup::MainMenu => menus::main(ui, view, window),
+        Popup::MainMenu => boards::main(ui, view, window),
         Popup::PageMenu => menus::page(ui, view, window),
         Popup::WindowMenu => menus::of_window(ui, view, window),
         Popup::SelectPage => menus::select_page(ui, view, window),
-        Popup::SetupMenu => menus::setup(ui, window),
+        Popup::SetupMenu => boards::setup(ui, view, window),
         Popup::ModeController => modes::draw(ui, view, window),
         Popup::Audio => radios::audio(ui, view, window),
         Popup::Radio(which) => radios::draw(ui, view, window, which),
@@ -223,7 +264,7 @@ fn choose(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, choices: &Cho
     forms::list(ui, view.state, place, count, |ui, index, cell| {
         if let Some((name, act)) = choices.options.get(index) {
             let look = ButtonLook::default().selected(choices.chosen == Some(index));
-            ui.button(cell.inset(2.0), name, look, act.clone());
+            forms::valued(ui, cell.inset(2.0), name, look, act.clone());
         }
     });
 }

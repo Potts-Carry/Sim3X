@@ -1,7 +1,9 @@
 //! The height of every word of every frame, and whether words run into each other.
 
 mod crowding;
+mod figures;
 mod heights;
+mod windows;
 
 use std::io::Write as _;
 
@@ -13,13 +15,13 @@ use super::crew::Crew;
 
 /// A word of a frame.
 #[derive(Debug, Clone)]
-struct Lettered {
-    text: String,
+pub(super) struct Lettered {
+    pub(super) text: String,
     face: FaceId,
     /// The height of its capitals.
     height: f32,
     /// What its capitals cover on the screen; nothing for a word that is turned.
-    over: Option<Rect>,
+    pub(super) over: Option<Rect>,
     /// The part of the screen it shows in.
     window: Rect,
     /// It belongs to the view outside, beneath every instrument.
@@ -32,6 +34,8 @@ enum Painted {
     Word(Lettered),
     /// A surface that hides what lies beneath it: the box round what shows of it.
     Surface(Rect),
+    /// The same of the view outside, which is the plate of no word of an instrument.
+    Outside(Rect),
     /// A frame, which hides nothing.
     Frame(Rect),
 }
@@ -81,11 +85,12 @@ fn shared(one: Rect, other: Rect) -> Rect {
     Rect::new(left, top, (right - left).max(0.0), (bottom - top).max(0.0))
 }
 
-fn lettered(faces: &Faces, frame: &UnitFrame) -> Vec<Lettered> {
+/// The words of `frame`, the lowest first.
+pub(super) fn lettered(faces: &Faces, frame: &UnitFrame) -> Vec<Lettered> {
     let painted = painted(faces, frame).into_iter();
     let words = painted.filter_map(|item| match item {
         Painted::Word(word) => Some(word),
-        Painted::Surface(_) | Painted::Frame(_) => None,
+        Painted::Surface(_) | Painted::Outside(_) | Painted::Frame(_) => None,
     });
     words.collect()
 }
@@ -98,11 +103,13 @@ fn painted(faces: &Faces, frame: &UnitFrame) -> Vec<Painted> {
 }
 
 /// What a shape that covers `over` is to the words; one that shows what is beneath it is
-/// nothing.
-fn shape(mode: PaintMode, solid: bool, over: Rect) -> Option<Painted> {
+/// nothing, and neither is an outline outside, which an instrument may stand on.
+fn shape(mode: PaintMode, [solid, outside]: [bool; 2], over: Rect) -> Option<Painted> {
     match mode {
-        PaintMode::Stroke => Some(Painted::Frame(over)),
-        _ => solid.then_some(Painted::Surface(over)),
+        PaintMode::Stroke => (!outside).then_some(Painted::Frame(over)),
+        _ if !solid => None,
+        _ if outside => Some(Painted::Outside(over)),
+        _ => Some(Painted::Surface(over)),
     }
 }
 
@@ -133,10 +140,14 @@ fn read(faces: &Faces, scene: &[u8], at: Rect) -> Vec<Painted> {
             Cmd::FillColor { color } => solid = color.a > 180,
             Cmd::Rect { mode, x, y, w, h } => {
                 let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-                found.extend(shape(mode, solid, pen.shown(corners.into_iter())));
+                found.extend(shape(
+                    mode,
+                    [solid, outside],
+                    pen.shown(corners.into_iter()),
+                ));
             }
             Cmd::Polygon { mode, points } => {
-                found.extend(shape(mode, solid, pen.shown(points.iter())));
+                found.extend(shape(mode, [solid, outside], pen.shown(points.iter())));
             }
             Cmd::Font { slot } => face = slot,
             Cmd::Text {

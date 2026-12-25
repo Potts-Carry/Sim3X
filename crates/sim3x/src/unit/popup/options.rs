@@ -3,7 +3,8 @@
 
 use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
 
-use sim3x_avionics::command::{Command, NavCommand, Setting};
+use sim3x_avionics::Suite;
+use sim3x_avionics::command::{Command, NavCommand, Select, Setting};
 use sim3x_avionics::suite::alerts::MinimumsStage;
 use sim3x_avionics::suite::nav::BearingSource;
 use sim3x_avionics::suite::settings::{DataField, Inset, PfdSetup};
@@ -14,6 +15,7 @@ use super::super::act::{Act, Choices, Entry, FieldPlace, ListId, Popup, Setup};
 use super::super::fields;
 use super::super::forms::{self, Row};
 use super::super::style::{bold, duration};
+use super::super::{page, pfd};
 
 /// A choice among the values of a setting of the flight display.
 pub(super) fn pfd_choice<T: Copy + PartialEq>(
@@ -65,60 +67,159 @@ fn bearing(name: &str, index: u8, now: BearingSource) -> Row {
     Row::choice(name, chosen.unwrap_or(0), options)
 }
 
+/// Height of a row of that window with what is around it, pixels.
+const ROW_H: f32 = 113.0;
+
+/// Size of the window with the options of the flight instruments: as on page 145 of the guide,
+/// and a row higher where there is a choice of sources, as on page 333.
+pub(super) fn size(suite: &Suite) -> [f32; 2] {
+    let above = if has_sources(suite) { ROW_H } else { 0.0 };
+    [549.0, 425.0 + above]
+}
+
+/// Whether a navigator of another maker plans as well, and whether the needle follows more
+/// than the satellites.
+fn sources(suite: &Suite) -> [bool; 2] {
+    let aircraft = &suite.aircraft;
+    [aircraft.navigators.external, aircraft.nav_receivers > 0]
+}
+
+fn has_sources(suite: &Suite) -> bool {
+    sources(suite).contains(&true)
+}
+
+/// Whose plan is flown, and what the needle follows, each a button that turns to the next.
+fn pfd_sources(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, row: Rect) {
+    let suite = view.suite;
+    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let plan = page::plan_source(view);
+    let needle = Act::Send(Command::Nav(NavCommand::NextSource));
+    let offered = [
+        ("FPL Source", plan.value.unwrap_or_default(), look, plan.act),
+        (
+            "CDI Source",
+            pfd::needle_name(suite),
+            look.coloured(pfd::needle_colour(suite)),
+            needle,
+        ),
+    ];
+    let offered = offered.into_iter().zip(sources(suite));
+    let offered: Vec<_> = offered.filter(|(_, there)| *there).collect();
+    let wide = 204.0 * offered.len() as f32 - 38.5;
+    for (index, ((name, shown, look, act), _)) in (0_u8..).zip(offered) {
+        let x = (row.w - wide) / 2.0 + 204.0 * f32::from(index);
+        forms::framed(ui, row.part([x, 48.5], [165.5, 97.5]), name);
+        let place = row.part([x + 14.0, 65.5], [137.5, TALL]);
+        ui.button(place, &shown, look, act);
+    }
+}
+
 /// The options of the flight instruments.
 pub(super) fn pfd(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
-    let inside = ui.window(window, "PFD Options", Some(Act::Nothing));
+    ui.window(window, "PFD Options", Some(Act::Nothing));
+    let window = if has_sources(view.suite) {
+        pfd_sources(ui, view, window);
+        window.split_top(ROW_H).1
+    } else {
+        window
+    };
     let suite = view.suite;
     let setup = suite.settings.pfd;
     let [left, right] = setup.insets;
-    let [first, second] = suite.nav.bearing_sources;
-    let minimums = suite
-        .selections
-        .minimums_ft
-        .map_or_else(|| "Set...".to_owned(), |ft| format!("{ft:.0} FT"));
-    let running = suite.timers.user.running;
-    let toggle = if running {
-        TimerCommand::Stop
-    } else {
-        TimerCommand::Start
-    };
-    let timer = format!(
-        "{} {}",
-        if running { "Stop" } else { "Start" },
-        duration(suite.timers.user.elapsed_s)
-    );
-    let rows = [
-        pfd_choice(setup, "Left Inset Window", left, &INSETS, |s, inset| {
-            s.insets = [inset, s.insets[1]];
-        }),
-        pfd_choice(setup, "Right Inset Window", right, &INSETS, |s, inset| {
-            s.insets = [s.insets[0], inset];
-        }),
-        super::navigator::needle_source(suite),
-        bearing("Bearing Pointer 1", 0, first),
-        bearing("Bearing Pointer 2", 1, second),
-        Row::Value("Timer".to_owned(), timer, Act::Send(Command::Timer(toggle))),
-        Row::Value(
-            "Reset Timer".to_owned(),
-            "Reset".to_owned(),
-            Act::Send(Command::Timer(TimerCommand::Reset)),
-        ),
-        Row::Tinted(
-            "Minimums".to_owned(),
-            minimums,
-            if suite.alerts.minimums == MinimumsStage::Reached {
-                Theme::YELLOW
-            } else {
-                Theme::CYAN
-            },
-            Act::Enter(Entry::Minimums),
-        ),
-        Row::Button(
-            "More Options...".to_owned(),
-            Act::Instead(Popup::Setup(Setup::Pfd)),
-        ),
+    let framed = [
+        ("Inset Windows", [12.5, 48.5], [524.0, 97.5]),
+        ("Bearing Pointers", [12.5, 161.5], [388.0, 97.0]),
+        ("Timer", [12.5, 274.5], [252.0, 97.0]),
+        ("Minimums", [275.0, 274.5], [125.5, 97.0]),
     ];
-    forms::form(ui, view.state, ListId::Popup, inside, &rows);
+    for (name, at, size) in framed {
+        forms::framed(ui, window.part(at, size), name);
+    }
+    let left = pfd_choice(setup, "Left Inset Window", left, &INSETS, |s, inset| {
+        s.insets = [inset, s.insets[1]];
+    });
+    let right = pfd_choice(setup, "Right Inset Window", right, &INSETS, |s, inset| {
+        s.insets = [s.insets[0], inset];
+    });
+    let [first, second] = suite.nav.bearing_sources;
+    let first = bearing("Bearing Pointer 1", 0, first);
+    let second = bearing("Bearing Pointer 2", 1, second);
+    let lists = [
+        (left, [43.5, 65.5], 198.5),
+        (right, [306.0, 65.5], 198.5),
+        (first, [23.0, 178.0], 172.0),
+        (second, [217.5, 178.0], 172.0),
+    ];
+    for (list, at, wide) in lists {
+        if let Row::Value(_, chosen, act) = list {
+            let chosen = chosen.replace(" Airport", "\nAirport");
+            forms::drop_down(ui, window.part(at, [wide, TALL]), &chosen, act);
+        }
+    }
+    for (x, y) in [(274.0, 66.5), (205.7, 179.5)] {
+        let between = [
+            pt(window.x + x, window.y + y),
+            pt(window.x + x, window.y + y + 66.0),
+        ];
+        ui.canvas.path(&between, 1.0, Theme::EDGE);
+    }
+    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let (name, act) = beside_the_pointers();
+    ui.button(window.part([421.5, 178.0], SHORT), name, look, act);
+    let more = Act::Instead(Popup::Setup(Setup::Pfd));
+    let place = window.part([421.5, 290.5], SHORT);
+    ui.button(place, "More\nOptions...", look, more);
+    pfd_timer(ui, view, window);
+    pfd_minimums(ui, view, window.part([285.0, 290.5], SHORT));
+    let foot = window.part([0.0, 383.0], [window.w, 32.0]);
+    super::menus::to_main_menu(ui, foot);
+}
+
+/// The button beside the bearing pointers.
+fn beside_the_pointers() -> (&'static str, Act) {
+    let reset = Act::Send(Command::Select(Select::ResetG));
+    ("Reset\nG Meter", reset)
+}
+
+/// Height of the buttons of that window, and size of the short ones.
+const TALL: f32 = 70.5;
+const SHORT: [f32; 2] = [104.5, TALL];
+
+fn pfd_timer(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
+    let timer = view.suite.timers.user;
+    let (name, toggle) = if timer.running {
+        ("Stop", TimerCommand::Stop)
+    } else {
+        ("Start", TimerCommand::Start)
+    };
+    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let run = window.part([25.5, 290.5], [140.0, TALL]);
+    ui.setting(run, name, "", look, Act::Send(Command::Timer(toggle)));
+    let time = pt(run.centre().x, run.y + 43.5);
+    let style = bold(PageCaps::VALUE, Theme::WHITE);
+    ui.canvas.text(time, style, &duration(timer.elapsed_s));
+    let reset = window.part([180.0, 290.5], [70.0, TALL]);
+    let act = Act::Send(Command::Timer(TimerCommand::Reset));
+    ui.button(reset, "Reset", look, act);
+}
+
+/// The altitude the crew is warned at.
+fn pfd_minimums(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, place: Rect) {
+    let set = view.suite.selections.minimums_ft;
+    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let act = Act::Enter(Entry::Minimums);
+    let Some(ft) = set else {
+        return ui.button(place, "Set...", look, act);
+    };
+    ui.button(place, "", look, act);
+    let colour = if view.suite.alerts.minimums == MinimumsStage::Reached {
+        Theme::YELLOW
+    } else {
+        Theme::CYAN
+    };
+    let style = bold(PageCaps::ROW, colour);
+    let figure = (&*format!("{ft:.0}"), "FT");
+    forms::measured_within(ui, place.centre(), style, place.w - 12.0, figure);
 }
 
 /// The timer.
@@ -161,9 +262,9 @@ pub(super) fn fields(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, pl
             field.label(),
         );
         ui.canvas.text_fitted(
-            pt(cell.x + 126.0, y),
+            pt(cell.x + 144.0, y),
             bold(PageCaps::ROW, Theme::WHITE).left(),
-            cell.w - 256.0,
+            cell.w - 274.0,
             field.title(),
         );
         let value = bold(PageCaps::ROW, Theme::MAGENTA);

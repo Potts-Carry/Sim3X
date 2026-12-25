@@ -1,14 +1,16 @@
 //! The windows over the pages.
 
-use sim_glass::Knob;
+use sim_glass::{Knob, Rect, Theme, pt};
 
 use super::crew::Crew;
+use super::painted::{Mark, Shape};
 use crate::unit::Key;
 use crate::unit::act::{
     Act, CardWindow, Entry, FieldPlace, Page, PlanWindow, PointFor, Popup, RadioWindow, SavePart,
     Setup, Tool,
 };
 use crate::unit::level::Level;
+use crate::unit::popup;
 use sim3x_avionics::command::{CheckCommand, Command, Setting, TunerId};
 use sim3x_avionics::navdata::ProcedureKind;
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
@@ -123,6 +125,49 @@ fn every_window_is_drawn_and_keeps_its_buttons_within_reach() {
             assert_eq!(crew.top(), None, "{popup:?}");
         }
     }
+}
+
+#[test]
+fn a_window_ends_above_the_bar_of_the_page_and_a_page_of_its_own_covers_it() {
+    let mut crew = Crew::aboard();
+    let half = popup::area(&crew.flier.suite);
+    let bar = half.split_bottom(crate::unit::page::BAR_H).1;
+    let corners = |area: Rect| [pt(area.x, area.y), pt(area.right(), area.bottom())];
+    let whole = |at: &[_]| corners(half).iter().all(|corner| at.contains(corner));
+    for popup in all_windows() {
+        crew.open(popup.clone());
+        let marks = crew.painted();
+        let filled = |mark: &&_| {
+            let mark: &super::painted::Mark = mark;
+            mark.shape == Shape::Filled && whole(&mark.at)
+        };
+        let names = crew.words("Cht");
+        if popup::with_map(&crew.unit.state).is_some() {
+            assert!(names.is_empty(), "{popup:?}");
+        } else if popup::is_page(&popup) {
+            assert!(marks.iter().rfind(filled).is_some(), "{popup:?}");
+        } else {
+            let veil = marks
+                .iter()
+                .rposition(|mark| filled(&mark) && mark.colour == Theme::VEIL);
+            let over = &marks[veil.unwrap() + 1..];
+            // Its body is the first of its colour; the buttons on it have the same.
+            let window = over.iter().find(|mark| mark.colour == Theme::WINDOW);
+            let low = window.iter().flat_map(|mark| &mark.at);
+            let low = low.map(|at| at.y).fold(0.0, f32::max);
+            assert!(low > 400.0 && low <= bar.y, "{popup:?} {low}");
+            assert_eq!(names.len(), 1, "{popup:?}");
+        }
+        crew.unit.state.popups.clear();
+    }
+    // The flight instruments are never darkened.
+    crew.unit.state.split = false;
+    crew.open(Popup::MainMenu);
+    let marks = crew.painted();
+    let veiled = |mark: &&Mark| {
+        mark.colour == Theme::VEIL && mark.covers(pt(300.0, 200.0)) && mark.covers(pt(900.0, 600.0))
+    };
+    assert_eq!(marks.iter().find(veiled).map(|mark| &mark.at), None);
 }
 
 #[test]

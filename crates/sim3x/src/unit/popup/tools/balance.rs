@@ -12,19 +12,33 @@ use sim3x_avionics::suite::load::{Balance, LoadCommand};
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, ListId, NumberFor, Popup};
 use super::super::super::forms::{self, Row};
-use super::super::super::style::{LB_PER_KG, bold};
+use super::super::super::style::{LB_PER_KG, bold, signed};
 
-/// Height of a line about a station.
-const LINE: f32 = 20.0;
-/// The most lines of the grid up the graph.
-const GRID: f64 = 9.0;
+/// Height of a line about a station, and of what is above and beneath them all.
+const LINE: f32 = 22.0;
+const AROUND: f32 = 25.0;
+/// The most lines of the grid along either side of the graph, and the least room between two
+/// of them up it.
+const GRID: f64 = 12.0;
+const LINES_APART: f32 = 22.0;
 /// Room between two figures along the graph.
 const FIGURES_APART: f32 = 12.0;
+/// How far the lines of the grid reach past the first of those that cross them.
+const TAIL: f32 = 9.5;
+/// From the middle of the category's name to the right side of the graph.
+const NAMED: f32 = 117.0;
 /// A window this wide has the stations beside the graph.
 const WIDE: f32 = 800.0;
-/// The strokes over a category within the widest one, and how far apart they are.
-const STROKES: Rgba8 = Rgba8::rgb(96, 150, 62);
-const STROKES_APART: f32 = 5.0;
+/// The ground of a category within the widest one, the strokes over it, and how far apart
+/// they are.
+const GROUND: Rgba8 = Rgba8::rgb(28, 46, 22);
+const STROKES: Rgba8 = Rgba8::rgb(118, 146, 108);
+const STROKES_APART: f32 = 4.0;
+/// How far a station is from the sides of its panel, the first of them beneath its top,
+/// and the last above its foot, pixels.
+const ASIDE: f32 = 11.0;
+const DOWN: f32 = 34.0;
+const FOOT: f32 = 6.0;
 
 /// The weights as the pilot has set them up.
 #[derive(Clone, Copy)]
@@ -52,19 +66,22 @@ impl Scale {
         format!("{:.1} {}", lb * self.per_lb, self.unit)
     }
 
-    /// A moment, in the unit of weight times inches.
+    /// A moment, in the unit of weight times inches. None at all is `+0`.
     fn moment(self, lb_in: f64) -> String {
-        format!("{:+.0}", lb_in * self.per_lb)
+        format!("{:+.0}", (lb_in * self.per_lb).round() + 0.0)
     }
 }
 
-/// Draws the graph over the stations, or beside them where there is room.
-pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
-    let wide = area.w > WIDE;
-    let (upper, lower) = if wide {
-        area.split_left(area.w * 0.5)
+/// Draws the panel with the graph over that with the stations, or beside it where there is
+/// room.
+pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, body: Rect) {
+    ui.canvas.fill(body, Theme::BENEATH);
+    let wide = body.w > WIDE;
+    let area = Rect::new(body.x + 9.0, body.y + 8.0, body.w - 10.0, body.h - 20.0);
+    let [upper, lower] = if wide {
+        [0, 1].map(|index| area.cell([2, 1], [index, 0], 6.0))
     } else {
-        area.split_top(area.h * 0.46)
+        [0, 1].map(|index| area.cell([1, 2], [0, index], 6.0))
     };
     let suite = view.suite;
     let fuel_gal = suite.engine.fuel_remaining_gal;
@@ -79,36 +96,35 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     } else {
         format!("Loading - {name}")
     };
-    let (head, rest) = upper.inset(3.0).split_top(24.0);
-    title(ui, head, &name);
-    graph(ui, suite, rest, balance);
-    let (head, list) = lower.split_top(28.0);
-    title(ui, head, if wide { "Stations" } else { "Station" });
+    let inside = ui.window(upper, &name, None);
+    graph(ui, suite, inside, balance);
+    let name = if wide { "Stations" } else { "Station" };
+    ui.window(lower, name, None);
     if wide {
-        beside::stations(ui, view, list, fuel_gal);
+        beside::stations(ui, view, lower, fuel_gal);
     } else {
-        stations(ui, view, list, fuel_gal);
+        stations(ui, view, lower, fuel_gal);
     }
 }
 
-fn title(ui: &mut Ui<'_, '_, Act>, area: Rect, words: &str) {
-    ui.canvas.shade(area, Theme::PANEL, Theme::BLACK);
-    ui.canvas
-        .text(area.centre(), bold(PageCaps::ROW, Theme::WHITE), words);
-}
-
 /// The empty aircraft, then every station with its arm, its limit and what it carries.
-fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, fuel_gal: f64) {
+fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: f64) {
     let suite = view.suite;
     let layout = &suite.aircraft.mass;
     let scale = Scale::new(suite);
     let by_moment = suite.load.by_moment;
     let told = if by_moment { 4_u8 } else { 3 };
-    let tall = LINE * f32::from(told) + 8.0;
+    let tall = LINE * f32::from(told) + AROUND;
+    // The bar that tells how much is in sight stands beside the frames.
+    let area = panel.part(
+        [ASIDE, DOWN],
+        [panel.w - ASIDE - 5.0, panel.h - DOWN - FOOT],
+    );
     let place = (ListId::Popup, area, tall);
     let count = layout.stations.len() + 1;
     forms::list(ui, view.state, place, count, |ui, line, cell| {
-        let cell = cell.inset(2.0);
+        let wide = panel.w - 2.0 * ASIDE;
+        let cell = Rect::new(area.x, cell.y + 4.0, wide, cell.h - 8.0);
         ui.canvas.frame(cell, 1.0, Theme::RULE);
         let Some(index) = line.checked_sub(1) else {
             let mut empty = vec![
@@ -143,7 +159,8 @@ fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, fuel_gal: f64
         }
         told.push(format!("Max {most}"));
         lines(ui, cell, ink, &told);
-        let button = Rect::centred(pt(cell.right() - 79.0, cell.centre().y), 142.0, 52.0);
+        let middle = pt(cell.right() - 75.0, cell.centre().y);
+        let button = Rect::centred(middle, 140.0, cell.h - 2.0);
         let look = ButtonLook::default().coloured(ink);
         ui.button(button, &held, look, Act::Enter(entry));
     });
@@ -180,17 +197,17 @@ impl Carried {
         Self {
             lb,
             most: written(station.max_lb),
-            held: written(lb),
+            // On a button the unit follows without a space.
+            held: written(lb).replace(' ', ""),
             entry: Entry::Number(number),
         }
     }
 }
 
 fn lines(ui: &mut Ui<'_, '_, Act>, cell: Rect, ink: Rgba8, told: &[String]) {
-    let apart = cell.h / (told.len() as f32 + 0.4);
     for (row, text) in told.iter().enumerate() {
-        let at = pt(cell.x + 10.0, cell.y + apart * (row as f32 + 0.7));
-        let style = bold(if row == 0 { 13.0 } else { 11.5 }, ink).left();
+        let at = pt(cell.x + 5.0, cell.y + 13.3 + LINE * row as f32);
+        let style = bold(PageCaps::ROW, ink).left();
         ui.canvas.text_fitted(at, style, cell.w - 180.0, text);
     }
 }
@@ -204,24 +221,28 @@ struct Axis {
 }
 
 impl Axis {
-    /// An axis that holds all of `values`, with at most `lines` of the grid between them.
+    /// An axis that reaches past all of `values` on both sides, in at most `lines` steps.
     fn over(values: impl Iterator<Item = f64>, lines: f64) -> Self {
         let [low, high] = values.fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], v| {
             [low.min(v), high.max(v)]
         });
         let span = (high - low).max(1e-3);
         let ten = 10_f64.powf((span / lines).log10().floor());
-        let steps = [1.0, 2.0, 5.0, 10.0].map(|part| part * ten);
-        let step = steps.into_iter().find(|step| span / step <= lines);
-        let step = step.unwrap_or(ten * 10.0);
-        Self {
-            low: (low / step).floor() * step,
-            high: (high / step).ceil() * step,
-            step,
-        }
+        let past = |part: f64| {
+            let step = part * ten;
+            Self {
+                low: ((low / step).ceil() - 1.0) * step,
+                high: ((high / step).floor() + 1.0) * step,
+                step,
+            }
+        };
+        let fits = |axis: &Self| (axis.high - axis.low) / axis.step <= lines + 0.5;
+        let steps = [1.0, 2.0, 5.0, 10.0, 20.0].map(past);
+        steps.into_iter().find(fits).unwrap_or_else(|| past(50.0))
     }
 
-    fn marks(self) -> impl Iterator<Item = f64> {
+    /// Where the lines of the grid cross it, both ends included.
+    fn marks(self) -> impl DoubleEndedIterator<Item = f64> {
         let count = ((self.high - self.low) / self.step).round() as u32;
         (0..=count).map(move |index| self.low + f64::from(index) * self.step)
     }
@@ -255,33 +276,16 @@ fn graph(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Balance) 
     let corners: Vec<[f64; 2]> = shapes.iter().flatten().copied().collect();
     let here = [across(balance), balance.weight_lb * scale.per_lb];
     let category = layout.category(balance);
-    let (words, plot) = area.split_top(50.0);
-    let second = if by_moment {
-        ("Moment", scale.moment(balance.moment()))
-    } else {
-        ("CG", format!("{:+.1}", balance.arm_in))
-    };
-    let totals = [("Weight", scale.weight(balance.weight_lb)), second];
-    for (row, (name, value)) in (0_u8..).zip(totals) {
-        let y = words.y + 14.0 + f32::from(row) * 22.0;
-        let style = bold(PageCaps::ROW, Theme::WHITE).left();
-        ui.canvas.text(pt(words.x + 8.0, y), style, name);
-        ui.canvas.text(pt(words.x + 86.0, y), style, &value);
-    }
-    let (named, colour) = category.map_or(("Out Of Range", Theme::RED), |category| {
-        (category.name.as_str(), Theme::WHITE)
-    });
-    let at = pt(words.right() - 10.0, words.centre().y);
-    ui.canvas
-        .text(at, bold(PageCaps::ROW, colour).right(), named);
-    let plot = Rect::new(plot.x + 52.0, plot.y + 6.0, plot.w - 80.0, plot.h - 34.0);
+    told(ui, suite, area, balance);
+    let plot = Rect::new(area.x + 62.0, area.y + 68.0, area.w - 76.5, area.h - 85.5);
     let most = corners.iter().map(|[x, _]| *x).fold(0.0, f64::max);
     let figure = ui
         .canvas
-        .width(bold(PageCaps::LABEL, Theme::WHITE), &format!("{most:.0}"));
+        .width(bold(PageCaps::LABEL, Theme::LABEL), &format!("{most:.0}"));
     let fits = f64::from(plot.w / (figure + FIGURES_APART)).floor();
     let xs = Axis::over(corners.iter().map(|[x, _]| *x), fits.clamp(2.0, GRID));
-    let ys = Axis::over(corners.iter().map(|[_, y]| *y), GRID);
+    let lines = f64::from(plot.h / LINES_APART).floor();
+    let ys = Axis::over(corners.iter().map(|[_, y]| *y), lines.clamp(2.0, GRID));
     let place = |[x, y]: [f64; 2]| {
         pt(
             plot.x + plot.w * xs.share(x).clamp(0.0, 1.0),
@@ -301,15 +305,66 @@ fn graph(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Balance) 
     } else {
         Theme::RED
     };
+    if by_moment {
+        let empty = without_fuel(suite, balance);
+        let at = place([across(empty), empty.weight_lb * scale.per_lb]);
+        let mark = [(0.0, -4.0), (4.0, 3.0), (-4.0, 3.0)].map(|(x, y)| pt(at.x + x, at.y + y));
+        ui.canvas.polygon(&mark, Theme::WHITE);
+    }
     let at = place(here);
-    ui.canvas.disc(at, 6.5, Theme::BLACK);
-    ui.canvas.disc(at, 5.0, ink);
+    for (radius, colour) in [(6.0, Theme::BLACK), (4.7, ink), (1.4, Theme::BLACK)] {
+        ui.canvas.disc(at, radius, colour);
+    }
+}
+
+/// The weight and where it is over the graph, and the category that holds them.
+fn told(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Balance) {
+    let scale = Scale::new(suite);
+    let category = suite.aircraft.mass.category(balance);
+    let (words, _) = area.split_top(50.0);
+    let second = if suite.load.by_moment {
+        ("Moment", scale.moment(balance.moment()))
+    } else {
+        ("CG", signed(format!("{:+.1}", balance.arm_in)))
+    };
+    let totals = [
+        ("Weight", scale.weight(balance.weight_lb).replace(' ', "")),
+        second,
+    ];
+    for (row, (name, value)) in (0_u8..).zip(totals) {
+        let y = words.y + 10.0 + f32::from(row) * 22.0;
+        let style = bold(PageCaps::ROW, Theme::WHITE).left();
+        ui.canvas.text(pt(words.x - 3.0, y), style, name);
+        ui.canvas.text(pt(words.x + 77.0, y), style, &value);
+    }
+    let (named, colour) = category.map_or(("Out Of Range", Theme::RED), |category| {
+        (category.name.as_str(), Theme::WHITE)
+    });
+    let at = pt(words.right() - NAMED, words.y + 28.0);
+    ui.canvas.text(at, bold(PageCaps::LABEL, colour), named);
+}
+
+/// What is left of `balance` once the fuel is burnt.
+fn without_fuel(suite: &Suite, balance: Balance) -> Balance {
+    let fuel_gal = suite.engine.fuel_remaining_gal;
+    let stations = suite.aircraft.mass.stations.iter().enumerate();
+    let fuel = stations.filter(|(_, station)| station.kind == StationKind::Fuel);
+    let all = [balance.weight_lb, balance.moment()];
+    let [weight_lb, moment] = fuel.fold(all, |[weight, moment], (index, station)| {
+        let lb = suite.load.weight_at(index, &suite.aircraft, fuel_gal);
+        [weight - lb, moment - lb * station.arm_in]
+    });
+    Balance {
+        weight_lb,
+        arm_in: moment / weight_lb.max(1.0),
+    }
 }
 
 /// Fills `outline` with slanting strokes that let the grid be seen.
 fn strokes(ui: &mut Ui<'_, '_, Act>, outline: &[Point]) {
-    // A stroke is where x + y is the same all along it.
-    let along = |at: &Point| at.x + at.y;
+    ui.canvas.polygon(outline, GROUND);
+    // A stroke is where x - y is the same all along it.
+    let along = |at: &Point| at.x - at.y;
     let least = outline.iter().map(along).fold(f32::INFINITY, f32::min);
     let most = outline.iter().map(along).fold(f32::NEG_INFINITY, f32::max);
     let count = ((most - least) / STROKES_APART).max(0.0) as u16;
@@ -327,30 +382,32 @@ fn strokes(ui: &mut Ui<'_, '_, Act>, outline: &[Point]) {
         ends.sort_by(|a, b| a.x.total_cmp(&b.x));
         let (pairs, _) = ends.as_chunks::<2>();
         for [from, to] in pairs {
-            ui.canvas.line(*from, *to, 1.5, STROKES);
+            ui.canvas.line(*from, *to, 1.0, STROKES);
         }
     }
 }
 
+/// The lines of the grid with their figures. The graph is open at its right side and its foot,
+/// where a figure would be cut by the window or run into those beneath.
 fn grid(ui: &mut Ui<'_, '_, Act>, plot: Rect, [xs, ys]: [Axis; 2]) {
-    let style = bold(PageCaps::LABEL, Theme::WHITE);
+    let style = bold(PageCaps::LABEL, Theme::LABEL);
     let written = |step: f64, value: f64| {
         let figures = usize::from(step < 1.0);
-        format!("{value:.figures$}")
+        signed(format!("{value:.figures$}"))
     };
-    for value in xs.marks() {
+    for value in xs.marks().rev().skip(1) {
         let x = plot.x + plot.w * xs.share(value);
         let ends = [pt(x, plot.y), pt(x, plot.bottom())];
         ui.canvas.line(ends[0], ends[1], 1.0, Theme::RULE);
-        let at = pt(x, plot.bottom() + 17.0);
+        let at = pt(x, plot.bottom() + 16.0);
         ui.canvas.text(at, style, &written(xs.step, value));
     }
-    for value in ys.marks() {
+    for value in ys.marks().skip(1) {
         let y = plot.bottom() - plot.h * ys.share(value);
-        let (left, right) = (pt(plot.x, y), pt(plot.right(), y));
+        let (left, right) = (pt(plot.x - TAIL, y), pt(plot.right(), y));
         ui.canvas.line(left, right, 1.0, Theme::RULE);
         let value = written(ys.step, value);
-        let at = pt(plot.x - 6.0, y);
+        let at = pt(plot.x - TAIL - 10.0, y);
         ui.canvas.runs(at, Align::Right, &[(style, &value)]);
     }
 }

@@ -18,7 +18,6 @@ use super::super::page::called;
 use super::super::style::{bold, compass};
 use super::super::symbols::{self, Ground};
 use super::options::chooser;
-use super::radios::frame;
 
 /// The code of an aircraft in distress.
 const DISTRESS: u16 = 0o7700;
@@ -53,7 +52,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     }
     let (middle, foot) = rest.split_bottom(64.0);
     let framed = Rect::new(middle.x, middle.y + 6.0, middle.w, middle.h - 14.0);
-    let framed = frame(ui, framed, "Best Glide Airport");
+    let framed = forms::group(ui, framed, "Best Glide Airport");
     best(ui, view, framed);
     let (back, more) = foot.split_left(foot.w * 0.5);
     Tile::back().draw(ui, Rect::new(back.x, back.y, 104.0, back.h));

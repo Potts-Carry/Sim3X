@@ -1,6 +1,6 @@
 //! The transponder on the bar.
 
-use sim_glass::{Rect, Theme, Ui, pt};
+use sim_glass::{Lost, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, RadioCommand};
@@ -8,9 +8,13 @@ use sim3x_avionics::sensed::units::TransponderFault;
 use sim3x_avionics::suite::radios::Operation;
 
 use super::super::act::{Act, Entry};
-use super::super::pfd::crossed;
 use super::super::style::bold;
-use super::halves;
+use super::{halves, three_lines, two_lines};
+
+/// Width of the button that makes the reply stand out.
+const IDENT_W: f32 = 53.0;
+/// How far the figures stand from the left of their part, and the letters from its right.
+const EDGE: f32 = 7.0;
 
 /// Draws the box.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
@@ -18,11 +22,25 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
     let sensed = &suite.sensed;
     if sensed.units.transponder == Some(TransponderFault::Silent) {
         ui.hit(area, Act::Enter(Entry::Code));
-        crossed(ui, area.inset(2.0), TransponderFault::Silent.message());
+        ui.canvas.lost(area.inset(-1.0), Lost::INSTRUMENT, |_| {});
+        let name = bold(PageCaps::LABEL, Theme::YELLOW);
+        let word = TransponderFault::Silent.message();
+        ui.canvas.text(area.centre(), name, word);
         return;
     }
-    let [code, ident] = halves(ui, area, area.w - 54.0);
-    let y = area.y + 11.0;
+    let [code, ident] = halves(ui, area, area.w - IDENT_W);
+    let trouble = match sensed.units.transponder {
+        Some(fault) => Some(fault.message()),
+        None if transponder.can_broadcast(sensed) => None,
+        None => Some("NO ADSB"),
+    };
+    // What is wrong takes a line of its own, for which the others make room.
+    let [y, line] = if trouble.is_some() {
+        let [name, figures, _] = three_lines(area);
+        [name, figures]
+    } else {
+        two_lines(area)
+    };
     let named = if transponder.flight_id.is_empty() {
         ("NO ID", Theme::YELLOW)
     } else {
@@ -31,29 +49,29 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
     let (id, colour) = named;
     let at = pt(code.centre().x, y);
     ui.canvas
-        .text_within(at, bold(10.5, colour), code.w - 36.0, id);
+        .text_fitted(at, bold(PageCaps::LABEL, colour), code.w - 40.0, id);
     if transponder.replied() {
-        let at = pt(code.right() - 6.0, y);
-        ui.canvas.text(at, bold(11.0, Theme::GREEN).right(), "R");
+        let at = pt(code.right() - EDGE, y);
+        let green = bold(PageCaps::SMALL, Theme::GREEN);
+        ui.canvas.text(at, green.right(), "R");
     }
     let operation = transponder.operation(sensed.on_ground);
     let silent = operation == Operation::Standby;
     let colour = if silent { Theme::WHITE } else { Theme::GREEN };
     let shown = format!("{:04o}", transponder.code);
-    let line = area.y + 31.0;
-    ui.canvas
-        .text(pt(code.x + 31.0, line), bold(15.0, colour), &shown);
-    let at = pt(code.right() - 23.0, line);
-    ui.canvas.text(at, bold(12.0, colour), operation.label());
-    let trouble = match sensed.units.transponder {
-        Some(fault) => Some(fault.message()),
-        None if transponder.can_broadcast(sensed) => None,
-        None => Some("NO ADSB"),
-    };
+    let figures = bold(PageCaps::VALUE, colour);
+    let wide = ui.canvas.width(figures, &shown);
+    let left = pt(code.x + EDGE, line);
+    ui.canvas.text(left, figures.left(), &shown);
+    let at = pt(code.right() - EDGE, line);
+    let letters = bold(PageCaps::LABEL, colour).right();
+    let free = code.w - wide - EDGE * 3.0;
+    ui.canvas.text_fitted(at, letters, free, operation.label());
     if let Some(trouble) = trouble {
-        let at = pt(code.centre().x, area.bottom() - 8.0);
-        ui.canvas
-            .text_within(at, bold(9.5, Theme::YELLOW), code.w - 8.0, trouble);
+        let [.., low] = three_lines(area);
+        let at = pt(code.centre().x, low);
+        let yellow = bold(PageCaps::SMALL, Theme::YELLOW);
+        ui.canvas.text_fitted(at, yellow, code.w - 4.0, trouble);
     }
     ui.hit(code, Act::Enter(Entry::Code));
 
@@ -63,12 +81,14 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
         Theme::WHITE
     };
     let middle = ident.centre().x;
-    ui.canvas
-        .text(pt(middle, area.y + 22.0), bold(10.5, letters), "IDENT");
-    let lamp = Rect::centred(pt(middle, area.y + 40.0), 40.0, 5.0);
+    ui.canvas.text(
+        pt(middle, area.y + 22.0),
+        bold(PageCaps::LABEL, letters),
+        "IDENT",
+    );
+    let lamp = Rect::centred(pt(middle, area.y + 47.0), 44.0, 6.5);
     let identing = transponder.ident_s > 0.0 && !silent;
-    let lit = if identing { Theme::GREEN } else { Theme::RULE };
-    ui.canvas.fill(lamp, lit);
+    ui.lamp(lamp, identing);
     if !silent {
         ui.hit(ident, Act::Send(Command::Radio(RadioCommand::Ident)));
     }

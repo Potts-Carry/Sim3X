@@ -5,7 +5,7 @@ mod temperature;
 
 pub(crate) use temperature::cylinders;
 
-use sim_glass::{ButtonLook, Canvas, GroupId, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, Canvas, GroupId, Lost, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::aircraft::Gauge;
 use sim3x_avionics::command::Command;
@@ -13,14 +13,15 @@ use sim3x_avionics::suite::engine::EngineCommand;
 
 use super::super::View;
 use super::super::act::{Act, Popup, Tabs, Tool};
-use super::super::eis::{band_colour, failed, judged, line};
+use super::super::eis::{BAND, Run, Scale, judged, line};
 use super::super::forms::{self, Row};
 use super::super::style::bold;
 
 /// The page.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let names = ["Main", "Fuel Calculator"];
-    let body = forms::tabs(ui, view.state, area.inset(4.0), Tabs::Engine, &names);
+    ui.canvas.fill(area, Theme::BENEATH);
+    let body = forms::tabs(ui, view.state, area.inset(2.0), Tabs::Engine, &names);
     if view.state.tab(Tabs::Engine) == 0 {
         main(ui, view, body);
     } else {
@@ -78,7 +79,7 @@ fn others(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let used = format!("{:.1}", engine.fuel_used_gal);
     let cells = [
         ("Power", Some(power), "%"),
-        ("Fuel Used", Some(used), "GAL"),
+        ("Fuel Used", Some(used), "gal"),
         ("Flaps", flaps, ""),
         ("Pitch Trim", sensors.pitch_trim.map(trim), ""),
     ];
@@ -87,7 +88,8 @@ fn others(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         line(ui.canvas, cell, name, value.as_deref().unwrap_or(""), unit);
         if value.is_none() {
             let place = pt(cell.right() - 22.0, cell.centre().y);
-            failed(ui.canvas, Rect::centred(place, 44.0, 18.0));
+            let place = Rect::centred(place, 44.0, 18.0);
+            ui.canvas.lost(place, Lost::GAUGE, |_| {});
         }
     }
 }
@@ -117,52 +119,37 @@ fn column(
 ) {
     let x = area.centre().x;
     c.text(
-        pt(x, area.y + 8.0),
+        pt(x, area.y + 17.0),
         bold(PageCaps::LABEL, Theme::WHITE),
         name,
     );
-    let scale = Rect::new(x - 4.0, area.y + 50.0, 8.0, area.h - 62.0);
-    let y = |v: f64| scale.bottom() - scale.h * gauge.fraction(v) as f32;
-    c.fill(scale, Theme::RULE);
-    for band in &gauge.bands {
-        let (from, to) = (y(band.from), y(band.to));
-        let part = Rect::new(scale.x, to, scale.w, from - to);
-        c.fill(part, band_colour(band.kind));
-    }
+    let both = values.len() > 1;
+    let scale = Scale {
+        band: Rect::new(x - BAND / 2.0, area.y + 60.0, BAND, area.h - 72.0),
+        run: Run::Upright,
+        both,
+    };
+    scale.draw(c, gauge);
     let count = values.len() as f32;
     for (index, (value, letter)) in values.iter().enumerate() {
         let from_middle = (index as f32 - (count - 1.0) / 2.0) * 32.0;
         let Some(value) = *value else {
             // Each of two values has its own side of the scale.
-            let wide = if values.len() > 1 { 18.0 } else { 30.0 };
-            let middle = pt(x + from_middle * 0.6, scale.centre().y);
-            failed(c, Rect::centred(middle, wide, scale.h));
+            let wide = if both { 18.0 } else { 30.0 };
+            let middle = pt(x + from_middle * 0.6, scale.band.centre().y);
+            let part = Rect::centred(middle, wide, scale.band.h);
+            c.lost(part, Lost::GAUGE, |c| scale.draw(c, gauge));
             continue;
         };
         let (colour, hidden) = judged(gauge, value, now_s);
         if !hidden {
             let text = format!("{value:.decimals$}");
-            let place = pt(x + from_middle, area.y + 28.0);
-            c.text(
-                place,
-                bold(PageCaps::LABEL, colour).of(GroupId::Engine),
-                &text,
-            );
+            let place = pt(x + from_middle, area.y + 39.0);
+            let style = bold(PageCaps::LABEL, colour).of(GroupId::Engine);
+            c.text(place, style, &text);
         }
-        let side = if index == 0 { -1.0 } else { 1.0 };
-        let tip = pt(x + side * 3.0, y(value));
-        let pointer = [
-            tip,
-            pt(tip.x + side * 17.0, tip.y - 9.5),
-            pt(tip.x + side * 17.0, tip.y + 9.5),
-        ];
         let body = if hidden { Theme::RED } else { Theme::WHITE };
-        c.edged_polygon(&pointer, body, 1.0, Theme::BLACK);
-        c.text(
-            pt(tip.x + side * 11.5, tip.y),
-            bold(PageCaps::UNIT, Theme::BLACK),
-            letter,
-        );
+        scale.point(c, (gauge, value), index > 0, (body, letter));
     }
 }
 

@@ -56,7 +56,7 @@ fn every_course_of_the_plan_reads_as_the_needle_does() {
     assert_eq!(courses(&mut crew, &next), 1);
     let suite = &crew.flier.suite;
     let track = crate::unit::fields::value(suite, DataField::Plan(PlanField::DesiredTrack));
-    assert_eq!((track.text, track.unit), (format!("{needle}°"), "M"));
+    assert_eq!((track.text, track.unit), (needle, "°M"));
 }
 
 #[test]

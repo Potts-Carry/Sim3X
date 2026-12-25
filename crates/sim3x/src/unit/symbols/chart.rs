@@ -61,14 +61,6 @@ impl Ground {
             Self::White => Theme::with_alpha(Theme::WHITE, 210),
         }
     }
-
-    /// The plate that sets letters off from it.
-    pub(crate) const fn plate(self) -> Rgba8 {
-        match self {
-            Self::Coloured => Theme::SHADE,
-            Self::White => Theme::BLACK,
-        }
-    }
 }
 
 /// An airport. `half` is half the width of one with services; the others are smaller.

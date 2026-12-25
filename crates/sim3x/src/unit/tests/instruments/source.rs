@@ -1,15 +1,17 @@
 //! What the compass says of the navigator that steers.
 
-use sim_glass::{Rgba8, Theme};
+use sim_glass::{Rect, Rgba8, Theme, pt};
 
 use sim3x_avionics::Command;
-use sim3x_avionics::command::NavCommand;
+use sim3x_avionics::command::{NavCommand, RadioCommand, TunerId};
+use sim3x_avionics::demo::{LOCALIZER_KHZ, VOR_KHZ};
 use sim3x_avionics::sensed::{GpsFix, NavigatorLink, Sensed};
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral};
 use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanSource};
 use sim3x_avionics::suite::nav::{BearingSource, NavSource};
 
 use super::super::album::instruments::approaching;
+use super::super::ink::Ink;
 use super::{Crew, card, follow_localizer, full, layout};
 use crate::unit::act::{Act, Entry, Popup};
 use crate::unit::planning::Worked;
@@ -125,28 +127,39 @@ fn a_glidepath_nobody_vouches_for_is_gone_past_the_final_fix() {
     assert_eq!(told(&crew).0, Some(("LOI", Theme::YELLOW)));
 }
 
+/// The word on the button within the frame `name` of the options, and its colour.
+fn source(crew: &Crew, name: &str) -> (String, Rgba8) {
+    let ink = Ink::of(crew.frame());
+    let frame = ink.words.iter().find(|word| word.text == name).unwrap().at;
+    let button = Rect::centred(pt(frame.x, frame.y + 52.0), 130.0, 60.0);
+    // The window lies over the instruments: its word is the uppermost.
+    let word = ink.words_in(button).last().unwrap();
+    (word.text.clone(), word.colour)
+}
+
+/// Page 13: the button turns from one source to the next, and that of the plan beside it is
+/// the one of the page of the plan.
 #[test]
-fn the_source_of_the_needle_is_any_of_the_four() {
+fn the_sources_of_the_needle_and_of_the_plan_are_chosen_in_the_options() {
     let mut crew = full();
-    let gps = NavSource::Gps;
-    let table = [
-        ("VLOC2", NavSource::Vloc(1), PlanSource::Navigator),
-        ("Internal GPS", gps, PlanSource::Internal),
-        ("VLOC1", NavSource::Vloc(0), PlanSource::Internal),
-        ("GPS", gps, PlanSource::Navigator),
-    ];
-    for (name, source, plan) in table {
-        crew.open(Popup::PfdOptions);
-        crew.tap_on(|act| matches!(act, Act::Open(Popup::Choices(c)) if c.title == "CDI Source"));
-        crew.choose(name);
-        let suite = &crew.flier.suite;
-        assert_eq!(
-            (suite.nav.source, suite.fms.source),
-            (source, plan),
-            "{name}"
-        );
-        crew.unit.state.popups.clear();
+    crew.open(Popup::PfdOptions);
+    let next = Act::Send(Command::Nav(NavCommand::NextSource));
+    for (source_now, name, colour) in [
+        (NavSource::Gps, "GPS", Theme::MAGENTA),
+        (NavSource::Vloc(0), "LOC1", Theme::GREEN),
+        (NavSource::Vloc(1), "VLOC2", Theme::GREEN),
+        (NavSource::Gps, "GPS", Theme::MAGENTA),
+    ] {
+        assert_eq!(crew.flier.suite.nav.source, source_now);
+        assert_eq!(source(&crew, "CDI Source"), (name.to_owned(), colour));
+        crew.tap(&next);
     }
+    let external = ("External".to_owned(), Theme::WHITE);
+    assert_eq!(source(&crew, "FPL Source"), external);
+    let internal = PlanCommand::Source(PlanSource::Internal);
+    crew.tap(&Act::Send(Command::Plan(internal)));
+    assert_eq!(crew.flier.suite.fms.source, PlanSource::Internal);
+    assert_eq!(source(&crew, "FPL Source").0, "Internal");
 }
 
 #[test]
@@ -210,6 +223,36 @@ fn a_pointer_to_the_best_airport_is_chosen_in_the_options() {
     let best = crew.flier.suite.glide.best.as_ref().unwrap();
     assert_eq!(nav.bearings[0].ident, best.ident);
     assert_eq!(crew.words(&best.ident.clone()).len(), 1, "its window");
+}
+
+#[test]
+fn a_receiver_that_hears_nothing_is_called_by_neither_kind_of_signal() {
+    let names = ["VLOC1", "VLOC2", "LOC1", "LOC2", "VOR1", "VOR2"];
+    let table = [
+        (0, LOCALIZER_KHZ, "LOC1", "VLOC1"),
+        (1, LOCALIZER_KHZ, "LOC2", "VLOC2"),
+        (0, VOR_KHZ, "VOR1", "VLOC1"),
+        (1, VOR_KHZ, "VOR2", "VLOC2"),
+    ];
+    let mut crew = full();
+    for (receiver, khz, heard, unheard) in table {
+        let tune = RadioCommand::Active(TunerId::Nav(receiver), khz);
+        crew.flier.send(Command::Radio(tune));
+        let source = NavCommand::Source(NavSource::Vloc(receiver));
+        crew.flier.send(Command::Nav(source));
+        for (hears, name) in [(true, heard), (false, unheard), (true, heard)] {
+            crew.flier.fault = if hears {
+                |_| {}
+            } else {
+                |sensed| sensed.nav = [None, None]
+            };
+            crew.pass(0.5);
+            let needle = crew.flier.suite.nav.cdi.right;
+            assert_eq!(needle.is_some(), hears, "{khz}");
+            let told = on_card(&crew, &names, false);
+            assert_eq!(told, Some((name, Theme::GREEN)), "{khz} {hears}");
+        }
+    }
 }
 
 #[test]

@@ -5,7 +5,7 @@ mod on_map;
 mod scope;
 mod symbol;
 
-use sim_glass::{Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::sensed::ReceiverState;
@@ -19,15 +19,20 @@ use super::super::style::bold;
 use super::alerting::{ALERTS, choice, switch};
 use super::chart_frame::zoom_buttons;
 
-pub(crate) use on_map::{draw as on_map, is_drawn, status};
+pub(crate) use on_map::{draw as on_map, is_drawn, status, status_in_corner};
 pub(crate) use scope::Scope;
-pub(super) use scope::dashed_ring;
+pub(super) use scope::{dashed_ring, nose};
 
 /// Beyond the rings.
 const OUTSIDE: Rgba8 = Rgba8::rgb(26, 26, 28);
-/// Room above the rings for the words, and beneath them for the boxes, pixels.
-const HEAD: f32 = 24.0;
-const FOOT: f32 = 60.0;
+/// What the outer ring leaves of the page's width for the names and the keys beside it, and
+/// of its height, pixels.
+const BESIDE: f32 = 130.0;
+const ABOVE: f32 = 117.0;
+/// How much higher than the middle of a tall page the aircraft stands, pixels.
+const RAISED: f32 = 17.5;
+/// Room beneath the rings for the boxes, pixels.
+const FOOT: f32 = 72.0;
 /// Symbols nearer together than this lie over each other, pixels.
 const TOGETHER_PX: f32 = 34.0;
 
@@ -38,10 +43,11 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let setup = suite.settings.hazards.traffic;
     ui.canvas.fill(area, OUTSIDE);
     ui.hit(area, Act::Hazard(HazardAct::Choose(None)));
-    let (_, rings) = area.split_top(HEAD);
-    let (rings, foot) = rings.split_bottom(FOOT);
-    let radius = (rings.w - 56.0).min(rings.h) / 2.0;
-    let centre = rings.centre();
+    let (_, foot) = area.split_bottom(FOOT);
+    let radius = (area.w - BESIDE).min(area.h - ABOVE) / 2.0;
+    let spare = (area.h - ABOVE) / 2.0 - radius;
+    let middle = area.centre();
+    let centre = pt(middle.x, middle.y - RAISED.min(spare));
     ui.canvas.disc(centre, radius, Theme::BLACK);
     let known = |ident: &&str| {
         suite
@@ -55,13 +61,13 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         centre,
         radius,
         rings_nm: &look.rings_nm(),
-        size: 10.0,
         idents: setup.idents,
         relative: setup.relative_vectors,
         chosen,
+        ringed: true,
     };
     let mut placed = Vec::new();
-    ui.clip(area, |ui| placed = shown.draw(ui.canvas, suite));
+    ui.clip(area, |ui| placed = shown.draw(ui, suite));
     for (track, at) in &placed {
         let ident = Some(track.traffic.ident.clone());
         let act = Act::Hazard(HazardAct::Choose(ident));
@@ -82,7 +88,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         boxes::look_ahead(ui, foot, look.rings_nm()[1]);
     }
     if suite.settings.display.zoom_buttons {
-        let below = Rect::new(area.x, area.y + 18.0, area.w, area.h - 18.0);
+        let below = Rect::new(area.x, area.y + 20.0, area.w, area.h - 20.0);
         let zoom = |steps| Act::Hazard(HazardAct::ZoomTraffic(steps));
         zoom_buttons(ui, below, [zoom(1), zoom(-1)]);
     }
@@ -92,10 +98,11 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
 fn states(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, centre: Point, radius: f32) {
     if let Some((_, heading)) = scope::nose(suite) {
         let up = if heading { "HDG UP" } else { "TRK UP" };
-        let plate = Rect::new(area.right() - 60.0, area.y + 2.0, 56.0, 17.0);
+        let plate = Rect::new(area.right() - 81.0, area.y + 2.0, 77.0, 20.0);
         ui.canvas.fill(plate, Theme::BLACK);
         ui.canvas.frame(plate, 1.0, Theme::EDGE);
-        ui.canvas.text(plate.centre(), bold(10.5, Theme::WHITE), up);
+        ui.canvas
+            .text(plate.centre(), bold(PageCaps::LABEL, Theme::WHITE), up);
     }
     let words = match suite.sensed.data_link.state {
         ReceiverState::Operating => None,
@@ -105,12 +112,13 @@ fn states(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, centre: Point, ra
     };
     if let Some(words) = words {
         let at = pt(centre.x, centre.y + radius * 0.5);
-        ui.canvas.text(at, bold(14.0, Theme::YELLOW), words);
+        ui.canvas
+            .text(at, bold(PageCaps::ROW, Theme::YELLOW), words);
     }
     if !suite.settings.hazards.traffic.in_force().alerts {
         let at = pt(centre.x, area.y + 14.0);
         ui.canvas
-            .text(at, bold(11.0, Theme::YELLOW), "ALERTS INHIBITED");
+            .text(at, bold(PageCaps::LABEL, Theme::YELLOW), "ALERTS INHIBITED");
     }
 }
 

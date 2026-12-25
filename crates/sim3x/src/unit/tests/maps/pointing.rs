@@ -7,6 +7,7 @@ use super::super::crew::Crew;
 use super::super::drawn::{on_screen, projection};
 use super::super::ink::Ink;
 use super::super::nearest::tune;
+use super::super::painted::Shape;
 use crate::unit::Key;
 use crate::unit::act::waypoint_tab::FREQUENCIES;
 use crate::unit::act::{Act, MapAct, Page, PointFor, Popup, Tabs, Told};
@@ -17,34 +18,46 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{NavDb, PointKind};
 use sim3x_avionics::suite::settings::{Airways, MapType};
 
-pub(super) fn look_near(crew: &mut Crew, at: LatLon) {
+pub(in crate::unit::tests) fn look_near(crew: &mut Crew, at: LatLon) {
     crew.unit.state.map.act(MapAct::Go(at));
     crew.unit.state.map.cursor = None;
     crew.pass(0.5);
 }
 
 /// Touches the place `at` of the map.
-pub(super) fn touch(crew: &mut Crew, at: LatLon) {
+pub(in crate::unit::tests) fn touch(crew: &mut Crew, at: LatLon) {
     crew.finger(&[on_screen(&projection(crew), at)]);
 }
 
 /// The strip along the foot of the map.
 fn strip(crew: &Crew) -> Rect {
     let rect = projection(crew).rect;
-    Rect::new(rect.x, rect.bottom() - 62.0, rect.w, 62.0)
+    Rect::new(rect.x, rect.bottom() - 93.0, rect.w, 93.0)
 }
 
-/// The kind and the name on the strip's button.
-pub(super) fn feature(crew: &Crew) -> [String; 2] {
+/// The kind and the name on the strip's button; a waypoint is only called by its name.
+pub(in crate::unit::tests) fn feature(crew: &Crew) -> [String; 2] {
     let strip = strip(crew);
-    let ink = Ink::of(crew.frame());
-    let left = Rect::new(strip.x, strip.y, strip.w / 2.0, strip.h);
-    let words: Vec<&str> = ink.words_in(left).map(|word| word.text.as_str()).collect();
+    let box_of_name = Rect::new(strip.x + 71.0, strip.y + 4.0, strip.w * 0.38, 67.0);
+    let mut words = crew.painted();
     // The names of the map lie beneath the strip.
-    let [.., kind, name] = words.as_slice() else {
-        panic!("{words:?}");
-    };
-    [(*kind).to_owned(), (*name).to_owned()]
+    let ground = words.iter().rposition(|mark| {
+        let [corner, .., foot] = mark.at.as_slice() else {
+            return false;
+        };
+        mark.shape == Shape::Filled && corner.x == strip.x && foot.y == strip.bottom()
+    });
+    words.drain(..ground.unwrap());
+    let words = words.into_iter().filter_map(|mark| {
+        let there = mark.at.iter().all(|at| box_of_name.contains(*at));
+        match mark.shape {
+            Shape::Word(word) if there => Some(word),
+            _ => None,
+        }
+    });
+    let mut words: Vec<String> = words.collect();
+    let name = words.pop().unwrap();
+    [words.pop().unwrap_or_default(), name]
 }
 
 /// The window the strip's button opens.
@@ -65,9 +78,9 @@ fn fact(told: &Told, name: &str) -> String {
 fn a_symbol_is_called_what_it_is_and_its_box_says_more() {
     let mut crew = Crew::aboard();
     let cases = [
-        ("KTST", ["Airport", "KTST"], "50FT MSL"),
-        ("TSV", ["VOR", "TSV"], "TSV POINT"),
-        ("ESTER", ["Intersection", "ESTER"], "ESTER"),
+        ("KTST", ["", "KTST"], "50ft MSL"),
+        ("TSV", ["", "TSV"], "TSV POINT"),
+        ("ESTER", ["", "ESTER"], "ESTER"),
     ];
     look_near(&mut crew, FIELD);
     for (ident, expected, says) in cases {
@@ -116,7 +129,7 @@ fn the_arrows_turn_through_what_lies_there_both_ways() {
     let lone = crew.flier.world.named("GAMMA", FIELD).remove(0).at;
     look_near(&mut crew, lone);
     touch(&mut crew, lone);
-    assert_eq!(feature(&crew), ["Intersection", "GAMMA"]);
+    assert_eq!(feature(&crew), ["", "GAMMA"]);
     assert!(!crew.offers(|act| matches!(act, Act::Map(MapAct::TurnFeature(_)))));
 }
 
@@ -132,11 +145,7 @@ fn the_strip_tells_bearing_distance_and_time_from_the_aircraft() {
         .map(|word| word.text.as_str())
         .collect();
     let bearing = fix.at.course_deg(FIELD) - crew.flier.suite.flight.variation_deg;
-    assert!(
-        words.contains(&format!("{bearing:03.0}").as_str()),
-        "{words:?}"
-    );
-    assert!(words.contains(&"°M"), "{words:?}");
+    assert_eq!(ink.measured(&format!("{bearing:03.0}"), "°M"), 1);
     let seconds = fix.at.distance_nm(FIELD) / fix.ground_speed_kt * 3_600.0;
     let time = words.iter().find(|word| word.matches(':').count() == 2);
     let told: Vec<f64> = time
@@ -158,10 +167,10 @@ fn an_airway_is_a_feature_with_a_page_that_leads_to_its_ends() {
         from.moved(from.course_deg(to), from.distance_nm(to) * 0.4)
     };
     let cases = [
-        (["TSV", "GAMMA"], "Low Altitude Airway", "V12", "2000FT"),
-        (["TSV", "COL"], "High Altitude Airway", "J80", "18000FT"),
+        (["TSV", "GAMMA"], "Low Altitude Airway", "V12", "2000ft"),
+        (["TSV", "COL"], "High Altitude Airway", "J80", "18000ft"),
         // The database has no altitude for this leg.
-        (["BRAVO", "TSV"], "Low Altitude Airway", "V1", "_____FT"),
+        (["BRAVO", "TSV"], "Low Altitude Airway", "V1", "_____ft"),
     ];
     for (ends, kind, route, minimum) in cases {
         let at = middle(&crew, ends);
@@ -177,7 +186,7 @@ fn an_airway_is_a_feature_with_a_page_that_leads_to_its_ends() {
         assert_eq!((told.kind, told.name.as_str()), (kind, route));
         assert_eq!(fact(&told, "MEA"), minimum);
         let nm: f64 = fact(&told, "Distance")
-            .trim_end_matches("NM")
+            .trim_end_matches("nm")
             .parse()
             .unwrap();
         let [from, to] = ends.map(|ident| named(&crew, ident));
@@ -209,10 +218,15 @@ fn airspace_traffic_and_obstacles_open_what_is_known_of_them() {
     assert_eq!(feature(&crew), ["Airspace", "R-9901"]);
     let told = more(&mut crew);
     assert_eq!(fact(&told, "Class"), "Restricted");
-    assert_eq!(fact(&told, "Ceiling"), "18000FT MSL");
+    assert_eq!(fact(&told, "Ceiling"), "18000ft MSL");
     assert_eq!(fact(&told, "Floor"), "SFC");
     crew.key(Key::Back);
 
+    crew.flier.fault = |sensed| {
+        let others = sensed.traffic.iter_mut().flatten();
+        others.for_each(|other| other.vs_fpm = -0.3);
+    };
+    crew.pass(0.5);
     let other = crew.flier.suite.hazards.traffic[0].traffic.clone();
     look_near(&mut crew, other.at);
     let other = crew.flier.suite.hazards.traffic[0].traffic.clone();
@@ -220,7 +234,9 @@ fn airspace_traffic_and_obstacles_open_what_is_known_of_them() {
     assert_eq!(feature(&crew)[0], "Traffic");
     let told = more(&mut crew);
     assert_eq!(told.name, other.ident);
-    assert!(fact(&told, "Ground Speed").ends_with("KT"));
+    assert!(fact(&told, "Ground Speed").ends_with("kt"));
+    // It sinks by nothing, so no sign says that it does.
+    assert_eq!(fact(&told, "Vertical Speed"), "0fpm");
     crew.key(Key::Back);
 
     let obstacle = crew.flier.world.obstacles[0];
@@ -229,7 +245,7 @@ fn airspace_traffic_and_obstacles_open_what_is_known_of_them() {
     touch(&mut crew, obstacle.at);
     assert_eq!(feature(&crew)[0], "Obstacle");
     let height = fact(&more(&mut crew), "Height");
-    assert_eq!(height, format!("{:.0}FT AGL", obstacle.height_ft));
+    assert_eq!(height, format!("{:.0}ft AGL", obstacle.height_ft));
 }
 
 /// The dots of `colour` between the two points of a measured distance.
@@ -325,7 +341,7 @@ fn a_field_of_the_map_or_the_weather_page_leads_to_its_frequencies() {
         let ableton = crew.flier.world.airport("KABL").unwrap();
         look_near(&mut crew, ableton.point.at);
         touch(&mut crew, ableton.point.at);
-        assert_eq!(feature(&crew), ["Airport", "KABL"], "{page:?}");
+        assert_eq!(feature(&crew), ["", "KABL"], "{page:?}");
         let name = |act: &Act| matches!(act, Act::Take(PointFor::Look, p) if p.ident == "KABL");
         crew.tap_on(name);
         crew.tap(&Act::Tab(Tabs::Waypoint, FREQUENCIES));

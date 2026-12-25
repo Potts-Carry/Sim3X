@@ -9,6 +9,7 @@ use sim3x_avionics::suite::settings::{DataField, FlightField, PlaceField, PlanFi
 
 use super::choosing::{asks, opens_list};
 use super::crew::Crew;
+use super::ink::Ink;
 use super::painted::Mark;
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, FieldPlace, Page, PointFor, PointWindow, Popup, Tabs, TextFor};
@@ -47,7 +48,7 @@ fn the_page_says_how_far_the_receiver_has_come() {
     assert_eq!(crew.words(lost).len(), 2);
     let on_the_page = |mark: &&Mark| mark.colour != Theme::BLACK;
     assert_eq!(crew.words(lost).iter().filter(on_the_page).count(), 1);
-    assert_eq!(crew.lettered("___°__.___'"), 2);
+    assert_eq!(crew.lettered("__°__.___'"), 2);
     crew.flier.gps = true;
     crew.flier.fault = |sensed| {
         if let Some(fix) = &mut sensed.gps {
@@ -113,7 +114,7 @@ fn the_date_is_given_with_the_time_here_and_the_universal_time() {
     let mut crew = on_the_page();
     crew.tap(&Act::Tab(Tabs::Info, 0));
     assert_eq!(crew.lettered("15-JAN-27"), 1);
-    assert_eq!(crew.lettered("08:31 UTC"), 1);
+    assert_eq!([crew.lettered("08:31"), crew.lettered("UTC")], [1, 1]);
     // On the page and in the bar along the bottom.
     assert_eq!(crew.lettered("03:31:"), 2);
     crew.flier.gps = false;
@@ -181,9 +182,13 @@ fn the_fields_of_the_sun_and_the_weather_are_chosen_from_the_list() {
         assert_eq!(crew.flier.suite.settings.info_fields.0[index], field);
         assert!(crew.lettered(field.title()) >= 1, "{field:?}");
         let shown = fields::value(&crew.flier.suite, field);
-        let shown = format!("{} {}", shown.text, shown.unit);
-        assert!(shown.contains(text), "{field:?} {shown}");
-        assert!(crew.lettered(shown.trim()) >= 1, "{field:?} {shown}");
+        let named = format!("{} {}", shown.text, shown.unit);
+        assert!(named.contains(text), "{field:?} {named}");
+        let ink = Ink::of(crew.frame());
+        assert!(
+            ink.figures(&shown.text, shown.unit) >= 1,
+            "{field:?} {named}"
+        );
     }
 }
 
@@ -204,12 +209,10 @@ fn the_course_to_steer_is_a_field_of_the_page_in_magnetic_degrees() {
         value(field),
         value(DataField::Plan(PlanField::DesiredTrack)),
     );
-    let shown = format!("{} {}", steer.text, steer.unit);
-    assert!(
-        shown.ends_with("° M") && crew.lettered(&shown) >= 1,
-        "{shown}"
-    );
-    let degrees = |text: &str| text.trim_end_matches('°').parse::<f64>().unwrap();
+    let ink = Ink::of(crew.frame());
+    assert_eq!(steer.unit, "°M");
+    assert!(ink.figures(&steer.text, steer.unit) >= 1, "{}", steer.text);
+    let degrees = |text: &str| text.parse::<f64>().unwrap();
     let turned = wrap_180(degrees(&steer.text) - degrees(&track.text));
     assert!((-90.0..-5.0).contains(&turned), "{turned}");
 }

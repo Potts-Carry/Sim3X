@@ -10,7 +10,7 @@ use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
 use super::super::super::View;
 use super::super::super::act::{Page, Told};
-use super::super::super::style::distance;
+use super::super::super::style::{distance, signed};
 use super::super::weather::{self, Pointed};
 use super::super::{scale_nm, traffic};
 use super::surface;
@@ -133,7 +133,7 @@ const fn point_kind(kind: PointKind) -> &'static str {
 }
 
 fn feet(ft: f64, datum: &str) -> String {
-    format!("{ft:.0}FT{datum}")
+    signed(format!("{ft:.0}ft{datum}"))
 }
 
 /// How far above or below the aircraft another flies, to the nearest hundred feet.
@@ -221,16 +221,17 @@ impl<'a> Feature<'a> {
         match self {
             Self::Traffic(track) => {
                 let traffic = &track.traffic;
-                let above = track.above_ft.map(|ft| format!("{ft:+.0}FT"));
+                let above = track.above_ft.map(|ft| signed(format!("{ft:+.0}ft")));
                 let mut facts = vec![
                     (
                         "Relative Altitude",
-                        above.unwrap_or_else(|| "____FT".to_owned()),
+                        above.unwrap_or_else(|| "____ft".to_owned()),
                     ),
-                    ("Distance", format!("{}NM", distance(track.distance_nm))),
-                    ("Ground Speed", format!("{:.0}KT", traffic.ground_speed_kt)),
+                    ("Distance", format!("{}nm", distance(track.distance_nm))),
+                    ("Ground Speed", format!("{:.0}kt", traffic.ground_speed_kt)),
                 ];
-                facts.push(("Vertical Speed", format!("{:+.0}FPM", traffic.vs_fpm)));
+                let climb = signed(format!("{:+.0}fpm", traffic.vs_fpm));
+                facts.push(("Vertical Speed", climb));
                 facts
             }
             Self::Obstacle(obstacle) => vec![
@@ -250,10 +251,10 @@ impl<'a> Feature<'a> {
                 let [from, to] = &leg.ends;
                 let minimum = leg.minimum_ft.map(|ft| feet(ft, ""));
                 vec![
-                    ("MEA", minimum.unwrap_or_else(|| "_____FT".to_owned())),
+                    ("MEA", minimum.unwrap_or_else(|| "_____ft".to_owned())),
                     (
                         "Distance",
-                        format!("{}NM", distance(from.at.distance_nm(to.at))),
+                        format!("{}nm", distance(from.at.distance_nm(to.at))),
                     ),
                 ]
             }

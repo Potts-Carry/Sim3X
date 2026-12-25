@@ -9,6 +9,7 @@ use super::super::ink::{Fill, Ink, Line, Word};
 use crate::unit::act::MapAct;
 use crate::unit::state::RANGES_NM;
 use sim3x_avionics::demo::FIELD;
+use sim3x_avionics::navdata::{AirportSize, Usage};
 use sim3x_avionics::suite::settings::{Airways, DetailLevel, MapOrientation, MapType, Shown};
 
 /// The least contrast at which small letters are read with ease.
@@ -63,14 +64,19 @@ fn everything_lettered_on_a_white_map_stands_out_from_it() {
         at_each_range(&mut crew, |crew, ink| {
             let map = projection(crew);
             let range = crew.unit.state.map.scale_nm();
-            for Word {
-                text, at, colour, ..
-            } in ink.words_in(map.rect)
-            {
+            for word in ink.words_in(map.rect) {
+                let Word {
+                    text, at, colour, ..
+                } = word;
                 // A plate or a symbol, not the ground of a whole window.
                 let beneath = |fill: &Fill| fill.over.w < 250.0 && fill.over.contains(*at);
                 let mut fills = ink.fills.iter().filter(|fill| beneath(fill));
+                // Letters that are pale themselves have a dark edge.
+                let edged = |edge: Rgba8| {
+                    contrast(edge, Theme::WHITE) > READ && contrast(edge, *colour) > READ
+                };
                 let read = contrast(*colour, Theme::WHITE) > READ
+                    || word.edge.is_some_and(edged)
                     || fills.any(|fill| contrast(*colour, over_white(fill.colour)) > READ);
                 assert!(read, "{text} in {colour:?} at {range} NM");
             }
@@ -79,23 +85,24 @@ fn everything_lettered_on_a_white_map_stands_out_from_it() {
 }
 
 #[test]
-fn other_aircraft_stand_out_from_a_white_map() {
+fn other_aircraft_are_white_with_a_dark_edge_on_every_map() {
     let mut crew = Crew::aboard();
-    let diamonds = |crew: &Crew, colour: Rgba8| {
-        let map = projection(crew);
+    let mut heights = |map_type| {
+        set_map(&mut crew, |map| map.map_type = map_type);
+        crew.pass(0.5);
         let ink = Ink::of(crew.frame());
-        let words = ink.words_in(map.rect).filter(|word| word.colour == colour);
+        let words = ink.words_in(projection(&crew).rect);
         let heights = words.filter(|word| word.text.starts_with(['+', '-']));
-        heights.count()
+        let looks = heights.map(|word| (word.text.clone(), word.colour, word.edge));
+        looks.collect::<Vec<_>>()
     };
-    crew.pass(0.5);
-    let seen = diamonds(&crew, Theme::WHITE);
-    let dark = diamonds(&crew, Theme::BLACK);
-    assert!(seen > 2 && dark == 0, "{seen} {dark}");
-    set_map(&mut crew, |map| map.map_type = MapType::Ifr);
-    crew.pass(0.5);
-    assert_eq!(diamonds(&crew, Theme::BLACK), seen);
-    assert_eq!(diamonds(&crew, Theme::WHITE), 0);
+    let coloured = heights(MapType::Vfr);
+    let plain = |look: &&(_, Rgba8, _)| look.1 == Theme::WHITE;
+    assert!(coloured.iter().filter(plain).count() > 2, "{coloured:?}");
+    for (height, _, edge) in &coloured {
+        assert_eq!(*edge, Some(Theme::BLACK), "{height}");
+    }
+    assert_eq!(heights(MapType::Ifr), coloured);
 }
 
 #[test]
@@ -115,7 +122,7 @@ fn airway_names_and_altitudes_leave_the_symbols_free() {
     at_each_range(&mut crew, |crew, ink| {
         let map = projection(crew);
         let room = &crew.unit.cache.around;
-        let symbols = room.with_symbols().map(|point| {
+        let symbols = room.points_shown().map(|point| {
             let at = map.project(point.at.lat_deg, point.at.lon_deg);
             (point.ident.clone(), at)
         });
@@ -187,13 +194,14 @@ fn the_scale_is_white_on_dark_ground_and_black_on_white() {
         let drawn = Ink::of(crew.frame());
         let units: Vec<_> = drawn
             .words_in(map.rect)
-            .filter(|w| w.text == "NM")
+            .filter(|w| w.text == "n" || w.text == "m")
             .collect();
-        assert_eq!(units.len(), 1);
-        assert_eq!(units[0].colour, ink);
+        assert_eq!(units.len(), 2);
+        assert!(units.iter().all(|unit| unit.colour == ink));
         // The bar that is as long as it says: up, along and down again.
         let bar = |line: &&Line| {
-            line.points.len() == 4 && line.points.iter().all(|at| at.y > units[0].at.y)
+            let there = |at: &Point| at.y > units[1].at.y && map.rect.contains(*at);
+            line.points.len() == 4 && line.points.iter().all(there)
         };
         assert_eq!(drawn.lines_of(ink).filter(bar).count(), 1, "{map_type:?}");
     }
@@ -207,16 +215,16 @@ fn rays(crew: &Crew, ground: Rgba8) -> Vec<f32> {
     let around = crew.unit.cache.around.obstacles.iter();
     let lit = around.filter(|obstacle| obstacle.lighted).map(|obstacle| {
         let high = if obstacle.height_ft > 1_000.0 {
-            21.0
+            29.8
         } else {
-            12.0
+            19.7
         };
         let foot = map.project(obstacle.at.lat_deg, obstacle.at.lon_deg);
         pt(foot.x, foot.y - high)
     });
     lit.filter(|top| map.rect.inset(20.0).contains(*top))
         .map(|top| {
-            let upright = [pt(top.x, top.y - 4.0), pt(top.x, top.y - 8.0)];
+            let upright = [top, pt(top.x, top.y - 6.35)];
             let is_ray = |line: &&Line| {
                 let ends = line.points.iter().zip(upright);
                 line.points.len() == 2
@@ -244,4 +252,102 @@ fn the_light_of_an_obstacle_is_seen_on_either_ground() {
             "{map_type:?}: {rays:?}"
         );
     }
+}
+
+/// The height of `text` on the map, and the colour of the edge round its letters.
+fn lettered(crew: &Crew, text: &str) -> (f32, Option<Rgba8>) {
+    let ink = Ink::of(crew.frame());
+    let map = projection(crew).rect;
+    let mut words = ink.words_in(map).filter(|word| word.text == text);
+    let word = words.next().unwrap_or_else(|| panic!("no {text}"));
+    (word.size, word.edge)
+}
+
+/// The guide's maps on pages 142, 169 and 263 are printed at the size of the screen: the more
+/// a point matters the higher its letters, all of them white with a dark edge.
+#[test]
+fn the_letters_of_a_point_are_as_high_as_it_matters() {
+    let mut crew = Crew::aboard();
+    let edge = Some(Theme::BLACK);
+    // Page 142: a small public airport, a private one, a fix, the lines of a name.
+    assert_eq!(lettered(&crew, "KABL"), (10.2, edge));
+    assert_eq!(lettered(&crew, "KHAL"), (8.0, edge));
+    assert_eq!(lettered(&crew, "BRAVO"), (8.0, edge));
+    assert_eq!(lettered(&crew, "ABLETON"), (8.0, edge));
+    // Page 138: a station.
+    assert_eq!(lettered(&crew, "XMI"), (10.2, edge));
+    // Page 142: an airport with a tower or a long runway.
+    crew.unit.state.map.range = 13;
+    crew.pass(0.5);
+    let points = &crew.flier.suite.fms.plan.points;
+    let planned = |ident: &str| points.iter().any(|planned| planned.point.ident == ident);
+    let map = projection(&crew);
+    let ink = Ink::of(crew.frame());
+    let mut marks = crew.unit.cache.around.marks.iter();
+    let large = marks.find(|mark| {
+        let matters = mark.size() != AirportSize::Small && mark.usage == Usage::Public;
+        let ident = &mark.point.ident;
+        matters && !planned(ident) && ink.says(map.rect, ident)
+    });
+    let large = large.unwrap().point.ident.clone();
+    assert_eq!(lettered(&crew, &large), (12.2, edge));
+}
+
+/// Page 169: the plate is 20 pixels high and stands straight over the symbol.
+#[test]
+fn the_plate_of_a_point_of_the_plan_stands_over_its_symbol() {
+    let mut crew = Crew::aboard();
+    // The point is 15 miles away, and the map begins with 13.5 to each side.
+    crew.unit.state.map.zoom(-1);
+    crew.look();
+    let map = projection(&crew);
+    let ink = Ink::of(crew.frame());
+    let point = &crew.flier.suite.fms.leg.as_ref().unwrap().to.point;
+    let symbol = map.project(point.at.lat_deg, point.at.lon_deg);
+    let mut words = ink.words_in(map.rect);
+    let word = words.find(|word| word.text == point.ident).unwrap();
+    assert_eq!(word.size, 10.2);
+    let plate = |fill: &&Fill| fill.corners == 4 && fill.over.contains(word.at);
+    let plate = ink.fills.iter().rfind(plate).unwrap();
+    assert!((plate.over.h - 20.0).abs() < 0.1, "{plate:?}");
+    assert!((plate.at.x - symbol.x).abs() < 0.1, "{plate:?} {symbol:?}");
+    let up = symbol.y - plate.at.y;
+    assert!((20.0..29.0).contains(&up), "{up}");
+}
+
+/// Page 367: the numbers of the arc are 16 pixels high and stand 27.5 inside it, a small arc
+/// has one each thirty degrees and marks of 10 pixels each ten; the course stands 27 pixels
+/// over it.
+#[test]
+fn the_compass_arc_has_the_measures_of_the_guides() {
+    let mut crew = Crew::aboard();
+    set_map(&mut crew, |map| map.orientation = MapOrientation::TrackUp);
+    crew.pass(0.5);
+    let map = projection(&crew);
+    let ink = Ink::of(crew.frame());
+    let here = crew.flier.suite.sensed.gps.unwrap().at;
+    let centre = map.project(here.lat_deg, here.lon_deg);
+    let words = ink.words_in(map.rect).filter(|word| word.size == 16.0);
+    let words: Vec<_> = words.collect();
+    let mut numbers = 0;
+    let mut radius = 0.0;
+    for word in words.iter().filter(|word| word.text.len() < 3) {
+        let known = [
+            "N", "E", "S", "W", "3", "6", "12", "15", "21", "24", "30", "33",
+        ];
+        assert!(known.contains(&word.text.as_str()), "{}", word.text);
+        radius = (word.at.x - centre.x).hypot(word.at.y - centre.y) + 27.5;
+        numbers += 1;
+    }
+    assert!((3..=5).contains(&numbers), "{numbers}");
+    let from = |at: &Point| (at.x - centre.x).hypot(at.y - centre.y);
+    let marks = ink.lines_of(Theme::WHITE).filter(|line| {
+        let ends = [line.points.first(), line.points.last()].map(|at| at.map_or(0.0, from));
+        line.points.len() == 2
+            && (ends[0] - radius).abs() < 0.1
+            && (ends[1] - radius + 10.0).abs() < 0.1
+    });
+    assert!((11..=13).contains(&marks.count()));
+    let course = words.iter().find(|word| word.text.len() == 3).unwrap();
+    assert!((from(&course.at) - radius - 27.0).abs() < 1.5);
 }

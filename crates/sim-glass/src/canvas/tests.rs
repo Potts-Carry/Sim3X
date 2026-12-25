@@ -245,3 +245,66 @@ fn a_polygon_around_the_picture_still_covers_it() {
         / 2.0;
     assert!((area / (4.0 * reach::REACH * reach::REACH) - 1.0).abs() < 1e-3);
 }
+
+#[test]
+fn letters_in_cells_stand_equally_far_apart_whatever_they_are() {
+    let mut buffers = buffers();
+    let mut places = |text: &str, turn: fn(Text) -> Text| {
+        let style = turn(Text::new(FaceId::Flight, 8.2, Theme::WHITE).in_cells(9.0));
+        let mut wide = 0.0;
+        let scene = buffers
+            .scene(|c| {
+                wide = c.width(style, text);
+                c.text(pt(100.0, 0.0), style, text);
+            })
+            .expect("the scene fits");
+        let places = SceneCmds::new(&scene).expect("the scene reads");
+        let places = places.filter_map(|cmd| match cmd.expect("every command reads") {
+            Cmd::Text { x, anchor, .. } => Some((x, anchor.h)),
+            _ => None,
+        });
+        (wide, places.collect::<Vec<_>>())
+    };
+    let middle = |x: f32| (x, HAlign::Center);
+    for text in ["FT", "IN", "KT"] {
+        let left = (18.0, vec![middle(104.5), middle(113.5)]);
+        assert_eq!(places(text, Text::left), left, "{text}");
+        let right = (18.0, vec![middle(86.5), middle(95.5)]);
+        assert_eq!(places(text, Text::right), right, "{text}");
+    }
+    assert_eq!(places("MPH", |style| style).0, 27.0);
+}
+
+#[test]
+fn what_lies_beneath_the_red_of_a_lost_value_shows_through_it() {
+    let field = Rect::new(0.0, 0.0, 100.0, 80.0);
+    let painted = |look: Lost| {
+        let scene = buffers()
+            .scene(|c| {
+                c.lost(field, look, |c| c.fill(field, Theme::WHITE));
+                c.fill(field, Theme::WHITE);
+            })
+            .expect("the scene fits");
+        let commands = SceneCmds::new(&scene).expect("the scene reads");
+        let colours = commands.filter_map(|cmd| match cmd.expect("every command reads") {
+            Cmd::FillColor { color } | Cmd::Stroke { color, .. } => Some(color),
+            _ => None,
+        });
+        colours.collect::<Vec<_>>()
+    };
+    let [dark, light] = [Rgba8::rgb(64, 0, 0), Rgba8::rgb(255, 191, 191)];
+    let after = [Theme::RED, Theme::WHITE];
+    assert_eq!(
+        painted(Lost::INSTRUMENT),
+        [&[dark, light], &after[..]].concat()
+    );
+    let [dark, light] = [Rgba8::rgb(102, 0, 0), Rgba8::rgb(255, 153, 153)];
+    assert_eq!(painted(Lost::GAUGE), [&[dark, light], &after[..]].concat());
+    // On a map the ground is not black.
+    let on_ground = painted(Lost::ON_GROUND);
+    assert!(
+        on_ground
+            .first()
+            .is_some_and(|red| red.a < 255 && red.r > red.g)
+    );
+}

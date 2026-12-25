@@ -1,33 +1,32 @@
 //! The window: a strip of the map as it is set up, three of the tabs, and the settings of the
 //! one in front.
 
-use sim_glass::{GlassError, PageCaps, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{GlassError, PAGE_BAND, Rect, Theme, Ui, pt};
 
 use super::super::super::View;
-use super::super::super::act::{Act, ListId, MapAct, Tabs};
+use super::super::super::act::{Act, ListId, MapAct, Setup, Tabs};
 use super::super::super::forms;
 use super::super::super::painter::Painter;
 use super::super::super::state::State;
-use super::super::super::style::bold;
-use super::super::super::symbols;
+use super::super::super::symbols::{self, Sign};
 use super::super::chart_frame::{self, Framing};
 use super::super::{layers, map, weather};
 use super::{TABS, field};
 
-/// Height of the strip of the map, pixels.
-const STRIP: f32 = 170.0;
-/// Height of the tabs, pixels.
-const BAR: f32 = 38.0;
-/// Width of a tab, pixels.
-const TAB: f32 = 171.0;
+/// Where the map is and where the panel with the settings begins, from the corner of the
+/// page, pixels.
+const MAP: [f32; 4] = [10.0, 50.0, 547.0, 191.0];
+const PANEL: f32 = 291.0;
+/// Room beneath the panel, pixels.
+const FOOT: f32 = 9.0;
+/// Size of a tab, and from one to the next, pixels.
+const TAB: [f32; 2] = [160.0, 40.0];
+const PITCH: f32 = 170.0;
 /// Tabs in sight at a time.
 const IN_SIGHT: usize = 3;
-/// The tabs behind the one in front.
-const BEHIND: Rgba8 = Rgba8::rgb(20, 22, 24);
-
 /// The first of the tabs in sight.
 fn first(state: &State) -> usize {
-    let first = (state.scroll(ListId::MapTabs) / TAB).round();
+    let first = (state.scroll(ListId::MapTabs) / PITCH).round();
     (first.max(0.0) as usize).min(TABS.len() - IN_SIGHT)
 }
 
@@ -35,27 +34,35 @@ fn first(state: &State) -> usize {
 /// first on.
 pub(crate) fn turned_to(state: &mut State, index: usize) {
     let first = first(state).clamp((index + 1).saturating_sub(IN_SIGHT), index);
-    state.scrolls.insert(ListId::MapTabs, first as f32 * TAB);
+    state.scrolls.insert(ListId::MapTabs, first as f32 * PITCH);
     state.scrolls.remove(&ListId::MapSettings);
 }
 
 /// Draws the window over the whole of `area`.
 pub(crate) fn draw(p: &mut Painter<'_>, view: &View<'_>, area: Rect) -> Result<(), GlassError> {
-    const TITLE: &str = "Map Setup";
-    let mut opening = area;
+    let [x, y, wide, tall] = MAP;
+    let map = Rect::new(area.x + x, area.y + y, wide, tall);
     p.scene(|ui| {
-        let ground = |inside: Rect| inside.split_top(STRIP).0;
-        let [inside, map] = ui.window_round(area, TITLE, Some(Act::Nothing), ground);
-        opening = map;
-        let bar = Rect::new(area.x, area.y, area.w, 34.0).centre();
-        let wide = ui.canvas.width(bold(PageCaps::TITLE, Theme::WHITE), TITLE);
-        symbols::map_setup(ui.canvas, pt(bar.x - wide / 2.0 - 22.0, bar.y), 10.0);
-        let (_, rest) = inside.split_top(STRIP + 6.0);
-        let (bar, body) = rest.split_top(BAR);
-        tabs(ui, view.state, bar);
-        settings(ui, view, body);
+        ui.hit(area, Act::Nothing);
+        // The ground beneath the map is not the scene's: it shows through what is left open.
+        for part in area.around(map) {
+            ui.canvas.fill(part, Theme::BENEATH);
+        }
+        let (head, rest) = area.split_top(PAGE_BAND);
+        ui.canvas.fill(head, Theme::WINDOW);
+        let under = [pt(head.x, rest.y), pt(head.right(), rest.y)];
+        ui.canvas.path(&under, 1.5, Theme::FRAME);
+        let sign = Sign::Setup(Setup::Map);
+        forms::titled(ui, head, "Map Setup", sign.wide(), |canvas, at| {
+            symbols::sign(canvas, at, sign);
+        });
+        let foot = area.h - PANEL - FOOT;
+        let panel = Rect::new(map.x, area.y + PANEL, map.w, foot);
+        ui.panel(panel, Some(Theme::WINDOW));
+        tabs(ui, view.state, panel);
+        settings(ui, view, panel);
     })?;
-    strip(p, view, opening)
+    strip(p, view, map)
 }
 
 /// The map as it is set up, at the range the pilot has it at.
@@ -84,91 +91,62 @@ fn strip(p: &mut Painter<'_>, view: &View<'_>, rect: Rect) -> Result<(), GlassEr
     } else {
         p.scene(|ui| layers::no_position(ui.canvas, rect))?;
     }
-    p.scene(|ui| ui.canvas.frame(rect, 1.5, Theme::EDGE))
+    p.scene(|ui| ui.panel(rect, None))
 }
 
-/// Three of the tabs. A finger draws the others in sight; so do the arrows, which are lit
-/// where there are more.
-fn tabs(ui: &mut Ui<'_, '_, Act>, state: &State, bar: Rect) {
+/// Three of the tabs, over `panel`. A finger draws the others in sight; so do the arrows,
+/// which are lit where there are more.
+fn tabs(ui: &mut Ui<'_, '_, Act>, state: &State, panel: Rect) {
+    let [wide, tall] = TAB;
+    let bar = Rect::new(panel.x, panel.y - tall, panel.w, tall);
     let hidden = TABS.len() - IN_SIGHT;
-    ui.hit(
-        bar,
-        Act::Scroll(ListId::MapTabs, (hidden as f32 * TAB) as u32),
-    );
+    let along = Act::Scroll(ListId::MapTabs, (hidden as f32 * PITCH) as u32);
+    ui.hit(bar, along);
     let (chosen, first) = (state.tab(Tabs::MapSetup), first(state));
-    let row = Rect::centred(bar.centre(), TAB * IN_SIGHT as f32, bar.h);
-    let foot = bar.bottom();
-    ui.canvas
-        .path(&[pt(bar.x, foot), pt(bar.right(), foot)], 1.5, Theme::EDGE);
-    for (place, (index, (name, ..))) in TABS
-        .iter()
-        .enumerate()
-        .skip(first)
-        .take(IN_SIGHT)
-        .enumerate()
-    {
-        let cell = row.cell([IN_SIGHT, 1], [place, 0], 6.0);
-        let lit = index == chosen;
-        let top = cell.y + if lit { 0.0 } else { 3.0 };
-        let shape = [
-            pt(cell.x, foot),
-            pt(cell.x, top + 5.0),
-            pt(cell.x + 5.0, top),
-            pt(cell.right() - 5.0, top),
-            pt(cell.right(), top + 5.0),
-            pt(cell.right(), foot),
-        ];
-        // The one in front has no line between it and what is on it.
-        let ground = if lit { Theme::WINDOW } else { BEHIND };
-        ui.canvas.polygon(&shape, ground);
-        ui.canvas.path(&shape, 1.5, Theme::EDGE);
-        if lit {
-            let edge = [
-                pt(cell.x + 5.0, top + 1.5),
-                pt(cell.right() - 5.0, top + 1.5),
-            ];
-            ui.canvas.path(&edge, 3.0, Theme::CYAN);
-        }
-        let style = bold(PageCaps::ROW, Theme::WHITE);
-        ui.canvas
-            .text_fitted(cell.centre(), style, cell.w - 12.0, name);
+    let start = bar.centre().x - (IN_SIGHT as f32 * PITCH - (PITCH - wide)) / 2.0;
+    let in_sight = TABS.iter().enumerate().skip(first).take(IN_SIGHT);
+    for (place, (index, (name, ..))) in in_sight.enumerate() {
+        let cell = Rect::new(start + place as f32 * PITCH, bar.y, wide, tall);
+        forms::tab(ui, cell, name, index == chosen);
         ui.hit(cell, Act::Tab(Tabs::MapSetup, index));
     }
     let before = first.checked_sub(1);
     let after = Some(first + IN_SIGHT).filter(|next| *next < TABS.len());
-    for (side, tab) in [(-1.0, before), (1.0, after)] {
-        let at = pt(
-            bar.centre().x + side * (bar.w + TAB * IN_SIGHT as f32) / 4.0,
-            bar.centre().y,
-        );
+    let beside = (start - bar.x) / 2.0 - 1.5;
+    for (side, x, tab) in [
+        (-1.0, bar.x + beside, before),
+        (1.0, bar.right() - beside, after),
+    ] {
+        let at = pt(x, bar.centre().y);
         let half = side * 5.0;
         let arrow = [
-            pt(at.x - half, at.y - 8.0),
+            pt(at.x - half, at.y - 9.0),
             pt(at.x + half, at.y),
-            pt(at.x - half, at.y + 8.0),
+            pt(at.x - half, at.y + 9.0),
         ];
         let colour = if tab.is_some() {
             Theme::GREEN
         } else {
-            Theme::RULE
+            Theme::DISABLED
         };
         ui.canvas.polygon(&arrow, colour);
         if let Some(tab) = tab {
-            let place = Rect::centred(at, 16.0, bar.h);
+            let place = Rect::centred(at, 2.0 * beside, bar.h);
             ui.hit(place, Act::Tab(Tabs::MapSetup, tab));
         }
     }
 }
 
 /// The settings of the tab in front.
-fn settings(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, body: Rect) {
+fn settings(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect) {
     let fields = TABS.get(view.state.tab(Tabs::MapSetup));
     let fields = fields.map_or_else(Vec::new, |(_, fields, _)| fields(view));
-    let list = (ListId::MapSettings, body.inset(4.0), field::TALL);
+    let list = (ListId::MapSettings, panel.inset(4.0), field::TALL);
     let mut fields: Vec<_> = fields.into_iter().map(Some).collect();
     forms::list(ui, view.state, list, fields.len(), |ui, index, cell| {
         if let Some(field) = fields.get_mut(index).and_then(Option::take) {
-            field.draw(ui, cell.inset(2.0));
+            // The bar of the list is beside the settings, whether there is one or not.
+            field.draw(ui, Rect::new(panel.x + 11.0, cell.y + 4.0, 525.0, 116.0));
         }
     });
 }

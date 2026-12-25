@@ -32,6 +32,9 @@ pub struct Text {
     /// The state group a numeral reports. A panel that is held to Indicate's provenance
     /// rules claims every numeral; a page's text claims nothing.
     pub group: Option<GroupId>,
+    /// The width of the cell in whose middle each letter stands, pixels, or zero where the
+    /// letters stand as the face has them.
+    pub cell: f32,
 }
 
 impl Text {
@@ -44,6 +47,16 @@ impl Text {
             colour,
             align: Align::Centre,
             group: None,
+            cell: 0.0,
+        }
+    }
+
+    /// The same lettering with each letter in a cell `width` wide.
+    #[must_use]
+    pub const fn in_cells(self, width: f32) -> Self {
+        Self {
+            cell: width,
+            ..self
         }
     }
 
@@ -94,6 +107,9 @@ impl Canvas<'_> {
         if text.is_empty() {
             return;
         }
+        if style.cell > 0.0 {
+            return self.text_in_cells(at, style, text);
+        }
         let known;
         let text = if text.chars().all(|ch| self.faces.has(style.face, ch)) {
             text
@@ -115,6 +131,25 @@ impl Canvas<'_> {
             Some(group) => w.text_attributed(group.to_u8(), at.x, at.y, style.size, anchor, text),
             None => w.text(at.x, at.y, style.size, anchor, text),
         });
+    }
+
+    fn text_in_cells(&mut self, at: Point, style: Text, text: &str) {
+        let whole = self.width(style, text);
+        let mut middle = style.cell / 2.0
+            + match style.align {
+                Align::Left => at.x,
+                Align::Centre => at.x - whole / 2.0,
+                Align::Right => at.x - whole,
+            };
+        let one = Text {
+            align: Align::Centre,
+            cell: 0.0,
+            ..style
+        };
+        for ch in text.chars() {
+            self.text(crate::pt(middle, at.y), one, ch.encode_utf8(&mut [0; 4]));
+            middle += style.cell;
+        }
     }
 
     /// Letters `text` as [`Self::text`] does, with an edge `width` wide in `edge` round each
@@ -156,6 +191,7 @@ impl Canvas<'_> {
                 face,
                 align: Align::Centre,
                 group: None,
+                cell: 0.0,
                 ..style.coloured(edge)
             };
             for (start, ch) in text.char_indices() {
@@ -178,6 +214,9 @@ impl Canvas<'_> {
 
     /// The width `text` takes in `style`, pixels.
     pub fn width(&mut self, style: Text, text: &str) -> f32 {
+        if style.cell > 0.0 {
+            return style.cell * text.chars().count() as f32;
+        }
         let known = self.replaced(style.face, text);
         match self.faces.width(style.face, style.size, &known) {
             Ok(width) => width,

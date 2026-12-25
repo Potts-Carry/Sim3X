@@ -58,7 +58,7 @@ pub(super) fn tab(crew: &mut Crew, popup: Popup, tabs: Tabs, tab: usize) {
     crew.open(popup);
 }
 
-pub(super) fn keypad(crew: &mut Crew, entry: Entry) {
+pub(in crate::unit::tests) fn keypad(crew: &mut Crew, entry: Entry) {
     let Crew { unit, flier, .. } = crew;
     let act = Act::Enter(entry);
     unit.act(act, &flier.suite, &flier.world, &mut Vec::new());
@@ -88,6 +88,14 @@ pub(super) const SHOTS: &[Shot] = &[
         crew.hold(Key::Back);
     }),
     ("40-main-menu", |crew| crew.open(Popup::MainMenu)),
+    ("40-main-menu-foot", |crew| {
+        crew.open(Popup::MainMenu);
+        crew.finger(&[600.0, 500.0, 400.0].map(|y| pt(1000.0, y)));
+    }),
+    ("40-main-menu-full", |crew| {
+        crew.unit.state.split = false;
+        crew.open(Popup::MainMenu);
+    }),
     ("40-select-page", |crew| crew.open(Popup::SelectPage)),
     ("40-pfd-options", |crew| {
         crew.hold(Key::Back);

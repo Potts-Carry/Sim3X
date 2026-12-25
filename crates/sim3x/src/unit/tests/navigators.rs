@@ -281,6 +281,7 @@ fn plans_are_shared_when_the_switch_says_so_and_sent_when_the_pilot_does() {
     crew.unit.state.show(Page::Plan);
     crew.look();
     let add = |crew: &mut Crew, ident: &str| {
+        crew.reach(adds);
         crew.tap_on(adds);
         crew.enter(ident);
     };
@@ -308,7 +309,7 @@ fn the_scale_is_the_pilots_with_the_displays_own_receiver_only() {
     crew.on_own_plan();
     crew.open(Popup::Setup(Setup::Pfd));
     crew.tap_on(picks);
-    crew.choose("5.00 NM");
+    crew.choose("5.00nm");
     let fms = &crew.flier.suite.fms;
     assert_eq!(fms.scale, CdiScale::Fixed(FlightPhase::Enroute));
     assert_eq!(fms.guidance.unwrap().full_scale_nm, 5.0);
@@ -350,7 +351,13 @@ fn a_point_of_an_approach_says_what_it_is() {
     crew.unit.state.popups.clear();
     crew.unit.state.show(Page::Plan);
     crew.look();
-    assert_eq!(named(&crew), [1, 1, 1, 1]);
+    let mut seen = [0; 4];
+    for row in 0..crew.flier.suite.fms.navigator.flown.plan.points.len() {
+        crew.reach(|act| *act == Act::Open(Popup::Plan(PlanWindow::Point(row))));
+        let shown = named(&crew);
+        seen = std::array::from_fn(|role| seen[role].max(shown[role]));
+    }
+    assert_eq!(seen, [1, 1, 1, 1]);
 }
 
 #[test]

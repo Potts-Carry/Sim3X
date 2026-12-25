@@ -2,7 +2,7 @@
 
 mod line;
 
-use sim_glass::{Canvas, MapProjection, Point, Rect, Rgba8, Theme, pt};
+use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pt};
 
 use sim3x_avionics::navdata::{Airspace, AirspaceClass};
 
@@ -19,10 +19,12 @@ const SCENE_WEIGHT: f32 = 40_000.0;
 
 /// How far above and below an airspace the aircraft still has to do with it, feet.
 const CONCERNS_FT: f64 = 1_000.0;
-/// The altitudes stand this far inside the edge, pixels.
-const LABEL_IN_PX: f32 = 22.0;
+/// How far inside the edge the altitudes can stand, pixels: the nearest place that is free.
+const LABEL_IN_PX: [f32; 3] = [22.0, 34.0, 46.0];
 /// The room they take, pixels.
-const LABEL_PX: [f32; 2] = [30.0, 28.0];
+const LABEL_PX: [f32; 2] = [36.0, 38.0];
+/// The edge round their letters and lines, pixels.
+const RIM_PX: f32 = 1.6;
 
 /// An airspace as it falls on a map.
 #[derive(Debug, Clone)]
@@ -113,10 +115,12 @@ impl Laid<'_> {
         let sum = |get: fn(&Point) -> f32| self.points.iter().map(get).sum::<f32>();
         let middle = pt(sum(|p| p.x) / count, sum(|p| p.y) / count);
         let every = self.points.len().div_ceil(PLACES).max(1);
-        self.points.iter().step_by(every).map(move |edge| {
-            let (dx, dy) = (middle.x - edge.x, middle.y - edge.y);
-            let part = (LABEL_IN_PX / dx.hypot(dy).max(1.0)).min(1.0);
-            pt(edge.x + dx * part, edge.y + dy * part)
+        LABEL_IN_PX.into_iter().flat_map(move |inside| {
+            self.points.iter().step_by(every).map(move |edge| {
+                let (dx, dy) = (middle.x - edge.x, middle.y - edge.y);
+                let part = (inside / dx.hypot(dy).max(1.0)).min(1.0);
+                pt(edge.x + dx * part, edge.y + dy * part)
+            })
         })
     }
 }
@@ -177,21 +181,29 @@ pub(crate) fn draw_airspaces(
     }
 }
 
-/// Letters the floors and ceilings of the airspaces `laid`, each where there is `room`;
+/// Where the floors and ceilings of the airspaces `laid` stand, each where there is `room`;
 /// those that concern the aircraft choose first.
+pub(crate) fn altitude_places<'l, 'a>(
+    laid: &'l [Laid<'a>],
+    room: &mut Room,
+) -> Vec<(Point, &'l Laid<'a>)> {
+    let [wide, tall] = LABEL_PX;
+    let labels = laid.iter().rev().filter_map(|space| {
+        let mut places = space.label_places();
+        let free = places.find(|at| room.take(Rect::centred(*at, wide, tall)))?;
+        Some((free, space))
+    });
+    labels.collect()
+}
+
+/// Letters floors and ceilings at the places they were given.
 pub(crate) fn airspace_altitudes(
     c: &mut Canvas<'_>,
-    laid: &[Laid<'_>],
+    places: &[(Point, &Laid<'_>)],
     ground: Ground,
-    room: &mut Room,
 ) {
-    let [wide, tall] = LABEL_PX;
-    for space in laid.iter().rev() {
-        let mut places = space.label_places();
-        let free = places.find(|at| room.take(Rect::centred(*at, wide, tall)));
-        if let Some(at) = free {
-            limits(c, at, space, ground);
-        }
+    for (at, space) in places {
+        limits(c, *at, space, ground);
     }
 }
 
@@ -222,41 +234,43 @@ fn hundreds(ft: f64) -> String {
 fn limits(c: &mut Canvas<'_>, at: Point, laid: &Laid<'_>, ground: Ground) {
     let line = line_of(laid.space.class, ground);
     // The letters are small: farther from the ground than the line, they still read on it.
-    let (letters, shade) = match ground {
-        Ground::Coloured => (lighter(line.colour), Theme::SHADE),
-        Ground::White => (darker(line.colour), ground.shade()),
+    let letters = match ground {
+        Ground::Coloured => lighter(line.colour),
+        Ground::White => darker(line.colour),
     };
-    let (letters, shade) = if laid.faint {
-        (faded(letters), Theme::with_alpha(shade, 60))
+    // Eight copies of the letters make the edge, so a faint one is fainter still.
+    let (letters, edge) = if laid.faint {
+        (faded(letters), Theme::with_alpha(ground.edge(), 24))
     } else {
-        (letters, shade)
+        (letters, ground.edge())
     };
-    let style = bold(10.5, letters);
+    let style = bold(PageCaps::SMALL, letters);
+    let rim = (RIM_PX, edge);
     let ceiling = hundreds(laid.space.ceiling_ft);
     if laid.space.class == AirspaceClass::D {
-        let [wide, tall] = [c.width(style, &ceiling) / 2.0 + 6.0, 9.0];
-        c.fill(Rect::centred(at, wide * 2.0, tall * 2.0), shade);
-        c.text(at, style, &ceiling);
-        brackets(c, at, [wide, tall], letters);
+        let half = [c.width(style, &ceiling) / 2.0 + 6.0, 12.0];
+        brackets(c, at, half, (2.0 + 2.0 * RIM_PX, edge));
+        brackets(c, at, half, (2.0, letters));
+        c.rimmed_text(at, style, rim, &ceiling);
         return;
     }
     let floor = hundreds(laid.space.floor_ft);
-    let wide = c.width(style, &ceiling).max(c.width(style, &floor));
-    c.fill(Rect::centred(at, wide + 6.0, 28.0), shade);
-    c.text(pt(at.x, at.y - 7.5), style, &ceiling);
-    c.text(pt(at.x, at.y + 7.5), style, &floor);
-    let half = wide / 2.0 + 1.0;
-    c.line(pt(at.x - half, at.y), pt(at.x + half, at.y), 1.4, letters);
+    let half = c.width(style, &ceiling).max(c.width(style, &floor)) / 2.0 + 2.0;
+    let line = [pt(at.x - half, at.y), pt(at.x + half, at.y)];
+    c.path(&line, 2.0 + 2.0 * RIM_PX, edge);
+    c.path(&line, 2.0, letters);
+    c.rimmed_text(pt(at.x, at.y - 12.0), style, rim, &ceiling);
+    c.rimmed_text(pt(at.x, at.y + 12.0), style, rim, &floor);
 }
 
-fn brackets(c: &mut Canvas<'_>, at: Point, [wide, tall]: [f32; 2], colour: Rgba8) {
+fn brackets(c: &mut Canvas<'_>, at: Point, [wide, tall]: [f32; 2], (width, colour): (f32, Rgba8)) {
     for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
         let place = |across: f32, down: f32| pt(at.x + x * across, at.y + y * down);
         let corner = [
-            place(wide - 5.0, tall),
+            place(wide - 8.0, tall),
             place(wide, tall),
-            place(wide, tall - 5.0),
+            place(wide, tall - 6.0),
         ];
-        c.path(&corner, 1.5, colour);
+        c.path(&corner, width, colour);
     }
 }

@@ -5,6 +5,8 @@ use std::time::Duration;
 use indicate_instrument_scene::{Cmd, SceneCmds};
 use sim_glass::{Faces, Knob, KnobRing, Point, TouchPhase, UnitFrame, UnitInput, pt};
 
+use super::ink::Ink;
+use super::painted::follows;
 use crate::unit::act::{Act, KeyCap, PlanWindow, Popup};
 use crate::unit::data_bar::HEIGHT;
 use crate::unit::{DisplayUnit, Key};
@@ -81,9 +83,19 @@ impl Crew {
 
     /// How often `text` is lettered on the whole display.
     pub(super) fn lettered(&self, text: &str) -> usize {
-        let scenes = self.frame().sheets.iter().flat_map(|sheet| &sheet.scenes);
-        let places = scenes.flat_map(|slot| slot.scene.windows(text.len()));
-        places.filter(|place| *place == text.as_bytes()).count()
+        let mut words: Vec<(String, Point)> = Vec::new();
+        for word in Ink::of(self.frame()).words {
+            match words.last_mut() {
+                Some((unit, from)) if follows((unit, *from), (&word.text, word.at)) => {
+                    unit.push_str(&word.text);
+                }
+                _ => words.push((word.text, word.at)),
+            }
+        }
+        words
+            .iter()
+            .map(|(word, _)| word.matches(text).count())
+            .sum()
     }
 
     /// How often `text` alone is lettered on the bar along the top.
@@ -175,8 +187,12 @@ impl Crew {
         self.finger(&[at.unwrap()]);
     }
 
-    /// Touches what does `act`.
+    /// Touches what does `act`. The main menu is drawn up to it when it is below its foot.
     pub(super) fn tap(&mut self, act: &Act) {
+        if self.top() == Some(&Popup::MainMenu) && !self.offers(|other| other == act) {
+            let ways = [600.0, 500.0, 400.0].map(|y| pt(1000.0, y));
+            self.finger(&ways);
+        }
         assert!(self.offers(|other| other == act), "no {act:?} to touch");
         self.tap_on(|other| other == act);
     }

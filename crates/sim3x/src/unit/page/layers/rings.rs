@@ -1,15 +1,21 @@
 //! Rings and lines that show where the aircraft can get to.
 
-use sim_glass::{Canvas, MapProjection, Point, Theme, polar, pt};
+use sim_glass::{Canvas, MapProjection, Point, Rgba8, Theme, polar, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
 
-use super::super::chart_frame::dashed;
+use super::super::chart_frame::{Pattern, patterned};
 use super::traced;
 
 /// Points of a ring.
 const RING_POINTS: u8 = 48;
+/// Width of a line, and with its dark edges, pixels.
+const LINE: [f32; 2] = [2.0, 4.0];
+/// The same of the ring round where the reserve is left, a dark line with dashes in it.
+const RESERVE: [f32; 2] = [1.0, 3.0];
+/// How far the arc of the selected altitude reaches to each side, degrees about the aircraft.
+const ARC_DEG: i8 = 30;
 
 /// Where the aircraft can fly to in `hours` at its present airspeed, moved by the wind.
 fn reach(suite: &Suite, at: LatLon, hours: f64) -> Option<Vec<LatLon>> {
@@ -36,7 +42,7 @@ pub(crate) fn rings(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     if setup.glide_ring && !suite.glide.ring.is_empty() && !suite.sensed.on_ground {
         let mut ring = suite.glide.ring.clone();
         ring.extend(ring.first().copied());
-        c.path(&traced(map, &ring), 2.0, Theme::CYAN);
+        edged(c, &traced(map, &ring), Theme::CYAN);
     }
     let here = map.project(fix.at.lat_deg, fix.at.lon_deg);
     if let Some(best) = suite
@@ -61,27 +67,53 @@ fn fuel(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection, reserve_h: f64) 
     let short = endurance < reserve_h;
     let colour = if short { Theme::YELLOW } else { Theme::GREEN };
     if let Some(ring) = reach(suite, fix.at, endurance) {
-        c.path(&traced(map, &ring), 2.0, colour);
+        edged(c, &traced(map, &ring), colour);
     }
     if !short && let Some(ring) = reach(suite, fix.at, endurance - reserve_h) {
-        dashed(c, &traced(map, &ring), 2.0, colour);
+        let [dash, dark] = RESERVE;
+        let ring = traced(map, &ring);
+        c.path(&ring, dark, Theme::BLACK);
+        patterned(c, map.rect, &ring, Pattern::RESERVE, dash, colour);
     }
 }
 
+/// A line that is seen on any ground.
+fn edged(c: &mut Canvas<'_>, points: &[Point], colour: Rgba8) {
+    let [line, dark] = LINE;
+    c.path(points, dark, Theme::BLACK);
+    c.path(points, line, colour);
+}
+
+/// Chevrons from the aircraft to an airport.
 fn chevrons(c: &mut Canvas<'_>, from: Point, to: Point) {
-    const APART: f32 = 18.0;
+    /// From one tip to the next, and how far from the aircraft they are counted, pixels.
+    const APART: f32 = 16.0;
+    const BEGIN: f32 = 11.0;
+    /// Corners of the upper half of one: how far behind its tip and how far aside.
+    const HALF: [[f32; 2]; 3] = [[0.0, 0.0], [3.6, 4.4], [6.8, 4.4]];
+    const NOTCH: f32 = 3.2;
     let (dx, dy) = (to.x - from.x, to.y - from.y);
     let length = dx.hypot(dy);
     let angle = dx.atan2(-dy);
-    let count = ((length / APART) as usize).min(120);
+    let count = (((length - BEGIN) / APART) as usize).min(120);
     for step in 1..count {
-        let along = step as f32 * APART;
-        let tip = polar(from, along + 5.0, angle);
-        let arm = |side: f32| {
-            let back = polar(from, along - 3.0, angle);
-            polar(back, 6.0 * side, angle + std::f32::consts::FRAC_PI_2)
+        let tip = step as f32 * APART + BEGIN;
+        let corner = |[behind, aside]: [f32; 2]| {
+            let at = polar(from, tip - behind, angle);
+            polar(at, aside, angle + std::f32::consts::FRAC_PI_2)
         };
-        c.path(&[arm(-1.0), tip, arm(1.0)], 2.2, Theme::CYAN);
+        let [point, shoulder, end] = HALF;
+        let other = |[behind, aside]: [f32; 2]| corner([behind, -aside]);
+        let shape = [
+            corner(point),
+            corner(shoulder),
+            corner(end),
+            corner([NOTCH, 0.0]),
+            other(end),
+            other(shoulder),
+        ];
+        c.outline(&shape, 3.0, Theme::BLACK);
+        c.polygon(&shape, Theme::CYAN);
     }
 }
 
@@ -98,8 +130,9 @@ fn altitude_arc(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
         return;
     }
     let nm = to_go / air.vs_fpm / 60.0 * fix.ground_speed_kt;
-    let points: Vec<LatLon> = (-10..=10_i8)
-        .map(|step| fix.at.moved(fix.track_deg + f64::from(step) * 1.5, nm))
+    let points: Vec<LatLon> = (-ARC_DEG..=ARC_DEG)
+        .step_by(3)
+        .map(|aside| fix.at.moved(fix.track_deg + f64::from(aside), nm))
         .collect();
     let points: Vec<Point> = points
         .iter()
@@ -108,6 +141,6 @@ fn altitude_arc(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     if let Some(middle) = points.get(10)
         && map.rect.contains(pt(middle.x, middle.y))
     {
-        c.path(&points, 3.0, Theme::CYAN);
+        edged(c, &points, Theme::CYAN);
     }
 }

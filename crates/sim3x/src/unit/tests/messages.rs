@@ -1,6 +1,6 @@
 //! The messages of the system.
 
-use sim_glass::Theme;
+use sim_glass::{Theme, pt};
 
 use super::crew::Crew;
 use super::painted::Mark;
@@ -80,6 +80,17 @@ fn a_new_message_about_the_flight_stands_over_the_foot_of_the_page() {
     crew.pass(10.0);
     assert!(plate(&crew).is_none());
     assert!(unread(&crew).contains(&ALARM));
+}
+
+#[test]
+fn the_bar_under_it_can_still_be_touched() {
+    let mut crew = alarmed();
+    let plate = plate(&crew).unwrap().middle();
+    let bar = |act: &Act| *act == Act::Open(Popup::SelectPage);
+    let bar = crew.unit.hits.iter().find(|hit| bar(&hit.action)).unwrap();
+    let edge = pt(plate.x, bar.rect.y + 1.0);
+    crew.finger(&[edge]);
+    assert_eq!(crew.top(), Some(&Popup::SelectPage));
 }
 
 #[test]

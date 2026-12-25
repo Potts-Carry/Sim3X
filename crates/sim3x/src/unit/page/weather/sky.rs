@@ -1,6 +1,6 @@
 //! The products over the ground of a map.
 
-use sim_glass::{Canvas, GlassError, MapProjection, Rect, Theme, Ui, pt};
+use sim_glass::{Canvas, GlassError, MapProjection, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::sensed::{Advisory, RadarLoop, Weather, WeatherGrid, WeatherSlice};
 
@@ -196,7 +196,7 @@ pub(crate) fn ages(
     products: &[Product],
     foot: f32,
 ) {
-    const LINE: f32 = 13.0;
+    const LINE: f32 = 15.0;
     if products.is_empty() {
         return;
     }
@@ -213,13 +213,14 @@ pub(crate) fn ages(
     let from = map.rect.bottom() - foot - tall - 4.0;
     let widths = lines
         .iter()
-        .map(|(line, colour)| ui.canvas.width(bold(9.5, *colour), line));
+        .map(|(line, colour)| ui.canvas.width(bold(PageCaps::SMALL, *colour), line));
     let wide = widths.fold(0.0, f32::max) + 9.0;
     let plate = Rect::new(map.rect.x + 2.0, from, wide, tall + 2.0);
     ui.canvas.fill(plate, Theme::DARK_SHADE);
     for ((line, colour), index) in lines.iter().zip(0_u8..) {
         let at = pt(plate.x + 4.0, from + (f32::from(index) + 0.5) * LINE + 1.0);
-        ui.canvas.text(at, bold(9.5, *colour).left(), line);
+        ui.canvas
+            .text(at, bold(PageCaps::SMALL, *colour).left(), line);
     }
 }
 

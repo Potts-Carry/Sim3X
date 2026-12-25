@@ -1,35 +1,47 @@
 //! Rows of names, values and switches, and grids of buttons: what most windows are made
 //! of.
 
+mod kept;
 mod measured;
+mod parts;
+mod side;
+mod tabs;
+mod turning;
 
-use sim_glass::{Align, ButtonLook, ListLook, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{ButtonLook, ListLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::suite::settings::DisplaySetup;
 
-use super::act::{Act, Choices, Entry, ListId, Popup, Slider, Tabs};
+use super::act::{Act, Choices, Entry, ListId, Popup, Slider};
+use super::pad::keys::{Sign, key};
 use super::state::State;
 use super::style::bold;
-pub(crate) use measured::{measured, measured_within};
+pub(crate) use kept::kept;
+pub(crate) use measured::{
+    measured, measured_from, measured_setting, measured_width, measured_within, rimmed_measured,
+    setting, valued, written,
+};
+pub(crate) use parts::{Face, Part, joined, parts};
+pub(crate) use side::{side_tab, side_tabs};
+pub(crate) use tabs::{first_tabs, tab, tabs, tabs_apart, tabs_round, titled};
+pub(crate) use turning::turning;
 
 /// Height of a row.
 pub(crate) const ROW: f32 = 48.0;
 /// Room between two lines of a name.
-const LINE_GAP: f32 = 6.0;
+pub(crate) const LINE_GAP: f32 = 6.0;
+/// The line round a row of a panel.
+pub(crate) const ROUND_ROW: Rgba8 = Rgba8::rgb(62, 67, 72);
 /// Gap between buttons.
 pub(crate) const GAP: f32 = 6.0;
 
 /// A row of a form.
 #[derive(Debug, Clone)]
 pub(crate) enum Row {
-    /// A heading over the rows that follow.
-    Heading(&'static str),
     /// A name and a value that pressing changes.
     Value(String, String, Act),
-    /// The same with the value in a colour of its own.
-    Tinted(String, String, Rgba8, Act),
     /// A name and a switch.
     Switch(String, bool, Act),
     /// A name and a value that cannot be changed here.
@@ -136,20 +148,10 @@ fn draw_row(ui: &mut Ui<'_, '_, Act>, cell: Rect, row: &Row) {
         }
     };
     match row {
-        Row::Heading(name) => {
-            named(ui, name, Theme::CYAN);
-            let line = cell.bottom() - 4.0;
-            ui.canvas
-                .line(pt(cell.x, line), pt(cell.right(), line), 1.5, Theme::RULE);
-        }
         Row::Value(name, shown, act) => {
             named(ui, name, Theme::WHITE);
             let look = look.coloured(Theme::CYAN);
-            ui.button(value, shown, look, act.clone());
-        }
-        Row::Tinted(name, shown, colour, act) => {
-            named(ui, name, Theme::WHITE);
-            ui.button(value, shown, look.coloured(*colour), act.clone());
+            valued(ui, value, shown, look, act.clone());
         }
         Row::Switch(name, on, act) => {
             named(ui, name, Theme::WHITE);
@@ -199,7 +201,7 @@ pub(crate) fn steps(
     let middle = Rect::new(middle.x + 2.0, middle.y, middle.w - 4.0, middle.h);
     let value = look.sized(PageCaps::ROW).coloured(Theme::CYAN);
     if let Some(act) = act {
-        ui.button(middle, shown, value, act.clone());
+        valued(ui, middle, shown, value, act.clone());
     } else {
         let style = bold(PageCaps::ROW, Theme::CYAN);
         ui.canvas
@@ -212,7 +214,7 @@ fn track(place: Rect) -> Rect {
     Rect::new(place.x + 14.0, place.centre().y - 3.0, place.w - 84.0, 6.0)
 }
 
-fn draw_slider(ui: &mut Ui<'_, '_, Act>, place: Rect, slider: Slider, at: f32) {
+pub(crate) fn draw_slider(ui: &mut Ui<'_, '_, Act>, place: Rect, slider: Slider, at: f32) {
     let track = track(place);
     let x = track.x + track.w * at.clamp(0.0, 1.0);
     ui.canvas.rounded(track, 3.0, Some(Theme::RULE), None);
@@ -250,16 +252,24 @@ pub(crate) fn slid(slider: Slider, place: Rect, x: f32, suite: &Suite) -> Comman
     }
 }
 
+/// The line round a group.
+pub(crate) const GROUP: Rgba8 = Rgba8::rgb(151, 154, 157);
+
 /// A frame with its title set into the top edge. Returns what lies inside it.
 pub(crate) fn group(ui: &mut Ui<'_, '_, Act>, area: Rect, title: &str) -> Rect {
     let r = Rect::new(area.x, area.y + 8.0, area.w, area.h - 8.0);
-    ui.canvas.rounded(r, 6.0, None, Some((1.5, Theme::EDGE)));
+    framed(ui, r, title);
+    r.inset(8.0)
+}
+
+/// The line `r` round a group with its title in the middle of the upper edge.
+pub(crate) fn framed(ui: &mut Ui<'_, '_, Act>, r: Rect, title: &str) {
+    ui.canvas.rounded(r, 5.0, None, Some((1.0, GROUP)));
     let style = bold(PageCaps::LABEL, Theme::WHITE);
     let wide = ui.canvas.width(style, title) + 14.0;
     let at = pt(r.centre().x, r.y);
-    ui.canvas.fill(Rect::centred(at, wide, 14.0), Theme::PANEL);
+    ui.canvas.fill(Rect::centred(at, wide, 14.0), Theme::WINDOW);
     ui.canvas.text(at, style, title);
-    r.inset(8.0)
 }
 
 /// A button of a grid.
@@ -318,33 +328,15 @@ impl Tile {
 
     pub(crate) fn draw(self, ui: &mut Ui<'_, '_, Act>, cell: Rect) {
         if self.returns {
-            let (upper, lower) = cell.inset(4.0).split_top((cell.h - 8.0) * 0.6);
-            ui.button(cell, "", self.look, self.act);
-            way_back(ui, upper.centre());
-            let name = self.look.text.sized(PageCaps::SMALL);
-            ui.canvas.text(lower.centre(), name, &self.label);
+            key(ui, cell, Sign::Back, self.act);
             return;
         }
         match (self.value, self.lamp) {
-            (Some(value), _) => ui.setting(cell, &self.label, &value, self.look, self.act),
+            (Some(value), _) => setting(ui, cell, [&self.label, &value], self.look, self.act),
             (None, Some(on)) => ui.toggle(cell, &self.label, on, self.look, self.act),
             (None, None) => ui.button(cell, &self.label, self.look, self.act),
         }
     }
-}
-
-/// An arrow that turns back to the left.
-fn way_back(ui: &mut Ui<'_, '_, Act>, at: Point) {
-    let blue = Rgba8::rgb(88, 188, 230);
-    let middle = pt(at.x + 2.0, at.y + 2.0);
-    ui.canvas.arc(middle, 7.0, [0.0, 2.5], 4.0, blue);
-    let top = middle.y - 7.0;
-    let head = [
-        pt(middle.x - 11.0, top),
-        pt(middle.x, top - 6.0),
-        pt(middle.x, top + 6.0),
-    ];
-    ui.canvas.polygon(&head, blue);
 }
 
 /// Draws `tiles` in rows of `columns`, each `tall`.
@@ -366,55 +358,6 @@ pub(crate) fn grid(
         );
         tile.draw(ui, cell);
     }
-}
-
-/// Draws a row of tabs and returns what lies beneath them.
-pub(crate) fn tabs(
-    ui: &mut Ui<'_, '_, Act>,
-    state: &State,
-    area: Rect,
-    set: Tabs,
-    names: &[&str],
-) -> Rect {
-    let two_lines = names.iter().any(|name| name.contains('\n'));
-    let (bar, body) = area.split_top(if two_lines { 42.0 } else { 34.0 });
-    let chosen = state.tab(set).min(names.len().saturating_sub(1));
-    for (index, name) in names.iter().enumerate() {
-        let cell = bar.cell([names.len(), 1], [index, 0], 3.0);
-        let lit = index == chosen;
-        let (ground, letters) = if lit {
-            (Theme::WINDOW, Theme::WHITE)
-        } else {
-            (Rgba8::rgb(46, 50, 54), Theme::LABEL)
-        };
-        let shape = [
-            pt(cell.x, cell.bottom()),
-            pt(cell.x + 6.0, cell.y + 2.0),
-            pt(cell.right() - 6.0, cell.y + 2.0),
-            pt(cell.right(), cell.bottom()),
-        ];
-        ui.canvas.polygon(&shape, ground);
-        let edge = if lit { Theme::CYAN } else { Theme::EDGE };
-        ui.canvas.path(&shape, if lit { 2.5 } else { 1.5 }, edge);
-        if name.contains('\n') {
-            ui.lines(cell, name, bold(PageCaps::LABEL, letters));
-        } else {
-            ui.canvas.text_fitted(
-                cell.centre(),
-                bold(PageCaps::ROW, letters),
-                cell.w - 12.0,
-                name,
-            );
-        }
-        ui.hit(cell, Act::Tab(set, index));
-    }
-    ui.canvas.line(
-        pt(bar.x, bar.bottom()),
-        pt(bar.right(), bar.bottom()),
-        1.5,
-        Theme::EDGE,
-    );
-    Rect::new(body.x, body.y + 6.0, body.w, body.h - 6.0)
 }
 
 /// `text` broken into lines no wider than `width`.
@@ -447,29 +390,28 @@ pub(crate) fn wrapped(
 /// A line of text at the left of `cell` and one at its right.
 pub(crate) fn facing(ui: &mut Ui<'_, '_, Act>, cell: Rect, left: &str, right: &str) {
     let y = cell.centre().y;
-    let style = bold(PageCaps::LABEL, Theme::LABEL);
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
     ui.canvas
         .text_fitted(pt(cell.x, y), style.left(), cell.w * 0.6, left);
-    ui.canvas.runs(
-        pt(cell.right(), y),
-        Align::Right,
-        &[(bold(PageCaps::ROW, Theme::WHITE), right)],
-    );
+    ui.canvas.text(pt(cell.right(), y), style.right(), right);
 }
 
 /// A button with what is chosen, and the arrow that says there is more to choose from.
 pub(crate) fn drop_down(ui: &mut Ui<'_, '_, Act>, cell: Rect, chosen: &str, act: Act) {
     ui.button_body(cell, ButtonLook::default());
-    let (words, arrow) = cell.split_left(cell.w - 40.0);
+    let (words, arrow) = cell.split_left(cell.w - if cell.w > 200.0 { 52.0 } else { 40.0 });
     let style = bold(PageCaps::ROW, Theme::WHITE);
-    ui.canvas
-        .text_fitted(words.centre(), style, words.w - 12.0, chosen);
-    let edge = [pt(arrow.x, cell.y), pt(arrow.x, cell.bottom())];
+    if chosen.contains('\n') {
+        ui.lines(words.inset(6.0), chosen, style);
+    } else {
+        written(ui, words.centre(), style, words.w - 12.0, chosen);
+    }
+    let edge = [pt(arrow.x, cell.y + 5.0), pt(arrow.x, cell.bottom() - 5.0)];
     ui.canvas.path(&edge, 1.5, Theme::EDGE);
     let at = arrow.centre();
     let down = [
-        pt(at.x - 8.0, at.y - 5.0),
-        pt(at.x + 8.0, at.y - 5.0),
+        pt(at.x - 9.0, at.y - 5.0),
+        pt(at.x + 9.0, at.y - 5.0),
         pt(at.x, at.y + 6.0),
     ];
     ui.canvas.polygon(&down, Theme::GREEN);

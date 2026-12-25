@@ -3,20 +3,16 @@
 //! An old picture looks like a working instrument. A red cross does not, so nothing that
 //! failed to be drawn is ever left standing as it last was.
 
-use sim_glass::{Canvas, GlassError, LayerId, Rect, Theme, UnitFrame};
+use sim_glass::{Canvas, GlassError, LayerId, Lost, Rect, Theme, UnitFrame};
 
 use super::DisplayUnit;
-use super::page::layers::crossed;
 use super::painter::{Painter, SCREEN};
-
-/// Width of the cross's lines, pixels.
-const WIDE: f32 = 5.0;
 
 /// Crosses out all of `pane`.
 pub(super) fn cross(c: &mut Canvas<'_>, pane: Rect) {
     c.layer(LayerId::Failure);
     c.fill(pane, Theme::BLACK);
-    crossed(c, pane.inset(WIDE), WIDE);
+    c.crossed(pane, Lost::INSTRUMENT);
 }
 
 impl DisplayUnit {

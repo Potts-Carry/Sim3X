@@ -1,21 +1,21 @@
 //! Fingers, knobs and keys.
 
+mod ring;
+
 use std::time::Duration;
 
 use sim_glass::{Gesture, Knob, KnobRing, Point, UnitInput, pt};
 
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{NavDb, PointKind};
+use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
 use sim3x_avionics::suite::alerts::AlertLevel;
 use sim3x_avionics::suite::settings::KnobAction;
 use sim3x_avionics::{Suite, command::AlertCommand};
 
-use super::act::waypoint_tab::CHARTS;
 use super::act::{
-    Act, DraftAct, Dragging, HazardAct, HazardWindow, MapAct, Nearest, Page, Popup, Setup, Tabs,
-    Tool,
+    Act, DraftAct, Dragging, HazardAct, HazardWindow, MapAct, Nearest, Page, Popup, Setup, Tool,
 };
 use super::level::Level;
 use super::popup::{devices_menu, has_menu, position_menu};
@@ -194,15 +194,6 @@ impl DisplayUnit {
         self.state.chart.expanded && self.hits.iter().any(|hit| is_chart(&hit.action))
     }
 
-    /// Whether the tabs of an airport are open at its terminal charts.
-    pub(super) fn on_charts_tab(&self, suite: &Suite) -> bool {
-        let state = &self.state;
-        let point = state.subject(suite);
-        state.page == Page::Waypoint
-            && state.tab(Tabs::Waypoint) == CHARTS
-            && point.is_some_and(|point| point.kind == PointKind::Airport)
-    }
-
     fn look_at(&mut self, at: Point) {
         let Some(map) = self.projection else { return };
         let [lat, lon] = map.unproject(at);
@@ -310,7 +301,10 @@ impl DisplayUnit {
             let steps = if reversed { detents } else { -detents };
             self.state.chart.act(ChartAct::Zoom(steps));
         } else if windowed || (inner && !self.maps()) {
-            self.move_focus(detents);
+            let turned = !windowed && self.turn_tab(detents);
+            if !turned {
+                self.move_focus(detents);
+            }
         } else if inner {
             let reversed = suite.settings.display.zoom_reversed;
             let steps = if reversed { -detents } else { detents };
@@ -332,47 +326,6 @@ impl DisplayUnit {
         )
     }
 
-    /// Moves the knob's cursor over what can be pressed on top.
-    fn move_focus(&mut self, by: i32) {
-        let count = self.focusable().count();
-        if count == 0 {
-            return;
-        }
-        let last = count as i32 - 1;
-        let next = match self.on_knob() {
-            Some(at) => at as i32 + by,
-            None if by > 0 => 0,
-            None => last,
-        };
-        if (0..=last).contains(&next) {
-            self.state.focus = Some(next as usize);
-            return;
-        }
-        // Past the last row in sight the list moves instead.
-        self.state.focus = Some(next.clamp(0, last) as usize);
-        let list = self.hits.iter().rev().find_map(|hit| match hit.action {
-            Act::Scroll(list, limit) => Some((list, limit)),
-            _ => None,
-        });
-        if let Some((list, limit)) = list {
-            self.state.scroll_by(list, by.signum() as f32 * 48.0, limit);
-        }
-    }
-
-    /// The regions the knob's cursor moves over, topmost window only.
-    pub(super) fn focusable(&self) -> impl Iterator<Item = &sim_glass::HitRegion<Act>> {
-        self.hits.iter().skip(self.top_from).filter(|hit| {
-            !matches!(
-                hit.action,
-                Act::Nothing
-                    | Act::Scroll(..)
-                    | Act::Slide(_)
-                    | Act::Map(MapAct::Look)
-                    | Act::Chart(ChartAct::Look(_))
-            )
-        })
-    }
-
     fn press(
         &mut self,
         knob: Knob,
@@ -392,7 +345,9 @@ impl DisplayUnit {
             }
             let at = self.on_knob();
             let focused = at.and_then(|at| self.focusable().nth(at));
-            if let Some(act) = focused.map(|hit| hit.action.clone()) {
+            if self.changes_weather() {
+                self.change_weather();
+            } else if let Some(act) = focused.map(|hit| hit.action.clone()) {
                 self.act(act, suite, db, out);
             }
             return;

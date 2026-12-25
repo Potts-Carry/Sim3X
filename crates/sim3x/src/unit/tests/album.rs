@@ -17,7 +17,7 @@ use crate::unit::act::{Page, Popup, Setup};
 mod autopilot;
 mod databases;
 mod engine;
-mod flying;
+pub(super) mod flying;
 mod hazards;
 pub(super) mod instruments;
 mod maps;
@@ -30,6 +30,8 @@ mod tools;
 mod waypoints;
 mod weather;
 mod windows;
+
+pub(super) use windows::keypad;
 
 /// A name, and how to get there from the map with the instruments beside it.
 pub(super) type Shot = (&'static str, fn(&mut Crew));
@@ -53,6 +55,13 @@ pub(super) const SHOTS: &[&[Shot]] = &[
     weather::SHOTS,
     windows::SHOTS,
 ];
+
+/// Takes `crew` to what the picture `name` shows.
+pub(super) fn show(crew: &mut Crew, name: &str) {
+    let mut shots = SHOTS.iter().copied().flatten();
+    let (_, go) = shots.find(|(shot, _)| *shot == name).unwrap();
+    go(crew);
+}
 
 /// Changes the flight display's setup.
 fn set_pfd(crew: &mut Crew, change: impl FnOnce(&mut sim3x_avionics::suite::settings::PfdSetup)) {

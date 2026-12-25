@@ -32,7 +32,7 @@ impl LeftOut {
     pub(super) fn draw(self, ui: &mut Ui<'_, '_, Act>, compass: Point) {
         let Some(colour) = self.colour() else { return };
         ui.canvas.layer(LayerId::Annunciation);
-        let foot = pt(compass.x - 123.0, compass.y - RADIUS - 37.5);
+        let foot = pt(compass.x - 123.0, compass.y - RADIUS - 32.0);
         let sides = [
             pt(foot.x, foot.y - 32.0),
             pt(foot.x + 16.5, foot.y),

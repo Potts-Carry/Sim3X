@@ -164,7 +164,7 @@ fn the_options_of_the_map_light_what_is_drawn() {
             |at: Point| (at.x - name.x).abs() < 4.0 && at.y > name.y && at.y < name.y + 50.0;
         ink.fills
             .iter()
-            .any(|fill| fill.colour == Theme::GREEN && under(fill.at) && fill.over.h < 8.0)
+            .any(|fill| fill.colour == Theme::LAMP[1] && under(fill.at))
     };
     assert!(lamp(&crew, "VFR") && !lamp(&crew, "IFR") && lamp(&crew, "Shading"));
     let sets = |wanted: fn(&sim3x_avionics::suite::settings::MapSetup) -> bool| {
@@ -186,8 +186,7 @@ fn the_options_of_the_map_light_what_is_drawn() {
     let map = projection(&crew).rect;
     assert_eq!(map, whole, "the page beneath the window is live");
     let ink = Ink::of(crew.frame());
-    let foot = sim_glass::Rect::new(map.x, map.bottom(), map.w, map.h * 0.67);
-    assert!(ink.words_in(foot).any(|word| word.text == "NM"));
+    assert_eq!(ink.measured("0", "NM"), 1);
 }
 
 #[test]

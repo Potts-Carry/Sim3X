@@ -22,7 +22,7 @@ mod theme;
 mod touch;
 mod ui;
 
-pub use canvas::{Align, Canvas, CanvasBuffers, Text};
+pub use canvas::{Align, Canvas, CanvasBuffers, Lost, Text};
 pub use error::GlassError;
 pub use faces::{FaceId, Faces};
 pub use frame::{
@@ -37,4 +37,4 @@ pub use lettering::{FlightCaps, PageCaps};
 pub use mercator::{MapProjection, TILE_PX};
 pub use theme::Theme;
 pub use touch::{Gesture, TouchTracker};
-pub use ui::{ButtonLook, HitRegion, ListLook, Ui};
+pub use ui::{ButtonLook, HitRegion, ListLook, PAGE_BAND, Ui};

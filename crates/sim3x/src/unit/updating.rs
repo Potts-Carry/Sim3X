@@ -36,12 +36,13 @@ impl State {
 }
 
 impl DisplayUnit {
-    /// The region the knob is on. As the page comes up that is the button Update All, so that
-    /// a press of the knob is all it takes.
+    /// The region the knob is on. As the page of the databases comes up that is the button
+    /// Update All, so that a press of the knob is all it takes.
     pub(super) fn on_knob(&self) -> Option<usize> {
         let all = Act::Send(Command::Databases(DatabaseCommand::UpdateAll));
         let focus = self.state.focus;
-        focus.or_else(|| self.focusable().position(|hit| hit.action == all))
+        let update = || self.focusable().position(|hit| hit.action == all);
+        focus.or_else(update).or_else(|| self.on_waypoint())
     }
 
     /// Takes `key` if the page is up before the display is in use. Only BACK does something

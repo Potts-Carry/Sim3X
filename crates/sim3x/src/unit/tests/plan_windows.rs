@@ -212,7 +212,9 @@ fn a_leg_of_the_approach_offers_to_activate_it() {
 fn point_window(crew: &mut Crew, index: usize) {
     crew.unit.state.show(Page::Plan);
     crew.look();
-    crew.tap(&Act::Open(Popup::Plan(PlanWindow::Point(index))));
+    let point = Act::Open(Popup::Plan(PlanWindow::Point(index)));
+    crew.reach(|act| *act == point);
+    crew.tap(&point);
 }
 
 #[test]

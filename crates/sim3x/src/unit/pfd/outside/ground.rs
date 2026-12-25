@@ -1,11 +1,11 @@
 //! The net over the terrain, dangerous ground, towers and the signs of airports.
 
-use sim_glass::{Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{FlightCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::suite::hazards::HazardKind;
 
 use super::super::super::act::Act;
-use super::super::super::style::bold;
+use super::super::super::style::outside;
 use super::super::super::symbols;
 use super::super::Scene;
 use super::super::eye::Eye;
@@ -90,18 +90,18 @@ pub(super) fn signs(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye) {
             continue;
         }
         let head = pt(foot.x, foot.y - POLE_PX);
-        ui.canvas.line(foot, head, 1.5, Theme::WHITE);
+        ui.canvas.line(foot, head, 2.0, Theme::WHITE);
         let name = if nm <= named {
             airport.point.ident.as_str()
         } else {
             ""
         };
-        let style = bold(11.0, Theme::WHITE);
-        let wide = (ui.canvas.width(style, name) + 8.0).max(18.0);
-        let board = Rect::centred(head, wide, if name.is_empty() { 11.0 } else { 17.0 });
-        let blue = Rgba8::rgb(22, 74, 150);
+        let style = outside(FlightCaps::VALUE, Theme::WHITE);
+        let wide = (ui.canvas.width(style, name) + 12.0).max(18.0);
+        let board = Rect::centred(head, wide, if name.is_empty() { 11.0 } else { 21.5 });
+        let blue = Rgba8::rgb(0, 98, 176);
         ui.canvas
-            .rounded(board, 1.0, Some(blue), Some((1.5, Theme::WHITE)));
+            .rounded(board, 1.0, Some(blue), Some((2.0, Theme::WHITE)));
         ui.canvas.text(head, style, name);
     }
 }

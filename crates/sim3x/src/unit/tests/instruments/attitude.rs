@@ -1,12 +1,14 @@
 //! The attitude indicator as it stands on the sky and the ground.
 
-use sim_glass::{Point, Rect, Rgba8, Theme, pt};
+use sim_glass::{FaceId, Faces, Point, Rect, Rgba8, Theme, pt};
 
 use sim3x_avionics::Command;
 use sim3x_avionics::suite::afcs::AfcsKey;
 
+use super::super::ink::Ink;
 use super::super::painted::{Mark, Shape};
-use super::{Crew, full, hold_attitude, layout, set_up};
+use super::{Crew, full, hold_attitude, layout, layout_of, set_up};
+use crate::unit::act::Act;
 
 /// The attitudes that show the five and the ten above the horizon and below it.
 const PITCHES: [f64; 2] = [7.5, -7.5];
@@ -17,6 +19,32 @@ fn held(terrain: bool, roll: f64, pitch: f64) -> Crew {
     set_up(&mut crew, |pfd| pfd.synthetic_vision = terrain);
     hold_attitude(&mut crew, roll, pitch);
     crew
+}
+
+/// Pages 52 and 53, whose figures are a pixel of the display to a pixel, on the full screen.
+#[test]
+fn the_numbers_of_the_scale_stand_as_far_out_as_in_the_figures() {
+    for (terrain, number, out) in [(true, "5", 41.0), (false, "10", 72.5)] {
+        let crew = held(terrain, 0.0, 0.0);
+        let centre = layout().centre;
+        let ink = Ink::of(crew.frame());
+        let faces = Faces::load().unwrap();
+        let scale = Rect::centred(centre, 200.0, 150.0);
+        let numbers = ink
+            .words_in(scale)
+            .filter(|word| word.text == number && word.colour.r == 255);
+        let far = numbers.map(|word| {
+            let wide = faces.width(FaceId::FlightBold, word.size, number);
+            word.at.x + wide.unwrap() / 2.0 - centre.x
+        });
+        let far: Vec<f32> = far.collect();
+        // One at each side of the line above the horizon and of the one below it.
+        assert_eq!(far.iter().filter(|far| **far > 0.0).count(), 2, "{far:?}");
+        assert!(
+            far.len() == 4 && far.iter().all(|far| (far.abs() - out).abs() < 0.3),
+            "{far:?}"
+        );
+    }
 }
 
 /// The lines of the pitch scale with the wings level, each with its corners from left to right.
@@ -132,20 +160,35 @@ fn the_pitch_scale_fades_toward_the_roll_scale_and_the_ball() {
 
 #[test]
 fn the_aircraft_symbol_is_lit_from_above() {
-    let crew = held(false, 0.0, 0.0);
-    let centre = layout().centre;
-    let filled = |across: f32, down: f32| {
-        let place = pt(centre.x + across, centre.y + down);
-        let mut painted = crew.painted();
-        painted.retain(|mark| mark.shape == Shape::Filled && mark.covers(place));
-        painted.pop().unwrap().colour
-    };
-    for side in [-1.0, 1.0] {
-        assert_eq!(filled(side * 125.0, -2.5), Theme::YELLOW);
-        let shaded = filled(side * 125.0, 2.5);
-        assert!(shaded != Theme::YELLOW && shaded.r > shaded.b && shaded.g > shaded.b);
-        assert_eq!(filled(side * 52.0, 29.0), shaded);
-        assert_eq!(filled(side * 80.0, 29.0), Theme::YELLOW);
+    // The figures of pages 48, 52 and 53 have the bars at these places from the middle.
+    for (wide, bars) in [(true, [128.0, 164.5]), (false, [110.5, 139.0])] {
+        let mut crew = held(false, 0.0, 0.0);
+        if !wide {
+            crew.tap(&Act::ToggleSplit);
+        }
+        let centre = layout_of(&crew, !wide).centre;
+        let filled = |across: f32, down: f32| {
+            let place = pt(centre.x + across, centre.y + down);
+            let mut painted = crew.painted();
+            painted.retain(|mark| mark.shape == Shape::Filled && mark.covers(place));
+            painted.pop().unwrap().colour
+        };
+        for side in [-1.0, 1.0] {
+            for within in [bars[0] + 4.0, bars[1] - 1.0] {
+                assert_eq!(filled(side * within, -2.5), Theme::YELLOW);
+                let shaded = filled(side * within, 2.5);
+                assert!(shaded != Theme::YELLOW && shaded.r > shaded.b && shaded.g > shaded.b);
+                assert_eq!(filled(side * 52.0, 29.0), shaded);
+            }
+            assert_eq!(filled(side * 80.0, 29.0), Theme::YELLOW);
+            for beyond in [bars[0] - 1.0, bars[1] + 1.0] {
+                assert_ne!(
+                    filled(side * beyond, -2.5),
+                    Theme::YELLOW,
+                    "{wide} {beyond}"
+                );
+            }
+        }
     }
 }
 
@@ -159,19 +202,19 @@ fn the_plain_scale_is_closer_and_numbers_each_ten() {
     };
     let (plain, over) = (held(false, 0.0, 7.5), held(true, 0.0, 7.5));
     assert!(
-        (spacing(&plain) - 2.5 * 6.3).abs() < 0.1,
+        (spacing(&plain) - 2.5 * 6.38).abs() < 0.1,
         "{}",
         spacing(&plain)
     );
     assert!(
-        (spacing(&over) - 2.5 * 14.6).abs() < 0.1,
+        (spacing(&over) - 2.5 * 14.3).abs() < 0.1,
         "{}",
         spacing(&over)
     );
     let near = |crew: &Crew, number: &str| {
         let scale = Rect::centred(layout().centre, 200.0, 220.0);
         let mut words = crew.words(number);
-        words.retain(|word| scale.contains(word.middle()) && word.colour != Theme::BLACK);
+        words.retain(|word| scale.contains(word.middle()) && word.colour == Theme::WHITE);
         words.len()
     };
     assert_eq!([near(&over, "5"), near(&over, "10")], [2, 2]);
@@ -195,7 +238,7 @@ fn the_bars_of_the_director_lie_at_their_pitch_on_either_scale() {
             crew.painted_in(Rect::centred(layout().centre, 220.0, 230.0), Theme::MAGENTA);
         bars.retain(|mark| mark.at.len() == 4);
         let apex = bars[0].at[0].y - layout().centre.y;
-        let scale = if terrain { 14.6 } else { 6.3 };
+        let scale = if terrain { 14.3 } else { 6.38 };
         let wanted = (pitch - asked) as f32 * scale;
         assert!((asked - pitch).abs() > 0.5, "the bars are off the symbol");
         assert!((apex - wanted).abs() < 0.3, "{terrain}: {apex} {wanted}");

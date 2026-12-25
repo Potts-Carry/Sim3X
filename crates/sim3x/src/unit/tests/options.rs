@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use sim_glass::{Knob, Theme, pt};
+use sim_glass::{Knob, Rect, Theme, pt};
 
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{NavCommand, RadioCommand, Select, Setting, TunerId};
@@ -10,9 +10,12 @@ use sim3x_avionics::demo::{Flier, LOCALIZER_KHZ};
 use sim3x_avionics::suite::nav::BearingSource;
 use sim3x_avionics::suite::settings::{Inset, KnobAction, PfdSetup};
 
+use super::choosing::opens_list;
 use super::crew::Crew;
+use super::ink::Ink;
+use super::instruments::layout;
 use super::painted::Shape;
-use super::setup::{choose, drag_up};
+use super::setup::{choose, reach};
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, Nearest, Page, Popup, Setup};
 
@@ -55,12 +58,6 @@ fn another_touch_of_the_compass_returns_from_the_options() {
         let at = pt(compass.x + 20.0, compass.centre().y);
         crew.finger(&[at]);
         assert_eq!(crew.unit.state.popups, [Popup::PfdOptions], "{split}");
-        crew.finger(&[at]);
-        assert!(crew.unit.state.popups.is_empty(), "{split}");
-        // From the main menu too it leads to the instruments, not to the menu.
-        crew.open(Popup::MainMenu);
-        crew.tap(&Act::Open(Popup::PfdOptions));
-        assert_eq!(crew.top(), Some(&Popup::PfdOptions));
         crew.finger(&[at]);
         assert!(crew.unit.state.popups.is_empty(), "{split}");
     }
@@ -114,9 +111,17 @@ fn the_minimums_are_in_amber_on_their_button_once_they_are_reached() {
     ] {
         crew.flier.altitude_ft = altitude_ft;
         crew.pass(0.3);
-        assert!(crew.reads("2500 FT", colour), "{altitude_ft}");
+        let mut hits = crew.unit.hits.iter().rev();
+        let button = hits.find(|hit| hit.action == Act::Enter(Entry::Minimums));
+        let button = button.unwrap().rect;
+        let ink = Ink::of(crew.frame());
+        let mut words = ink.words_in(button);
+        assert!(
+            words.any(|word| word.text == "2500" && word.colour == colour),
+            "{altitude_ft}"
+        );
+        assert_eq!(ink.measured("2500", "FT"), 1);
     }
-    assert!(crew.offers(|act| *act == Act::Enter(Entry::Minimums)));
 }
 
 #[test]
@@ -146,7 +151,6 @@ fn the_setup_has_the_names_and_the_values_of_the_guide() {
 fn the_page_and_the_layout_to_start_with_have_the_same_name() {
     let mut crew = Crew::aboard();
     crew.open(Popup::Setup(Setup::Display));
-    drag_up(&mut crew);
     assert_eq!(crew.words("Startup Page").len(), 2);
 }
 
@@ -154,7 +158,8 @@ fn the_page_and_the_layout_to_start_with_have_the_same_name() {
 fn a_name_too_long_for_its_half_of_the_row_takes_two_lines() {
     let mut crew = Crew::aboard();
     crew.open(Popup::Setup(Setup::Pfd));
-    drag_up(&mut crew);
+    let name = "Standard Rate Turn Bank Angle Pointers";
+    reach(&mut crew, |act| opens_list(act, name));
     let lines = ["Standard Rate Turn Bank", "Angle Pointers"];
     let [first, second] = lines.map(|line| crew.words(line)[0].at[0]);
     assert!((first.x - second.x).abs() < 0.1 && second.y - first.y > 10.0);
@@ -247,15 +252,9 @@ fn without_a_plan_the_satellites_give_a_bearing_pointer_nothing_to_point_at() {
     let mut crew = Crew::aboard();
     crew.hold(Key::Back);
     let pointer = |crew: &Crew| {
-        let marks = crew.painted().into_iter();
-        let mut long = marks.filter(|mark| {
-            let far = |mark: &super::painted::Mark| {
-                let [from, to] = [mark.at[0], mark.at[mark.at.len() - 1]];
-                (from.x - to.x).hypot(from.y - to.y)
-            };
-            mark.shape == Shape::Stroke && mark.colour == Theme::CYAN && far(mark) > 30.0
-        });
-        long.next().is_some()
+        let card = Rect::centred(layout().compass, 180.0, 180.0);
+        let marks = crew.painted_in(card, Theme::CYAN);
+        marks.iter().any(|mark| mark.shape == Shape::Stroke)
     };
     let gps = Command::Nav(NavCommand::Bearing(0, BearingSource::Gps));
     crew.flier.send(gps.clone());

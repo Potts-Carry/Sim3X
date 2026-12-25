@@ -1,15 +1,19 @@
 //! No value of the flight display runs into its neighbour, or is cut, in either view.
 
-use sim_glass::{FaceId, Faces, Rect};
+use sim_glass::{FaceId, Faces, Rect, pt};
 
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{NavCommand, Setting};
+use sim3x_avionics::navdata::AltitudeLimit;
+use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit};
 use sim3x_avionics::suite::nav::BearingSource;
-use sim3x_avionics::suite::settings::{PressureUnit, Side, WindView};
+use sim3x_avionics::suite::settings::{Inset, PressureUnit, Side, WindView};
 
 use super::super::album::instruments::cautions;
 use super::super::crew::Crew;
+use super::super::ink::{Fill, Ink};
 use super::{Lettered, Painted, painted, shared};
+use crate::unit::act::{Act, Page, PlanWindow, Popup};
 use crate::unit::painter::SCREEN;
 use crate::unit::pfd::HPA_PER_INHG;
 use crate::unit::{Key, data_bar, eis};
@@ -138,7 +142,8 @@ fn show(crew: &mut Crew, step: usize) {
 /// edge of another. The sign of an airport belongs to the ground, and passes beneath the
 /// instruments with it.
 fn ink(word: &Lettered) -> Option<Rect> {
-    let sign = word.outside && word.face == FaceId::Bold;
+    let named = word.text.starts_with(char::is_alphabetic);
+    let sign = word.outside && word.face == FaceId::FlightBold && named;
     if sign || word.face == FaceId::FlightEdge {
         return None;
     }
@@ -156,7 +161,7 @@ fn ink(word: &Lettered) -> Option<Rect> {
 }
 
 /// Words of `pane` that run into each other, reach past their plate or are cut at a side.
-fn crowded(items: &[Painted], pane: Rect) -> Vec<String> {
+pub(super) fn crowded(items: &[Painted], pane: Rect) -> Vec<String> {
     let mut found = Vec::new();
     for (place, item) in items.iter().enumerate() {
         let Painted::Word(word) = item else { continue };
@@ -198,7 +203,7 @@ fn run_into<'a>(
 ) -> impl Iterator<Item = &'a str> {
     let mut seen = shared(over, word.window);
     after.iter().filter_map(move |item| match item {
-        Painted::Surface(at) => {
+        Painted::Surface(at) | Painted::Outside(at) => {
             // What is hidden from above or below still shows its other end.
             if at.x <= seen.x && at.right() >= seen.right() {
                 if at.y <= seen.y {
@@ -242,6 +247,124 @@ fn no_value_runs_into_another_or_is_cut_in_either_view() {
             let items = painted(&faces, crew.frame());
             let crowded = crowded(&items, pane(view)).into_iter();
             found.extend(crowded.map(|what| format!("{what} ({view:?}, {step})")));
+        }
+    }
+    found.sort();
+    assert!(found.is_empty(), "{} of them: {found:#?}", found.len());
+}
+
+#[test]
+fn a_limit_in_the_plan_leaves_the_name_and_the_role_of_its_waypoint_free() {
+    let faces = Faces::load().unwrap();
+    let mut crew = Crew::aboard();
+    crew.unit.state.show(Page::Plan);
+    crew.flier.send(Command::Plan(PlanCommand::Load {
+        airport: "KTST".to_owned(),
+        key: "R09".to_owned(),
+        transition: Some("ALPHA".to_owned()),
+        activate: false,
+    }));
+    let rows = crew.flier.suite.fms.plan.points.len();
+    for row in 0..rows {
+        let limit = Some(AltitudeLimit::Between(10_000.0, 14_000.0));
+        let edit = PlanCommand::Edit(PlanEdit::Limit(row, limit));
+        crew.flier.send(Command::Plan(edit));
+    }
+    crew.pass(0.5);
+    let mut seen = 0;
+    // As many rows as the list has in sight at a time.
+    for row in (0..rows).step_by(3) {
+        crew.reach(|act| *act == Act::Open(Popup::Plan(PlanWindow::Point(row))));
+        seen += beside_limits(&painted(&faces, crew.frame()));
+    }
+    assert!(seen >= 5, "{seen} rows with a limit");
+}
+
+/// Checks that what stands left of the limits in sight ends before them, and counts them.
+fn beside_limits(items: &[Painted]) -> usize {
+    let words = items.iter().filter_map(|item| match item {
+        Painted::Word(word) => Some((word.text.as_str(), word.over?)),
+        Painted::Surface(_) | Painted::Outside(_) | Painted::Frame(_) => None,
+    });
+    let words: Vec<_> = words.collect();
+    let limits = words.iter().filter(|(text, _)| *text == "10000-14000ft");
+    let mut seen = 0;
+    for (_, limit) in limits {
+        let beside = words.iter().filter(|(_, over)| {
+            over.x < limit.x
+                && over.x > limit.x - PANE_PX
+                && limit.contains(pt(limit.x, over.centre().y))
+        });
+        let end = beside.map(|(_, over)| over.right()).fold(0.0, f32::max);
+        assert!(end > 0.0 && end + 8.0 < limit.x, "{end} and {limit:?}");
+        seen += 1;
+    }
+    seen
+}
+
+/// The box of a value or the window of an inset: it holds a word, and is no upright scale,
+/// along which a readout stands by its nature.
+fn boxes(ink: &Ink, pane: Rect) -> Vec<Rect> {
+    let holds = |fill: &&Fill| {
+        let over = fill.over;
+        let scale = over.h > 100.0 && over.w < 100.0;
+        let whole = over.w > PANE_PX || over.h > PANE_PX;
+        let sized = over.w > 16.0 && over.h > 12.0 && fill.corners >= 4;
+        sized && !scale && !whole && pane.contains(fill.at) && ink.words_in(over).next().is_some()
+    };
+    ink.fills
+        .iter()
+        .filter(holds)
+        .map(|fill| fill.over)
+        .collect()
+}
+
+/// Boxes that stand on each other's edge without one being part of the other.
+fn meeting(boxes: &[Rect]) -> Vec<[Rect; 2]> {
+    let within = |one: Rect, other: Rect| {
+        let both = shared(one, other);
+        both.w >= one.w - 1.0 && both.h >= one.h - 1.0
+    };
+    let mut found = Vec::new();
+    for (place, one) in boxes.iter().enumerate() {
+        let meets = boxes[place + 1..].iter().filter(|other| {
+            let both = shared(*one, **other);
+            let apart = both.w <= TOUCH_PX || both.h <= TOUCH_PX;
+            !apart && !within(*one, **other) && !within(**other, *one)
+        });
+        found.extend(meets.map(|other| [*one, *other]));
+    }
+    found
+}
+
+#[test]
+fn no_box_of_the_flight_display_meets_another_in_either_view() {
+    let mut found = Vec::new();
+    for number in 0..16_usize {
+        let view = View {
+            whole: number % 2 == 0,
+            side: if number % 4 < 2 {
+                Side::Left
+            } else {
+                Side::Right
+            },
+            synthetic: number % 3 == 0,
+            pressure: PressureUnit::Inches,
+            round: false,
+            alerts: number % 5 < 2,
+        };
+        let mut crew = crew(view);
+        let mut pfd = crew.flier.suite.settings.pfd;
+        if number >= 8 {
+            pfd.insets = [Inset::Traffic, Inset::NearestAirports];
+        }
+        crew.flier.send(Command::Set(Setting::Pfd(pfd)));
+        for step in 0..18 {
+            show(&mut crew, step + number);
+            let boxes = boxes(&Ink::of(crew.frame()), pane(view));
+            assert!(boxes.len() >= 8, "{boxes:?}");
+            let meeting = meeting(&boxes).into_iter();
+            found.extend(meeting.map(|pair| format!("{pair:?} ({view:?}, {step})")));
         }
     }
     found.sort();

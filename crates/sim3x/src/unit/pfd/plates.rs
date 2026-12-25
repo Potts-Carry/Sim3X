@@ -1,7 +1,7 @@
 //! The alerts that stand over the attitude: terrain, traffic, what the autopilot cannot
 //! do, and what the standby instrument disagrees about.
 
-use sim_glass::{Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{FlightCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
@@ -11,12 +11,15 @@ use sim3x_avionics::suite::hazards::HazardKind;
 
 use super::super::act::Act;
 use super::super::notice::ADVISED_PX;
-use super::super::style::{bold, flash, flight};
+use super::super::style::{flash, flight};
 use super::eye::Eye;
 use super::{Layout, Scene};
 
 /// Seconds the word of a traffic alert flashes.
 const TRAFFIC_FLASHES_S: f64 = 5.0;
+/// Where the words for terrain and for traffic stand beside the middle, pixels: beside a
+/// page, and on the full screen.
+const BESIDE_PX: [[f32; 2]; 2] = [[-87.0, 75.0], [-103.0, 100.5]];
 /// Height of a line of what is compared.
 const LINE_PX: f32 = 17.0;
 
@@ -27,7 +30,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye
     trim(ui, scene);
     if scene.suite.sensed.servos.trim_failed {
         let centre = scene.at.centre;
-        let at = Rect::centred(pt(centre.x, centre.y + 88.0), 66.0, 18.0);
+        let at = Rect::centred(pt(centre.x, centre.y + 54.0), 66.0, 18.0);
         plate(ui, at, [Theme::RED, Theme::WHITE], "PTRIM", 0.0);
     }
     comparator(ui, scene);
@@ -47,11 +50,9 @@ fn beyond(scene: &Scene<'_>, eye: &Eye, bearing_true: f64, nm: f64, above_ft: f6
 /// A plate with a word, and an arrow at the side to look to.
 fn plate(ui: &mut Ui<'_, '_, Act>, at: Rect, [ground, ink]: [Rgba8; 2], word: &str, toward: f64) {
     ui.canvas.fill(at, ground);
-    let shift = if toward == 0.0 { 0.0 } else { 9.0 };
     let side = toward.signum() as f32;
     let middle = at.centre();
-    ui.canvas
-        .text(pt(middle.x - side * shift, middle.y), bold(11.5, ink), word);
+    ui.canvas.text(middle, flight(FlightCaps::LABEL, ink), word);
     if toward != 0.0 {
         let tip = pt(middle.x + side * (at.w / 2.0 - 5.0), middle.y);
         arrow(ui, tip, pt(side, 0.0), ink);
@@ -67,15 +68,21 @@ fn arrow(ui: &mut Ui<'_, '_, Act>, tip: Point, way: Point, colour: Rgba8) {
         )
     };
     ui.canvas
-        .line(along(5.0, 0.0), along(14.0, 0.0), 4.0, colour);
+        .line(along(5.0, 0.0), along(12.7, 0.0), 5.0, colour);
     ui.canvas
         .polygon(&[tip, along(7.0, 6.0), along(7.0, -6.0)], colour);
 }
 
+fn beside_px(scene: &Scene<'_>) -> [f32; 2] {
+    let [beside_a_page, full] = BESIDE_PX;
+    if scene.at.wide { full } else { beside_a_page }
+}
+
 /// Upper left: what the ground or an obstacle threatens, or that nothing watches them.
 fn terrain(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye>) {
+    let [left, _] = beside_px(scene);
     let centre = scene.at.centre;
-    let at = Rect::centred(pt(centre.x - 98.0, scene.at.area.y + 40.0), 118.0, 18.0);
+    let at = Rect::centred(pt(centre.x + left, scene.at.area.y + 44.0), 120.0, 18.0);
     let Some(alert) = scene.suite.hazards.terrain else {
         if let Some(word) = unwatched(scene) {
             plate(ui, at, [Theme::BLACK, Theme::YELLOW], word, 0.0);
@@ -124,8 +131,9 @@ fn traffic(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye>) {
     if since < TRAFFIC_FLASHES_S && !flash(scene.now_s) {
         return;
     }
+    let [_, right] = beside_px(scene);
     let centre = scene.at.centre;
-    let at = Rect::centred(pt(centre.x + 98.0, scene.at.area.y + 40.0), 106.0, 18.0);
+    let at = Rect::centred(pt(centre.x + right, scene.at.area.y + 44.0), 104.0, 18.0);
     let toward = eye.map_or(0.0, |eye| {
         let above = track.above_ft.unwrap_or(0.0);
         beyond(scene, eye, track.bearing_deg, track.distance_nm, above)
@@ -152,8 +160,11 @@ fn speed_limit(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let centre = scene.at.centre;
     let plate = Rect::centred(pt(centre.x, centre.y - 58.0), 130.0, 22.0);
     ui.canvas.fill(plate, Theme::BLACK);
-    ui.canvas
-        .text(plate.centre(), bold(14.0, Theme::YELLOW), text);
+    ui.canvas.text(
+        plate.centre(),
+        flight(FlightCaps::VALUE, Theme::YELLOW),
+        text,
+    );
 }
 
 /// The trim the autopilot asks the pilot for.
@@ -162,13 +173,14 @@ fn trim(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
         return;
     };
     let centre = scene.at.centre;
-    let plate = Rect::centred(pt(centre.x, centre.y + 66.0), 140.0, 20.0);
+    let plate = Rect::centred(pt(centre.x, centre.y + 78.0), 143.0, 22.0);
     ui.canvas.fill(plate, Theme::YELLOW);
     let word = if up > 0.0 { "TRIM UP" } else { "TRIM DOWN" };
     let middle = plate.centre();
-    ui.canvas.text(middle, bold(12.5, Theme::BLACK), word);
+    ui.canvas
+        .text(middle, flight(FlightCaps::VALUE, Theme::BLACK), word);
     for side in [-1.0_f32, 1.0] {
-        let tip = pt(middle.x + side * 59.0, middle.y - up * 7.0);
+        let tip = pt(middle.x + side * 60.0, middle.y - up * 7.0);
         arrow(ui, tip, pt(0.0, -up), Theme::BLACK);
     }
 }
@@ -182,13 +194,17 @@ fn compared(suite: &Suite) -> Vec<(String, Rgba8)> {
     contradicted.chain(alone).collect()
 }
 
-/// Where the comparison stands in the lower right corner, while there is one.
+/// Where the comparison stands at the lower right, while there is one.
 pub(super) fn comparator_window(suite: &Suite, at: &Layout) -> Option<Rect> {
     let lines = suite.status.miscompares.len() + suite.status.uncompared.len();
     let height = lines as f32 * LINE_PX + 8.0;
-    // On the whole screen a new message stands beneath it.
-    let foot = at.area.bottom() - if at.wide { ADVISED_PX } else { 34.0 };
-    let window = Rect::new(at.area.right() - 124.0, foot - height, 118.0, height);
+    // On the whole screen a new message stands beneath it, or the window of an inset.
+    let foot = match at.right_inset(suite) {
+        Some(inset) => inset.y - 4.0,
+        None if at.wide => at.area.bottom() - ADVISED_PX,
+        None => at.area.bottom() - 34.0,
+    };
+    let window = Rect::new(at.area.right() - 134.0, foot - height, 128.0, height);
     (lines > 0).then_some(window)
 }
 
@@ -201,7 +217,8 @@ fn comparator(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.frame(window, 1.5, Theme::EDGE);
     for (index, (text, colour)) in compared(scene.suite).iter().enumerate() {
         let y = window.y + 4.0 + (index as f32 + 0.5) * LINE_PX;
-        let style = flight(9.5, *colour).left();
-        ui.canvas.text(pt(window.x + 7.0, y), style, text);
+        let style = flight(FlightCaps::LABEL, *colour).left();
+        let at = pt(window.x + 7.0, y);
+        ui.canvas.text_fitted(at, style, window.w - 12.0, text);
     }
 }

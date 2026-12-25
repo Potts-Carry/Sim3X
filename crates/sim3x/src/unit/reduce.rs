@@ -5,9 +5,7 @@ use sim3x_avionics::command::{AlertCommand, Command, Setting};
 use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind};
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit, UserCommand};
 
-use super::act::{
-    Act, Entry, FieldPlace, KeyCap, ListId, MapAct, Pad, Page, PointFor, Popup, Tabs,
-};
+use super::act::{Act, Entry, FieldPlace, KeyCap, MapAct, Pad, Page, PointFor, Popup, Tabs};
 use super::page::{self, pointed};
 use super::planning::{Worked, withheld};
 use super::{DisplayUnit, View};
@@ -63,7 +61,6 @@ impl DisplayUnit {
             Act::Draft(act) => self.draft(act, suite, db, out),
             Act::Chart(chart) => state.chart.act(chart),
             Act::Tab(tabs, index) => self.turn_to_tab(tabs, index),
-            Act::DirectTo => self.direct_to(suite, db),
             Act::Take(what, point) => self.take(what, *point, suite, out),
             Act::Pick(what) => state.pick(what, suite),
             Act::PickNothing => {
@@ -87,15 +84,15 @@ impl DisplayUnit {
         }
     }
 
-    fn turn_to_tab(&mut self, tabs: Tabs, index: usize) {
+    pub(super) fn turn_to_tab(&mut self, tabs: Tabs, index: usize) {
         let state = &mut self.state;
         state.tabs.insert(tabs, index);
         state.focus = None;
         match tabs {
-            // The column the products of the weather are chosen in stays where it is.
-            Tabs::Weather | Tabs::Sky(_) => {}
+            Tabs::Sky(_) => {}
+            Tabs::Weather => page::turned_to_product(state, index),
             Tabs::MapSetup => page::turned_to_tab(state, index),
-            _ => state.scrolls.retain(|list, _| *list == ListId::MapTabs),
+            _ => state.scrolls.retain(|list, _| list.is_of_tabs()),
         }
     }
 

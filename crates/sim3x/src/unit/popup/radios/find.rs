@@ -1,6 +1,6 @@
 //! Finding a frequency: used lately, of what is near, on the plan, or the crew's own.
 
-use sim_glass::{Align, ButtonLook, Rect, Theme, Ui, pt};
+use sim_glass::{Align, ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
 use sim3x_avionics::navdata::{Airport, PointKind};
@@ -10,7 +10,7 @@ use super::super::super::View;
 use super::super::super::act::{Act, Entry, ListId, PointFor, Popup, RadioWindow, Tabs};
 use super::super::super::forms::{self, Tile};
 use super::super::super::pad::radio_name;
-use super::super::super::style::{bold, plain};
+use super::super::super::style::bold;
 
 /// Whether `khz` is of the navigation band.
 pub(super) const fn is_nav(khz: u32) -> bool {
@@ -113,20 +113,26 @@ fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, body: Rect, id: TunerId, rows
 /// A row with a name at its left and `value` in cyan at its right.
 fn row(ui: &mut Ui<'_, '_, Act>, cell: Rect, name: &str, value: &str, act: Act) {
     ui.button_body(cell, ButtonLook::default());
-    lettered(ui, cell, name, value);
+    lettered(ui, cell, PageCaps::LABEL, Theme::CYAN, [name, value]);
     ui.hit(cell, act);
 }
 
-fn lettered(ui: &mut Ui<'_, '_, Act>, cell: Rect, name: &str, value: &str) {
+fn lettered(
+    ui: &mut Ui<'_, '_, Act>,
+    cell: Rect,
+    cap: f32,
+    colour: Rgba8,
+    [name, value]: [&str; 2],
+) {
     let y = cell.centre().y;
-    let cyan = bold(14.0, Theme::CYAN);
-    let wide = ui.canvas.width(cyan, value);
-    let style = plain(12.5, Theme::WHITE).left();
+    let read = bold(cap, colour);
+    let wide = ui.canvas.width(read, value);
+    let style = bold(cap, Theme::WHITE).left();
     let room = cell.w - wide - 30.0;
     ui.canvas
-        .text_within(pt(cell.x + 10.0, y), style, room, name);
+        .text_fitted(pt(cell.x + 10.0, y), style, room, name);
     ui.canvas
-        .runs(pt(cell.right() - 10.0, y), Align::Right, &[(cyan, value)]);
+        .runs(pt(cell.right() - 10.0, y), Align::Right, &[(read, value)]);
 }
 
 fn read(khz: u32) -> String {
@@ -142,7 +148,8 @@ pub(crate) fn frequency(ui: &mut Ui<'_, '_, Act>, cell: Rect, name: &str, khz: u
 pub(super) fn station(ui: &mut Ui<'_, '_, Act>, cell: Rect, name: &str, khz: u32) {
     ui.canvas.fill(cell, Theme::PANEL);
     ui.canvas.frame(cell, 1.5, Theme::RULE);
-    lettered(ui, cell, name, &read(khz));
+    let words = [name, &read(khz)];
+    lettered(ui, cell, PageCaps::TITLE, Theme::WHITE, words);
 }
 
 fn of_airport(airport: &Airport, band: Band) -> impl Iterator<Item = (String, u32)> {

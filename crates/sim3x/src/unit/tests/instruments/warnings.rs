@@ -61,24 +61,27 @@ fn a_lost_attitude_leaves_no_marks_of_bank() {
 
 #[test]
 fn what_has_no_data_is_crossed_with_its_name() {
-    let crossed = |crew: &Crew, name: &str| {
+    let crossed_in = |crew: &Crew, name: &str, colour| {
         crew.words(name).iter().any(|word| {
             let near = Rect::centred(word.middle(), 100.0, 31.0);
             let arms = crew.painted_in(near, Theme::RED);
             let arms = arms.iter().filter(|mark| mark.shape == Shape::Stroke);
-            word.colour == Theme::YELLOW && arms.count() == 2
+            word.colour == colour && arms.count() == 2
         })
     };
+    let crossed = |crew: &Crew, name: &str| crossed_in(crew, name, Theme::YELLOW);
+    // The bar along the bottom keeps its white (p. 392).
+    let no_air = |crew: &Crew| crossed_in(crew, "OAT", Theme::WHITE);
     let vertical = |crew: &Crew| {
         let scale = layout().vertical;
         let marks = crew.painted_in(scale, Theme::RED);
         marks.iter().filter(|m| m.shape == Shape::Stroke).count()
     };
     let crew = full();
-    assert!(!crossed(&crew, "TAS") && !crossed(&crew, "GS") && !crossed(&crew, "OAT"));
+    assert!(!crossed(&crew, "TAS") && !crossed(&crew, "GS") && !no_air(&crew));
     assert_eq!(vertical(&crew), 0);
     let crew = faulty(|sensed| sensed.air = None);
-    assert!(crossed(&crew, "TAS") && crossed(&crew, "OAT") && !crossed(&crew, "GS"));
+    assert!(crossed(&crew, "TAS") && no_air(&crew) && !crossed(&crew, "GS"));
     assert_eq!(vertical(&crew), 2);
     let mut crew = full();
     crew.flier.gps = false;
@@ -86,20 +89,36 @@ fn what_has_no_data_is_crossed_with_its_name() {
     assert!(crossed(&crew, "GS") && !crossed(&crew, "TAS"));
 }
 
+/// The heights at which the crew alerts stand, from the first line down.
+fn lines(crew: &Crew) -> Vec<f32> {
+    let alerts = crew.flier.suite.alerts.crew.iter();
+    let words = alerts.filter_map(|alert| crew.words(&alert.text).first().cloned());
+    words.map(|word| word.at[0].y).collect()
+}
+
+/// The lines stand as far apart as those of the guide's figure of the whole display.
 #[test]
 fn more_alerts_than_seven_have_a_yellow_sign_under_the_last_line() {
     let sign = |crew: &Crew| {
-        let compass = layout().compass;
-        let foot = pt(compass.x + 210.0, compass.y + 68.0);
-        let marks = crew.painted_in(Rect::centred(foot, 60.0, 24.0), Theme::YELLOW);
+        let last = pt(layout().compass.x + 206.0, *lines(crew).last().unwrap());
+        let beneath = Rect::new(last.x - 20.0, last.y + 8.0, 40.0, 24.0);
+        let marks = crew.painted_in(beneath, Theme::YELLOW);
         let mut arrows = marks.iter().filter(|mark| mark.shape == Shape::Filled);
         arrows.any(|mark| mark.at.len() == 3)
     };
     let crew = faulty(much_fails);
-    let alerts = &crew.flier.suite.alerts.crew;
-    assert!(alerts.len() > 7);
-    let shown = alerts.iter().filter(|a| !crew.words(&a.text).is_empty());
-    assert_eq!(shown.count(), 7);
+    assert!(crew.flier.suite.alerts.crew.len() > 7);
+    let shown = lines(&crew);
+    assert_eq!(shown.len(), 7);
+    assert!(
+        (shown[0] - layout().compass.y + 55.0).abs() < 0.5,
+        "{shown:?}"
+    );
+    assert!(
+        shown
+            .windows(2)
+            .all(|two| (two[1] - two[0] - 21.0).abs() < 0.1)
+    );
     assert!(sign(&crew));
     assert!(!sign(&faulty(|sensed| sensed.air = None)));
 }
@@ -274,7 +293,7 @@ fn set_incidence(sensed: &mut Sensed, aoa: Option<f64>) {
 #[test]
 fn the_timer_opens_from_the_status_bar() {
     let mut crew = full();
-    let at = crew.words("TMR ")[0].middle();
+    let at = crew.words("TMR")[0].middle();
     crew.finger(&[pt(at.x + 6.0, at.y)]);
     assert_eq!(crew.top(), Some(&Popup::Timer));
     assert!(!crew.offers(|act| *act == Act::Continue));
@@ -291,7 +310,7 @@ fn trim_is_asked_for_below_the_symbol_with_an_arrow_at_each_side() {
         let word = crew.words(word)[0].clone();
         let at = word.middle();
         assert!(word.colour == Theme::BLACK && at.y > layout().centre.y + 30.0);
-        let plate = Rect::centred(at, 140.0, 20.0);
+        let plate = Rect::centred(at, 143.0, 22.0);
         assert!(!crew.painted_in(plate, Theme::YELLOW).is_empty());
         let mut heads = crew.painted_in(plate, Theme::BLACK);
         heads.retain(|mark| mark.shape == Shape::Filled && mark.at.len() == 3);

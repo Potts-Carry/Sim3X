@@ -190,7 +190,7 @@ fn ranges(
     let fixed = fixed
         .iter()
         .map(|(name, shown)| ((*name).to_owned(), *shown));
-    let ranges = Shown::RANGES_NM.map(|nm| (format!("{nm} NM"), Shown::UpTo(nm)));
+    let ranges = Shown::RANGES_NM.map(|nm| (format!("{nm}nm"), Shown::UpTo(nm)));
     let values: Vec<(String, Shown)> = fixed.chain(ranges).collect();
     let mut now = setup;
     let now = *get(&mut now);
@@ -215,7 +215,7 @@ fn text_size(setup: MapSetup, get: fn(&mut MapSetup) -> &mut TextSize) -> Field 
 /// A range as the scale bar carries it.
 fn range_name(nm: f64) -> String {
     let (number, unit) = scale_text(nm);
-    format!("{number} {unit}")
+    format!("{number}{}", unit.to_ascii_lowercase())
 }
 
 fn general(setup: MapSetup) -> Vec<Field> {

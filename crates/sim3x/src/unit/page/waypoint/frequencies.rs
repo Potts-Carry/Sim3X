@@ -1,6 +1,6 @@
 //! The frequencies of an airport or an airspace.
 
-use sim_glass::{ButtonLook, Rect, Ui};
+use sim_glass::{ButtonLook, PageCaps, Rect, Ui};
 
 use sim3x_avionics::navdata::{AirportFrequency, NavPoint};
 
@@ -63,7 +63,7 @@ pub(crate) fn list(
             let button = Rect::new(about.x + 4.0, about.y, about.w - 4.0, about.h);
             let title = format!("{called}  {:.3}", f64::from(row.khz) / 1_000.0);
             let window = PointWindow::Frequency(title, row.notes.clone());
-            let look = ButtonLook::default().sized(15.0);
+            let look = ButtonLook::default().sized(PageCaps::ROW);
             ui.button(button, "i", look, Act::Open(Popup::Point(window)));
         }
     });

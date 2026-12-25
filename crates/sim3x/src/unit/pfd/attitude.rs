@@ -1,20 +1,20 @@
 //! The attitude indicator.
 
-use sim_glass::{FlightCaps, LayerId, Point, Rect, Theme, Ui, polar, pt};
+use sim_glass::{Canvas, FlightCaps, LayerId, Lost, Point, Rect, Theme, Ui, polar, pt};
 
 use sim3x_avionics::sensed::Attitude;
 
 use super::super::act::{Act, Popup};
 use super::super::style::outside as unboxed;
 use super::eye::Eye;
-use super::{FAILED, FOCAL_PX, Scene};
+use super::{FOCAL_PX, Scene};
 use super::{chevrons, director, incidence, outside, roll, scale, symbol};
 
 #[cfg(test)]
 mod tests;
 
 /// Pixels a degree of pitch takes on the plain sky and ground.
-const PLAIN_PX_PER_DEG: f32 = 6.3;
+const PLAIN_PX_PER_DEG: f32 = 6.38;
 /// Farthest from the nose a pitch is still placed, degrees: a right angle away has no place
 /// in a flat view, and this is far outside it already.
 const FARTHEST_DEG: f32 = 85.0;
@@ -136,15 +136,15 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye
     let horizon = Horizon::of(at.centre, &attitude, eye);
     ui.canvas.layer(LayerId::Attitude);
     chevrons::draw(ui, scene, &horizon);
-    scale::draw(ui, &horizon);
+    scale::draw(ui, &horizon, at.wide);
     ui.canvas.layer(LayerId::Guidance);
-    roll::draw(ui, scene, horizon.roll);
+    roll::draw(ui.canvas, scene, horizon.roll);
     let usual = !super::unusual(scene.suite);
     if usual {
         director::draw(ui, scene, &horizon);
     }
     incidence::draw(ui, scene);
-    symbol::draw(ui, at.centre);
+    symbol::draw(ui.canvas, scene);
     if let Some(eye) = eye.filter(|_| usual) {
         outside::flight_path(ui, scene, eye);
     }
@@ -156,22 +156,20 @@ fn without(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let at = &scene.at;
     let between = at.between_tapes();
     let level_sought = scene.suite.sensed.aligning.is_some();
-    if !level_sought {
-        ui.canvas.layer(LayerId::Background);
-        ui.canvas.fill(between, FAILED);
-    }
+    let marks = |c: &mut Canvas<'_>| {
+        roll::draw(c, scene, 0.0);
+        symbol::draw(c, scene);
+    };
     ui.canvas.layer(LayerId::Guidance);
-    roll::draw(ui, scene, 0.0);
-    symbol::draw(ui, at.centre);
+    marks(ui.canvas);
     if level_sought {
-        aligning(ui, scene);
-        return;
+        return aligning(ui, scene);
     }
+    ui.canvas.reddened(between, Lost::INSTRUMENT, marks);
     ui.canvas.layer(LayerId::Failure);
-    super::airspeed::cross(ui, between, 5.0);
-    let word = pt(at.centre.x, at.centre.y - WORD_PX);
-    // Between the arms of the cross.
-    let style = unboxed(FlightCaps::VALUE, Theme::YELLOW);
+    ui.canvas.crossed(between, Lost::INSTRUMENT);
+    let word = pt(at.centre.x, at.centre.y - 43.5);
+    let style = unboxed(FlightCaps::TAPE, Theme::YELLOW);
     ui.canvas
         .edged_text(word, style, Theme::BLACK, "ATTITUDE FAIL");
 }

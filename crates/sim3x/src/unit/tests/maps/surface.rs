@@ -92,14 +92,10 @@ fn a_close_map_marks_hold_lines_hot_spots_and_taxiway_letters() {
         outline.points.last(),
         "it is closed"
     );
-    // White letters on black, once each and not again by the host.
+    // White letters with a dark edge, once each and not again by the host.
     let ink = Ink::of(crew.frame());
     let word = ink.words.iter().find(|word| word.text == "A2").unwrap();
-    assert_eq!(word.colour, Theme::WHITE);
-    let plate = ink.fills.iter().find(|fill| {
-        fill.colour == Theme::BLACK && fill.over.w < 30.0 && fill.over.contains(word.at)
-    });
-    assert!(plate.is_some());
+    assert_eq!((word.colour, word.edge), (Theme::WHITE, Some(Theme::BLACK)));
     assert!(!beneath(&crew).taxiway_names && beneath(&crew).airport_surface);
 }
 

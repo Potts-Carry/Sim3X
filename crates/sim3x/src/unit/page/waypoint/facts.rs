@@ -1,6 +1,6 @@
-//! The box over the map with what is known of the waypoint.
+//! What stands over the map: what is known of the waypoint.
 
-use sim_glass::{Rect, Theme, Ui, pt};
+use sim_glass::{Rect, Ui, pt};
 
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::navdata::{Airport, NavPoint, PointKind, Site, StationFacts, TimeZone, Usage};
@@ -9,7 +9,7 @@ use super::super::super::View;
 use super::super::super::act::Act;
 use super::super::super::fields;
 use super::super::super::forms;
-use super::super::super::style::compass;
+use super::super::super::style::{compass, signed};
 use super::morse;
 
 /// What is written where the database has nothing.
@@ -102,11 +102,12 @@ fn clocks(view: &View<'_>, airport: Option<&Airport>) -> String {
     format!("{written} ({} DST)", summer.trim_start_matches("UTC"))
 }
 
-/// The box's two lines, each with a left and a right end.
+/// The two lines, each with a left and a right end.
 fn lines(view: &View<'_>, point: &NavPoint, airport: Option<&Airport>) -> [[String; 2]; 2] {
-    let height = point
-        .elevation_ft
-        .map_or_else(|| format!("{NOTHING}FT MSL"), |ft| format!("{ft:.0}FT MSL"));
+    let height = point.elevation_ft.map_or_else(
+        || format!("{NOTHING}ft MSL"),
+        |ft| signed(format!("{ft:.0}ft MSL")),
+    );
     let tuned = || {
         point.khz.map_or_else(
             || NOTHING.to_owned(),
@@ -156,15 +157,15 @@ fn radial(view: &View<'_>, station: &NavPoint) -> String {
     format!("{}°M", compass(wrap_360(from)))
 }
 
-/// Draws the box.
+/// Writes them at the top of `inside`, over the map.
 pub(super) fn draw(
     ui: &mut Ui<'_, '_, Act>,
     view: &View<'_>,
-    area: Rect,
+    inside: Rect,
     (point, airport): (&NavPoint, Option<&Airport>),
 ) {
-    ui.canvas.fill(area, Theme::PANEL);
-    let (upper, lower) = area.inset(4.0).split_top(19.0);
+    let line = |middle: f32| inside.part([0.5, middle - 8.0], [inside.w - 1.0, 16.0]);
+    let [upper, lower] = [23.7, 48.7].map(line);
     for (cell, [left, right]) in [upper, lower].into_iter().zip(lines(view, point, airport)) {
         forms::facing(ui, cell, &left, &right);
     }

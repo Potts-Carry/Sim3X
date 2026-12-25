@@ -1,6 +1,6 @@
 //! What can be done with a point of a flight plan and with the approach in it.
 
-use sim_glass::{Rect, Theme, Ui, pt};
+use sim_glass::{PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::navdata::{AltitudeLimit, PointKind, ProcedureKind};
 use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanEdit, PlanPoint, PointOrigin};
@@ -10,15 +10,15 @@ use super::super::act::{Act, Entry, ListId, NumberFor, PlanWindow, PointFor, Pop
 use super::super::forms::{self, Row, Tile};
 use super::super::page::of_approach;
 use super::super::planning::Worked;
-use super::super::style::{bold, plain};
+use super::super::style::bold;
 
 /// An altitude limit as it is written in the plan.
 pub(crate) fn limit(limit: AltitudeLimit) -> String {
     match limit {
-        AltitudeLimit::At(ft) => format!("{ft:.0}FT"),
-        AltitudeLimit::AtOrAbove(ft) => format!("+{ft:.0}FT"),
-        AltitudeLimit::AtOrBelow(ft) => format!("-{ft:.0}FT"),
-        AltitudeLimit::Between(low, high) => format!("{low:.0}-{high:.0}FT"),
+        AltitudeLimit::At(ft) => format!("{ft:.0}ft"),
+        AltitudeLimit::AtOrAbove(ft) => format!("+{ft:.0}ft"),
+        AltitudeLimit::AtOrBelow(ft) => format!("-{ft:.0}ft"),
+        AltitudeLimit::Between(low, high) => format!("{low:.0}-{high:.0}ft"),
     }
 }
 
@@ -30,7 +30,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, what
         PlanWindow::Stored(index) => super::stored::editor(ui, view, window, index),
         PlanWindow::Approach => approach(ui, view, window),
         PlanWindow::Navigator => super::navigator::draw(ui, view, window),
-        PlanWindow::Received(worked) => super::navigator::received(ui, view, window, worked),
+        PlanWindow::Received(worked) => super::received::draw(ui, view, window, worked),
     }
 }
 
@@ -45,8 +45,12 @@ fn point(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, index: usize) 
     let inside = ui.window(window, &planned.point.ident, Some(Act::Nothing));
     let (head, body) = inside.split_top(30.0);
     let name = pt(head.centre().x, head.y + 12.0);
-    ui.canvas
-        .text_within(name, plain(12.0, Theme::WHITE), head.w, &planned.point.name);
+    ui.canvas.text_fitted(
+        name,
+        bold(PageCaps::LABEL, Theme::WHITE),
+        head.w,
+        &planned.point.name,
+    );
     let mut tiles = Vec::new();
     if worked.flown(view.suite).is_some() {
         tiles.extend(flown(view, planned, index));
@@ -62,7 +66,8 @@ fn point(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, index: usize) 
         }
     };
     let foot = pt(inside.centre().x, inside.bottom() - 8.0);
-    ui.canvas.text(foot, bold(10.0, Theme::LABEL), &words);
+    ui.canvas
+        .text(foot, bold(PageCaps::SMALL, Theme::LABEL), &words);
 }
 
 /// Flying to a point of a plan that is flown.

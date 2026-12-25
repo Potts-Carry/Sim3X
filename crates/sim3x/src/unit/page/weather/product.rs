@@ -1,12 +1,9 @@
 //! The products of the weather, as the pages offer them.
 
-use sim_glass::{Canvas, Point, Rgba8, Theme, pt};
-
-use sim3x_avionics::sensed::{Intensity, Reported, WeatherProduct};
+use sim3x_avionics::sensed::WeatherProduct;
 use sim3x_avionics::suite::settings::{Shown, WeatherOnMap};
 
 use super::super::super::View;
-use super::super::layers;
 use super::choice::{self, RadarChoice};
 
 /// A product the pages show.
@@ -130,83 +127,6 @@ impl Product {
             Self::Restrictions => setup.restrictions.at(range_nm, 30.0),
             Self::PilotReports => setup.pilot_reports.at(range_nm, 30.0),
             Self::Winds | Self::Temperatures | Self::Turbulence | Self::Icing => false,
-        }
-    }
-
-    /// A small picture of it about `at`.
-    pub(super) fn icon(self, c: &mut Canvas<'_>, at: Point) {
-        let place = |x: f32, y: f32| pt(at.x + x, at.y + y);
-        match self {
-            Self::Radar => {
-                for (x, y, r, level) in [
-                    (-3.0, 1.0, 9.0, 2),
-                    (0.0, -1.0, 6.0, 3),
-                    (2.0, -2.0, 3.0, 6),
-                ] {
-                    let colour = layers::rain_colour(level).unwrap_or(Theme::GREEN);
-                    c.disc(place(x, y), r, Theme::with_alpha(colour, 255));
-                }
-            }
-            Self::CloudTops => {
-                for (x, y, r) in [(-6.0, 2.0, 5.0), (0.0, -2.0, 7.0), (7.0, 2.0, 5.0)] {
-                    c.disc(place(x, y), r, Theme::WHITE);
-                }
-            }
-            Self::Winds => layers::barb(c, place(-13.0, 5.0), 1.35, 20.0),
-            Self::Temperatures => {
-                c.line(place(0.0, -9.0), place(0.0, 5.0), 4.0, Theme::WHITE);
-                c.line(place(0.0, -2.0), place(0.0, 5.0), 2.0, Theme::RED);
-                c.disc(place(0.0, 6.0), 4.0, Theme::RED);
-            }
-            Self::Lightning => layers::bolt(c, at, 12.0),
-            Self::Metars => {
-                let green = Rgba8::rgb(70, 200, 60);
-                for (x, colour) in [(-3.0, Theme::RED), (7.0, Theme::YELLOW), (17.0, green)] {
-                    layers::flag(c, place(x, -5.0), colour);
-                }
-            }
-            Self::Airmets => area(c, at, Rgba8::rgb(222, 40, 84)),
-            Self::CentreAdvisories => area(c, at, Rgba8::rgb(206, 124, 60)),
-            Self::Sigmets => area(c, at, Theme::YELLOW),
-            Self::Restrictions => {
-                c.ring(at, 10.0, 2.0, Theme::RED);
-                c.ring(at, 5.0, 2.0, Theme::RED);
-            }
-            Self::PilotReports => {
-                layers::pilot_report(c, at, Reported::Icing(Intensity::Moderate));
-            }
-            Self::Turbulence => {
-                layers::pilot_report(c, at, Reported::Turbulence(Intensity::Light));
-            }
-            Self::Icing => {
-                for turn in 0..3_u8 {
-                    let angle = f32::from(turn) * std::f32::consts::FRAC_PI_3;
-                    let end = |r: f32| sim_glass::polar(at, r, angle);
-                    c.line(end(-9.0), end(9.0), 2.0, Rgba8::rgb(140, 214, 226));
-                }
-            }
-        }
-    }
-}
-
-/// A dashed area.
-fn area(c: &mut Canvas<'_>, at: Point, colour: Rgba8) {
-    let corners = [
-        pt(at.x - 13.0, at.y - 6.0),
-        pt(at.x + 12.0, at.y - 9.0),
-        pt(at.x + 10.0, at.y + 8.0),
-        pt(at.x - 9.0, at.y + 9.0),
-        pt(at.x - 13.0, at.y - 6.0),
-    ];
-    for (from, to) in corners.iter().zip(corners.iter().skip(1)) {
-        for part in [0.05_f32, 0.4, 0.75] {
-            let on = |share: f32| {
-                pt(
-                    from.x + (to.x - from.x) * share,
-                    from.y + (to.y - from.y) * share,
-                )
-            };
-            c.line(on(part), on(part + 0.2), 2.0, colour);
         }
     }
 }

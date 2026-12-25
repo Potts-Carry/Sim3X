@@ -6,6 +6,7 @@ use super::super::album::set_map;
 use super::super::crew::Crew;
 use super::super::drawn::{on_ground, on_screen, projection};
 use super::super::ink::{Ink, Line};
+use super::super::painted::Shape;
 use crate::unit::state::RANGES_NM;
 use sim3x_avionics::earth::LatLon;
 
@@ -51,7 +52,7 @@ fn the_fuel_rings_are_as_far_as_the_fuel_and_the_wind_carry() {
     let green = lines(&crew, Theme::GREEN);
     let (solid, dashes): (Vec<_>, Vec<_>) = green
         .into_iter()
-        .filter(|line| line.width == 2.0)
+        .filter(|line| line.width <= 2.0)
         .partition(|line| line.points.len() > 20);
     assert_eq!(solid.len(), 1);
     let off = |[least, most]: [f64; 2], nm: f64| (least - nm).abs().max((most - nm).abs()) / nm;
@@ -78,7 +79,9 @@ fn an_arc_marks_where_the_selected_altitude_is_reached() {
     set_map(&mut crew, |map| map.altitude_arc = true);
     let arc = |crew: &Crew| {
         let cyan = lines(crew, Theme::CYAN).into_iter();
-        cyan.filter(|line| line.width == 3.0).collect::<Vec<_>>()
+        // The marks of the compass have as many points as they have ends.
+        cyan.filter(|line| line.width == 2.0 && line.points.len() > 2)
+            .collect::<Vec<_>>()
     };
     crew.flier.fault = |sensed| {
         if let Some(air) = &mut sensed.air {
@@ -107,9 +110,10 @@ fn an_arc_marks_where_the_selected_altitude_is_reached() {
 fn chevrons_lead_to_the_best_airport() {
     let mut crew = Crew::aboard();
     let chevrons = |crew: &Crew| {
-        let cyan = lines(crew, Theme::CYAN).into_iter();
-        cyan.filter(|line| line.points.len() == 3 && line.width == 2.2)
-            .map(|line| line.points[1])
+        let cyan = crew.painted_in(projection(crew).rect, Theme::CYAN);
+        let cyan = cyan.into_iter();
+        cyan.filter(|mark| mark.shape == Shape::Filled && mark.at.len() == 6)
+            .map(|mark| mark.at[0])
             .collect::<Vec<_>>()
     };
     crew.pass(6.0);

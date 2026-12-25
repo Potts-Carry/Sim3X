@@ -1,6 +1,6 @@
 //! The weather reports nearest the aircraft.
 
-use sim_glass::{ButtonLook, Rect, Theme, Ui, pt};
+use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::navdata::Airport;
 use sim3x_avionics::sensed::Metar;
@@ -11,7 +11,7 @@ use super::super::super::act::{Act, ListId, PointFor, Tabs};
 use super::super::super::cache::NEAREST_NM;
 use super::super::super::fields;
 use super::super::super::forms;
-use super::super::super::style::{bold, plain};
+use super::super::super::style::bold;
 use super::super::{layers, waypoint};
 use super::figures;
 
@@ -58,11 +58,11 @@ fn row(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, metar: &Metar) {
     layers::flag(ui.canvas, flag, layers::conditions(metar));
     ui.canvas.text(
         pt(head.x + 36.0, head.centre().y),
-        bold(14.0, Theme::CYAN).left(),
+        bold(PageCaps::TITLE, Theme::CYAN).left(),
         &metar.ident,
     );
     figures(ui, view, head, metar.at, [0.62, 0.95, 0.0]);
-    let style = plain(11.0, Theme::WHITE);
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
     let lines = forms::wrapped(ui, style, text.w - 20.0, &metar.text);
     for (line, y) in lines.iter().take(3).zip([8.0, 25.0, 42.0]) {
         ui.canvas
@@ -73,7 +73,7 @@ fn row(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, metar: &Metar) {
         let place = Rect::new(tuned.x + 4.0, tuned.y, tuned.w - 4.0, tuned.h);
         let (written, _) = fields::frequency(khz);
         let name = format!("{} {service}", metar.ident);
-        let look = ButtonLook::default().sized(13.0);
+        let look = ButtonLook::default().sized(PageCaps::ROW);
         ui.setting(place, service, &written, look, waypoint::radios(&name, khz));
     }
     let look = Act::Take(PointFor::Look, Box::new(airport.point));

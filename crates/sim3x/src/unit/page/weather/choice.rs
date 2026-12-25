@@ -1,11 +1,12 @@
 //! What is chosen of a product: which picture, which altitude, which kind.
 
-use sim_glass::{ButtonLook, Rect, Theme, Ui, pt};
+use sim_glass::{PageCaps, Rect, Theme, Ui};
 
 use sim3x_avionics::sensed::{AirmetKind, WeatherSlice};
 
 use super::super::super::View;
 use super::super::super::act::{Act, Tabs, WeatherChoice};
+use super::super::super::forms;
 use super::super::super::style::bold;
 use super::product::Product;
 
@@ -95,55 +96,39 @@ fn options(view: &View<'_>, product: Product) -> Option<(WeatherChoice, Vec<Stri
     (!names.is_empty()).then_some((choice, names))
 }
 
+/// Where it is from the corner of the map, and the width of its arrows, pixels.
+const BOX: [f32; 4] = [6.5, 5.3, 359.0, 59.0];
+const ARROW_W: f32 = 60.0;
+
 /// The box at the top of the page that turns through what can be chosen.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect, product: Product) {
     if let Some((choice, names)) = options(view, product) {
-        let at = Rect::new(rect.x + 52.0, rect.y + 5.0, rect.w - 108.0, 40.0);
-        let at = Rect::centred(at.centre(), at.w.min(280.0), at.h);
-        turner(ui, at, (view.state.tab(Tabs::Sky(choice)), &names), |to| {
-            Act::Tab(Tabs::Sky(choice), to)
-        });
+        let [x, y, wide, tall] = BOX;
+        let at = Rect::new(rect.x + x, rect.y + y, wide, tall);
+        turner(
+            ui,
+            (at, ARROW_W),
+            (view.state.tab(Tabs::Sky(choice)), &names),
+            |to| Act::Tab(Tabs::Sky(choice), to),
+        );
     }
 }
 
-/// A name with an arrow on each side to the one before and the one after it.
+/// A name with an arrow on each side to the one before and the one after it, `side_w` wide.
 pub(super) fn turner(
     ui: &mut Ui<'_, '_, Act>,
-    rect: Rect,
+    (rect, side_w): (Rect, f32),
     (now, names): (usize, &[String]),
     turn: impl Fn(usize) -> Act,
 ) {
     let now = now.min(names.len().saturating_sub(1));
-    ui.button_body(rect, ButtonLook::default());
-    let middle = rect.centre();
-    let name = names.get(now).map_or("", String::as_str);
-    let style = bold(13.0, Theme::WHITE);
-    ui.canvas.text_within(middle, style, rect.w - 100.0, name);
     ui.hit(rect, Act::Nothing);
     let before = now.checked_sub(1);
     let after = (now + 1 < names.len()).then_some(now + 1);
-    for (to, side) in [(before, -1.0_f32), (after, 1.0)] {
-        let x = middle.x + side * (rect.w / 2.0 - 22.0);
-        let edge = x - side * 22.0;
-        ui.canvas.line(
-            pt(edge, rect.y + 3.0),
-            pt(edge, rect.bottom() - 3.0),
-            1.5,
-            Theme::EDGE,
-        );
-        let arrow = [
-            pt(x + side * 7.0, middle.y),
-            pt(x - side * 5.0, middle.y - 9.0),
-            pt(x - side * 5.0, middle.y + 9.0),
-        ];
-        let colour = if to.is_some() {
-            Theme::GREEN
-        } else {
-            Theme::DISABLED
-        };
-        ui.canvas.polygon(&arrow, colour);
-        if let Some(to) = to {
-            ui.hit(Rect::centred(pt(x, middle.y), 44.0, rect.h), turn(to));
-        }
-    }
+    let turns = [before, after].map(|to| to.map(&turn));
+    let middle = forms::turning(ui, rect, side_w, turns);
+    let name = names.get(now).map_or("", String::as_str);
+    let style = bold(PageCaps::ROW, Theme::WHITE);
+    ui.canvas
+        .text_fitted(middle.centre(), style, middle.w - 12.0, name);
 }

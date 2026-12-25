@@ -1,6 +1,6 @@
 //! Setting up a descent.
 
-use sim_glass::{Rect, Theme, Ui, pt};
+use sim_glass::{PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::command::{Command, VnavCommand};
 use sim3x_avionics::suite::vnav::{VnavProfile, route};
@@ -40,9 +40,9 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let high = chosen.and_then(|at| points.get(at)?.point.elevation_ft);
     let after = profile.before_nm.is_sign_negative();
     let typed = |name, value: String, what| Row::typed(name, value, Entry::Number(what));
-    let by = format!("{} NM", distance(profile.before_nm.abs()));
-    let rate = format!("{:.0} FPM", profile.rate_fpm);
-    let height = format!("{:.0} FT", profile.altitude_ft);
+    let by = format!("{}nm", distance(profile.before_nm.abs()));
+    let rate = format!("{:.0}fpm", profile.rate_fpm);
+    let height = format!("{:.0}ft", profile.altitude_ft);
     let above = usize::from(profile.above_waypoint);
     let rows = [
         Row::choice("Waypoint", chosen.unwrap_or(0), waypoints),
@@ -116,9 +116,9 @@ fn sides(profile: &VnavProfile) -> Vec<(String, Act)> {
 fn summary(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, elevation_ft: Option<f64>) {
     let Some(path) = view.suite.vnav.path else {
         if let Some(elevation) = elevation_ft {
-            let words = format!("Destination elevation {elevation:.0} FT");
+            let words = format!("Destination elevation {elevation:.0}ft");
             ui.canvas
-                .text(area.centre(), bold(12.0, Theme::LABEL), &words);
+                .text(area.centre(), bold(PageCaps::LABEL, Theme::LABEL), &words);
         }
         return;
     };
@@ -128,12 +128,13 @@ fn summary(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, elevation_ft: 
         |s| format!("Descent begins in {}", enroute(s)),
     );
     let lines = [
-        format!("Target {:.0} FT MSL", path.target_ft),
+        format!("Target {:.0}ft MSL", path.target_ft),
         begins,
-        format!("Required {:.0} FPM", path.required_fpm),
+        format!("Required {:.0}fpm", path.required_fpm),
     ];
     for (index, line) in (0_u8..).zip(lines) {
         let at = pt(area.centre().x, area.y + 28.0 + f32::from(index) * 28.0);
-        ui.canvas.text(at, bold(13.0, Theme::MAGENTA), &line);
+        ui.canvas
+            .text(at, bold(PageCaps::ROW, Theme::MAGENTA), &line);
     }
 }

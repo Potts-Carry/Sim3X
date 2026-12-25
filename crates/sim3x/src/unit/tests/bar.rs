@@ -1,15 +1,17 @@
 //! The bar along the top, and the audio panel it leads to.
 
+mod fields;
+mod foot;
+
 use sim_glass::{Knob, Rect};
 
 use super::crew::Crew;
-use crate::unit::Key;
 use crate::unit::act::{Act, Entry, FieldPlace, Popup, RadioWindow, Setup, Slider, Tabs};
 use crate::unit::level::Level;
 use sim3x_avionics::command::{AudioSwitch, Command, RadioCommand, Setting, TunerId};
 use sim3x_avionics::sensed::units::{ComFault, NavFault, TransponderFault};
 use sim3x_avionics::suite::radios::{AudioPanel, Isolation};
-use sim3x_avionics::suite::settings::{DataBarSetup, DataField, FlightField, Side};
+use sim3x_avionics::suite::settings::{DataBarSetup, Side};
 use sim3x_avionics::suite::timers::TimerCommand;
 
 const COM: TunerId = TunerId::Com(0);
@@ -62,7 +64,7 @@ fn order(crew: &Crew) -> Vec<&'static str> {
     placed.into_iter().map(|(_, name)| name).collect()
 }
 
-fn fields(crew: &Crew) -> usize {
+fn shown_fields(crew: &Crew) -> usize {
     let all = 0..8;
     all.filter(|index| on_bar(crew, &Act::Open(Popup::Field(FieldPlace::Bar(*index)))).is_some())
         .count()
@@ -71,25 +73,26 @@ fn fields(crew: &Crew) -> usize {
 #[test]
 fn the_boxes_stand_in_the_order_of_the_guide() {
     let crew = Crew::aboard();
-    // The guide's figure is of an aircraft without navigation receivers.
+    // The guide's figure has three fields and is of an aircraft without navigation receivers.
+    // Beside three there is room for one; the menu has both.
     let wanted = [
         "COM 1",
         "audio",
         "transponder",
         "NAV 1",
         "field",
-        "NAV 2",
         "COM 2",
         "mode",
     ];
     assert_eq!(order(&crew), wanted);
-    assert_eq!(fields(&crew), 4);
+    assert_eq!(shown_fields(&crew), 3);
 }
 
 /// Takes the choice `name` of the setup row `row`, as shown.
 fn choose(crew: &mut Crew, row: &str, index: usize) {
     crew.open(Popup::Setup(Setup::DataBar));
     let offered = |act: &Act| matches!(act, Act::Open(Popup::Choices(one)) if one.title == row);
+    super::setup::reach(crew, offered);
     crew.tap_on(offered);
     let Some(Popup::Choices(choices)) = crew.top() else {
         panic!("no choices");
@@ -113,7 +116,6 @@ fn the_boxes_change_sides_as_they_are_set_up() {
         "timer",
         "NAV 1",
         "field",
-        "NAV 2",
         "transponder",
         "audio",
         "COM 2",
@@ -123,26 +125,6 @@ fn the_boxes_change_sides_as_they_are_set_up() {
     let after = order(&crew);
     let at = |name| after.iter().position(|one| *one == name);
     assert!(at("field") < at("timer") && at("timer") < at("transponder"));
-}
-
-#[test]
-fn as_many_fields_are_shown_as_were_set_up_beside_the_receivers() {
-    let mut crew = Crew::aboard();
-    for index in (0..8).rev() {
-        choose(&mut crew, "Max Displayed Field Count", index);
-        assert_eq!(fields(&crew), index + 1);
-        assert!(order(&crew).contains(&"NAV 1"), "{index}");
-        assert!(on_bar(&crew, &Act::Open(Popup::Audio)).is_some());
-    }
-    assert!(order(&crew).contains(&"NAV 2"));
-    crew.flier
-        .send(Command::Radio(RadioCommand::Hear(TunerId::Nav(0), true)));
-    crew.look();
-    assert_eq!(crew.marked("ID"), 1, "its identification is heard");
-    let before = crew.flier.suite.radios.nav[0].clone();
-    crew.tap(&send(RadioCommand::Swap(TunerId::Nav(0))));
-    let after = &crew.flier.suite.radios.nav[0];
-    assert_eq!(after.active_khz, before.standby_khz);
 }
 
 #[test]
@@ -303,6 +285,42 @@ fn a_radio_that_needs_attention_says_so() {
     assert_eq!(crew.lettered(ComFault::Hot.message()), 0);
 }
 
+/// The longest of them are as wide as the boxes, which have no other place for them.
+#[test]
+fn whatever_is_wrong_with_a_radio_is_read_to_its_end() {
+    let mut crew = Crew::aboard();
+    set_bar(&mut crew, |bar| bar.most_fields = 1);
+    let whole = |crew: &mut Crew, message: &str| {
+        crew.look();
+        assert_eq!(crew.lettered(message), 1, "{message}");
+    };
+    for fault in [
+        ComFault::PilotKeyStuck,
+        ComFault::CopilotKeyStuck,
+        ComFault::BothKeysStuck,
+        ComFault::Transmitter,
+        ComFault::Hot,
+        ComFault::LowSupply,
+    ] {
+        crew.flier.suite.sensed.units.com[0] = Some(fault);
+        whole(&mut crew, fault.message());
+    }
+    for fault in [
+        NavFault::NeedsService,
+        NavFault::Failed,
+        NavFault::GlideslopeNeedsService,
+        NavFault::GlideslopeFailed,
+        NavFault::TransferKeyStuck,
+    ] {
+        crew.flier.suite.sensed.units.nav[1] = Some(fault);
+        whole(&mut crew, fault.message());
+    }
+    for fault in [TransponderFault::Failed, TransponderFault::Misconfigured] {
+        crew.flier.suite.sensed.units.transponder = Some(fault);
+        whole(&mut crew, fault.message());
+    }
+}
+
 #[test]
 fn a_silent_transponder_is_crossed_out() {
     let mut crew = Crew::aboard();
@@ -364,98 +382,4 @@ fn the_mode_button_goes_with_the_page_unless_it_is_told_to_stay() {
     assert!(left(&crew));
     choose(&mut crew, "Mode Button Screen Side", 2);
     assert!(!left(&crew));
-}
-
-/// Puts `field` in the first place of the bar by way of its list.
-fn put_first(crew: &mut Crew, field: DataField) {
-    crew.open(Popup::Setup(Setup::DataBar));
-    let first = Act::Open(Popup::Field(FieldPlace::Bar(0)));
-    crew.reach(|act| *act == first);
-    crew.tap(&first);
-    crew.reach(|act| *act == Act::Field(field));
-    crew.tap(&Act::Field(field));
-    crew.key(Key::Back);
-    assert_eq!(crew.top(), None);
-}
-
-#[test]
-fn the_bar_offers_the_fields_of_its_own_list() {
-    let labels: Vec<&str> = DataField::of_the_bar().map(DataField::label).collect();
-    let mut sorted = labels.clone();
-    sorted.sort_unstable();
-    let wanted = [
-        "AGL",
-        "BRG",
-        "CLG",
-        "CLM",
-        "DA",
-        "DIST",
-        "DISTD",
-        "DTK",
-        "ECO",
-        "EDR",
-        "ESA",
-        "ETA",
-        "ETAD",
-        "ETE",
-        "ETED",
-        "ETV",
-        "Emergency",
-        "FF",
-        "FL",
-        "FLT",
-        "FOD",
-        "G",
-        "GPS ALT",
-        "GR",
-        "GS",
-        "ISA",
-        "LCL",
-        "MACH",
-        "MSA",
-        "OAT",
-        "RAT",
-        "REM",
-        "TRK",
-        "USD",
-        "UTC",
-        "VSR",
-        "WPT",
-        "WX ALTIM",
-        "WX WIND",
-        "XTK",
-    ];
-    assert_eq!(sorted, wanted);
-    let mut crew = Crew::aboard();
-    // The fields of the other places could be the same.
-    choose(&mut crew, "Max Displayed Field Count", 0);
-    for field in DataField::of_the_bar() {
-        put_first(&mut crew, field);
-        assert_eq!(crew.flier.suite.settings.data_bar.fields[0], field);
-        let label = field.label();
-        let bar = crew.words(label).into_iter();
-        assert_eq!(
-            bar.filter(|mark| mark.middle().y < 34.0).count(),
-            1,
-            "{label}"
-        );
-    }
-}
-
-#[test]
-fn the_page_has_fields_that_the_bar_does_not() {
-    let bar: Vec<DataField> = DataField::of_the_bar().collect();
-    let more: Vec<&str> = DataField::of_the_page()
-        .filter(|field| !bar.contains(field))
-        .map(DataField::label)
-        .collect();
-    for label in ["CTS", "SUNRISE", "SUNSET", "VS"] {
-        assert!(more.contains(&label), "{label} {more:?}");
-    }
-    assert_eq!(more.len(), 9, "{more:?}");
-    let page: Vec<DataField> = DataField::of_the_page().collect();
-    let load = DataField::Flight(FlightField::Load);
-    for only_bar in [load, DataField::Emergency] {
-        assert!(bar.contains(&only_bar) && !page.contains(&only_bar));
-    }
 }

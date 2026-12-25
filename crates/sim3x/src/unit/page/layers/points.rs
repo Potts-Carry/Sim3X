@@ -1,17 +1,20 @@
 //! The points of a map with their names, and the flight plan.
 
-use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, polar, pt};
+use sim_glass::{
+    Canvas, GlassError, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, polar, pt,
+};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{LatLon, METRES_PER_NM};
-use sim3x_avionics::navdata::{Airport, NavDb, NavPoint, NavaidKind, PointKind};
+use sim3x_avionics::navdata::{Airport, AirportMark, NavDb, NavPoint, NavaidKind, PointKind};
 use sim3x_avionics::suite::fms::PlanPoint;
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
-use super::super::super::style::narrow;
+use super::super::super::painter::Painter;
+use super::super::super::style::{bold, plain};
 use super::super::super::symbols::{self, Ground};
-use super::names::Name;
+use super::names::{self, Name};
 use super::{Room, may_show};
 
 /// Half the size of an airport with services, pixels; other symbols go by it.
@@ -20,90 +23,98 @@ pub(super) const AIRPORT_PX: f32 = 11.5;
 const NAVAID_PX: f32 = 8.5;
 /// Half the size of a fix.
 const FIX_PX: f32 = 7.0;
+/// Half the size of a point of the plan.
+const PLANNED_PX: f32 = 10.5;
+/// The edge round letters on coloured ground, pixels.
+const EDGE_PX: f32 = 1.6;
+/// Points drawn into one scene: each may have four lines of nine runs, one for its letters
+/// and eight for their edge.
+const IN_A_SCENE: usize = 40;
 
 /// Width of the leg being flown and of the others, pixels.
 pub(crate) const LEG_PX: [f32; 2] = [5.6, 3.0];
 
-/// The name of a point of the plan on its plate: the one flown to magenta on black, the
-/// others black on white.
+/// The name of a point of the plan on its plate over the symbol at `at`: the one flown to
+/// magenta on black, the others black on white.
 fn plan_name(c: &mut Canvas<'_>, at: Point, text: &str, active: bool) {
+    const TALL: f32 = 20.0;
     let (letters, plate, edge) = if active {
         (Theme::MAGENTA, Theme::BLACK, Theme::WHITE)
     } else {
         (Theme::BLACK, Theme::WHITE, Theme::BLACK)
     };
-    let style = narrow(PageCaps::LABEL, letters);
-    let plate_at = Rect::centred(at, c.width(style, text) + 8.0, 16.0);
+    let style = bold(PageCaps::SMALL, letters);
+    let middle = pt(at.x, at.y - PLANNED_PX - 3.0 - TALL / 2.0);
+    let plate_at = Rect::centred(middle, c.width(style, text) + 8.0, TALL);
     c.fill(plate_at, plate);
-    c.frame(plate_at, 1.2, edge);
-    c.text(at, style, text);
+    c.frame(plate_at, 1.5, edge);
+    c.text(middle, style, text);
 }
 
-/// A name on a shaded plate, so it reads over the ground.
-pub(crate) fn label(
-    c: &mut Canvas<'_>,
-    (at, size): (Point, f32),
-    colour: Rgba8,
-    text: &str,
-    ground: Ground,
-) {
-    let style = narrow(size, colour);
-    let wide = c.width(style, text) + 5.0;
-    c.fill(Rect::centred(at, wide, size + 4.0), ground.plate());
-    c.text(at, style, text);
-}
-
-/// The size of the identifier of a point of `kind`, pixels.
-pub(super) fn ident_size(shows: &Shows, kind: PointKind) -> f32 {
-    10.0 * shows.text(kind).factor()
-}
-
-/// The points of a map as they are drawn: each finds the room the others left.
-struct Placed<'c, 'b> {
-    c: &'c mut Canvas<'b>,
-    map: MapProjection,
-    shows: Shows,
-    taken: Vec<Point>,
-}
-
-impl Placed<'_, '_> {
-    /// Draws `point` with its identifier, and a `name` under that, by `symbol`, where there
-    /// is room.
-    fn put(
-        &mut self,
-        (point, name): (&NavPoint, Option<&Name>),
-        half: f32,
-        symbol: impl FnOnce(&mut Canvas<'_>, Point, f32, Ground),
-    ) {
-        let at = self.map.project(point.at.lat_deg, point.at.lon_deg);
-        let crowds = |other: &Point| (other.x - at.x).abs() < 34.0 && (other.y - at.y).abs() < 20.0;
-        if !self.map.rect.inset(4.0).contains(at) || self.taken.iter().any(crowds) {
-            return;
+/// Letters of the height `cap` that read on the ground of a map: with a dark edge where it
+/// is coloured, thin and black where it is white.
+fn lettered(c: &mut Canvas<'_>, (at, cap): (Point, f32), text: &str, ground: Ground) {
+    match ground {
+        Ground::Coloured => {
+            c.rimmed_text(at, bold(cap, Theme::WHITE), (EDGE_PX, Theme::BLACK), text);
         }
-        self.taken.push(at);
-        let ground = self.shows.ground();
-        symbol(self.c, at, half, ground);
-        let size = ident_size(&self.shows, point.kind);
-        let high = name.map_or(0.0, Name::high);
-        let above = pt(at.x, at.y - half - 3.0 - size / 2.0 - high);
-        self.letter(above, size, &point.ident);
-        let Some(name) = name else { return };
-        let mut line_at = pt(at.x, at.y - half - 3.0 - high + name.line_high() / 2.0);
-        for line in &name.lines {
-            self.letter(line_at, name.size, line);
-            line_at.y += name.line_high();
+        Ground::White => c.text(at, plain(cap, Theme::BLACK), text),
+    }
+}
+
+/// The symbol of a point.
+#[derive(Debug, Clone, Copy)]
+enum Mark<'a> {
+    /// Of an airport.
+    Airport(&'a AirportMark),
+    /// None, where the runways of an airport are drawn in place of it.
+    Runways,
+    /// Of a navaid.
+    Navaid(NavaidKind),
+    /// Of any other place.
+    Place(&'a NavPoint),
+}
+
+/// A point where it is drawn.
+#[derive(Debug, Clone, Copy)]
+struct Placed<'a> {
+    at: Point,
+    /// Half the size of its symbol, pixels.
+    half: f32,
+    mark: Mark<'a>,
+    ident: &'a str,
+    /// The height of its identifier.
+    cap: f32,
+    name: Option<&'a Name>,
+}
+
+impl Placed<'_> {
+    fn draw(&self, c: &mut Canvas<'_>, ground: Ground) {
+        let Self { at, half, .. } = *self;
+        match self.mark {
+            Mark::Airport(mark) => symbols::airport(c, at, half, mark, ground),
+            Mark::Runways => {}
+            Mark::Navaid(kind) => symbols::navaid(c, at, half, kind, ground),
+            Mark::Place(point) => symbols::place(c, at, half, point, ground),
+        }
+        let gap = match self.mark {
+            Mark::Airport(_) | Mark::Runways => names::AIRPORT_GAP,
+            _ => 2.5 + self.cap / 2.0,
+        };
+        let foot = at.y - half - gap;
+        let Some(name) = self.name else {
+            return lettered(c, (pt(at.x, foot), self.cap), self.ident, ground);
+        };
+        let ident = pt(at.x, foot - name.high());
+        lettered(c, (ident, self.cap), self.ident, ground);
+        for (high, line) in name.heights().zip(&name.lines) {
+            lettered(c, (pt(at.x, foot - high), name.cap), line, ground);
         }
     }
 
-    fn letter(&mut self, at: Point, size: f32, text: &str) {
-        match self.shows.ground() {
-            Ground::Coloured => {
-                label(self.c, (at, size), Theme::WHITE, text, Ground::Coloured);
-            }
-            Ground::White => {
-                self.c.text(at, narrow(size + 1.0, Theme::BLACK), text);
-            }
-        }
+    /// The room its symbol and its identifier keep from others, as wide as the identifier.
+    fn keeps(&self) -> Rect {
+        Rect::centred(self.at, names::wide(self.ident, self.cap), 20.0)
     }
 }
 
@@ -154,53 +165,101 @@ fn has_runways(airports: &[Airport], ident: &str) -> bool {
     airport.is_some_and(|airport| !airport.runways.is_empty())
 }
 
-/// The airports, navaids, fixes and stored waypoints; the airports with the names `room` has.
-pub(crate) fn points(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, room: &Room) {
+/// The airports, navaids, fixes and stored waypoints where they stand on `map`, the airports
+/// with the names `room` has. None stands on another, or on a point of the plan, which
+/// letters its own.
+fn placed<'a>(view: &View<'a>, map: &MapProjection, room: &'a Room) -> Vec<Placed<'a>> {
     let shows = Shows::on(view, map);
-    let ground = shows.ground();
     let around = &view.cache.around;
-    // The plan letters its own points over these, and keeps the room around them.
-    let changed = view.state.draft.iter().flat_map(|draft| &draft.plan.points);
-    let planned = drawn_with_the_plan(view.suite).map(|(_, planned)| planned);
-    let taken = planned
-        .chain(changed)
-        .map(|planned| planned.point.at)
-        .map(|at| map.project(at.lat_deg, at.lon_deg))
-        .collect();
-    let mut placed = Placed {
-        c,
-        map: *map,
-        shows,
-        taken,
-    };
-    for mark in &around.marks {
-        let drawn = shows.pavement() && has_runways(&around.airports, &mark.point.ident);
-        let named = (&mark.point, room.name(&mark.point.ident));
-        placed.put(named, AIRPORT_PX, |c, at, half, ground| {
-            if !drawn {
-                symbols::airport(c, at, half, mark, ground);
-            }
-        });
-    }
-    for mark in around.navaids.iter().filter(|mark| has_rose(mark.kind)) {
-        rose(placed.c, map, (mark.point.at, view.db), ground);
-    }
-    for mark in &around.navaids {
-        placed.put((&mark.point, None), NAVAID_PX, |c, at, half, ground| {
-            symbols::navaid(c, at, half, mark.kind, ground);
-        });
-    }
+    let airports = around.marks.iter().map(|mark| {
+        let ident = &mark.point.ident;
+        let drawn = shows.pavement() && has_runways(&around.airports, ident);
+        let symbol = if drawn {
+            Mark::Runways
+        } else {
+            Mark::Airport(mark)
+        };
+        let looks = (symbol, AIRPORT_PX, names::airport_cap(mark));
+        (&mark.point, looks, room.name(ident))
+    });
+    let navaids = around.navaids.iter().map(|mark| {
+        let looks = (Mark::Navaid(mark.kind), NAVAID_PX, names::NAVAID_CAP);
+        (&mark.point, looks, None)
+    });
     let users = view.suite.fms.user_points.iter();
     let users = users.filter(|_| shows.place(PointKind::User));
-    for point in around.fixes.iter().chain(users) {
+    let places = around.fixes.iter().chain(users).map(|point| {
         let half = if point.kind == PointKind::Fix {
             FIX_PX
         } else {
             NAVAID_PX
         };
-        placed.put((point, None), half, |c, at, half, ground| {
-            symbols::place(c, at, half, point, ground);
-        });
+        (point, (Mark::Place(point), half, names::PLACE_CAP), None)
+    });
+    let changed = view.state.draft.iter().flat_map(|draft| &draft.plan.points);
+    let planned = drawn_with_the_plan(view.suite).map(|(_, planned)| planned);
+    let planned = planned.chain(changed).map(|planned| planned.point.at);
+    let mut taken: Vec<Rect> = planned
+        .map(|at| map.project(at.lat_deg, at.lon_deg))
+        .map(|at| Rect::centred(at, names::wide("", 0.0), 20.0))
+        .collect();
+    let mut stand = Vec::new();
+    for (point, (mark, half, cap), name) in airports.chain(navaids).chain(places) {
+        let placed = Placed {
+            at: map.project(point.at.lat_deg, point.at.lon_deg),
+            half,
+            mark,
+            ident: &point.ident,
+            cap: names::chosen(&shows, point.kind, cap),
+            name,
+        };
+        let keeps = placed.keeps();
+        let crowds = |other: &Rect| super::room::overlap(other, &keeps);
+        if map.rect.inset(4.0).contains(placed.at) && !taken.iter().any(crowds) {
+            taken.push(keeps);
+            stand.push(placed);
+        }
+    }
+    stand
+}
+
+/// The compass roses round the navaids that bearings are taken from.
+fn roses(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, ground: Ground) {
+    let navaids = view.cache.around.navaids.iter();
+    for mark in navaids.filter(|mark| has_rose(mark.kind)) {
+        rose(c, map, (mark.point.at, view.db), ground);
+    }
+}
+
+/// The points of a map, in as many scenes as they need.
+pub(crate) fn points(
+    p: &mut Painter<'_>,
+    view: &View<'_>,
+    map: &MapProjection,
+    room: &Room,
+) -> Result<(), GlassError> {
+    let ground = Shows::on(view, map).ground();
+    let clip = map.rect;
+    p.scene(|ui| ui.clip(clip, |ui| roses(ui.canvas, view, map, ground)))?;
+    for part in placed(view, map, room).chunks(IN_A_SCENE) {
+        p.scene(|ui| {
+            ui.clip(clip, |ui| {
+                for point in part {
+                    point.draw(ui.canvas, ground);
+                }
+            });
+        })?;
+    }
+    Ok(())
+}
+
+/// The points of a small map: those there is room for in a part of a scene.
+pub(crate) fn few_points(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
+    let ground = Shows::on(view, map).ground();
+    roses(c, view, map, ground);
+    let room = Room::on(view, map);
+    for point in placed(view, map, &room).iter().take(IN_A_SCENE) {
+        point.draw(c, ground);
     }
 }
 
@@ -237,10 +296,20 @@ pub(crate) fn plan(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
             continue;
         }
         let lit = Some(index) == active || (active.is_none() && index == points.len());
-        symbols::known(c, view.db, (at, 10.5), &planned.point, ground);
-        let above = pt(at.x + 6.0, at.y - 21.0);
-        plan_name(c, above, &planned.point.ident, lit);
+        self::planned(c, view.db, (at, &planned.point), lit, ground);
     }
+}
+
+/// The symbol of a point of a plan at `at`, with its name on a plate.
+pub(crate) fn planned(
+    c: &mut Canvas<'_>,
+    db: &dyn NavDb,
+    (at, point): (Point, &NavPoint),
+    active: bool,
+    ground: Ground,
+) {
+    symbols::known(c, db, (at, PLANNED_PX), point, ground);
+    plan_name(c, at, &point.ident, active);
 }
 
 /// The points of the plan, and the one flown direct to that is not in it, with their places.

@@ -4,14 +4,14 @@
 mod signs;
 mod updates;
 
-use sim_glass::{Align, Rect, Theme, Ui, pt};
+use sim_glass::{Align, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::navdata::Edition;
 
 use super::super::View;
 use super::super::act::{Act, ListId};
 use super::super::forms;
-use super::super::style::{bold, plain};
+use super::super::style::bold;
 
 pub(super) use updates::draw as updates;
 
@@ -25,33 +25,46 @@ const WEATHER: &str = "CAUTION - ADVISORY ONLY\n\
 const TERRAIN: &str = "All map and terrain data provided is only to be used as a general \
     reference to your surrounding and as an aid to situational awareness.";
 /// Height of a line of what is to be acknowledged.
-const LINE: f32 = 16.0;
-/// Height and size of a line of the page.
-const LINE_H: f32 = 18.0;
-const SIZE: f32 = 12.5;
+const LINE: f32 = 16.2;
+/// How far the first line about the weather is beneath the line over it, and the last over
+/// the one beneath, pixels; the same of the lines about the ground.
+const ABOUT_WEATHER: [f32; 2] = [13.1, 14.9];
+const ABOUT_GROUND: [f32; 2] = [16.3, 22.5];
+/// What these lines leave free at the sides together.
+const SIDES: f32 = 28.0;
+/// From one edition to the next, and how far beneath the top of the window the first is.
+const EDITION: f32 = 30.9;
+const FIRST: f32 = 45.5;
+/// Where the sign and the name of an edition stand, and how far from the right its day ends.
+const SIGN_AT: f32 = 31.0;
+const NAME_AT: f32 = 55.5;
+const DAY_ENDS: f32 = 14.5;
+/// Height of a line of the page.
+const LINE_H: f32 = 20.0;
+/// How far the lines are from the sides of the page.
+const ASIDE: f32 = 10.0;
 
-/// Draws the databases, and beneath them what the crew acknowledges.
-pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
-    let terrain = forms::wrapped(ui, bold(11.0, Theme::YELLOW), area.w - 24.0, TERRAIN);
-    let weather = forms::wrapped(ui, plain(11.0, Theme::WHITE), area.w - 24.0, WEATHER);
-    let tall = |lines: &[String]| lines.len() as f32 * LINE + 12.0;
-    let (rest, foot) = area.split_bottom(tall(&terrain));
-    let (rows, middle) = rest.split_bottom(tall(&weather));
-    editions(ui, view, rows);
-    for (place, lines, colour) in [
-        (middle, weather, Theme::WHITE),
-        (foot, terrain, Theme::YELLOW),
+/// Draws the window of the databases, with what the crew acknowledges beneath them.
+pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
+    ui.window(window, "Databases", None);
+    let mut rest = window;
+    for (text, colour, [above, below]) in [
+        (TERRAIN, Theme::YELLOW, ABOUT_GROUND),
+        (WEATHER, Theme::WHITE, ABOUT_WEATHER),
     ] {
-        let ends = [pt(place.x, place.y), pt(place.right(), place.y)];
-        ui.canvas.path(&ends, 1.5, Theme::EDGE);
+        let style = bold(PageCaps::SMALL, colour);
+        let lines = forms::wrapped(ui, style, window.w - SIDES, text);
+        let between = lines.len().saturating_sub(1) as f32 * LINE;
+        let (over, place) = rest.split_bottom(above + between + below);
+        rest = over;
+        let ends = [ASIDE, place.w - ASIDE].map(|x| pt(place.x + x, place.y));
+        ui.canvas.path(&ends, 1.0, forms::GROUP);
         for (index, line) in lines.iter().enumerate() {
-            let at = pt(
-                place.centre().x,
-                place.y + 6.0 + (index as f32 + 0.5) * LINE,
-            );
-            ui.canvas.text(at, bold(10.5, colour), line);
+            let at = pt(place.centre().x, place.y + above + index as f32 * LINE);
+            ui.canvas.text(at, style, line);
         }
     }
+    editions(ui, view, rest);
 }
 
 /// What is said of an edition nobody can tell the age of.
@@ -107,14 +120,15 @@ pub(crate) fn information(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect)
     ] {
         lines.extend([Line::default(), Line::of(words)]);
     }
-    let place = (ListId::Popup, area.inset(8.0), LINE_H);
+    let area = Rect::new(area.x + ASIDE, area.y, area.w - 2.0 * ASIDE, area.h);
+    let place = (ListId::Popup, area, LINE_H);
     forms::list(ui, view.state, place, lines.len(), |ui, index, cell| {
         let Some(line) = lines.get(index) else {
             return;
         };
         let middle = cell.centre();
         if line.heading {
-            let style = bold(SIZE, Theme::CYAN);
+            let style = bold(PageCaps::LABEL, Theme::CYAN);
             let half = ui.canvas.width(style, &line.words) / 2.0;
             ui.canvas.text(middle, style, &line.words);
             let under = [-half, half].map(|x| pt(middle.x + x, middle.y + 8.0));
@@ -122,8 +136,8 @@ pub(crate) fn information(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect)
             return;
         }
         let runs = [
-            (bold(SIZE, Theme::WHITE), line.words.as_str()),
-            (bold(SIZE, Theme::YELLOW), line.late.as_str()),
+            (bold(PageCaps::LABEL, Theme::WHITE), line.words.as_str()),
+            (bold(PageCaps::LABEL, Theme::YELLOW), line.late.as_str()),
         ];
         ui.canvas.runs(pt(cell.x, middle.y), Align::Left, &runs);
     });
@@ -173,19 +187,19 @@ fn editions(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         forms::nothing(ui, area, "No databases found");
         return;
     }
-    let row = (area.h / editions.len() as f32).min(34.0);
+    let row = ((area.h - FIRST) / editions.len() as f32).min(EDITION);
     for (index, edition) in editions.iter().enumerate() {
-        let y = area.y + (index as f32 + 0.5) * row;
+        let y = area.y + FIRST + index as f32 * row;
         let utc = view.suite.sensed.utc_s;
         let passed = utc.is_some_and(|utc| edition.expired(utc));
         let late = is_late(view, edition);
         let colour = if late { Theme::YELLOW } else { Theme::WHITE };
-        signs::draw(ui.canvas, pt(area.x + 20.0, y), edition.holds);
+        signs::draw(ui.canvas, pt(area.x + SIGN_AT, y), edition.holds);
         let name = format!("{} {}", edition.coverage, edition.cycle);
-        let style = bold(12.0, colour);
-        let at = pt(area.x + 40.0, y);
+        let style = bold(PageCaps::LABEL, colour);
+        let at = pt(area.x + NAME_AT, y);
         ui.canvas
-            .text_within(at, style.left(), area.w * 0.5, name.trim_end());
+            .text_fitted(at, style.left(), area.w * 0.5, name.trim_end());
         let dated = match edition.expires.as_str() {
             _ if edition.is_undated() => UNDATED.to_owned(),
             "" => continue,
@@ -195,9 +209,9 @@ fn editions(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
             expires => format!("Expires {expires}"),
         };
         ui.canvas.runs(
-            pt(area.right() - 8.0, y),
+            pt(area.right() - DAY_ENDS, y),
             Align::Right,
-            &[(style.sized(11.0), &dated)],
+            &[(style, &dated)],
         );
     }
 }

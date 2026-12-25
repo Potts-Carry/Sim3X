@@ -37,8 +37,10 @@ pub(crate) const RANGES_NM: [f64; 23] = [
 ];
 /// The range a map starts with, by its place in the list: 3 nautical miles.
 const FIRST_RANGE: usize = 10;
-/// Scale bars across half the width of a page's map.
-pub(crate) const BARS: f64 = 5.0;
+/// Length of the scale bar, pixels, on every map whatever its width.
+pub(crate) const BAR_PX: f64 = 62.0;
+/// Scale bars across half the width of a page.
+pub(crate) const BARS: f64 = 280.0 / BAR_PX;
 /// The closest range the display chooses in flight, by its place in the list: 0.5 nautical
 /// miles. Closer in, a waypoint is passed before the map can be read.
 const CLOSEST_FLOWN: usize = 6;

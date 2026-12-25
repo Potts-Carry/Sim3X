@@ -7,8 +7,8 @@ use crate::unit::act::waypoint_tab::WEATHER;
 use crate::unit::act::{
     Act, Entry, Nearest, NumberFor, Page, PointFor, PointWindow, Popup, RadioWindow, Tabs,
 };
-use crate::unit::fields::magnetic;
-use crate::unit::style::distance;
+use crate::unit::fields::to_magnetic;
+use crate::unit::style::{compass, distance};
 use sim_glass::pt;
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
 use sim3x_avionics::demo::{FIELD, point};
@@ -156,9 +156,11 @@ fn a_report_near_tells_where_its_field_is_and_where_it_is_heard() {
     let suite = &crew.flier.suite;
     let here = suite.sensed.gps.unwrap().at;
     let coleman = crew.flier.world.airport("KCOL").unwrap();
-    let bearing = magnetic(suite, here.course_deg(coleman.point.at));
+    let bearing = compass(to_magnetic(suite, here.course_deg(coleman.point.at)));
     let miles = distance(here.distance_nm(coleman.point.at));
-    assert_eq!((crew.lettered(&bearing), crew.lettered(&miles)), (1, 1));
+    let ink = Ink::of(crew.frame());
+    assert_eq!(ink.measured(&bearing, "°M"), 1);
+    assert_eq!(ink.measured(&miles, "NM"), 1);
     let heard = coleman.frequencies.iter().find(|f| f.service == "ATIS");
     let khz = heard.unwrap().khz;
     tune(&mut crew, "KCOL ATIS");

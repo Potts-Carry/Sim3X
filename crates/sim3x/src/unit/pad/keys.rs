@@ -1,14 +1,14 @@
 //! Keys that carry a sign over their name.
 
-use sim_glass::{ButtonLook, Canvas, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Rgba8, Ui, pt};
 
 use super::super::act::Act;
 
-/// The arrow that leads back, and the cross that throws away what was typed.
+/// The arrow that leads back.
 const BLUE: Rgba8 = Rgba8::rgb(88, 188, 230);
 const PALE: Rgba8 = Rgba8::rgb(206, 226, 236);
-/// Size of the names.
-const NAME: f32 = 10.0;
+/// The cross that throws away what was typed.
+const CROSS: Rgba8 = Rgba8::rgb(112, 104, 190);
 
 /// What a key does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,67 +40,76 @@ impl Sign {
 pub(crate) fn key(ui: &mut Ui<'_, '_, Act>, cell: Rect, sign: Sign, act: Act) {
     let look = ButtonLook::default().focused(sign == Sign::Enter);
     ui.button(cell, "", look, act);
-    let (upper, lower) = cell.inset(3.0).split_bottom(NAME + 5.0);
-    ui.canvas
-        .text(lower.centre(), look.text.sized(NAME), sign.name());
-    draw(ui.canvas, upper.centre(), sign);
+    let middle = cell.centre();
+    let foot = pt(middle.x, cell.bottom() - 11.8);
+    let style = look.text.sized(PageCaps::SMALL);
+    ui.canvas.text(foot, style, sign.name());
+    // A low key has less room above its name.
+    draw(ui.canvas, middle, ((cell.h - 20.0) / 46.0).min(1.0), sign);
 }
 
-fn draw(c: &mut Canvas<'_>, at: Point, sign: Sign) {
-    let to = |x: f32, y: f32| pt(at.x + x, at.y + y);
+/// Draws `sign` on the key that has its middle `at`, `scale` times as large as on the keys
+/// of the figures.
+fn draw(c: &mut Canvas<'_>, at: Point, scale: f32, sign: Sign) {
+    let to = |x: f32, y: f32| pt(at.x + x * scale, at.y + y * scale);
     match sign {
         Sign::Find => {
-            c.ring(to(4.0, -2.0), 7.5, 2.0, PALE);
-            c.line(to(-2.0, 3.0), to(-13.0, 9.0), 3.0, BLUE);
+            c.line(to(-2.5, -3.0), to(-17.0, 4.0), 5.0, PALE);
+            c.ring(to(6.8, -8.0), 11.8, 2.4, PALE);
         }
         Sign::Backspace => {
-            let head = [to(-6.0, 1.0), to(5.0, -6.0), to(5.0, 8.0)];
+            c.line(to(-10.0, -6.6), to(21.0, -6.6), 5.0, PALE);
+            let head = [to(-22.0, -6.6), to(-8.5, -12.4), to(-8.5, -0.8)];
             c.polygon(&head, PALE);
         }
-        Sign::Back => turned(c, at),
+        Sign::Back => {
+            let way = [
+                to(-8.0, -12.5),
+                to(4.0, -15.5),
+                to(15.0, -12.0),
+                to(21.0, -4.0),
+                to(16.0, 3.5),
+                to(0.0, 7.0),
+            ];
+            c.path(&way, 7.0 * scale, BLUE);
+            let head = [to(-24.0, -7.0), to(-11.0, -22.0), to(-3.5, -6.5)];
+            c.polygon(&head, BLUE);
+        }
         Sign::Cancel => {
-            turned(c, pt(at.x, at.y - 3.0));
-            for lean in [-5.0, 5.0] {
-                c.line(to(-lean, 1.0), to(lean, 11.0), 3.0, Theme::CYAN);
+            let way = [
+                to(-9.0, -13.0),
+                to(-1.0, -17.0),
+                to(8.0, -14.5),
+                to(12.5, -9.0),
+                to(8.0, -5.5),
+            ];
+            c.path(&way, 4.5, BLUE);
+            let head = [to(-15.0, -12.4), to(-7.5, -21.0), to(-5.0, -12.0)];
+            c.polygon(&head, BLUE);
+            for lean in [-7.5, 7.5] {
+                c.line(to(-1.0 - lean, -8.0), to(-1.0 + lean, 7.0), 5.0, CROSS);
             }
         }
         Sign::Transfer => {
             for side in [-1.0, 1.0] {
                 let head = [
-                    to(side * 16.0, 0.0),
-                    to(side * 4.0, -9.0),
-                    to(side * 4.0, 9.0),
+                    to(side * 30.0, -5.5),
+                    to(side * 7.0, -23.0),
+                    to(side * 7.0, 12.0),
                 ];
                 c.polygon(&head, PALE);
             }
-            c.line(to(-6.0, 0.0), to(6.0, 0.0), 4.0, PALE);
+            c.line(to(-8.0, -5.5), to(8.0, -5.5), 7.0, PALE);
         }
         Sign::Enter => {
-            let stem = [to(16.0, -7.0), to(16.0, 3.0), to(-8.0, 3.0)];
-            c.path(&stem, 3.0, PALE);
-            let head = [to(-17.0, 3.0), to(-6.0, -2.0), to(-6.0, 8.0)];
+            let stem = [to(28.0, -17.0), to(28.0, -2.0), to(-18.0, -2.0)];
+            c.path(&stem, 4.3, PALE);
+            let head = [to(-30.5, -2.0), to(-17.0, -7.5), to(-17.0, 3.5)];
             c.polygon(&head, PALE);
         }
         Sign::Play => {
-            let head = [to(9.0, 1.0), to(-8.0, -8.0), to(-8.0, 10.0)];
-            c.polygon(&head, BLUE);
+            let head = [to(12.5, -7.5), to(-16.0, -21.5), to(-16.0, 6.5)];
+            c.polygon(&head, PALE);
         }
     }
-}
-
-/// An arrow that turns back to the left.
-fn turned(c: &mut Canvas<'_>, at: Point) {
-    let way = [
-        pt(at.x + 6.0, at.y + 9.0),
-        pt(at.x + 11.0, at.y + 3.0),
-        pt(at.x + 7.0, at.y - 4.0),
-        pt(at.x - 4.0, at.y - 4.0),
-    ];
-    c.path(&way, 4.0, BLUE);
-    let head = [
-        pt(at.x - 14.0, at.y - 4.0),
-        pt(at.x - 3.0, at.y - 11.0),
-        pt(at.x - 3.0, at.y + 3.0),
-    ];
-    c.polygon(&head, BLUE);
 }

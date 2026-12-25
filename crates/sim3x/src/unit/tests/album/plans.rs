@@ -172,7 +172,7 @@ pub(super) const SHOTS: &[Shot] = &[
         (0..5).for_each(|_| crew.tap(&Act::Map(MapAct::Zoom(-1))));
         crew.pass(3.0);
         let map = crew.unit.projection.unwrap();
-        let marked: Vec<_> = crew.unit.cache.around.with_symbols().cloned().collect();
+        let marked: Vec<_> = crew.unit.cache.around.points_shown().cloned().collect();
         for point in marked {
             crew.finger(&[map.project(point.at.lat_deg, point.at.lon_deg)]);
             if crew.unit.state.draft.as_ref().unwrap().offered.is_some() {

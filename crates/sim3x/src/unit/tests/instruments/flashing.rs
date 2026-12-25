@@ -151,7 +151,7 @@ fn the_selected_altitude_flashes_as_it_is_approached_and_in_yellow_as_it_is_left
 /// top to its foot.
 fn plate(crew: &Crew) -> Vec<Rgba8> {
     let tape = layout().altitude;
-    let window = Rect::new(tape.x - 1.0, tape.y - 29.0, tape.w + 2.0, 30.0);
+    let window = Rect::new(tape.x - 1.0, tape.y - 31.0, tape.w + 2.0, 32.0);
     let mut marks = crew.painted();
     marks.retain(|mark| {
         let within = mark.at.iter().all(|corner| window.contains(*corner));
@@ -174,7 +174,12 @@ fn an_altitude_that_was_left_is_yellow_on_the_plate_it_had() {
     crew.pass(6.0);
     assert!(selected(&crew, Theme::YELLOW) && !selected(&crew, Theme::CYAN));
     assert_eq!(plate(&crew), held);
-    // It darkens toward its foot, where hardly anything shows through.
+    // Page 343: half of the light behind it shows through at its top, and nearly none at its
+    // foot.
     assert!(held.windows(2).all(|pair| pair[0].a < pair[1].a));
-    assert!(held[0].a < 40 && held.last().unwrap().a > 230, "{held:?}");
+    let foot = held.last().unwrap().a;
+    assert!(
+        (115..=135).contains(&held[0].a) && (220..=240).contains(&foot),
+        "{held:?}"
+    );
 }

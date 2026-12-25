@@ -1,17 +1,22 @@
 //! Map symbols.
 
+mod answers;
 mod chart;
+mod menu;
 mod pages;
+mod setup;
+mod spot;
+mod tabs;
 mod tools;
 
-use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, polar, pt};
+use sim_glass::{Canvas, Point, Rgba8, Theme, polar, pt};
 
-use super::style::bold;
-
-use chart::NAVAID;
+pub(crate) use answers::answer;
 pub(crate) use chart::{Ground, airport, known, navaid, place};
-pub(crate) use pages::{map_setup, page};
-pub(crate) use tools::{Sign, sign};
+pub(crate) use pages::page;
+pub(crate) use spot::Spot;
+pub(crate) use tabs::tab;
+pub(crate) use tools::{Sign, picture, sign};
 
 fn triangle(at: Point, half: f32) -> [Point; 3] {
     [0.0_f32, 120.0, 240.0].map(|deg| polar(at, half, deg.to_radians()))
@@ -31,6 +36,24 @@ pub(crate) fn ownship(c: &mut Canvas<'_>, at: Point, clockwise_rad: f32, size: f
     aircraft(c, (at, size), clockwise_rad, Theme::WHITE);
 }
 
+/// Half the outline of the aircraft from its nose to its tail, in parts of half its span.
+const AIRCRAFT: [(f32, f32); 12] = [
+    (0.0, -0.84),
+    (0.07, -0.8),
+    (0.1, -0.68),
+    (0.11, -0.19),
+    (1.0, -0.02),
+    (1.0, 0.17),
+    (0.2, 0.17),
+    (0.2, 0.37),
+    (0.05, 0.54),
+    (0.05, 0.62),
+    (0.4, 0.74),
+    (0.4, 0.86),
+];
+/// From this size on the lines on its body are told apart, pixels.
+const LINED_PX: f32 = 18.0;
+
 /// The aircraft in a colour of its own.
 pub(crate) fn aircraft(
     c: &mut Canvas<'_>,
@@ -38,23 +61,23 @@ pub(crate) fn aircraft(
     clockwise_rad: f32,
     colour: Rgba8,
 ) {
-    let half = [
-        (0.0, -1.0),
-        (0.13, -0.72),
-        (0.14, -0.25),
-        (1.0, 0.16),
-        (1.0, 0.34),
-        (0.14, 0.18),
-        (0.1, 0.62),
-        (0.42, 0.84),
-        (0.42, 0.98),
-        (0.0, 0.88),
-    ];
-    let mut outline: Vec<Point> = half.iter().map(|(x, y)| pt(x * size, y * size)).collect();
-    let mirrored = half.iter().rev().skip(1).take(8);
-    outline.extend(mirrored.map(|(x, y)| pt(-x * size, y * size)));
+    let side = |mirror: f32| AIRCRAFT.map(|(x, y)| pt(mirror * x * size, y * size));
+    let mut outline = side(1.0).to_vec();
+    outline.push(pt(0.0, 0.78 * size));
+    outline.extend(side(-1.0).into_iter().rev().take(AIRCRAFT.len() - 1));
     c.placed(at, clockwise_rad, |c| {
         c.edged_polygon(&outline, colour, 1.5, Theme::BLACK);
+        if size < LINED_PX {
+            return;
+        }
+        let faint = Theme::with_alpha(Theme::BLACK, 90);
+        for side in [-0.1, 0.1] {
+            let [from, to] = [-0.17, 0.17].map(|y| pt(side * size, y * size));
+            c.line(from, to, 0.9, faint);
+        }
+        let spinner = -0.57 * size;
+        let ends = [-0.1, 0.1].map(|x| pt(x * size, spinner));
+        c.path(&ends, 1.0, Theme::with_alpha(Theme::BLACK, 190));
     });
 }
 
@@ -85,73 +108,4 @@ pub(crate) fn tower(
         }
         c.line(pt(0.0, -high - 2.0), pt(0.0, -high - 6.0), 1.5, colour);
     });
-}
-
-/// The sign of a tab of the waypoint page.
-pub(crate) fn tab(c: &mut Canvas<'_>, at: Point, half: f32, index: usize) {
-    use super::act::Page;
-    use super::act::waypoint_tab::{DIRECTORY, FREQUENCIES, INFO, NOTICES, RUNWAYS, WEATHER};
-    match index {
-        INFO => {
-            for (across, down) in [(1.0, 0.36), (0.36, 1.0)] {
-                let bar = Rect::centred(at, half * 2.0 * across, half * 2.0 * down);
-                c.fill(bar, Theme::MAGENTA);
-            }
-            c.disc(at, half * 0.74, Theme::MAGENTA);
-            c.text(at, bold(PageCaps::ROW, Theme::WHITE), "i");
-        }
-        FREQUENCIES => {
-            c.line(
-                pt(at.x, at.y - half * 0.3),
-                pt(at.x, at.y + half),
-                2.5,
-                Theme::WHITE,
-            );
-            for ring in [0.45_f32, 0.85] {
-                c.arc(at, half * ring, [0.7, 1.7], 2.0, NAVAID);
-                c.arc(at, half * ring, [-2.4, 1.7], 2.0, NAVAID);
-            }
-        }
-        RUNWAYS => {
-            for turned in [2.0, 1.05] {
-                c.placed(at, turned, |c| {
-                    let along = |part: f32| [pt(0.0, -half * part), pt(0.0, half * part)];
-                    let [from, to] = along(1.1);
-                    c.line(from, to, half * 0.5, Theme::BLACK);
-                    c.line(from, to, half * 0.4, Rgba8::rgb(150, 156, 162));
-                    let [from, to] = along(0.9);
-                    c.line(from, to, 1.2, Theme::WHITE);
-                });
-            }
-        }
-        WEATHER => page(c, at, half, Page::Weather),
-        NOTICES => {
-            let sheet = Rect::new(at.x - half * 0.7, at.y - half, half * 1.4, half * 2.0);
-            c.fill(sheet, Theme::WHITE);
-            for line in [-0.5, -0.1, 0.3, 0.7] {
-                let y = at.y + half * line;
-                let [left, right] = [sheet.x + 2.0, sheet.right() - 2.0];
-                c.line(pt(left, y), pt(right, y), 1.5, Theme::PANEL);
-            }
-        }
-        DIRECTORY => {
-            // An open book.
-            for side in [-1.0_f32, 1.0] {
-                let leaf = [
-                    pt(at.x, at.y - half * 0.6),
-                    pt(at.x + side * half, at.y - half * 0.9),
-                    pt(at.x + side * half, at.y + half * 0.6),
-                    pt(at.x, at.y + half * 0.9),
-                ];
-                c.edged_polygon(&leaf, Theme::WHITE, 1.0, NAVAID);
-                let [inner, outer] = [side * half * 0.2, side * half * 0.8];
-                for down in [-0.35_f32, 0.0, 0.35] {
-                    let y = at.y + half * down;
-                    let line = [pt(at.x + inner, y), pt(at.x + outer, y - half * 0.2)];
-                    c.path(&line, 1.4, NAVAID);
-                }
-            }
-        }
-        _ => page(c, at, half, Page::Charts),
-    }
 }

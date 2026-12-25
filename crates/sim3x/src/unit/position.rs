@@ -5,8 +5,23 @@ mod tests;
 
 use std::f64::consts::FRAC_PI_4;
 
+use sim_glass::{Canvas, Point, Text, pt};
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::suite::settings::{LocationFormat, MapDatum, PositionSetup};
+
+/// The two lines of a position one over the other round `at`, so far apart: the letters
+/// that begin them stand under one another, and so do the figures that end them.
+pub(crate) fn letter(c: &mut Canvas<'_>, at: Point, style: Text, apart: f32, lines: &[String; 2]) {
+    let widths = lines.each_ref().map(|line| c.width(style, line));
+    let half = widths.into_iter().fold(0.0, f32::max) / 2.0;
+    for (line, side) in lines.iter().zip([-0.5, 0.5]) {
+        let y = at.y + side * apart;
+        let begins = line.starts_with(['N', 'S', 'E', 'W']);
+        let (first, rest) = line.split_at(usize::from(begins));
+        c.text(pt(at.x - half, y), style.left(), first);
+        c.text(pt(at.x + half, y), style.right(), rest.trim_start());
+    }
+}
 
 /// Scale of the transverse projection along its middle meridian, and of the polar one at
 /// its pole.

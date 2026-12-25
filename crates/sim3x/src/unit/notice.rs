@@ -14,11 +14,19 @@ use super::{DisplayUnit, View};
 const SHOWN_S: f64 = 3.0;
 /// How long a message about the flight stands over the page, seconds.
 const ADVISED_S: f64 = 10.0;
-/// The plate of a message about the flight, at its top and at its foot.
-const PLATE_TOP: Rgba8 = Rgba8::rgb(222, 224, 222);
-const PLATE_FOOT: Rgba8 = Rgba8::rgb(168, 172, 168);
-/// Height of that plate, pixels.
-const PLATE_PX: f32 = 44.0;
+/// The plate of a message about the flight: at its top, where its upper half ends, and its
+/// lower half.
+const PLATE: [Rgba8; 3] = [
+    Rgba8::rgb(248, 250, 247),
+    Rgba8::rgb(210, 220, 219),
+    Rgba8::rgb(168, 178, 179),
+];
+const PLATE_EDGE: Rgba8 = Rgba8::rgb(118, 128, 130);
+/// Height of that plate and the radius of its corners, pixels.
+const PLATE_PX: f32 = 57.0;
+const CORNER_PX: f32 = 12.0;
+/// How far its middle stands above the bar of the page, whose upper half it covers.
+const ABOVE_BAR_PX: f32 = 11.0;
 /// What it takes of the foot of the whole screen, with the time beneath it left free.
 pub(super) const ADVISED_PX: f32 = PLATE_PX + 12.0;
 /// Its greatest width there: beside the compass.
@@ -112,22 +120,37 @@ pub(super) fn advise(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     } else {
         BESIDE_PX
     };
-    let wide = ui.canvas.width(style, &message.text) + 36.0;
+    let wide = ui.canvas.width(style, &message.text) + 40.0;
     let wide = wide.clamp(180.0, widest);
     let at = if state.split {
-        pt(area.centre().x, area.bottom() - 10.0)
+        pt(area.centre().x, area.bottom() - ABOVE_BAR_PX)
     } else {
         let foot = area.bottom() - 8.0;
         pt(area.right() - wide / 2.0 - 12.0, foot - PLATE_PX / 2.0)
     };
     let plate = Rect::centred(at, wide, PLATE_PX);
     ui.canvas.layer(LayerId::Annunciation);
-    ui.canvas.rounded(plate, 8.0, Some(PLATE_FOOT), None);
-    let shaded = Rect::new(plate.x + 1.0, plate.y + 5.0, plate.w - 2.0, plate.h - 10.0);
-    ui.canvas.shade(shaded, PLATE_TOP, PLATE_FOOT);
-    let edge = Some((2.0, Theme::WHITE));
-    ui.canvas.rounded(plate, 8.0, None, edge);
+    glossy(ui, plate);
     ui.canvas
         .text_fitted(plate.centre(), style, plate.w - 16.0, &message.text);
-    ui.hit(plate, Act::Open(Popup::Messages));
+    // The names in the bar can be touched past the plate.
+    let free = Rect::new(plate.x, plate.y, plate.w, area.bottom() - plate.y);
+    ui.hit(
+        if state.split { free } else { plate },
+        Act::Open(Popup::Messages),
+    );
+}
+
+/// A plate that shines in its upper half.
+fn glossy(ui: &mut Ui<'_, '_, Act>, plate: Rect) {
+    let [top, middle, foot] = PLATE;
+    ui.canvas.rounded(plate, CORNER_PX, Some(foot), None);
+    let (upper, _) = plate.split_top(PLATE_PX / 2.0);
+    ui.canvas.clipped(upper, |canvas| {
+        canvas.rounded(plate, CORNER_PX, Some(top), None);
+        let (_, shaded) = upper.split_top(CORNER_PX);
+        canvas.shade(shaded, top, middle);
+    });
+    let edge = Some((3.0, PLATE_EDGE));
+    ui.canvas.rounded(plate, CORNER_PX, None, edge);
 }
