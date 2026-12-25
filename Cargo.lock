@@ -7024,6 +7024,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-transponder"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
+ "sim3x-lines",
+]
+
+[[package]]
 name = "sim3x-xplane"
 version = "0.1.0"
 dependencies = [

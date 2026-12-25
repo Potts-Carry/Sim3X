@@ -1,0 +1,37 @@
+//! What the unit keeps without its supply.
+
+use sim3x_lines::{Code, FlightId, TransponderMode};
+
+use crate::Setup;
+
+/// What the unit keeps while it has no power, beside its settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Memory {
+    /// The code (XMM-001, assumed).
+    pub code: Code,
+    /// The code that the one for visual rules replaced last (XMM-001, assumed).
+    pub before_visual: Code,
+    /// The mode (XPW-007, assumed).
+    pub mode: TransponderMode,
+    /// The flight identification (XMM-002).
+    pub flight_id: FlightId,
+    /// The crew lets positions be broadcast (assumed).
+    pub broadcasts: bool,
+    /// It was switched off last by its own key, and stays off when its supply comes (assumed).
+    pub is_off_by_key: bool,
+}
+
+impl Memory {
+    /// The memory of a unit with this `setup` that nobody has worked yet, in an aircraft with
+    /// this `flight_id`. With no mode known it replies with altitude (XPW-007, assumed).
+    pub const fn new(setup: &Setup, flight_id: FlightId) -> Self {
+        Self {
+            code: setup.visual_code,
+            before_visual: setup.visual_code,
+            mode: TransponderMode::Altitude,
+            flight_id,
+            broadcasts: true,
+            is_off_by_key: false,
+        }
+    }
+}
