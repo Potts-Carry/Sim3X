@@ -86,6 +86,8 @@ impl Panel {
         for view in [&mut self.face_view, &mut self.screen_view] {
             *view = UnitView::new(device, faces, view.size()).await?;
         }
+        // It is only drawn when it changes.
+        self.face.forget_drawing();
         self.drop_maps();
         Ok(())
     }

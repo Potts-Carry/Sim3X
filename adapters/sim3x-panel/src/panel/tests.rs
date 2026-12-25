@@ -55,6 +55,13 @@ impl Bench {
             width: size[0],
         }
     }
+
+    /// The bezel and the mode controller.
+    fn face(&self) -> Vec<u8> {
+        let gpu = (&self.gpu.device, &self.gpu.queue);
+        let view = &self.panel.face_view;
+        pixels_blocking(gpu, view.screen(), view.size()).unwrap()
+    }
 }
 
 #[test]
@@ -113,6 +120,7 @@ fn a_panel_goes_on_as_it_was_on_another_device() {
     bench.panel.work(Some(Worked::Display(knob)), shown);
     bench.draw();
     let before = bench.seen();
+    let face = bench.face();
     assert!(before.rows != first.rows, "another page");
 
     bench.panel.use_maps(None);
@@ -125,4 +133,5 @@ fn a_panel_goes_on_as_it_was_on_another_device() {
     bench.draw();
     assert_eq!(bench.panel.failure(), None);
     assert!(bench.seen().rows == before.rows, "the same page");
+    assert!(bench.face() == face, "in the same bezel");
 }
