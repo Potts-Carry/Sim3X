@@ -183,7 +183,10 @@ fn nav(record: &Record, index: usize) -> Option<NavSignal> {
         NavGuidance::Localizer {
             course_deg: wrap_360(number("NAV LOCALIZER")?),
             right_deg,
-            up_deg: number("NAV GLIDE SLOPE ERROR").filter(|_| flag("NAV GS FLAG")),
+            // The simulator says how far the aircraft is above the beam.
+            up_deg: number("NAV GLIDE SLOPE ERROR")
+                .filter(|_| flag("NAV GS FLAG"))
+                .map(|above_deg| -above_deg),
         }
     } else {
         NavGuidance::Vor {
