@@ -63,8 +63,10 @@ const fn on_coloured(class: AirspaceClass) -> Line {
     use AirspaceClass as Class;
     const DARK_BLUE: Rgba8 = Rgba8::rgb(40, 56, 128);
     const DARK_PURPLE: Rgba8 = Rgba8::rgb(72, 40, 80);
-    const BLUE: Rgba8 = Rgba8::rgb(104, 128, 204);
-    const SKY: Rgba8 = Rgba8::rgb(122, 184, 236);
+    // These two are those of the screens of 190-02472-00 Rev. F, section 5.4. Its tables, which
+    // the others are from, are made for print.
+    const BLUE: Rgba8 = Rgba8::rgb(120, 120, 240);
+    const SKY: Rgba8 = Rgba8::rgb(120, 176, 248);
     const PURPLE: Rgba8 = Rgba8::rgb(170, 116, 196);
     const LILAC: Rgba8 = Rgba8::rgb(214, 180, 224);
     const PLUM: Rgba8 = Rgba8::rgb(150, 98, 168);

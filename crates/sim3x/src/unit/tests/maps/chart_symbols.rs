@@ -267,6 +267,10 @@ fn every_station_has_the_symbol_of_its_row() {
         let symbol = Symbol::of(&mut crew, ident);
         assert_eq!(station(&symbol), drawn, "{row}");
     }
+    // The cyan of the screens of 190-02472-00 Rev. F, section 5.4.
+    let ranges = Symbol::of(&mut crew, "TSV");
+    let cyan = |fill: &Fill| fill.colour == Rgba8::rgb(0, 240, 240);
+    assert!(ranges.fills().any(cyan));
     // A square frame with a point in its middle.
     let dme = Symbol::of(&mut crew, "GRA");
     let frames = crew.painted().into_iter().filter(|mark| {

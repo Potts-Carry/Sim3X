@@ -14,8 +14,11 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{AirportSize, Airspace, AirspaceClass, NavDb, PointKind, Usage};
 use sim3x_avionics::suite::settings::{MapOrientation, MapType, Shown};
 
-const TOWERED: Rgba8 = Rgba8::rgb(72, 118, 188);
-const UNTOWERED: Rgba8 = Rgba8::rgb(158, 112, 180);
+/// The colours of the screens of 190-02472-00 Rev. F, section 5.4.
+const TOWERED: Rgba8 = Rgba8::rgb(48, 120, 240);
+const UNTOWERED: Rgba8 = Rgba8::rgb(255, 0, 255);
+/// An airport with an approach on a white map.
+const EQUIPPED: Rgba8 = Rgba8::rgb(72, 118, 188);
 /// A runway with a hard surface.
 const PAVED: Rgba8 = Rgba8::rgb(196, 200, 204);
 const VISUAL: Rgba8 = Rgba8::rgb(124, 92, 78);
@@ -250,7 +253,7 @@ fn an_ifr_map_marks_airports_by_their_approaches() {
     let (Some(equipped), Some(other)) = (equipped, other) else {
         panic!("{marks:?}");
     };
-    assert!(mark(&mut crew, &equipped.point.ident).0.contains(&TOWERED));
+    assert!(mark(&mut crew, &equipped.point.ident).0.contains(&EQUIPPED));
     let (fills, _) = mark(&mut crew, &other.point.ident);
     assert!(fills.contains(&VISUAL), "{}", other.point.ident);
 }

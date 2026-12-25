@@ -11,17 +11,19 @@ use sim3x_avionics::navdata::{
 use super::super::style::bold;
 use super::{square, triangle};
 
-/// Blue of an airport with a tower, and on a white ground of one with an instrument
-/// approach.
-const BLUE: Rgba8 = Rgba8::rgb(72, 118, 188);
-/// Purple of an airport without a tower.
-pub(super) const PURPLE: Rgba8 = Rgba8::rgb(158, 112, 180);
-/// The same for what is finely drawn.
+/// Blue of an airport with a tower. This, the magenta and the cyan of a navaid are those of the
+/// screens of 190-02472-00 Rev. F, section 5.4; its tables are made for print and are paler.
+const BLUE: Rgba8 = Rgba8::rgb(48, 120, 240);
+/// Blue of an airport with an instrument approach, on a white ground.
+const EQUIPPED: Rgba8 = Rgba8::rgb(72, 118, 188);
+/// Magenta of an airport without a tower.
+const UNTOWERED: Rgba8 = Theme::MAGENTA;
+/// Purple of what is finely drawn.
 const LILAC: Rgba8 = Rgba8::rgb(202, 158, 224);
 /// Brown of an airport for flight by sight, on a white ground.
 const BROWN: Rgba8 = Rgba8::rgb(124, 92, 78);
 /// Colour of a navaid.
-pub(super) const NAVAID: Rgba8 = Rgba8::rgb(152, 216, 218);
+const NAVAID: Rgba8 = Rgba8::rgb(0, 240, 240);
 /// Orange of a visual reporting point.
 const ORANGE: Rgba8 = Rgba8::rgb(247, 147, 32);
 /// The dark edge of a symbol.
@@ -95,8 +97,8 @@ pub(crate) fn airport(
 ) {
     let colour = match ground {
         Ground::Coloured if mark.point.towered => BLUE,
-        Ground::Coloured => PURPLE,
-        Ground::White if mark.instrument => BLUE,
+        Ground::Coloured => UNTOWERED,
+        Ground::White if mark.instrument => EQUIPPED,
         Ground::White => BROWN,
     };
     // A military airport shows its runway and its services like a public one.

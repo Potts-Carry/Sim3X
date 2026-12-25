@@ -170,6 +170,18 @@ fn each_class_has_its_own_line_on_a_coloured_map() {
     assert!(width(Class::ModeCVeil) < width(Class::C) * 0.6);
 }
 
+/// As on the screens of 190-02472-00 Rev. F, section 5.4.
+#[test]
+fn class_b_and_class_d_have_the_blues_of_the_screen() {
+    for (class, colour) in [
+        (Class::B, Rgba8::rgb(120, 120, 240)),
+        (Class::D, Rgba8::rgb(120, 176, 248)),
+    ] {
+        let (kinds, _) = drawn(&with(class, MapType::Vfr));
+        assert_eq!(kinds.last().unwrap()[0].colour, colour, "{class:?}");
+    }
+}
+
 #[test]
 fn a_map_for_instruments_has_thin_lines_of_its_own_colours() {
     let table = [
