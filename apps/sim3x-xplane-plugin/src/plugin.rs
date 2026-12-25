@@ -5,12 +5,13 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Instant;
 
 use sim3x_cockpit::xplane::Keys;
+use sim3x_cockpit::xplane::servos::{DEFLECTIONS, OVERRIDE, Watch};
 use sim3x_cockpit::{DEFAULT_PORT, Glass, Hand, Phase, Said, Screen, Tally};
 
 use crate::entry;
 use crate::gl::{self, Texture};
 use crate::raw::{COMMAND_BEGIN, COMMAND_END, MOUSE_DOWN, MOUSE_DRAG, MOUSE_UP};
-use crate::sim::{Device, EveryFrame, Sim, TakenCommands, Window};
+use crate::sim::{DataRef, Device, EveryFrame, Sim, TakenCommands, Window};
 
 /// The size of the pilot's screen, texels.
 const SIZE: [u32; 2] = [1_024, 768];
@@ -30,6 +31,7 @@ pub(crate) struct Plugin {
     sim: Sim,
     hand: Hand,
     keys: Keys,
+    servos: Option<Servos>,
     window_shown: bool,
     linked: bool,
     mouse_found: bool,
@@ -66,6 +68,7 @@ impl Plugin {
             sim,
             hand: Hand::over(SIZE),
             keys: Keys::default(),
+            servos: Servos::of(sim),
             window_shown: false,
             linked: false,
             mouse_found: false,
@@ -133,7 +136,19 @@ impl Plugin {
                 self.window.hide();
             }
         }
+        self.watch_servos();
         self.tell_news();
+    }
+
+    /// Gives the pilot the controls back when the avionics were killed with the servos engaged.
+    fn watch_servos(&mut self) {
+        let live = self.screen.is_live();
+        if let Some(servos) = &mut self.servos
+            && servos.let_go(live)
+        {
+            self.sim
+                .log("the avionics are gone: their servos are taken off the controls");
+        }
     }
 
     fn tell_news(&mut self) {
@@ -252,6 +267,36 @@ impl Plugin {
     /// Lets go of the screen when another aircraft comes.
     pub(crate) fn change_aircraft(&mut self) {
         self.lift(Phase::Cancel);
+    }
+}
+
+/// The servos of the autopilot in X-Plane.
+#[derive(Debug)]
+struct Servos {
+    engaged: DataRef,
+    deflections: [DataRef; 2],
+    watch: Watch,
+}
+
+impl Servos {
+    fn of(sim: Sim) -> Option<Self> {
+        let [roll, pitch] = DEFLECTIONS.map(|name| sim.dataref(name));
+        Some(Self {
+            engaged: sim.dataref(OVERRIDE)?,
+            deflections: [roll?, pitch?],
+            watch: Watch::default(),
+        })
+    }
+
+    /// Lets go of servos that were left behind, and says whether it did.
+    fn let_go(&mut self, live: bool) -> bool {
+        let engaged = self.engaged.is_on();
+        let deflections = engaged.then(|| self.deflections.map(DataRef::number));
+        let left = self.watch.look(Instant::now(), live, deflections);
+        if left {
+            self.engaged.turn_off();
+        }
+        left
     }
 }
 

@@ -140,6 +140,9 @@ work those of the panel that are like them. When the panel's program ends, X-Pla
 plugin and the program talk on port 46430 of this computer; `--cockpit IP:PORT` and the variable `SIM3X_COCKPIT_PORT`
 of X-Plane choose another.
 
+If the avionics are killed with the autopilot engaged, the plugin takes its servos off the controls after two
+seconds, provided the panel was on the screen until then.
+
 ## Licence
 
 Copyright (C) 2026 Fang Luo. AGPL-3.0-or-later, see [LICENSE](LICENSE). It comes without any warranty.

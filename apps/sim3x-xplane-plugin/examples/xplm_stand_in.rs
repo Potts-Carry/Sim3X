@@ -33,6 +33,8 @@ struct World {
     mouse: Option<[c_int; 2]>,
     fitted: bool,
     volts: f32,
+    /// The switch of the servos.
+    engaged: c_int,
     log: String,
     wrong: u32,
 }
@@ -50,6 +52,7 @@ static WORLD: Mutex<World> = Mutex::new(World {
     mouse: None,
     fitted: true,
     volts: 1.0,
+    engaged: 0,
     log: String::new(),
     wrong: 0,
 });
@@ -223,6 +226,47 @@ extern "C" fn XPLMUnregisterCommandHandler(
     let right = before == 1 && world.handlers.len() + 1 == count;
     drop(world);
     check(right);
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn XPLMFindDataRef(name: *const c_char) -> *mut c_void {
+    let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
+    let known = [
+        "sim/operation/override/override_autopilot",
+        "sim/joystick/servo_roll_ratio",
+        "sim/joystick/servo_pitch_ratio",
+    ];
+    let place = known.iter().position(|known| *known == name);
+    std::ptr::without_provenance_mut(place.map_or(0, |place| place + 1))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn XPLMGetDatai(dataref: *mut c_void) -> c_int {
+    check(dataref.addr() == 1);
+    world().engaged
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn XPLMSetDatai(dataref: *mut c_void, value: c_int) {
+    check(dataref.addr() == 1);
+    world().engaged = value;
+}
+
+/// The servos stand still here.
+#[unsafe(no_mangle)]
+extern "C" fn XPLMGetDataf(dataref: *mut c_void) -> f32 {
+    check(matches!(dataref.addr(), 2 | 3));
+    0.1
+}
+
+/// Engages the servos if `engage` is 1, and tells whether they are.
+#[unsafe(no_mangle)]
+extern "C" fn stand_in_servos(engage: c_int) -> c_int {
+    let mut world = world();
+    if engage == 1 {
+        world.engaged = 1;
+    }
+    world.engaged
 }
 
 #[unsafe(no_mangle)]

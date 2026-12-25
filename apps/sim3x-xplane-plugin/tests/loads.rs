@@ -123,6 +123,11 @@ mod loaded {
             call!(self.xplm, b"stand_in_command", (usize, c_int) -> c_int, index, phase) == 1
         }
 
+        /// Engages the servos or not, and tells whether they are engaged.
+        fn servos(&self, engage: bool) -> bool {
+            call!(self.xplm, b"stand_in_servos", (c_int) -> c_int, c_int::from(engage)) == 1
+        }
+
         /// How many things of the plugin are left, and how often it did wrong.
         fn left(&self) -> (u64, u64) {
             let left = call!(self.xplm, b"stand_in_left", () -> u64,);
@@ -188,9 +193,17 @@ mod loaded {
         keys(&xplane, &server);
         aircraft(&xplane, &mut server, &picture);
 
-        // The panel's program ends, and comes again.
+        // The panel's program ends, with the servos engaged, and comes again.
+        assert!(xplane.servos(true));
+        server.show(Some(&picture));
+        until("a frame with the panel", || xplane.frame());
+        assert!(xplane.servos(false));
         drop(server);
         until("X-Plane's own instrument", || !xplane.frame());
+        until("the end of the servos", || {
+            xplane.frame();
+            !xplane.servos(false)
+        });
         assert!(xplane.command(Control::Menu, 0));
         let mut server = Server::listen(address).unwrap();
         until("the picture after a new start", || {

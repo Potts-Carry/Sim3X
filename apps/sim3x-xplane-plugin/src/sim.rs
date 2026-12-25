@@ -49,6 +49,10 @@ unsafe extern "C" {
         before: c_int,
         refcon: *mut c_void,
     );
+    fn XPLMFindDataRef(name: *const std::ffi::c_char) -> *mut c_void;
+    fn XPLMGetDatai(dataref: *mut c_void) -> c_int;
+    fn XPLMSetDatai(dataref: *mut c_void, value: c_int);
+    fn XPLMGetDataf(dataref: *mut c_void) -> f32;
     fn XPLMGenerateTextureNumbers(numbers: *mut c_int, count: c_int);
     fn XPLMBindTexture2d(number: c_int, unit: c_int);
     fn XPLMSetGraphicsState(
@@ -147,6 +151,14 @@ impl Sim {
         }
     }
 
+    /// The dataref `name`, if X-Plane has it.
+    pub(crate) fn dataref(self, name: &str) -> Option<DataRef> {
+        let name = CString::new(name).ok()?;
+        // SAFETY: X-Plane's thread, and a string that ends and that it only reads.
+        let handle = unsafe { XPLMFindDataRef(name.as_ptr()) };
+        NonNull::new(handle).map(|handle| DataRef { handle, _sim: self })
+    }
+
     /// A new number for a texture, or 0 if there is none.
     pub(crate) fn texture_number(self) -> c_int {
         let mut number = 0;
@@ -167,6 +179,33 @@ impl Sim {
 /// A number as a callback's reference.
 const fn reference(index: usize) -> *mut c_void {
     std::ptr::without_provenance_mut(index)
+}
+
+/// A value of X-Plane. It is there for as long as X-Plane runs.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DataRef {
+    handle: NonNull<c_void>,
+    _sim: Sim,
+}
+
+impl DataRef {
+    /// Whether a switch is on.
+    pub(crate) fn is_on(self) -> bool {
+        // SAFETY: X-Plane's thread, and a handle it gave.
+        unsafe { XPLMGetDatai(self.handle.as_ptr()) != 0 }
+    }
+
+    /// Turns a switch off.
+    pub(crate) fn turn_off(self) {
+        // SAFETY: as in `is_on`.
+        unsafe { XPLMSetDatai(self.handle.as_ptr(), 0) }
+    }
+
+    /// The value as a number.
+    pub(crate) fn number(self) -> f32 {
+        // SAFETY: as in `is_on`.
+        unsafe { XPLMGetDataf(self.handle.as_ptr()) }
+    }
 }
 
 /// A device of the cockpit that this plugin draws, until it is dropped.
