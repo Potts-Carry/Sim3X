@@ -38,7 +38,7 @@ It takes every option of Simulate, and these:
 |---|---|---|
 | `SIMULATE_GLASS_LINK` | `IP:port` / `off` (default `0.0.0.0:46420`) | Where `sim3x-display` on other devices reaches the panel while N642SP is flown; every device that does can see and work it. `off` or `--no-panel-bridge` keeps it to its window |
 | `SIMULATE_GLASS_SOUND` | percentage / `off` (default `100`) | How loud its voices and tones are |
-| `SIMULATE_PANEL_DIR` | folder / `off` (default `~/Library/Application Support/Simulate/glass-panel`) | Its memory, and under `card/` the flight plans to import, data logs and pictures of the screen; `off` keeps nothing |
+| `SIMULATE_PANEL_DIR` | folder / `off` (default `~/Library/Application Support/Simulate/glass-panel`) | Its memory, and under `card/` the flight plans to import, the checklists (`*.ace`), data logs and pictures of the screen; `off` keeps nothing |
 | `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the cycle in force under `~/Flightbag`; of the navigation data of one cycle of one authority the last correction that is not damaged is taken, and the charts are taken from the first folder that has them |
 | `--fault` | `NAME[@SECONDS]` | Something aboard that fails, at once or so many seconds after the deck comes on in a flight; may be given again for more. `--fault` alone lists the names |
 

@@ -6,10 +6,11 @@ use sim3x_avionics::command::{Command, RadioCommand, Setting, TunerId};
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::settings::{BAR_FIELDS, DataField, FlightField};
 
+use super::checklists::{file, insert, ours};
 use super::crew::Crew;
 use super::painted::Shape;
 use crate::unit::Key;
-use crate::unit::act::{Act, FieldPlace, Popup, Setup};
+use crate::unit::act::{Act, FieldPlace, Page, Popup, Setup};
 
 const COM: TunerId = TunerId::Com(0);
 
@@ -157,38 +158,17 @@ fn it_says_when_nothing_is_within_reach() {
 }
 
 #[test]
-fn it_opens_the_checklists_for_emergencies_and_no_other() {
+fn it_shows_the_checklists_for_emergencies_when_the_card_has_them() {
     let mut crew = gliding();
-    crew.tap_on(|act| matches!(act, Act::Open(Popup::Choices(_))));
-    let choices = match crew.top() {
-        Some(Popup::Choices(choices)) => choices.clone(),
-        other => panic!("{other:?}"),
-    };
-    let lists = crew.flier.suite.aircraft.checklists.clone();
-    let wanted: Vec<&str> = lists
-        .iter()
-        .filter(|list| list.group == "Emergency")
-        .map(|list| list.title.as_str())
-        .collect();
-    let offered: Vec<&str> = choices
-        .options
-        .iter()
-        .map(|(name, _)| name.as_str())
-        .collect();
-    assert_eq!(offered, wanted);
-    let index = lists
-        .iter()
-        .position(|list| list.title == wanted[0])
-        .unwrap();
-    crew.tap(&Act::Instead(Popup::Checklist(index)));
-    assert_eq!(crew.top(), Some(&Popup::Checklist(index)));
-    crew.key(Key::Back);
-    assert_eq!(crew.top(), Some(&Popup::Emergency));
-    // Without such lists the button is there, dim, and does nothing.
-    assert!(crew.reads("Checklist", Theme::WHITE));
-    let lists = &mut crew.flier.suite.aircraft.checklists;
-    lists.retain(|list| list.group != "Emergency");
-    crew.pass(0.1);
-    assert!(!crew.offers(|act| matches!(act, Act::Open(Popup::Choices(_)))));
-    assert!(crew.reads("Checklist", Theme::DISABLED) && !crew.reads("Checklist", Theme::WHITE));
+    let shows =
+        |act: &Act| matches!(act, Act::All(acts) if acts.contains(&Act::Show(Page::Checklists)));
+    assert!(!crew.offers(shows));
+    crew.unit.state.popups.clear();
+    insert(&mut crew, file(&ours()));
+    crew.unit.state.show(Page::Map);
+    crew.open(Popup::Emergency);
+    crew.tap_on(shows);
+    assert_eq!(crew.top(), None);
+    assert_eq!(crew.unit.state.page, Page::Checklists);
+    assert_eq!(crew.lettered("Fire During Start"), 1);
 }

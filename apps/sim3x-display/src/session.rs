@@ -173,6 +173,9 @@ impl Session {
         };
         let mut flier = Box::new(Flier::touring_in(fitted("N12345")));
         flier.standby = true;
+        if self.storage.is_none() {
+            flier.suite.insert_new_card();
+        }
         flier.fault = |sensed| sensed.demonstration = true;
         for planned in &self.arguments.failures {
             let from_s = flier.uptime_s + planned.after_s;

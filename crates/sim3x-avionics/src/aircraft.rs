@@ -20,7 +20,7 @@ pub use total_time::TotalTime;
 
 use serde::{Deserialize, Serialize};
 
-use crate::checklists::Checklist;
+use crate::checklists::Checklists;
 use crate::command::TunerId;
 
 /// Whether the external navigator guides an aircraft whose engine has stopped to an airport,
@@ -367,6 +367,6 @@ pub struct Aircraft {
     pub autopilot: AutopilotLimits,
     /// How it is loaded.
     pub mass: MassLayout,
-    /// Its checklists.
-    pub checklists: Vec<Checklist>,
+    /// Its checklists, which a new memory card is given a file of.
+    pub checklists: Checklists,
 }

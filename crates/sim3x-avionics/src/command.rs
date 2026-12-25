@@ -1,8 +1,11 @@
 //! What a pilot can ask the avionics to do. A display sends these; the suite does them.
 
+use alloc::boxed::Box;
 use alloc::string::String;
+
 use serde::{Deserialize, Serialize};
 
+use crate::checklists::{CardLists, ListAt};
 use crate::suite::afcs::AfcsKey;
 use crate::suite::emergency_glide::GlideCommand;
 use crate::suite::engine::EngineCommand;
@@ -222,14 +225,16 @@ pub enum Setting {
 /// Works the checklists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CheckCommand {
-    /// Ticks an item of a list, or clears it.
-    Item(usize, usize, bool),
+    /// Turns to a list.
+    Turn(ListAt),
+    /// Ticks the item of a list, or clears it.
+    Item(ListAt, usize, bool),
     /// Clears a list.
-    ResetList(usize),
+    Clear(ListAt),
     /// Clears every list.
-    ResetAll,
-    /// The host: the text of the file of checklists on the card, or none.
-    Card(Option<String>),
+    ClearAll,
+    /// The host: the file of checklists on the card, or none.
+    Card(Option<Box<CardLists>>),
 }
 
 /// Something the pilot asks for.

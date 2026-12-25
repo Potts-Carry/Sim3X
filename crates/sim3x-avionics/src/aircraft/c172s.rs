@@ -10,7 +10,7 @@ use super::{
     GlideControl, LoadDial, MassLayout, Navigators, OwnProcedures, ScaleBand, SpeedFlag,
     SpeedMarks, SpeedUnit, Station, StationKind,
 };
-use crate::checklists::{CheckItem, Checklist};
+use crate::checklists::{CheckItem, Checklist, Checklists, ListGroup, Placing};
 use alloc::borrow::ToOwned;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -153,24 +153,40 @@ fn mass() -> MassLayout {
     }
 }
 
-fn checklist(group: &str, title: &str, items: &[(&str, &str)]) -> Checklist {
+fn checklist(title: &str, items: &[(&str, &str)]) -> Checklist {
+    let items = items.iter().map(|&(challenge, response)| CheckItem::Check {
+        placing: Placing::In(0),
+        challenge: challenge.to_owned(),
+        response: Some(response.to_owned()),
+    });
     Checklist {
-        group: group.to_owned(),
         title: title.to_owned(),
-        items: items
-            .iter()
-            .map(|&(challenge, response)| CheckItem::Check {
-                challenge: challenge.to_owned(),
-                response: response.to_owned(),
-            })
-            .collect(),
+        items: items.collect(),
+    }
+}
+
+/// The checklists of `registration`.
+fn checklists(registration: &str) -> Checklists {
+    let mut normal = departure_checklists();
+    normal.extend(arrival_checklists());
+    let groups = [("Normal", normal), ("Emergency", emergency_checklists())];
+    let groups = groups.map(|(name, lists)| ListGroup {
+        name: name.to_owned(),
+        lists,
+    });
+    Checklists {
+        name: "Checklists".to_owned(),
+        model: "Cessna 172S".to_owned(),
+        aircraft: registration.to_owned(),
+        manufacturer: "Cessna".to_owned(),
+        groups: groups.into(),
+        ..Checklists::default()
     }
 }
 
 fn departure_checklists() -> Vec<Checklist> {
-    let list = |title, items| checklist("Normal", title, items);
     vec![
-        list(
+        checklist(
             "Before Start",
             &[
                 ("Preflight inspection", "COMPLETE"),
@@ -182,7 +198,7 @@ fn departure_checklists() -> Vec<Checklist> {
                 ("Fuel shutoff valve", "ON"),
             ],
         ),
-        list(
+        checklist(
             "Engine Start",
             &[
                 ("Throttle", "OPEN 1/4 IN"),
@@ -198,7 +214,7 @@ fn departure_checklists() -> Vec<Checklist> {
                 ("Avionics", "ON"),
             ],
         ),
-        list(
+        checklist(
             "Before Takeoff",
             &[
                 ("Flight controls", "FREE, CORRECT"),
@@ -219,9 +235,8 @@ fn departure_checklists() -> Vec<Checklist> {
 }
 
 fn arrival_checklists() -> Vec<Checklist> {
-    let list = |title, items| checklist("Normal", title, items);
     vec![
-        list(
+        checklist(
             "Climb",
             &[
                 ("Airspeed", "70-85 KIAS"),
@@ -229,7 +244,7 @@ fn arrival_checklists() -> Vec<Checklist> {
                 ("Mixture", "RICH; LEAN ABOVE 3000 FT"),
             ],
         ),
-        list(
+        checklist(
             "Cruise",
             &[
                 ("Power", "2000-2700 RPM"),
@@ -237,7 +252,7 @@ fn arrival_checklists() -> Vec<Checklist> {
                 ("Mixture", "LEAN"),
             ],
         ),
-        list(
+        checklist(
             "Before Landing",
             &[
                 ("Seats, belts", "SECURE"),
@@ -249,7 +264,7 @@ fn arrival_checklists() -> Vec<Checklist> {
                 ("Airspeed", "60-70 KIAS"),
             ],
         ),
-        list(
+        checklist(
             "Shutdown",
             &[
                 ("Parking brake", "SET"),
@@ -264,9 +279,8 @@ fn arrival_checklists() -> Vec<Checklist> {
 }
 
 fn emergency_checklists() -> Vec<Checklist> {
-    let list = |title, items| checklist("Emergency", title, items);
     vec![
-        list(
+        checklist(
             "Engine Failure in Flight",
             &[
                 ("Airspeed", "68 KIAS"),
@@ -277,7 +291,7 @@ fn emergency_checklists() -> Vec<Checklist> {
                 ("Ignition", "BOTH"),
             ],
         ),
-        list(
+        checklist(
             "Forced Landing",
             &[
                 ("Airspeed", "70 KIAS, 65 WITH FLAPS"),
@@ -290,7 +304,7 @@ fn emergency_checklists() -> Vec<Checklist> {
                 ("Touchdown", "SLIGHTLY TAIL LOW"),
             ],
         ),
-        list(
+        checklist(
             "Engine Fire in Flight",
             &[
                 ("Mixture", "IDLE CUTOFF"),
@@ -301,7 +315,7 @@ fn emergency_checklists() -> Vec<Checklist> {
                 ("Airspeed", "100 KIAS"),
             ],
         ),
-        list(
+        checklist(
             "Low Volts",
             &[
                 ("Avionics", "OFF"),
@@ -319,9 +333,6 @@ fn emergency_checklists() -> Vec<Checklist> {
 #[must_use]
 pub fn c172s(registration: &str) -> Aircraft {
     let flag = |letter, kt| SpeedFlag { letter, kt };
-    let mut checklists = departure_checklists();
-    checklists.extend(arrival_checklists());
-    checklists.extend(emergency_checklists());
     Aircraft {
         registration: registration.to_owned(),
         type_name: "C172S".to_owned(),
@@ -392,7 +403,7 @@ pub fn c172s(registration: &str) -> Aircraft {
             protected_speed_kt: [50.0, 164.0],
         },
         mass: mass(),
-        checklists,
+        checklists: checklists(registration),
     }
 }
 

@@ -1,6 +1,7 @@
 //! A command is done whole or refused whole.
 
 use super::*;
+use crate::checklists::ListAt;
 use crate::command::{CheckCommand, VnavCommand};
 use crate::demo::LOCALIZER_KHZ;
 use crate::refusal::{DirectorRefusal, Refusal};
@@ -93,7 +94,7 @@ fn commands() -> Vec<Command> {
         Command::Radio(RadioCommand::Hear(TunerId::Com(0), false)),
         Command::Vnav(VnavCommand::Capture),
         Command::Vnav(VnavCommand::Set(Some(profile(f64::NAN)))),
-        Command::Check(CheckCommand::Item(90, 0, true)),
+        Command::Check(CheckCommand::Item(ListAt::default(), 90, true)),
         Command::Load(LoadCommand::Station(90, 1.0)),
         Command::Engine(EngineCommand::FuelRemaining(f64::NAN)),
         Command::Engine(EngineCommand::CalibrateFlow(1.0)),
