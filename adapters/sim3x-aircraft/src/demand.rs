@@ -1,6 +1,6 @@
 //! The autopilot's words for the servos, and the simulator's.
 
-use sim_avionics_bay::{AxisDemand, ServoDemand, ServoReport, TrimSwitch, YokeButtons};
+use sim_avionics_bay::{AxisDemand, ServoDemand, ServoReport, ServoState, TrimSwitch, YokeButtons};
 use sim3x_avionics::sensed::{Servos, Yoke};
 use sim3x_avionics::suite::afcs::{Push, ServoCommands};
 
@@ -24,6 +24,8 @@ pub fn servo_demand(asked: &ServoCommands, yoke: Yoke) -> ServoDemand {
         roll: axis(asked.push.roll, follow.map(|to| to.roll_deg)),
         pitch: axis(asked.push.pitch, follow.map(|to| to.pitch_deg)),
         auto_trim: follow.is_some(),
+        // The avionics have no yaw damper to ask for.
+        yaw_damper: false,
         yoke: YokeButtons {
             disconnect: yoke.disconnect,
             trim: match yoke.trim {
@@ -37,13 +39,15 @@ pub fn servo_demand(asked: &ServoCommands, yoke: Yoke) -> ServoDemand {
 }
 
 /// What the servos `tell`, as the avionics take it while the `yoke`'s buttons are held so.
+/// The autopilot flies both axes, so it is available when the servos of both are ready.
 #[must_use]
-pub const fn servos_told(tell: ServoReport, yoke: Yoke) -> Servos {
+pub fn servos_told(tell: ServoReport, yoke: Yoke) -> Servos {
+    let ready = |servo: Option<ServoState>| servo.is_some_and(|servo| servo.ready);
     Servos {
-        available: tell.ready,
+        available: ready(tell.roll) && ready(tell.pitch),
         disconnect_held: yoke.disconnect,
-        pitch_effort: tell.pitch_effort,
+        pitch_effort: tell.pitch.and_then(|servo| servo.effort).unwrap_or(0.0),
         trim_switch: yoke.trim != 0,
-        trim_failed: tell.trim_failed,
+        trim_failed: tell.trim.is_some_and(|motor| motor.failed),
     }
 }

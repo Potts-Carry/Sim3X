@@ -47,7 +47,9 @@ impl FlightDeck {
         database: Arc<Sim3xNavDb>,
         power: PowerOn,
     ) -> Self {
-        let PowerOn { on_for_s, ground } = power;
+        let PowerOn {
+            on_for_s, ground, ..
+        } = power;
         let mut installation = Installation::new(suite, on_for_s);
         for planned in &aboard.options.failures {
             let from_s = on_for_s + planned.after_s;
