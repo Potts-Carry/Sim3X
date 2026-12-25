@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-use sim_glass_maps::Charts;
 use sim3x_avionics::Suite;
 use sim3x_flightgear::settings;
 use sim3x_navdata::{Parts, Sim3xNavDb};
@@ -74,7 +73,8 @@ impl Host {
         };
         let directories = storage.databases_blocking(navdata.clone());
         let database = Sim3xNavDb::from_parts_that_read(Parts::find(&directories));
-        let link = PanelLink::listen(arguments.panel, "FlightGear", &files(&directories))?;
+        let offered = files(&directories, &database);
+        let link = PanelLink::listen(arguments.panel, "FlightGear", &offered)?;
         info!(address = %link.address(), "the panel can be shown with sim3x-display");
         let deck = Deck::new(
             storage.memory_blocking(),
@@ -185,8 +185,9 @@ impl Host {
             |utc_s| Parts::find_on(&self.directories, utc_s),
         );
         let database = Sim3xNavDb::from_parts_that_read(parts);
+        let offered = files(&self.directories, &database);
         self.deck.restart_with(Box::new(database));
-        self.link.restart(&files(&self.directories));
+        self.link.restart(&offered);
     }
 
     /// Sends FlightGear the settings when they change, and now and again.
@@ -204,8 +205,8 @@ impl Host {
 }
 
 /// The files the devices draw the panel's maps, charts and pages from.
-fn files(directories: &[PathBuf]) -> Vec<PathBuf> {
+fn files(directories: &[PathBuf], database: &Sim3xNavDb) -> Vec<PathBuf> {
     let mut files = Parts::files(directories);
-    files.extend(Charts::files(directories));
+    files.extend_from_slice(database.chart_files());
     files
 }

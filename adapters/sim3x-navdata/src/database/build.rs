@@ -67,6 +67,9 @@ impl Sim3xNavDb {
         );
         let of_directory = |read: &Directory| read.edition(parts.directory_cycle.as_deref());
         editions.extend(directory.as_ref().map(of_directory));
+        let drawn_files = parts.drawn_charts.iter().rev().map(|(_, path)| path);
+        let chart_files = parts.terminal_charts.iter().chain(drawn_files);
+        let chart_files = chart_files.cloned().collect();
         let airports_have = AirportParts::read(
             [parts.airport_surface, parts.terminal_charts],
             directory,
@@ -102,6 +105,7 @@ impl Sim3xNavDb {
             year: magnetic_year(parts.date_unix_s, &parts.airports),
             editions,
             missing,
+            chart_files,
             airports: parts.airports,
         };
         (db, problems)

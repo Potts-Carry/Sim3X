@@ -68,6 +68,7 @@ pub struct Sim3xNavDb {
     year: DecimalYear,
     editions: Vec<Edition>,
     missing: Vec<Database>,
+    chart_files: Vec<PathBuf>,
 }
 
 impl std::fmt::Debug for Sim3xNavDb {
@@ -122,6 +123,13 @@ impl Sim3xNavDb {
             );
         }
         db
+    }
+
+    /// The archives of the charts whose cycles this database tells, the smallest first. A map
+    /// that draws others would show what the crew is not told of.
+    #[must_use]
+    pub fn chart_files(&self) -> &[PathBuf] {
+        &self.chart_files
     }
 
     /// The legs of a procedure as they are published, its courses made true.

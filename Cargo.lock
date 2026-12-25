@@ -6844,7 +6844,6 @@ dependencies = [
  "clap",
  "signal-hook",
  "sim-glass-link",
- "sim-glass-maps",
  "sim3x-avionics",
  "sim3x-flightgear",
  "sim3x-navdata",

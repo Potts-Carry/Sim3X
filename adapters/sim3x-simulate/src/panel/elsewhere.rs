@@ -4,7 +4,6 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sim_glass_maps::Charts;
 use sim3x_navdata::{Parts, Sim3xNavDb};
 use sim3x_panel::PanelLink;
 use tracing::{info, warn};
@@ -35,14 +34,14 @@ impl Elsewhere {
     }
 
     /// Shows the avionics of `deck` as they are, and has them do what the crews at the
-    /// other devices ask. The devices are offered the navigation data and the charts in the
-    /// directories that `data` gives. With other navigation data in use they are let go, and
-    /// read what is offered when they come back.
+    /// other devices ask. The devices are offered the navigation data in the directories that
+    /// `data` gives, and the charts that are drawn here. With other navigation data in use
+    /// they are let go, and read what is offered when they come back.
     pub(super) fn step(&mut self, deck: &mut FlightDeck, data: impl Fn() -> Vec<PathBuf>) {
         if self.link.is_none()
             && let Some(address) = self.address
         {
-            match PanelLink::listen(address, "Simulate", &files(&data())) {
+            match PanelLink::listen(address, "Simulate", &files(&data(), deck.shared_database())) {
                 Ok(link) => {
                     info!(address = %link.address(), "the panel can be shown on other devices");
                     self.link = Some(link);
@@ -56,7 +55,7 @@ impl Elsewhere {
         if let Some(link) = &mut self.link {
             let shown = self.database.replace(Arc::clone(deck.shared_database()));
             if shown.is_some_and(|shown| !Arc::ptr_eq(&shown, deck.shared_database())) {
-                link.restart(&files(&data()));
+                link.restart(&files(&data(), deck.shared_database()));
             }
             link.hear(|action| deck.work(action));
             link.show(deck.suite(), deck.database());
@@ -77,8 +76,8 @@ impl Elsewhere {
 }
 
 /// The files the devices draw the panel's maps, charts and pages from.
-fn files(data: &[PathBuf]) -> Vec<PathBuf> {
+pub(crate) fn files(data: &[PathBuf], database: &Sim3xNavDb) -> Vec<PathBuf> {
     let mut files = Parts::files(data);
-    files.extend(Charts::files(data));
+    files.extend_from_slice(database.chart_files());
     files
 }
