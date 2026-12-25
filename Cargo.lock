@@ -6849,6 +6849,7 @@ dependencies = [
  "sim-glass",
  "sim3x",
  "sim3x-avionics",
+ "sim3x-servos",
  "thiserror 2.0.21",
 ]
 
@@ -6927,6 +6928,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-servos"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
+]
+
+[[package]]
 name = "sim3x-simulate"
 version = "0.1.0"
 dependencies = [
@@ -6975,6 +6983,32 @@ dependencies = [
  "sim3x-sound",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "sim3x-xplane"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
+ "sim3x-servos",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sim3x-xplane-host"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "signal-hook",
+ "sim-glass-link",
+ "sim3x-avionics",
+ "sim3x-beside",
+ "sim3x-panel",
+ "sim3x-xplane",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

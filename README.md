@@ -15,13 +15,14 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `crates/sim-glass` | Touch display units: lettering, widgets, gestures and map windows, drawn as Indicate scenes |
 | `adapters/sim-glass-view`, `sim-glass-maps`, `sim-glass-link` | A display unit's frame on the GPU, its maps by the map engine, and its panel on other devices |
 | `adapters/sim3x-navdata` | The navigation database: FAA waypoints, procedures, airspaces, obstacles, terrain and magnetic variation |
-| `adapters/sim3x-aircraft`, `sim3x-flightgear` | The avionics in an aircraft of Simulate, and in one that FlightGear flies |
+| `adapters/sim3x-aircraft`, `sim3x-flightgear`, `sim3x-xplane` | The avionics in an aircraft of Simulate, and in one that FlightGear or X-Plane flies |
 | `adapters/sim3x-beside` | The deck beside a simulator that flies the aircraft itself: its clocks, its panel for other devices, its memory and its navigation data |
+| `adapters/sim3x-servos` | The autopilot's servos, for the controls of any simulator |
 | `adapters/sim3x-simulate` | The deck as avionics that Simulate installs: chosen by the livery, with its panel, its memory and its link to other devices |
 | `adapters/sim3x-panel`, `sim3x-speaker` | Display, bezel and mode controller for a window, and their sound |
 | `apps/simulate-sim3x` | Simulate, for desktop and the browser, with the decks of this repository in its aircraft |
 | `apps/sim3x-display` | The panel on a tablet or a screen of its own; `ios/install-device.sh` puts it on an iPad or an iPhone |
-| `apps/sim3x-flightgear` | Runs the avionics beside FlightGear |
+| `apps/sim3x-flightgear`, `sim3x-xplane` | Run the avionics beside FlightGear and beside X-Plane |
 
 `cargo run -p simulate-sim3x` flies N642SP with the deck; the tail N172SP keeps its dials.
 `cargo run -p sim3x-display` flies a demonstration. Every crate of Simulate is taken at one revision, named
@@ -68,6 +69,33 @@ held) and `/sim3x/yoke/trim` (`1` nose up, `-1` nose down, `0` let go).
 The avionics live on the bus of the aircraft, `/systems/electrical/volts`. Below 9 volts the servos let go at
 once, and after half a second the panel is dark. When the power is back the avionics start anew, with the
 autopilot off. An aircraft that does not have the property is taken to have power.
+
+## Beside X-Plane
+
+X-Plane 12 needs no plugin and no setting for it.
+
+1. `cargo run -p sim3x-xplane-host` waits for X-Plane on this computer and for displays. Start X-Plane before
+   or after it.
+2. Start `sim3x-display` on this computer or on a tablet in the same network.
+
+`--help` lists the address of X-Plane, the folder for the memory and the card, the directories with navigation
+data and what can fail. The radios, the transponder and the altimeter setting of the panel are set in X-Plane
+every second, and not taken from it.
+
+The autopilot works beside the yoke, and leaves X-Plane's own autopilot off: do not engage both. Its servos are
+off the controls when it disconnects, in a pause, and when the program is stopped with Ctrl+C. A program that
+is killed or crashes cannot let go: X-Plane then goes on adding what the servos held last to the yoke. The yoke
+still works against it. Start the program again, which takes the servos off, or end X-Plane.
+
+X-Plane's time stands still while it draws no frame, and so do the avionics, for up to five seconds: the panel
+keeps its last picture and the autopilot stays engaged. After that they take their sensors for failed, and the
+autopilot disconnects.
+
+X-Plane does not tell of the buttons on the yoke, so the disconnect button and the trim switch are those of the
+display.
+
+The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
+those of the higher one. Without both they lose their power, as beside FlightGear.
 
 ## Licence
 
