@@ -14,6 +14,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `crates/sim3x-sound` | The voices and tones, worked out without a recording |
 | `crates/sim-glass` | Touch display units: lettering, widgets, gestures and map windows, drawn as Indicate scenes |
 | `adapters/sim-glass-view`, `sim-glass-maps`, `sim-glass-link` | A display unit's frame on the GPU, its maps by the map engine, and its panel on other devices |
+| `adapters/sim-glass-shared` | Textures that another program on the same computer can open, on Windows; with unsafe code, and only `sim3x-display` may depend on it. No other crate but the plugin for X-Plane has any |
 | `adapters/sim3x-navdata` | The navigation database: FAA waypoints, procedures, airspaces, obstacles, terrain and magnetic variation |
 | `adapters/sim3x-aircraft`, `sim3x-flightgear`, `sim3x-xplane` | The avionics in an aircraft of Simulate, and in one that FlightGear or X-Plane flies |
 | `adapters/sim3x-msfs` | SimConnect's messages without its library, and the avionics in an aircraft that Microsoft Flight Simulator flies |
@@ -26,7 +27,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `apps/sim3x-display` | The panel on a tablet or a screen of its own; `ios/install-device.sh` puts it on an iPad or an iPhone |
 | `apps/sim3x-flightgear`, `sim3x-xplane` | Run the avionics beside FlightGear and beside X-Plane |
 | `apps/sim3x-msfs` | Runs the avionics beside Microsoft Flight Simulator 2024 |
-| `apps/sim3x-xplane-plugin` | The plugin that shows the panel in X-Plane's 3D cockpit; the only crate with unsafe code, and nothing depends on it |
+| `apps/sim3x-xplane-plugin` | The plugin that shows the panel in X-Plane's 3D cockpit; with unsafe code, and nothing depends on it |
 
 `cargo run -p simulate-sim3x` flies N642SP with the deck; the tail N172SP keeps its dials.
 `cargo run -p sim3x-display` flies a demonstration. Every crate of Simulate is taken at one revision, named
