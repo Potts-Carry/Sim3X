@@ -65,8 +65,9 @@ fn pitch_hold_begins_with_the_pitch_of_the_moment_within_its_limits() {
         flier.fly(0.05);
         press(&mut flier, &[AfcsKey::Director]);
         flier.fly(0.05);
-        // The bars show it from there, no faster than the servos may move.
-        flier.hands = Some([0.0, held]);
+        // The bars show it from there, no faster than the servos may move, whatever the hands
+        // do meanwhile.
+        flier.hands = Some([0.0, held + 3.0]);
         flier.tas_kt = 105.0;
         flier.fly(5.0);
         let bars = flier.suite.afcs.commands.unwrap().pitch_deg;

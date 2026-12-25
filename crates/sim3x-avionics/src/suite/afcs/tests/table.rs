@@ -22,8 +22,10 @@ use crate::suite::vnav::VnavProfile;
 mod approach;
 mod director;
 mod failures;
+mod held;
 mod lateral;
 mod paths;
+mod reach;
 mod sources;
 mod vertical;
 

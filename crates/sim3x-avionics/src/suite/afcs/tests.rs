@@ -14,6 +14,8 @@ mod approaches;
 mod attitudes;
 mod beams;
 mod corners;
+mod limits;
+mod losses;
 mod protection;
 mod references;
 mod speeds;

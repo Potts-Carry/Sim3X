@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::refusal::DirectorRefusal;
-use crate::sensed::Sensed;
+use crate::sensed::{NavGuidance, Sensed};
 use crate::suite::fms::{PlanCommand, PlanSource};
 
 const AP: AfcsKey = AfcsKey::Autopilot;
@@ -147,14 +147,14 @@ fn a_descent_leads_to_the_path_of_the_approach() {
 }
 
 /// Level on the localizer until its glide slope is met, and settled on it.
-fn on_slope() -> Flier {
+pub(super) fn on_slope() -> Flier {
     let mut flier = on_localizer();
     press(&mut flier, &[AP, ALT, APR]);
     settle(flier, Vertical::Glideslope)
 }
 
 /// The same with a satellite approach.
-fn on_glidepath() -> Flier {
+pub(super) fn on_glidepath() -> Flier {
     let mut flier = descent_to("R09");
     flier.send(Command::Vnav(VnavCommand::Set(None)));
     flier.altitude_ft = 2_000.0;
@@ -176,9 +176,18 @@ fn without_position(flier: &mut Flier) {
 }
 
 /// The satellites still give a position, but none good enough for a glidepath.
-fn less_exact(sensed: &mut Sensed) {
+pub(super) fn less_exact(sensed: &mut Sensed) {
     if let Some(fix) = &mut sensed.gps {
         fix.augmented = false;
+    }
+}
+
+/// The localizer is there without its glide slope.
+pub(super) fn without_slope(sensed: &mut Sensed) {
+    if let Some(signal) = &mut sensed.nav[0]
+        && let NavGuidance::Localizer { up_deg, .. } = &mut signal.guidance
+    {
+        *up_deg = None;
     }
 }
 

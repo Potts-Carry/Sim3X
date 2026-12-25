@@ -7,7 +7,7 @@ use crate::navdata::FixRole;
 use crate::sensed::{NavGuidance, Sensed};
 use crate::suite::nav::LocalizerSwitch;
 
-fn approach(flier: &mut Flier) {
+pub(super) fn approach(flier: &mut Flier) {
     press(
         flier,
         &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Approach],
@@ -15,7 +15,7 @@ fn approach(flier: &mut Flier) {
 }
 
 /// The receiver's approach flown on the satellite course until the source changes itself.
-fn inbound() -> Flier {
+pub(super) fn inbound() -> Flier {
     let mut flier = Flier::at(270.0, 36.0, 90.0);
     flier.altitude_ft = 2_000.0;
     select_altitude(&mut flier, 5_000.0);
@@ -27,7 +27,7 @@ fn inbound() -> Flier {
 }
 
 /// The source has changed itself to the localizer.
-fn switched(flier: &Flier) -> bool {
+pub(super) fn switched(flier: &Flier) -> bool {
     flier.suite.nav.localizer_switch == LocalizerSwitch::Automatic
 }
 
@@ -176,13 +176,7 @@ fn a_glide_slope_is_given_up_or_lost() {
                 approach(f);
                 until_vertical(f, 300.0, Vertical::Glideslope);
                 f.fly(11.0);
-                f.fault = |sensed| {
-                    if let Some(signal) = &mut sensed.nav[0]
-                        && let NavGuidance::Localizer { up_deg, .. } = &mut signal.guidance
-                    {
-                        *up_deg = None;
-                    }
-                };
+                f.fault = super::paths::without_slope;
                 f.fly(0.1);
             },
             "AP | LOC | GS! PIT [ALTS]",
@@ -425,7 +419,7 @@ fn given_up(flier: &mut Flier, keys: &[AfcsKey]) {
     flier.fly(1.0);
 }
 
-fn beside_localizer(sensed: &mut Sensed) {
+pub(super) fn beside_localizer(sensed: &mut Sensed) {
     if let Some(signal) = &mut sensed.nav[0]
         && let NavGuidance::Localizer { right_deg, .. } = &mut signal.guidance
     {

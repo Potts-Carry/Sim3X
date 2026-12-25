@@ -4,7 +4,7 @@ use super::*;
 use crate::suite::flight::FlightData;
 
 /// Climbing through 3900 feet to 4000.
-fn capturing() -> Flier {
+pub(super) fn capturing() -> Flier {
     let mut flier = cruise();
     select_altitude(&mut flier, 4_000.0);
     flier.thrust += 1.3;
@@ -106,7 +106,7 @@ fn leaving_the_altitude_and_coming_back_captures_it() {
     assert_eq!(status_box(&flier), "AP | ROL | ALTS* [ALT]");
 }
 
-fn descending() -> Flier {
+pub(super) fn descending() -> Flier {
     let mut flier = descent(1_500.0);
     until_vertical(&mut flier, 1_200.0, Vertical::Profile);
     flier.thrust -= 0.8;
@@ -244,7 +244,7 @@ fn a_descent_that_waits_or_ends_gives_way_to_the_other_modes() {
 }
 
 /// Past the start of the descent, which must have been in scale meanwhile.
-fn past_the_start(flier: &mut Flier) {
+pub(super) fn past_the_start(flier: &mut Flier) {
     let below = |f: &Flier| {
         let path = f.suite.vnav.path;
         path.and_then(|path| path.above_ft)
