@@ -200,6 +200,30 @@ fn a_stranger_is_not_shown_anything() {
 }
 
 #[test]
+fn a_cockpit_of_another_version_is_told_of() {
+    let server = server();
+    let mut hello = Vec::new();
+    wire::greet(&mut hello, SIZE).unwrap();
+    hello[8..10].copy_from_slice(&900_u16.to_le_bytes());
+    let mut call = TcpStream::connect(server.address()).unwrap();
+    call.write_all(&hello).unwrap();
+    let error = until("the news", || server.turned_away());
+    assert!(error.to_string().contains("900"), "{error}");
+    assert_eq!(server.wanted(), None);
+}
+
+#[test]
+fn it_is_news_once_though_it_calls_again_and_again() {
+    let of = |other| CockpitError::OtherVersion { own: 2, other };
+    let mut away = TurnedAway::default();
+    assert!(away.take(of(1)));
+    assert!(!away.take(of(1)));
+    assert!(!away.take(CockpitError::Foreign("a stranger")));
+    assert!(!away.take(of(1)), "a stranger between changes nothing");
+    assert!(away.take(of(3)));
+}
+
+#[test]
 fn a_picture_of_another_size_is_not_sent() {
     let (mut server, screen) = linked();
     server.show(Some(&[0; 16]));

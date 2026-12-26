@@ -44,6 +44,30 @@ struct Shared {
     viewer: Mutex<(Option<Arc<Viewer>>, u32)>,
     /// Each with when it came.
     heard: Mutex<Vec<(Instant, Heard)>>,
+    turned_away: Mutex<TurnedAway>,
+}
+
+/// A cockpit of another version, which calls again and again.
+#[derive(Debug, Default)]
+struct TurnedAway {
+    /// The version of the last one, until one is let in.
+    version: Option<u16>,
+    /// What has not been told of it yet.
+    news: Option<CockpitError>,
+}
+
+impl TurnedAway {
+    /// Takes why a cockpit could not be let in, and tells whether that is news.
+    fn take(&mut self, error: CockpitError) -> bool {
+        let CockpitError::OtherVersion { other, .. } = error else {
+            return false;
+        };
+        let is_news = self.version.replace(other) != Some(other);
+        if is_news {
+            self.news = Some(error);
+        }
+        is_news
+    }
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -58,6 +82,14 @@ impl Shared {
         }
         drop(all);
         (self.bell)();
+    }
+
+    /// Remembers why a cockpit was not let in.
+    fn turn_away(&self, error: CockpitError) {
+        let is_news = locked(&self.turned_away).take(error);
+        if is_news {
+            (self.bell)();
+        }
     }
 }
 
@@ -106,6 +138,7 @@ impl Server {
             bell: Box::new(bell),
             viewer: Mutex::default(),
             heard: Mutex::default(),
+            turned_away: Mutex::default(),
         });
         let theirs = Arc::clone(&shared);
         let accepting = std::thread::Builder::new()
@@ -147,6 +180,13 @@ impl Server {
     #[must_use]
     pub fn heard(&self) -> Vec<(Instant, Heard)> {
         std::mem::take(&mut locked(&self.shared.heard))
+    }
+
+    /// That a cockpit of another version has called, which is not let in. It calls every other
+    /// second, and is told of once.
+    #[must_use]
+    pub fn turned_away(&self) -> Option<CockpitError> {
+        locked(&self.shared.turned_away).news.take()
     }
 
     /// What the cockpit has said about sharing textures, while there is one. Each texture it
@@ -272,9 +312,11 @@ fn accept(listener: &TcpListener, shared: &Arc<Shared>) {
 /// Greets the cockpit on `stream`, shows it the pictures and hears it until it leaves.
 fn attend(stream: TcpStream, shared: &Shared) {
     let opaque = shared.opaque.load(Ordering::Relaxed);
-    let Ok(viewer) = Viewer::greet(stream, opaque).map(Arc::new) else {
-        return;
+    let viewer = match Viewer::greet(stream, opaque) {
+        Ok(viewer) => Arc::new(viewer),
+        Err(error) => return shared.turn_away(error),
     };
+    locked(&shared.turned_away).version = None;
     {
         let mut shown_to = locked(&shared.viewer);
         if shared.stop.load(Ordering::Relaxed) {
