@@ -7023,6 +7023,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim3x-second-radio"
+version = "0.1.0"
+dependencies = [
+ "sim3x-lines",
+ "sim3x-tuning",
+]
+
+[[package]]
 name = "sim3x-sound"
 version = "0.1.0"
 dependencies = [

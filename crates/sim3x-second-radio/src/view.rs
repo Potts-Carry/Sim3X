@@ -1,0 +1,315 @@
+//! What stands on the screen, as fields and words.
+
+mod bar;
+mod navigation;
+
+use sim3x_lines::ComChannel;
+use sim3x_tuning::Pair;
+
+pub use bar::{Bar, Turn, Words};
+pub use navigation::{Bearing, IdentSign, Lower, NavView};
+
+use crate::elapsed::Lasting;
+use crate::memory::{Function, VorInfo};
+use crate::place::{Band, Focus, MenuItem, Page, Tab};
+use crate::power::Power;
+use crate::radio::SecondRadio;
+use crate::settings::{ComItem, ComSettings, Percent};
+use crate::speech::Message;
+use crate::times::KEYS_LIT_S;
+
+/// The colour something stands in, by what it means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ink {
+    /// A failed radio (RSC-008).
+    Red,
+    /// What is active, and what a receiver has decoded (RSC-009, RSC-010).
+    Green,
+    /// Values, names from the database, and the standby that is not selected (RSC-011,
+    /// RSC-014).
+    White,
+    /// What is selected (RSC-013).
+    Cyan,
+    /// What stands on a filled window.
+    Black,
+    /// What comes from a position by satellite (RSC-012).
+    Magenta,
+    /// What is missing or not to be had (RSC-015).
+    Grey,
+}
+
+/// Something with its colour.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lit<T> {
+    /// What stands there.
+    pub value: T,
+    /// Its colour.
+    pub ink: Ink,
+}
+
+/// How a window stands out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// Not at all.
+    Plain,
+    /// It has a cyan frame: the double knob works on it (RKN-023).
+    Framed,
+    /// It is filled with cyan: the knob was turned lately (RCM-008).
+    Filled,
+}
+
+/// The window of a standby frequency.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Standby<T> {
+    /// The channel.
+    pub channel: Lit<T>,
+    /// The window.
+    pub look: Look,
+}
+
+/// The name of a soft key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoftKey {
+    /// Opens the search for speech.
+    FindCom,
+    /// Opens the search for navigation.
+    FindNav,
+    /// Opens the volume for navigation.
+    NavVolume,
+    /// Leads to the frequencies.
+    Home,
+    /// Leads to the page before.
+    Back,
+    /// Clears the timer.
+    Reset,
+    /// Starts the timer.
+    Start,
+}
+
+impl SoftKey {
+    /// Its words.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::FindCom => "Find COM",
+            Self::FindNav => "Find NAV",
+            Self::NavVolume => "NAV VOL",
+            Self::Home => "Home",
+            Self::Back => "Back",
+            Self::Reset => "Reset",
+            Self::Start => "Start",
+        }
+    }
+}
+
+/// What stands on the screen while the unit starts: a mark, for which the drawing has its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartPicture {
+    /// The lights of the keys are on (RPW-002).
+    pub keys_lit: bool,
+}
+
+/// What stands on the screen while the unit works.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct View {
+    /// The names beside the soft keys, the upper first.
+    pub soft_keys: [Option<SoftKey>; 2],
+    /// The radio for speech.
+    pub com: ComView,
+    /// What stands at its right.
+    pub side: Side,
+    /// The bar at the foot.
+    pub bar: Bar,
+    /// A window over the page says that the unit is powering off in so many seconds.
+    pub off_in_s: Option<u8>,
+}
+
+/// The windows of the radio for speech, the active one above the other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ComView {
+    /// A cross lies over both windows: the radio has failed (RSC-016).
+    pub cross: Option<Ink>,
+    /// The active channel.
+    pub active: Lit<ComChannel>,
+    /// The standby.
+    pub standby: Standby<ComChannel>,
+    /// 'TX' while it sends or 'RX' while it receives, in the active window.
+    pub traffic: Option<Lit<&'static str>>,
+    /// 'SQ' while the automatic squelch is off, in the active window.
+    pub squelch: Option<Lit<&'static str>>,
+    /// 'MON' while the standby is listened to, in its window.
+    pub monitor: Option<Lit<&'static str>>,
+    /// The volume while it is turned, with a wedge.
+    pub volume: Option<VolumeView>,
+}
+
+/// A volume on the screen: its name, the number and a wedge that is filled so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VolumeView {
+    /// The name.
+    pub name: &'static str,
+    /// The volume.
+    pub percent: Percent,
+}
+
+/// What stands at the right of the radio for speech.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Side {
+    /// The receiver for navigation, while no page is open.
+    Nav(NavView),
+    /// The open page.
+    Page(PageView),
+}
+
+/// An open page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PageView {
+    /// The menu.
+    Menu(MenuView),
+    /// The settings of the radio for speech.
+    ComSettings(ComSettingsView),
+    /// The list of messages.
+    Messages([Option<Message>; 2]),
+    /// The search for a frequency of this radio. Its lists come with the search.
+    Search(Band),
+}
+
+/// The menu.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MenuView {
+    /// The open tab.
+    pub tab: Tab,
+    /// What stands on it.
+    pub items: &'static [MenuItem],
+    /// The one that is marked.
+    pub marked: Option<MenuItem>,
+    /// The choice that holds beside the active frequency.
+    pub vor_info: VorInfo,
+    /// The choice that holds below it.
+    pub function: Function,
+}
+
+/// The settings of the radio for speech.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ComSettingsView {
+    /// The lines of the page.
+    pub items: &'static [ComItem],
+    /// The one that is marked.
+    pub marked: Option<ComItem>,
+    /// What the lines say. At the threshold there is a second mark, at
+    /// [`ComSettings::DEFAULT_THRESHOLD`] (RCM-020).
+    pub settings: ComSettings,
+}
+
+impl SecondRadio {
+    /// The start picture, while it stands.
+    pub fn start_picture(&self) -> Option<StartPicture> {
+        match self.power {
+            Power::Starting { for_s } => Some(StartPicture {
+                keys_lit: for_s < KEYS_LIT_S,
+            }),
+            _ => None,
+        }
+    }
+
+    /// What stands on the screen of a unit that works. Without this and without the start
+    /// picture the screen is dark.
+    pub fn view(&self) -> Option<View> {
+        self.is_working().then(|| View {
+            soft_keys: self.soft_keys(),
+            com: self.com_view(),
+            side: self.side(),
+            bar: self.bar(),
+            off_in_s: self.power.seconds_left(),
+        })
+    }
+
+    /// The names of the soft keys. Those of the volume for navigation and of the course are
+    /// assumed, since the guide has the way back (RKN-032) but not on which key.
+    pub(crate) fn soft_keys(&self) -> [Option<SoftKey>; 2] {
+        if self.session.pages.top() != Page::Home {
+            return [Some(SoftKey::Home), Some(SoftKey::Back)];
+        }
+        match (self.session.focus, self.memory.function) {
+            (Focus::Com, _) => [Some(SoftKey::FindCom), Some(SoftKey::NavVolume)],
+            (Focus::Nav, _) => [Some(SoftKey::FindNav), Some(SoftKey::NavVolume)],
+            (Focus::NavVolume, _) => [Some(SoftKey::Home), Some(SoftKey::Back)],
+            (Focus::Function, Function::Timer) => [Some(SoftKey::Reset), Some(SoftKey::Start)],
+            (Focus::Function, _) => [None, Some(SoftKey::Back)],
+        }
+    }
+
+    /// Whether the double knob works on `focus` now.
+    fn has_knob(&self, focus: Focus) -> bool {
+        self.session.pages.top() == Page::Home && self.session.focus == focus
+    }
+
+    fn com_view(&self) -> ComView {
+        let Pair { active, standby } = self.memory.com.channels;
+        ComView {
+            cross: self.inputs.com_failed.then_some(Ink::Red),
+            active: green(active),
+            standby: waiting(standby, self.has_knob(Focus::Com), self.session.com_turned),
+            traffic: if self.is_sending() {
+                Some(green("TX"))
+            } else {
+                self.is_receiving().then_some(green("RX"))
+            },
+            squelch: self.session.squelch_open.then_some(green("SQ")),
+            monitor: self.session.com_monitoring.then(|| Lit {
+                value: "MON",
+                ink: if self.hears_standby() {
+                    Ink::Green
+                } else {
+                    Ink::White
+                },
+            }),
+            volume: self.session.volume_turned.is_on().then(|| VolumeView {
+                name: "COM VOL",
+                percent: Percent::of(self.memory.com.volume),
+            }),
+        }
+    }
+
+    fn side(&self) -> Side {
+        match self.session.pages.top() {
+            Page::Home => Side::Nav(self.nav_view()),
+            Page::Menu { tab, place } => {
+                let items = tab.items(self.setup.has_cdi);
+                Side::Page(PageView::Menu(MenuView {
+                    tab,
+                    items,
+                    marked: items.get(place).copied(),
+                    vor_info: self.memory.vor_info,
+                    function: self.memory.function,
+                }))
+            }
+            Page::ComSettings { place } => Side::Page(PageView::ComSettings(ComSettingsView {
+                items: ComItem::all(self.setup.has_intercom),
+                marked: self.com_item(place),
+                settings: self.memory.com.settings,
+            })),
+            Page::Messages => Side::Page(PageView::Messages(self.messages())),
+            Page::Search(band) => Side::Page(PageView::Search(band)),
+        }
+    }
+}
+
+const fn green<T: Copy>(value: T) -> Lit<T> {
+    Lit {
+        value,
+        ink: Ink::Green,
+    }
+}
+
+/// The window of a standby, with or without the knob, that was turned lately or not.
+const fn waiting<T: Copy>(value: T, has_knob: bool, turned: Lasting) -> Standby<T> {
+    let (ink, look) = match (has_knob, turned.is_on()) {
+        (true, true) => (Ink::Black, Look::Filled),
+        (true, false) => (Ink::Cyan, Look::Framed),
+        (false, _) => (Ink::White, Look::Plain),
+    };
+    Standby {
+        channel: Lit { value, ink },
+        look,
+    }
+}
