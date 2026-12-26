@@ -98,6 +98,40 @@ fn the_pilot_talks_and_listens_as_on_the_panel() {
 }
 
 #[test]
+fn a_radio_is_made_as_loud_as_on_the_panel_in_steps() {
+    let (mut suite, mut aircraft) = in_step();
+    let steps = |suite: &Suite, aircraft: &Aircraft| -> Vec<(String, usize)> {
+        let mut steps: Vec<(String, usize)> = Vec::new();
+        for (name, _) in told(suite, aircraft) {
+            match steps.last_mut().filter(|(last, _)| *last == name) {
+                Some((_, times)) => *times = times.wrapping_add(1),
+                None => steps.push((name, 1)),
+            }
+        }
+        steps
+    };
+    let times = |name: &str, times| (name.to_owned(), times);
+    suite.radios.audio.com_heard = [true; 2];
+    aircraft.set("COM RECEIVE:2", 1.0);
+    suite.radios.com[0].volume = 0.75;
+    suite.radios.com[1].volume = 0.2;
+    assert_eq!(steps(&suite, &aircraft), [], "it tells of no volume");
+    aircraft.set("COM VOLUME:1", 50.0);
+    aircraft.set("COM VOLUME:2", 100.0);
+    let expected = [times("COM1_VOLUME_INC", 13), times("COM2_VOLUME_DEC", 40)];
+    assert_eq!(steps(&suite, &aircraft), expected);
+    // Thirteen steps of two percent from fifty: no step comes nearer to 75.
+    aircraft.set("COM VOLUME:1", 76.0);
+    aircraft.set("COM VOLUME:2", 20.0);
+    assert_eq!(steps(&suite, &aircraft), []);
+    // One that is not in the headset is left alone.
+    suite.radios.audio.com_heard = [true, false];
+    aircraft.set("COM RECEIVE:2", 0.0);
+    aircraft.set("COM VOLUME:2", 100.0);
+    assert_eq!(steps(&suite, &aircraft), []);
+}
+
+#[test]
 fn the_code_goes_out_with_a_digit_in_every_four_bits() {
     let (suite, mut aircraft) = in_step();
     aircraft.set("TRANSPONDER CODE:1", 1_200.0);

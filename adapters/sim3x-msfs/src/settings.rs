@@ -1,7 +1,7 @@
 //! What is set on the panel for equipment the simulator has too.
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::suite::radios::{AudioSource, Operation};
+use sim3x_avionics::suite::radios::{AudioSource, Heard, Operation};
 
 use crate::variables::Record;
 use crate::wire::{BELOW, HIGHEST, Order};
@@ -37,13 +37,23 @@ const LISTENED: [(&str, &str); 2] = [
     ("COM RECEIVE:1", "COM1_RECEIVE_SELECT"),
     ("COM RECEIVE:2", "COM2_RECEIVE_SELECT"),
 ];
+/// How loud each radio is, and the events that make it louder and quieter by a step. The event
+/// that sets a volume takes a share of one, and what is sent with an event is a whole number.
+const VOLUMES: [(&str, [&str; 2]); 2] = [
+    ("COM VOLUME:1", ["COM1_VOLUME_INC", "COM1_VOLUME_DEC"]),
+    ("COM VOLUME:2", ["COM2_VOLUME_INC", "COM2_VOLUME_DEC"]),
+];
+/// Such a step, percent.
+const VOLUME_STEP: f64 = 2.0;
+/// Two volumes that differ by no more are the same, percent: a step would bring them no nearer.
+const SAME_VOLUME: f64 = VOLUME_STEP / 2.0 + 0.01;
 const CODE: &str = "XPNDR_SET";
 const IDENT: &str = "XPNDR_IDENT_ON";
 const ALTIMETER: &str = "KOHLSMAN_SET";
 /// Turns the simulator's own autopilot off.
 const AUTOPILOT_OFF: &str = "AUTOPILOT_OFF";
 /// The events that are sent, which are numbered by their places here.
-const EVENTS: [&str; 7] = [
+const EVENTS: [&str; 11] = [
     CODE,
     IDENT,
     ALTIMETER,
@@ -51,6 +61,10 @@ const EVENTS: [&str; 7] = [
     TALK,
     LISTENED[0].1,
     LISTENED[1].1,
+    VOLUMES[0].1[0],
+    VOLUMES[0].1[1],
+    VOLUMES[1].1[0],
+    VOLUMES[1].1[1],
 ];
 /// The list with the mode of the transponder on it, which has no event.
 pub(crate) const MODE_LIST: u32 = 5;
@@ -74,8 +88,8 @@ pub struct Settings {
     khz: [u32; 8],
     /// The communication radio the pilot talks on.
     talks_on: Option<u8>,
-    /// The communication radios in the pilot's headset.
-    listens: [bool; 2],
+    /// How loud each communication radio is in the pilot's headset, zero to one, if it is there.
+    com: [Option<f32>; 2],
     /// The code, in octal.
     code: u16,
     /// The simulator's number for how the transponder answers.
@@ -92,9 +106,10 @@ impl Settings {
         let ([com1, com2], [nav1, nav2]) = (&radios.com, &radios.nav);
         let transponder = &radios.transponder;
         let [pilot, ..] = suite.audio_mix().headsets;
-        let listens = |radio| {
+        let level = |radio| {
             let mut hears = pilot.hears.iter();
-            hears.any(|heard| heard.source == AudioSource::Com(radio))
+            let heard = hears.find(|heard| heard.source == AudioSource::Com(radio));
+            heard.map(Heard::level)
         };
         Self {
             khz: [
@@ -108,7 +123,7 @@ impl Settings {
                 nav2.standby_khz,
             ],
             talks_on: pilot.talks_on,
-            listens: [listens(0), listens(1)],
+            com: [level(0), level(1)],
             code: transponder.code,
             mode: mode(transponder.answers_as(sensed)),
             ident: transponder.ident_s > IDENT_FROM_S && !sensed.units.transponder_mute,
@@ -127,6 +142,7 @@ impl Settings {
             }
         }
         orders.extend(self.headset(record));
+        orders.extend(self.volumes(record));
         if is("TRANSPONDER CODE:1").is_none_or(|is| is != decimal(self.code)) {
             orders.extend(event(CODE, coded(self.code), HIGHEST));
         }
@@ -152,11 +168,27 @@ impl Settings {
             let is_chosen = is(TALKED_ON.get(usize::from(radio))?)?;
             (!is_chosen).then(|| event(TALK, u32::from(radio), HIGHEST))?
         });
-        let listened = LISTENED.iter().zip(self.listens);
+        let listened = LISTENED.iter().zip(self.com.map(|level| level.is_some()));
         let listened = listened.filter_map(|((name, choose), listens)| {
             (is(name)? != listens).then(|| event(choose, u32::from(listens), HIGHEST))?
         });
         talked_on.into_iter().chain(listened).collect()
+    }
+
+    /// The steps that make the simulator's radios as loud as those in the headset. One that is
+    /// not listened to, or whose volume the aircraft does not tell, stays as it is.
+    fn volumes(&self, record: &Record) -> Vec<Order> {
+        let step = |((name, [up, down]), level): (&(&str, [&str; 2]), Option<f32>)| {
+            let louder = f64::from(level?) * 100.0 - record.flight.number(name)?;
+            if louder.abs() <= SAME_VOLUME {
+                return None;
+            }
+            let order = event(if louder > 0.0 { up } else { down }, 0, HIGHEST)?;
+            let steps = (louder.abs() / VOLUME_STEP).round() as usize;
+            Some(std::iter::repeat_n(order, steps))
+        };
+        let volumes = VOLUMES.iter().zip(self.com);
+        volumes.filter_map(step).flatten().collect()
     }
 }
 
