@@ -42,6 +42,8 @@ pub struct Record {
     values: Vec<f32>,
     /// The time on the clock of this computer, seconds from 1970.
     today_s: f64,
+    /// What was held on the yoke in records before this one that the avionics never had.
+    passed_over: Yoke,
 }
 
 impl Record {
@@ -73,7 +75,15 @@ impl Record {
             paths,
             values: found.into_iter().flatten().collect(),
             today_s,
+            passed_over: Yoke::default(),
         })
+    }
+
+    /// Adds the buttons that were held on the `yoke` in records passed over before this one.
+    #[must_use]
+    pub const fn after_passing_over(mut self, yoke: Yoke) -> Self {
+        self.passed_over = yoke;
+        self
     }
 
     /// How long the flight has lasted, seconds.
@@ -106,15 +116,21 @@ impl Record {
         self.flag(OVERRIDE)
     }
 
-    /// The buttons held on the yoke in X-Plane's aircraft. The plugin tells of them; without it
-    /// none is held.
+    /// The buttons held on the yoke in X-Plane's aircraft, or in a record that was [passed
+    /// over](Self::after_passing_over). Of the two ways of the trim switch the later counts. The
+    /// plugin tells of them; without it none is held.
     #[must_use]
     pub fn yoke(&self) -> Yoke {
         let told = self.number(BUTTONS).unwrap_or_default() as u8;
         let held = |button: Button| told & button.number() != 0;
+        let trim = i8::from(held(Button::NoseUp)) - i8::from(held(Button::NoseDown));
         Yoke {
-            disconnect: held(Button::Disconnect),
-            trim: i8::from(held(Button::NoseUp)) - i8::from(held(Button::NoseDown)),
+            disconnect: held(Button::Disconnect) || self.passed_over.disconnect,
+            trim: if trim == 0 {
+                self.passed_over.trim
+            } else {
+                trim
+            },
         }
     }
 

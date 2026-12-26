@@ -6,6 +6,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::sensed::Yoke;
 use sim3x_beside::{Answer, Heard, PATIENCE, Place, Simulator};
 use sim3x_xplane::{Controls, Record, RecordError, Settings, requests, silences};
 use tracing::{debug, info, warn};
@@ -55,6 +56,8 @@ pub(crate) struct Link {
     /// When X-Plane was asked last.
     asked: Option<Instant>,
     standstill: Standstill,
+    /// What was held on the yoke in flight since the last record that the avionics had.
+    pressed: Yoke,
     /// When the last record came.
     heard: Option<Instant>,
     hold: Hold,
@@ -87,6 +90,7 @@ impl Link {
             asking: VecDeque::new(),
             asked: None,
             standstill: Standstill::default(),
+            pressed: Yoke::default(),
             heard: None,
             hold: Hold::Unknown,
             told: false,
@@ -122,7 +126,8 @@ impl Link {
     }
 
     /// The newest record, waiting [`PATIENCE`] for one. Those that a busy computer left
-    /// waiting are passed over, so that the servos do not work on what is past.
+    /// waiting are passed over, so that the servos do not work on what is past. The buttons on the
+    /// yoke are not: a pilot who pressed one meanwhile does not do it again.
     fn record_blocking(&mut self, now: Instant) -> Result<Option<Record>, HostError> {
         let mut newest = self.next(now, false)?;
         while newest.is_some() {
@@ -150,7 +155,13 @@ impl Link {
         }
         let datagram = self.buffer.get(..length).unwrap_or_default();
         match Record::read(datagram, today_s()) {
-            Ok(record) => Ok(Some(record)),
+            Ok(record) => {
+                let record = record.after_passing_over(self.pressed);
+                if !record.is_paused() && !record.is_replay() {
+                    self.pressed = record.yoke();
+                }
+                Ok(Some(record))
+            }
             Err(RecordError::Incomplete { missing }) => {
                 self.ask_for(now, &missing);
                 Ok(None)
@@ -211,7 +222,11 @@ impl Simulator for Link {
         };
         self.heard = Some(now);
         self.see_off(&record);
-        Ok(self.standstill.hear(record, deaf))
+        let heard = self.standstill.hear(record, deaf);
+        if matches!(heard, Heard::Record(_)) {
+            self.pressed = Yoke::default();
+        }
+        Ok(heard)
     }
 
     fn send_controls(&mut self, controls: &Controls) {
