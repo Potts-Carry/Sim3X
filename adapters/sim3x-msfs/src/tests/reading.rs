@@ -21,8 +21,11 @@ fn every_reading_finds_its_place_and_its_sign() {
     assert_eq!([attitude.turn_rate_dps, attitude.normal_g], [-1.9, 1.02]);
     let gps = sensed.gps.unwrap();
     assert_eq!([gps.at.lat_deg, gps.at.lon_deg], [39.1295, -75.466]);
-    assert_eq!([gps.altitude_ft, gps.ground_speed_kt], [3_520.0, 112.0]);
-    assert_eq!([gps.track_deg, gps.vertical_fpm], [41.0, 300.0]);
+    assert_eq!(
+        [gps.altitude_ft.unwrap(), gps.ground_speed_kt],
+        [3_520.0, 112.0]
+    );
+    assert_eq!([gps.track_deg, gps.vertical_fpm.unwrap()], [41.0, 300.0]);
     assert_eq!(sensed.utc_s, Some(1_777_915_205.0), "since 1970");
     assert_eq!(sensed.engine.rpm, Some(2_310.0));
     assert_eq!(sensed.engine.flaps_deg, Some(10.0));

@@ -93,8 +93,11 @@ pub(super) fn flight_path(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye
     let Some(fix) = fix.filter(|fix| fix.ground_speed_kt > MOVING_KT) else {
         return;
     };
+    let Some(vertical_fpm) = fix.vertical_fpm else {
+        return;
+    };
     let along_fpm = fix.ground_speed_kt * FEET_PER_NM / 60.0;
-    let up = (fix.vertical_fpm / along_fpm).atan().to_degrees();
+    let up = (vertical_fpm / along_fpm).atan().to_degrees();
     let right = eye.right_deg(fix.track_deg).clamp(-14.0, 14.0);
     let Some(at) = eye.sight(right, up) else {
         return;

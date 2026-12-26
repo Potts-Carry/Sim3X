@@ -70,7 +70,7 @@ pub(super) fn high_up(sensed: &mut Sensed, ias_kt: f64) {
         air.oat_c = Some(-28.8);
     }
     if let Some(fix) = &mut sensed.gps {
-        (fix.ground_speed_kt, fix.altitude_ft) = (ias_kt / 0.7, 22_100.0);
+        (fix.ground_speed_kt, fix.altitude_ft) = (ias_kt / 0.7, Some(22_100.0));
     }
 }
 

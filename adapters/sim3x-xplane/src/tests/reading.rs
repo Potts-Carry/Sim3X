@@ -29,10 +29,10 @@ fn every_reading_finds_its_place_unit_and_sign() {
     let gps = sensed.gps.unwrap();
     near(gps.at.lat_deg, 39.1295);
     near(gps.at.lon_deg, -75.466);
-    near(gps.altitude_ft, 3_280.84);
+    near(gps.altitude_ft.unwrap(), 3_280.84);
     near(gps.ground_speed_kt, 97.192);
     near(gps.track_deg, 41.0);
-    near(gps.vertical_fpm, 300.0);
+    near(gps.vertical_fpm.unwrap(), 300.0);
     let engine = sensed.engine;
     assert_eq!(engine.rpm, Some(2_310.0));
     near(engine.cht_f[1].unwrap(), 190.5);

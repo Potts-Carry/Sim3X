@@ -90,7 +90,7 @@ fn the_caution_elevation_is_how_far_below_is_cautioned_of() {
 #[test]
 fn a_climb_that_clears_a_tower_is_silent_and_one_too_weak_for_it_is_told() {
     fn climbs(sensed: &mut Sensed, fpm: f64) {
-        sensed.gps.as_mut().unwrap().vertical_fpm = fpm;
+        sensed.gps.as_mut().unwrap().vertical_fpm = Some(fpm);
     }
     let rates: [fn(&mut Sensed); 3] = [|_| {}, |s| climbs(s, 500.0), |s| climbs(s, 700.0)];
     let (caution, warning) = (Some(AlertLevel::Caution), Some(AlertLevel::Warning));

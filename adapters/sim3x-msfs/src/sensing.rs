@@ -95,10 +95,10 @@ fn gps(record: &Record) -> Option<GpsFix> {
     let number = |name| record.flight.number(name);
     Some(GpsFix {
         at: record.at()?,
-        altitude_ft: number("GPS POSITION ALT")?,
+        altitude_ft: Some(number("GPS POSITION ALT")?),
         ground_speed_kt: number("GPS GROUND SPEED")?.max(0.0),
         track_deg: wrap_360(number("GPS GROUND TRUE TRACK")?),
-        vertical_fpm: number("VELOCITY WORLD Y")? * 60.0,
+        vertical_fpm: Some(number("VELOCITY WORLD Y")? * 60.0),
         accuracy_ft: GPS_ERROR_FT,
         augmented: true,
         integrity_lost: false,

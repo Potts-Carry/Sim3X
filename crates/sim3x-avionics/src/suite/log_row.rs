@@ -115,10 +115,15 @@ impl Suite {
         row.text("GPS state", self.receiver.state.text());
         row.number("Latitude", "deg", 6, fix.map(|f| f.at.lat_deg));
         row.number("Longitude", "deg", 6, fix.map(|f| f.at.lon_deg));
-        row.number("GPS altitude", "ft", 0, fix.map(|f| f.altitude_ft));
+        row.number("GPS altitude", "ft", 0, fix.and_then(|f| f.altitude_ft));
         row.number("Ground speed", "kt", 1, fix.map(|f| f.ground_speed_kt));
         row.number("Ground track", "deg true", 1, fix.map(|f| f.track_deg));
-        row.number("GPS vertical speed", "fpm", 0, fix.map(|f| f.vertical_fpm));
+        row.number(
+            "GPS vertical speed",
+            "fpm",
+            0,
+            fix.and_then(|f| f.vertical_fpm),
+        );
         row.number("GPS accuracy", "ft", 0, fix.map(|f| f.accuracy_ft));
     }
 

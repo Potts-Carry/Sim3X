@@ -32,7 +32,7 @@ impl Bands {
         if suite.sensed.terrain_failed {
             return None;
         }
-        let altitude = suite.sensed.gps?.altitude_ft;
+        let altitude = suite.sensed.gps?.altitude_ft?;
         let caution = suite.settings.hazards.terrain.caution.ft();
         Some(if suite.sensed.on_ground {
             Self {

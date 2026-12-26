@@ -49,7 +49,7 @@ impl Both {
     fn step(&mut self, told: Told) {
         let fix = told.has_position.then(|| GpsFix {
             at: LatLon::new(39.0, -75.5),
-            altitude_ft: 5_730.0,
+            altitude_ft: Some(5_730.0),
             ground_speed_kt: 110.0,
             track_deg: 270.0,
             accuracy_ft: 12.0,

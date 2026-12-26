@@ -102,8 +102,9 @@ impl Cache {
                 self.window.refresh(here, WINDOW_NM, db, now_s);
             }
             let fix = suite.sensed.gps;
-            if let Some(fix) = fix.filter(|_| suite.settings.pfd.synthetic_vision) {
-                self.ahead.refresh(&fix, suite, db, now_s);
+            let seen = fix.filter(|_| suite.settings.pfd.synthetic_vision);
+            if let Some((fix, high)) = seen.and_then(|fix| Some((fix, fix.altitude_ft?))) {
+                self.ahead.refresh((&fix, high), suite, db, now_s);
             }
             if let Page::Nearest(nearest) = state.page {
                 self.refresh_nearest(nearest, suite, db, now_s);

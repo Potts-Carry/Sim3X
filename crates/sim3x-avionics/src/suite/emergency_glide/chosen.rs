@@ -18,9 +18,12 @@ impl Suite {
         let Some((glide, fix)) = glides.zip(self.sensed.gps).filter(|_| is_airport) else {
             return false;
         };
+        let Some(altitude_ft) = fix.altitude_ft else {
+            return false;
+        };
         let start = Start {
             at: fix.at,
-            altitude_ft: fix.altitude_ft,
+            altitude_ft,
             track_deg: fix.track_deg,
             wind: self.flight.wind,
         };

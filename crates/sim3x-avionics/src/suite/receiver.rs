@@ -68,9 +68,19 @@ pub struct Receiver {
     pub last_at: Option<LatLon>,
 }
 
+/// Leaves the display's own position without an altitude where its receiver has too few
+/// satellites for one, whatever the host says. One that lists none may still have both.
+pub(super) fn without_height(sensed: &mut Sensed) {
+    let used = sensed.satellites.iter().filter(|seen| seen.used).count();
+    if (1..FOR_HEIGHT).contains(&used)
+        && let Some(fix) = &mut sensed.gps
+    {
+        (fix.altitude_ft, fix.vertical_fpm) = (None, None);
+    }
+}
+
 impl Receiver {
     pub(super) fn step(&mut self, sensed: &Sensed) {
-        let used = sensed.satellites.iter().filter(|seen| seen.used).count();
         let had = matches!(
             self.state,
             GpsState::Flat { .. } | GpsState::Full { .. } | GpsState::Lost
@@ -79,8 +89,7 @@ impl Receiver {
             Some(fix) => {
                 self.last_at = Some(fix.at);
                 let corrected = fix.augmented;
-                // A host that lists no satellites still says that it has a position.
-                if (1..FOR_HEIGHT).contains(&used) {
+                if fix.altitude_ft.is_none() {
                     GpsState::Flat { corrected }
                 } else {
                     GpsState::Full { corrected }
