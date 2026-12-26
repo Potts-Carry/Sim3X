@@ -117,10 +117,10 @@ fn the_freezing_level_is_an_open_line_with_its_height_on_it() {
         .iter()
         .position(|kind| *kind == AirmetKind::FreezingLevel);
     let kind = AdvisoryKind::Airmet(AirmetKind::FreezingLevel);
-    crew.tap(&Act::Tab(
-        Tabs::Sky(WeatherChoice::Airmets),
-        chosen.unwrap() + 1,
-    ));
+    // The box of the kinds leads from one to the next alone.
+    for index in 0..=chosen.unwrap() {
+        crew.tap(&Act::Tab(Tabs::Sky(WeatherChoice::Airmets), index + 1));
+    }
     assert_eq!(crew.lettered("Freezing Level"), 1);
     let map = projection(&crew);
     let ink = Ink::of(crew.frame());
