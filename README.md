@@ -177,8 +177,11 @@ still works against it. Start the program again, which takes the servos off, or 
 
 X-Plane's time stands still while it draws no frame, and so do the avionics: the panel keeps its last picture
 and the autopilot stays engaged. After 0.7 seconds without a frame the servos let go of the controls until the
-next one. About six seconds after the last frame the avionics take their sensors for failed, and the autopilot
-disconnects. The readings of the GPS and of the engine last a second longer.
+next one. X-Plane may take 20 seconds, as when it loads other weather or scenery: nothing moves meanwhile. About a
+second after that the avionics take their sensors for failed, and the autopilot disconnects. The readings of the GPS
+and of the engine last a second longer. When X-Plane is closed it takes about two seconds instead, on Windows; other
+systems do not tell. **The price:** when only the way between the two is broken, the panel may stand still for those 20
+seconds while the aircraft flies on.
 
 Envelope protection adds its push to the yoke through the same servos, at most 45 percent of the travel, and lets go
 in the same cases. It pushes only in the air and while a display shows the panel, here and beside every simulator.
@@ -264,9 +267,10 @@ and when a lost connection is there again. **A program that is killed or crashes
 against it, and trim. An aircraft without aileron trim feels no push in roll.
 
 A stutter of the simulator is a pause for the avionics: after 0.7 seconds without a frame the servos let go of
-the controls until the next one. About six seconds after the last frame the avionics take their sensors for
-failed, and the autopilot disconnects. The readings of the GPS and of the engine last a second longer. When the
-simulator is closed it takes one second instead of six.
+the controls until the next one. It may take 20 seconds, as when it loads: nothing moves meanwhile. About a second
+after that the avionics take their sensors for failed, and the autopilot disconnects. The readings of the GPS and of
+the engine last a second longer. When the simulator's clock is seen to go on without frames it takes six seconds, and
+when the simulator is closed one.
 
 The avionics live on the first bus of the aircraft and lose their power with it, as beside FlightGear.
 

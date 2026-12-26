@@ -13,8 +13,11 @@ use tracing::{debug, info, warn};
 const STUCK: Duration = Duration::from_secs(1);
 /// The simulator's time goes on with its frames alone. While it draws none, as when it loads
 /// scenery or the computer is busy, the flight stands still, and no sensor has failed. This
-/// is how long after a frame of a flight a silence is taken for that.
-const STANDS_STILL: Duration = Duration::from_secs(5);
+/// is how long after a frame of a flight a silence is taken for that, while the connection is
+/// there. Another simulator took up to 18 seconds to load a flight, and 6 for another weather.
+const STANDS_STILL: Duration = Duration::from_secs(20);
+/// So long if its clock is seen to go on meanwhile: only its frames do not come then.
+const FLIES_ON: Duration = Duration::from_secs(5);
 /// A silence as short as this is only a late frame, through which the servos keep the controls.
 /// It has to end before the avionics take the simulator for silent, after a second.
 const LATE: Duration = Duration::from_millis(700);
@@ -105,7 +108,12 @@ impl Line {
     /// was asked for once a second through a standstill too.
     fn stands_still(&self, now: Instant) -> bool {
         let since = |then| now.saturating_duration_since(then);
-        let flown = self.flown.is_some_and(|flown| since(flown) < STANDS_STILL);
+        let longest = if self.session.flies_on() {
+            FLIES_ON
+        } else {
+            STANDS_STILL
+        };
+        let flown = self.flown.is_some_and(|flown| since(flown) < longest);
         flown && self.framed.is_some_and(|framed| since(framed) > LATE)
     }
 

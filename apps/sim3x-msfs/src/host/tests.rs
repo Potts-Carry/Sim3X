@@ -21,6 +21,8 @@ use tempfile::TempDir;
 use super::*;
 use crate::stand_in::{PATIENCE, StandIn};
 
+/// The avionics take a simulator that is silent for one that has failed before this.
+const TOLD: Duration = Duration::from_secs(25);
 /// The time between two frames.
 const FRAME_S: f64 = 0.04;
 
@@ -104,7 +106,7 @@ impl Together {
     fn keep_silent_until(&mut self, as_wanted: impl Fn(&Suite) -> bool) {
         let now = self.now;
         while !as_wanted(self.host.suite()) {
-            assert!(self.now - now < PATIENCE, "nobody was told");
+            assert!(self.now - now < TOLD, "nobody was told");
             self.now += Duration::from_millis(100);
             assert_eq!(self.host.step_blocking(self.now).unwrap(), Stepped::Alone);
             self.msfs.attend();

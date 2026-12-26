@@ -148,10 +148,13 @@ impl List {
         Self::of(own.chain(receivers))
     }
 
-    /// What has a name, and is sent once a second.
+    /// What has a name, and is sent once a second. The clock comes with it, by which one that
+    /// sends no frames is seen to fly on.
     pub(crate) fn names() -> Self {
         let names = ["TITLE", "NAV IDENT:1", "NAV IDENT:2"];
-        Self(names.map(|name| (name.to_owned(), "", Kind::Text)).into())
+        let mut list = Self(names.map(|name| (name.to_owned(), "", Kind::Text)).into());
+        list.0.push((CLOCK.to_owned(), "seconds", Kind::Number));
+        list
     }
 
     /// What is asked of the aircraft around.

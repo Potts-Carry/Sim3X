@@ -100,10 +100,60 @@ fn the_servos_keep_the_controls_through_a_late_frame() {
     }
 }
 
+/// X-Plane 12.4.4 drew no frame for 6.2 seconds as another weather was set in flight.
 #[test]
-fn an_xplane_that_is_gone_is_told_from_one_that_stutters() {
+fn an_xplane_that_loads_does_not_cost_the_autopilot() {
     let mut together = Together::engaged();
-    for _ in 0..49 {
+    for _ in 0..62 {
+        together.stand_still();
+        assert!(together.suite().sensed.attitude.is_some());
+    }
+    together.fly(1.0);
+    assert!(together.suite().afcs.engaged);
+    assert_eq!(together.servos()[0], 1.0);
+}
+
+/// Only Windows tells a program that nobody took its datagram.
+#[cfg(windows)]
+#[test]
+fn an_xplane_that_was_closed_is_not_waited_for() {
+    let mut together = Together::engaged();
+    for _ in 0..20 {
+        together.stand_still();
+    }
+    assert!(together.suite().sensed.attitude.is_some());
+    drop(std::mem::replace(&mut together.xplane, StandIn::start()));
+    for _ in 0..20 {
+        together.stand_still();
+    }
+    assert!(together.suite().sensed.attitude.is_none());
+    assert!(!together.suite().afcs.engaged);
+}
+
+/// It flies on, and nobody would hear of it.
+#[test]
+fn an_xplane_that_has_forgotten_who_asked_is_told_again() {
+    let mut together = Together::engaged();
+    together.xplane.forget();
+    let began = Instant::now();
+    let heard = |together: &mut Together| {
+        together.now += Duration::from_millis(100);
+        together.xplane.fly(0.1);
+        together.turn() != Stepped::Alone
+    };
+    let first = together.now;
+    while !heard(&mut together) {
+        assert!(began.elapsed() < PATIENCE, "it was never told");
+    }
+    assert!(together.now - first < Duration::from_secs(4));
+    together.fly(1.0);
+    assert!(together.suite().afcs.engaged);
+}
+
+#[test]
+fn an_xplane_that_hangs_is_told_from_one_that_loads() {
+    let mut together = Together::engaged();
+    for _ in 0..199 {
         together.stand_still();
     }
     assert!(together.suite().sensed.attitude.is_some());
@@ -130,9 +180,9 @@ fn the_servos_let_go_first_then_the_sensors_fail_and_at_last_the_position_is_gon
     };
     assert_eq!(silent(6), (true, true, true), "0.6 s");
     assert_eq!(silent(3), (false, true, true), "0.9 s");
-    assert_eq!(silent(48), (false, true, true), "5.7 s");
-    assert_eq!(silent(6), (false, false, true), "6.3 s");
-    assert_eq!(silent(10), (false, false, false), "7.3 s");
+    assert_eq!(silent(198), (false, true, true), "20.7 s");
+    assert_eq!(silent(6), (false, false, true), "21.3 s");
+    assert_eq!(silent(10), (false, false, false), "22.3 s");
 }
 
 #[test]

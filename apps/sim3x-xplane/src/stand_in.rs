@@ -96,13 +96,18 @@ impl StandIn {
 
     /// X-Plane is started again: it knows of nobody who asked, and has all its controls.
     pub(crate) fn start_again(&mut self) {
-        self.asked.clear();
-        self.from = None;
+        self.forget();
         self.clock_s = 0.0;
         for path in [OVERRIDE, ROLL, PITCH] {
             self.set(path, 0.0);
         }
         self.show();
+    }
+
+    /// It flies on, and knows of nobody who asked.
+    pub(crate) fn forget(&mut self) {
+        self.asked.clear();
+        self.from = None;
     }
 
     pub(crate) fn address(&self) -> SocketAddr {

@@ -57,6 +57,39 @@ fn a_simulator_that_stutters_does_not_cost_the_autopilot() {
     assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
 }
 
+/// Another simulator drew no frame for 6.2 seconds as its weather was changed in flight.
+#[test]
+fn a_simulator_that_loads_does_not_cost_the_autopilot() {
+    let mut together = Together::with_the_autopilot();
+    together.wait(6.25);
+    assert!(together.host.suite().sensed.attitude.is_some());
+    together.fly(2.0);
+    assert!(together.host.suite().afcs.engaged);
+    assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
+}
+
+#[test]
+fn a_simulator_that_is_closed_while_it_loads_is_not_waited_for() {
+    let mut together = Together::with_the_autopilot();
+    together.wait(3.0);
+    assert!(together.host.suite().sensed.attitude.is_some());
+    together.msfs.cut_off();
+    together.wait(1.5);
+    assert!(together.host.suite().sensed.attitude.is_none());
+    assert!(!together.host.suite().afcs.engaged);
+}
+
+/// Its frames get lost, and its clock goes on.
+#[test]
+fn a_simulator_that_flies_on_without_frames_is_not_waited_for_as_long() {
+    let mut together = Together::with_the_autopilot();
+    let now = together.now;
+    together.msfs.tell_time_after(3.0);
+    together.keep_silent_until(|suite| suite.sensed.attitude.is_none());
+    let silent = together.now - now;
+    assert!(silent > Duration::from_secs(5) && silent < Duration::from_secs(7));
+}
+
 /// While the simulator draws no frame it still answers what is asked once a second. That cost
 /// the autopilot in a flight: the frames stopped for 1.15 seconds.
 #[test]
@@ -91,7 +124,7 @@ fn a_simulator_that_hangs_is_told_from_one_that_stutters() {
     let mut together = Together::with_the_autopilot();
     let now = together.now;
     together.keep_silent_until(|suite| suite.sensed.attitude.is_none());
-    assert!(together.now - now > Duration::from_secs(5));
+    assert!(together.now - now > Duration::from_secs(20));
     assert!(!together.host.suite().afcs.engaged);
 }
 
