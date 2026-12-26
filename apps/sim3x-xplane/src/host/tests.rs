@@ -12,6 +12,7 @@ use sim3x_avionics::command::{Command, RadioCommand, Select, TunerId};
 use sim3x_avionics::earth::wrap_180;
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::{AfcsKey, Vertical};
+use sim3x_beside::Terrain;
 use sim3x_panel::{CrewAction, PROTOCOL, Received};
 use tempfile::TempDir;
 
@@ -49,6 +50,10 @@ impl Together {
             panel: any,
             folder: Some(folder.path().join("unit")),
             navdata: vec![folder.path().join("no data")],
+            terrain: Terrain {
+                offline: true,
+                ..Terrain::default()
+            },
             failures: Vec::new(),
         };
         let (host, station) = opened(&arguments);

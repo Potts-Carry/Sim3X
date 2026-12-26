@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use clap::builder::ValueParser;
 use clap::{Arg, ArgMatches, Command, value_parser};
 use sim3x_avionics::sensed::failures::{Failure, PlannedFailure};
-use sim3x_beside::{Setup, options};
+use sim3x_beside::{Setup, Terrain, options};
 
 /// Where FlightGear's records come, unless told otherwise: from this computer alone.
 const RECORDS: SocketAddr = own(46_430);
@@ -36,6 +36,8 @@ pub struct Arguments {
     /// Directories with navigation data and charts, the most trusted first; those this
     /// computer has when none is named.
     pub navdata: Vec<PathBuf>,
+    /// Where the heights of the ground come from.
+    pub terrain: Terrain,
     /// The folder to write FlightGear's files into, instead of running.
     pub install: Option<PathBuf>,
     /// What fails aboard, and when.
@@ -51,6 +53,7 @@ impl Default for Arguments {
             panel: Setup::this_computer(),
             folder: None,
             navdata: Vec::new(),
+            terrain: Terrain::default(),
             install: None,
             failures: Vec::new(),
         }
@@ -74,6 +77,7 @@ impl Arguments {
             panel: address("panel", otherwise.panel),
             folder: folder("folder"),
             navdata: navdata.cloned().collect(),
+            terrain: Terrain::of(found),
             install: folder("write-protocol"),
             failures: failures.copied().collect(),
         }
@@ -110,6 +114,8 @@ pub fn command() -> Command {
         .arg(options::panel())
         .arg(options::folder())
         .arg(options::navdata())
+        .arg(options::terrain())
+        .arg(options::offline())
         .arg(
             option("write-protocol", "FOLDER", value_parser!(PathBuf)).help(
                 "Write the files that tell FlightGear what to send and to take into the folder \

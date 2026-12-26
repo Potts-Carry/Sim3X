@@ -27,8 +27,8 @@ fn everything_has_a_default() {
 fn everything_can_be_told() {
     let arguments = parsed(
         "--records 0.0.0.0:7001 --servos-port 7002 --settings-port 7003 --panel [::1]:7004 \
-         --folder unit --navdata a --navdata b --write-protocol fg --fault gps@90 \
-         --fault adahrs",
+         --folder unit --navdata a --navdata b --terrain hills --offline \
+         --write-protocol fg --fault gps@90 --fault adahrs",
     );
     let expected = Arguments {
         records: "0.0.0.0:7001".parse().unwrap(),
@@ -37,6 +37,10 @@ fn everything_can_be_told() {
         panel: "[::1]:7004".parse().unwrap(),
         folder: Some("unit".into()),
         navdata: vec!["a".into(), "b".into()],
+        terrain: Terrain {
+            folder: Some("hills".into()),
+            offline: true,
+        },
         install: Some("fg".into()),
         failures: vec![
             PlannedFailure {

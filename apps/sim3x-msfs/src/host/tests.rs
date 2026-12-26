@@ -13,6 +13,7 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, RadioCommand};
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::updates::DatabaseSlot;
+use sim3x_beside::Terrain;
 use sim3x_panel::{CrewAction, PROTOCOL, Received};
 use tempfile::TempDir;
 
@@ -41,6 +42,10 @@ impl Together {
             panel: "127.0.0.1:0".parse().unwrap(),
             folder: Some(folder.path().join("unit")),
             navdata: vec![folder.path().join("no data")],
+            terrain: Terrain {
+                offline: true,
+                ..Terrain::default()
+            },
             failures: Vec::new(),
         };
         let host = Host::open_blocking(&arguments).unwrap();

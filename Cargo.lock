@@ -6901,6 +6901,8 @@ name = "sim3x-beside"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "image",
+ "sim-glass-heights",
  "sim-glass-link",
  "sim3x-avionics",
  "sim3x-navdata",

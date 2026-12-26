@@ -15,6 +15,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `crates/sim3x-sound` | The voices and tones, worked out without a recording |
 | `crates/sim3x-transponder` | The transponder as a unit of its own beside the display: keys, code, modes and what it sends; nothing uses it yet |
 | `adapters/sim-air-link` | The way of the simulated air from a plugin inside a simulator to a program beside it; it knows no deck |
+| `adapters/sim-glass-heights` | Terrain heights around the aircraft from public elevation tiles, for a simulator that does not tell its own: fetched on a thread, kept on disk; it knows no deck |
 | `adapters/sim-glass-shared` | Textures that another program on the same computer can open, on Windows; with unsafe code, and only `sim3x-display` may depend on it. No other crate but the plugin for X-Plane has any |
 | `adapters/sim3x-navdata` | The navigation database: FAA waypoints, procedures, airspaces, obstacles, terrain and magnetic variation |
 | `adapters/sim3x-aircraft`, `sim3x-flightgear`, `sim3x-xplane` | The avionics in an aircraft of Simulate, and in one that FlightGear or X-Plane flies |
@@ -75,6 +76,28 @@ user you trust. The log warns of it.
 `apps/sim3x-display/ios/install-device.sh` puts the display on an iPad or an iPhone. In the same network it finds
 the panel by itself. In place of `0.0.0.0` the address that the computer has in one network opens the panel to
 that network only; a display on the same computer then has to be given that address.
+
+## The ground beside another simulator
+
+FlightGear, X-Plane and Microsoft Flight Simulator do not tell the avionics how high the ground is. The program
+beside them fetches it from the public [terrain tiles on AWS](https://registry.opendata.aws/terrain-tiles/), the
+same that the maps are drawn from, for up to 200 nautical miles around the aircraft: with it come the terrain
+alerts, the terrain page, the profile, the ground of the synthetic view and the height above ground.
+
+| Option | Meaning |
+|---|---|
+| `--offline` | Nothing is fetched. Only what is in the folder is known |
+| `--terrain FOLDER` | The folder that keeps the tiles, up to 256 MiB; without it, `terrain` in the folder of the panel |
+
+- The server learns the area the simulated aircraft is in, and the name and version of the program's part that
+  fetches, and nothing else about you.
+- Until the fine tiles around the aircraft are there, and wherever there are none, the panel says `TAWS N/A` and no
+  terrain alert is given.
+- The heights are those of the real Earth, in cells of up to 80 metres near the aircraft. The simulator's own
+  ground can differ from them, at airports too.
+- Water is at sea level. Land below it is known where it lies deep: around the Dead Sea, in Death Valley, in the
+  Netherlands and in other places listed in `adapters/sim-glass-heights/src/lowland.rs`. Elsewhere it is taken to
+  be at sea level, so that an alert comes early and not late.
 
 ## Beside FlightGear
 
@@ -236,6 +259,9 @@ its graphics settings: at 30 frames a second that gave 15 refreshes a second, an
 ## Licence
 
 Copyright (C) 2026 Fang Luo. AGPL-3.0-or-later, see [LICENSE](LICENSE). It comes without any warranty.
+
+The terrain heights are from the Terrain Tiles that Mapzen made and Amazon Web Services hosts, from many
+[sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 
 The lettering is made from the B612 typeface, under the SIL Open Font License 1.1:
 [B612-OFL.txt](https://github.com/luofang34/avionics-core/blob/f5268280de58e351cb4c11cce6a659201146561a/crates/sim-glass/assets/faces/B612-OFL.txt).
