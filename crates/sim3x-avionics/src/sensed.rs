@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
 
+mod accuracy;
 mod broadcast;
 mod climb;
 mod data_link;

@@ -289,6 +289,7 @@ impl Installation {
             demonstration: false,
             ages,
         }
+        .with_estimated_accuracy()
     }
 }
 
