@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use maplibre::io::resource_loader::SharedLoader;
-use maplibre::io::source_client::{ByteRange, HttpClient, SourceFetchError};
 use sim_glass_maps::{MapSources, Pacing};
+use sim_maplibre::maplibre::io::resource_loader::SharedLoader;
+use sim_maplibre::maplibre::io::source_client::{ByteRange, HttpClient, SourceFetchError};
 use sim_maplibre::{CockpitDeviceTier, HostGpu, SceneryEndpoints, SharedMapRuntime};
 
 use super::*;
