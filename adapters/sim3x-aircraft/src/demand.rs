@@ -23,7 +23,7 @@ pub fn servo_demand(asked: &ServoCommands, yoke: Yoke) -> ServoDemand {
     ServoDemand {
         roll: axis(asked.push.roll, follow.map(|to| to.roll_deg)),
         pitch: axis(asked.push.pitch, follow.map(|to| to.pitch_deg)),
-        auto_trim: follow.is_some(),
+        auto_trim: follow.is_some() && !asked.auto_trim_dead,
         // The avionics have no yaw damper to ask for.
         yaw_damper: false,
         yoke: YokeButtons {

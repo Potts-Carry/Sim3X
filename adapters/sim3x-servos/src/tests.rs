@@ -170,3 +170,65 @@ fn a_limited_push_takes_no_more_than_its_limit() {
         assert_eq!(none, None);
     }
 }
+
+/// Flies for `seconds` as `asked` from where the `controls` stand, in an aircraft whose nose
+/// does not follow, so that the elevator servo has to hold it.
+fn flown(
+    servos: &mut Servos,
+    asked: &ServoCommands,
+    yoke: Yoke,
+    controls: &mut Controls,
+    seconds: f64,
+) {
+    for _ in 0..(seconds / 0.02) as usize {
+        let moved = servos.drive(asked, yoke, (&level(), *controls), 0.02);
+        *controls = moved.unwrap_or(*controls);
+    }
+}
+
+#[test]
+fn the_motor_stands_still_while_the_automatic_trim_is_dead() {
+    let runs = asked(0.0, 5.0);
+    let stands = ServoCommands {
+        auto_trim_dead: true,
+        ..runs
+    };
+    let mut servos = Servos::new(Gains::LIGHT_AIRCRAFT);
+    let mut controls = Controls::default();
+    let hands_off = Yoke::default();
+    flown(&mut servos, &stands, hands_off, &mut controls, 10.0);
+    assert_eq!(controls.trim, 0.0);
+    assert!(controls.pitch > 0.0, "the elevator is still flown");
+    let held = servos.report(hands_off).pitch_effort;
+    assert!(held > 0.5, "what it holds is told: {held}");
+
+    flown(&mut servos, &runs, hands_off, &mut controls, 1.0);
+    let trimmed = controls.trim;
+    assert!(trimmed > 0.0, "it trims as soon as it may");
+    flown(&mut servos, &stands, hands_off, &mut controls, 1.0);
+    assert_eq!(controls.trim, trimmed, "and stops where it is");
+}
+
+/// On the ground the switch works. That of a failed motor does not, whoever flies.
+#[test]
+fn the_switch_is_dead_with_the_motor_and_not_with_the_automatic_trim() {
+    let nose_up = Yoke {
+        disconnect: false,
+        trim: 1,
+    };
+    for follow in [None, asked(0.0, 5.0).follow] {
+        for (trim_dead, wanted) in [(false, 0.06), (true, 0.0)] {
+            let asked = ServoCommands {
+                follow,
+                trim_dead,
+                auto_trim_dead: true,
+                ..ServoCommands::default()
+            };
+            let mut controls = Controls::default();
+            let mut servos = Servos::new(Gains::LIGHT_AIRCRAFT);
+            flown(&mut servos, &asked, nose_up, &mut controls, 1.0);
+            let off = controls.trim - wanted;
+            assert!(off.abs() < 1e-9, "{follow:?} {trim_dead}: {controls:?}");
+        }
+    }
+}

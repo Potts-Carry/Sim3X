@@ -124,7 +124,7 @@ impl Servos {
     /// yoke's trim switch does. While neither moves any there is nothing to send, and the
     /// pilot has them. The yoke's disconnect button takes the power from the servos and the
     /// trim motor for as long as it is held, whatever is asked, and the switch is dead while
-    /// the autopilot has failed.
+    /// the autopilot or the trim motor has failed.
     pub fn drive(
         &mut self,
         asked: &ServoCommands,
