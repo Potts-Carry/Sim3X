@@ -403,6 +403,15 @@ fn the_radios_tell_what_they_do() {
 }
 
 #[test]
+fn the_knob_that_dims_the_instruments_reaches_the_display() {
+    let mut datarefs = Datarefs::flying();
+    for (knob, dimmer) in [(0.0, 0.0), (0.25, 0.25), (1.0, 1.0), (1.5, 1.0)] {
+        datarefs.set("sim/cockpit2/switches/instrument_brightness_ratio[0]", knob);
+        assert_eq!(sensed(&datarefs).light_bus, Some(dimmer));
+    }
+}
+
+#[test]
 fn the_avionics_hear_the_aircraft_around() {
     let mut datarefs = Datarefs::flying();
     datarefs.set("sim/cockpit2/tcas/indicators/tcas_num_acf", 2.0);

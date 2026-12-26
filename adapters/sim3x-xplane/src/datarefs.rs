@@ -72,6 +72,9 @@ pub(crate) const RECEIVING: [&str; 2] = ["sim/atc/com1_rx", "sim/atc/com2_rx"];
 pub(crate) const TRANSMITTING: [&str; 2] = ["sim/atc/com1_tx", "sim/atc/com2_tx"];
 /// The reply light of the transponder.
 pub(crate) const REPLYING: &str = "sim/cockpit/radios/transponder_light";
+/// The knob that dims the pilot's instruments, zero to one. X-Plane has 32 such knobs, and
+/// this is the first; the others are what each aircraft makes of them.
+pub(crate) const DIMMER: &str = "sim/cockpit2/switches/instrument_brightness_ratio[0]";
 pub(crate) const FLAPS: &str = "sim/cockpit2/controls/flap_system_deploy_ratio";
 pub(crate) const TRIM: &str = "sim/cockpit2/controls/elevator_trim";
 
@@ -141,7 +144,7 @@ const FAILED: [&str; 7] = [
     ADC_2_FAILED,
     MAGNETOMETER_FAILED,
 ];
-const SINGLE: [&str; 43] = [
+const SINGLE: [&str; 44] = [
     CLOCK,
     PAUSED,
     REPLAY,
@@ -183,6 +186,7 @@ const SINGLE: [&str; 43] = [
     BUTTONS,
     AIRCRAFT,
     REPLYING,
+    DIMMER,
     TANKS[0],
     TANKS[1],
 ];

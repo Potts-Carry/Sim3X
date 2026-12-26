@@ -14,7 +14,7 @@ use sim3x_avionics::suite::flight as marks;
 
 use crate::datarefs::{
     ADC_FAILED, AHRS_FAILED, AIRCRAFT, AIRSPEED, ALTITUDE, ALTITUDE_SETTING, AMPS, BUSES, CLIMB,
-    CORRECTIONS_FAILED, ELEVATION, EXHAUSTS, FLAPS, FUEL_FLOW, FUEL_PRESSURE, GROUND_SPEED,
+    CORRECTIONS_FAILED, DIMMER, ELEVATION, EXHAUSTS, FLAPS, FUEL_FLOW, FUEL_PRESSURE, GROUND_SPEED,
     HEADING, HEADS, INCIDENCE, INOPERATIVE, MAGNETOMETER_FAILED, MANIFOLD, MARKERS, NORMAL_G,
     OIL_IN_CELSIUS, OIL_PRESSURE, OIL_TEMPERATURE, ON_GROUND, OUTSIDE_AIR, PITCH, PITCH_RATE,
     RECEIVER_FAILED, RECEIVING, REPLYING, ROLL, RPM, SIDE_G, STALL_WARNING, TANKS, TRACK, TRAFFIC,
@@ -86,6 +86,9 @@ impl Sensing {
             on_ground: record.flag(ON_GROUND),
             marker: self.marker(record, dt_s),
             servos,
+            light_bus: record
+                .number(DIMMER)
+                .map(|share| share.clamp(0.0, 1.0) as f32),
             ..Sensed::default()
         }
     }
