@@ -97,8 +97,13 @@ impl Line {
             }
             if Instant::now() >= until || !self.receive_blocking()? {
                 // It sends no frames in a pause, or few.
-                let paused = self.session.is_paused() || self.stands_still(now);
-                return Ok(if paused { News::Paused } else { News::Nothing });
+                return Ok(if self.session.is_paused() {
+                    News::Paused
+                } else if self.stands_still(now) {
+                    News::Silent
+                } else {
+                    News::Nothing
+                });
             }
         }
     }

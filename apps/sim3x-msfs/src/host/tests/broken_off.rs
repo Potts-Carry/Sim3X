@@ -6,6 +6,9 @@ use sim3x_avionics::command::Select;
 
 use super::*;
 
+/// A display is shown the avionics 25 times in this, if at all.
+const HIDDEN: Duration = Duration::from_secs(1);
+
 #[test]
 fn frames_that_stop_flag_the_instruments_and_those_that_come_back_clear_them() {
     let mut together = Together::with_the_autopilot();
@@ -66,6 +69,33 @@ fn a_simulator_that_loads_does_not_cost_the_autopilot() {
     together.fly(2.0);
     assert!(together.host.suite().afcs.engaged);
     assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
+}
+
+/// A display that is shown nothing says that the simulator does not answer, after a second and
+/// a half. A pause of the simulator is no silence.
+#[test]
+fn a_simulator_that_loads_for_long_is_said_not_to_answer_until_it_does() {
+    let mut together = Together::with_the_autopilot();
+    let trim = together.is("ELEVATOR TRIM POSITION");
+    together.wait(3.5);
+    assert!(
+        together.is_shown_within(PATIENCE),
+        "a stutter hides nothing"
+    );
+    let before = together.host.suite().clone();
+    for seconds in [1.0, 1.5] {
+        together.wait(seconds);
+        assert!(!together.is_shown_within(HIDDEN), "it still looks alive");
+    }
+    let after = together.host.suite();
+    assert_eq!((&after.afcs, &after.sensed), (&before.afcs, &before.sensed));
+    assert_eq!(together.is("ELEVATOR TRIM POSITION"), trim);
+    together.frame();
+    assert!(together.is_shown_within(PATIENCE), "it answers again");
+    assert!(together.host.suite().afcs.engaged);
+    together.msfs.pause(true);
+    together.wait(10.0);
+    assert!(together.is_shown_within(PATIENCE), "a pause");
 }
 
 #[test]

@@ -4,6 +4,9 @@ use std::sync::atomic::AtomicBool;
 
 use super::*;
 
+/// A display is shown the avionics 25 times in this, if at all.
+const HIDDEN: Duration = Duration::from_secs(1);
+
 /// Lets X-Plane go on with its frames, on its own clock, until `is` so.
 fn run_until(xplane: &mut StandIn, is: impl Fn(&StandIn) -> bool) {
     let began = Instant::now();
@@ -111,6 +114,100 @@ fn an_xplane_that_loads_does_not_cost_the_autopilot() {
     together.fly(1.0);
     assert!(together.suite().afcs.engaged);
     assert_eq!(together.servos()[0], 1.0);
+}
+
+/// An attitude that stands still must not look alive: a display that is shown nothing says that
+/// the simulator does not answer, after a second and a half.
+#[test]
+fn an_xplane_that_loads_for_long_is_said_not_to_answer_until_it_does() {
+    let mut together = Together::engaged();
+    for _ in 0..35 {
+        together.stand_still();
+    }
+    assert!(
+        together.is_shown_within(PATIENCE),
+        "a stutter hides nothing"
+    );
+    for _ in 35..45 {
+        together.stand_still();
+    }
+    assert!(!together.is_shown_within(HIDDEN), "it still looks alive");
+    for _ in 45..60 {
+        together.stand_still();
+    }
+    assert!(!together.is_shown_within(HIDDEN), "it still looks alive");
+    assert!(together.suite().afcs.engaged);
+    together.fly(FRAME_S);
+    assert!(together.is_shown_within(PATIENCE), "it answers again");
+    assert!(together.suite().afcs.engaged);
+}
+
+/// A crew sees flags, and no attitude in between.
+#[test]
+fn an_xplane_that_hangs_is_shown_again_with_flags_alone() {
+    let mut together = Together::engaged();
+    for _ in 0..205 {
+        together.stand_still();
+    }
+    assert!(together.suite().sensed.attitude.is_some());
+    assert!(!together.is_shown_within(HIDDEN), "it still looks alive");
+    for _ in 0..10 {
+        together.stand_still();
+    }
+    assert!(together.suite().sensed.attitude.is_none());
+    assert!(together.is_shown_within(PATIENCE));
+}
+
+#[test]
+fn nothing_is_moved_or_added_up_while_xplane_loads_and_nothing_jumps_after_it() {
+    let mut together = Together::engaged();
+    together.xplane.hand = 0.05;
+    together.fly(3.0);
+    let (before, held) = (together.suite().clone(), together.servos());
+    let trim = together.xplane.get(TRIM);
+    assert!(held[1].abs() > 0.02, "the servo holds something: {held:?}");
+    for tenths in 1..=190 {
+        together.stand_still();
+        if tenths > 7 {
+            assert_eq!(together.servos(), [0.0; 3], "after {tenths} tenths");
+        }
+        assert_eq!(together.xplane.get(TRIM), trim, "after {tenths} tenths");
+    }
+    let after = together.suite();
+    assert_eq!((&after.afcs, &after.sensed), (&before.afcs, &before.sensed));
+    together.fly(FRAME_S);
+    let servos = together.servos();
+    for (now, before) in servos.into_iter().zip(held) {
+        assert!((now - before).abs() < 0.02, "{servos:?}, not {held:?}");
+    }
+    assert!((together.xplane.get(TRIM) - trim).abs() < 0.005);
+}
+
+/// Only the way to the avionics was broken, and the aircraft has rolled meanwhile.
+#[test]
+fn an_xplane_that_flew_on_meanwhile_has_nothing_made_up_for() {
+    let mut together = Together::engaged();
+    let trim = together.xplane.get(TRIM);
+    together.xplane.hand = 0.02;
+    for _ in 0..60 {
+        together.xplane.fly(0.1);
+        together.stand_still();
+    }
+    together.xplane.hand = 0.0;
+    let (roll_deg, uptime_s) = (together.xplane.roll_deg, together.suite().sensed.uptime_s);
+    assert!(roll_deg > 5.0, "{roll_deg}");
+    together.fly(FRAME_S);
+    assert_eq!(together.servos(), [0.0; 3], "it only looks at first");
+    assert_eq!(together.suite().sensed.uptime_s, uptime_s);
+    together.fly(FRAME_S);
+    let servos = together.servos();
+    assert_eq!(servos[0], 1.0);
+    // By the bank that is there, and not by one that seems to have come at once.
+    assert!((-0.35..0.0).contains(&servos[1]), "{servos:?}");
+    assert!((together.xplane.get(TRIM) - trim).abs() < 0.005);
+    together.fly(10.0);
+    assert!(together.suite().afcs.engaged);
+    assert!(together.xplane.roll_deg.abs() < 10.0);
 }
 
 /// Only Windows tells a program that nobody took its datagram.

@@ -39,6 +39,8 @@ pub enum News {
     Nothing,
     /// The flight stands still.
     Paused,
+    /// Nothing comes, though the simulator is there.
+    Silent,
     /// A frame that was flown.
     Record(Box<Record>),
 }

@@ -102,6 +102,28 @@ impl Together {
         }
     }
 
+    /// Whether the device is shown avionics now, within `patience`, while no time goes by for them.
+    fn is_shown_within(&mut self, patience: Duration) -> bool {
+        // What was sent before is of no interest.
+        while self
+            .station
+            .latest_blocking(Duration::from_millis(100))
+            .is_some()
+        {}
+        let began = Instant::now();
+        while began.elapsed() < patience {
+            if self.station.ended().is_some() {
+                self.call_again();
+            }
+            self.host.step_blocking(self.now).unwrap();
+            let shown = self.station.latest_blocking(Duration::from_millis(40));
+            if shown.is_some() {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Sends nothing until the avionics are `as_wanted`.
     fn keep_silent_until(&mut self, as_wanted: impl Fn(&Suite) -> bool) {
         let now = self.now;

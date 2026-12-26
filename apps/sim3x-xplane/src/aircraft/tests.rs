@@ -112,7 +112,7 @@ impl Flight {
         let deaf = self.deck.is_deaf(self.now);
         let controls = match self.standstill.hear(self.record(), deaf) {
             Heard::Record(record) => self.deck.hear(&record, self.now),
-            Heard::Paused => {
+            Heard::Paused | Heard::Silent => {
                 self.deck.pause(self.now);
                 None
             }

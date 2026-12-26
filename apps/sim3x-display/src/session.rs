@@ -71,6 +71,8 @@ struct Linked {
     station: Link,
     shown: Option<Box<Suite>>,
     heard: Instant,
+    /// The link was lost before this one, and nothing has come since.
+    lost: bool,
     /// How many pictures from the devices are on the card there.
     pictures: u32,
     /// The picture that is on its way.
@@ -287,7 +289,7 @@ impl Session {
             } => {
                 let (address, otherwise) = (*address, *otherwise);
                 match answer.try_recv() {
-                    Ok(Ok(station)) => Some(self.join(station)),
+                    Ok(Ok(station)) => Some(self.join(station, otherwise == Otherwise::CallAgain)),
                     Ok(Err(error)) => {
                         info!(%address, %error, "no link to a simulator");
                         Some(self.unanswered(address, otherwise, &error))
@@ -329,7 +331,8 @@ impl Session {
         }
     }
 
-    fn join(&mut self, station: Link) -> Doing {
+    /// Shows what comes from `station`, whose link was `lost` before or is the first.
+    fn join(&mut self, station: Link, lost: bool) -> Doing {
         self.keep_blocking(station.address());
         let news = self.news();
         station.ring_with(move || news.ring());
@@ -339,6 +342,7 @@ impl Session {
             station,
             shown: None,
             heard: Instant::now(),
+            lost,
             pictures: 0,
             sent: Sent::default(),
         }))
@@ -369,6 +373,7 @@ impl Linked {
             self.shown = Some(received.suite);
             self.pictures = received.pictures;
             self.heard = Instant::now();
+            self.lost = false;
             library.stand_on(received.ground);
         }
         library.go_on(&self.station);
@@ -382,7 +387,7 @@ impl Linked {
     }
 
     fn is_silent(&self) -> bool {
-        self.heard.elapsed() > SILENCE
+        self.lost || self.heard.elapsed() > SILENCE
     }
 }
 

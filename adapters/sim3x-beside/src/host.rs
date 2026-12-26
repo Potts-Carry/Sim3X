@@ -7,16 +7,21 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use sim_glass_heights::Heights;
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_navdata::{Parts, Sim3xNavDb};
 use sim3x_panel::{PanelLink, Storage, navigation_data};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::{Deck, Equipment, Heard, RecordOf, Setup, Simulator, terrain};
+
+/// While the simulator does not answer for longer than this, the devices are shown nothing: an
+/// attitude that stands still must not look alive. A display says so 1.5 seconds later, which is
+/// before the sixth.
+const UNANSWERED: Duration = Duration::from_secs(4);
 
 /// What a step did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +51,10 @@ pub struct Host<S: Simulator> {
     heights: Option<Arc<Heights>>,
     /// The settings sent last, and when.
     set: Option<(S::Settings, Instant)>,
+    /// When the simulator last sent a record or said that it stands still.
+    answered: Option<Instant>,
+    /// The devices are shown nothing now.
+    hidden: bool,
 }
 
 impl<S: Simulator> std::fmt::Debug for Host<S> {
@@ -105,6 +114,8 @@ impl<S: Simulator> Host<S> {
             directories,
             heights,
             set: None,
+            answered: None,
+            hidden: false,
         })
     }
 
@@ -166,8 +177,11 @@ impl<S: Simulator> Host<S> {
         let heard = self.simulator.next_blocking(now, self.deck.is_deaf(now))?;
         match heard {
             Heard::Record(_) => self.link.frame(now + began.elapsed()),
-            Heard::Paused => self.link.pause(),
+            Heard::Paused | Heard::Silent => self.link.pause(),
             Heard::Nothing => {}
+        }
+        if matches!(heard, Heard::Record(_) | Heard::Paused) {
+            self.answered = Some(now);
         }
         self.link.hear(|action| self.deck.work(action));
         self.link
@@ -186,7 +200,7 @@ impl<S: Simulator> Host<S> {
         if let Some(command) = self.storage.step_blocking(self.deck.suite()) {
             self.deck.command(command);
         }
-        self.link.show(self.deck.suite(), self.deck.database());
+        self.show(now);
         if self.deck.suite().updates.restart {
             info!("the panel starts again with the databases that were installed");
             self.restart_blocking();
@@ -200,12 +214,35 @@ impl<S: Simulator> Host<S> {
         Ok(stepped)
     }
 
+    /// Shows the devices the avionics, unless these wait at `now` for a simulator that has not
+    /// answered for long. Avionics that wait no more flag their instruments themselves.
+    fn show(&mut self, now: Instant) {
+        let silence = self
+            .answered
+            .map(|answered| now.saturating_duration_since(answered));
+        let hidden = silence.is_some_and(|silence| silence > UNANSWERED) && !self.deck.is_deaf(now);
+        if hidden && !self.hidden {
+            warn!(
+                "{} does not answer: the panel shows nothing until it does",
+                S::NAME
+            );
+        }
+        self.hidden = hidden;
+        if !hidden {
+            self.link.show(self.deck.suite(), self.deck.database());
+        }
+    }
+
     /// Has the avionics go on with what was `heard` at `now`, and moves the controls.
     fn go_on(&mut self, heard: Heard<RecordOf<S>>, now: Instant) -> Stepped {
         let record = match heard {
             Heard::Record(record) => record,
             Heard::Paused => {
                 self.deck.pause(now);
+                return Stepped::Alone;
+            }
+            Heard::Silent => {
+                self.deck.wait(now);
                 return Stepped::Alone;
             }
             Heard::Nothing => {

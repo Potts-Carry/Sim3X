@@ -242,7 +242,7 @@ impl Simulator for Link {
         self.ask(now, deaf);
         let Some(record) = self.record_blocking(now)? else {
             return Ok(if self.stands_still(now) {
-                Heard::Paused
+                Heard::Silent
             } else {
                 Heard::Nothing
             });
