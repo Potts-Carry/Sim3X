@@ -147,10 +147,17 @@ fn engine(record: &Record) -> EngineSensors {
         fuel_left_gal: number("FUEL LEFT QUANTITY"),
         fuel_right_gal: number("FUEL RIGHT QUANTITY"),
         volts: number("ELECTRICAL BUS VOLTAGE:1"),
-        amps: number("ELECTRICAL BATTERY LOAD"),
+        amps: number("ELECTRICAL BATTERY LOAD").map(into_the_battery),
         flaps_deg: number("TRAILING EDGE FLAPS LEFT ANGLE"),
         pitch_trim: trim(record),
     }
+}
+
+/// The amperes into the battery, as the panel shows them: below zero while it is drained. The
+/// simulator tells the `load` on it, which is what is drawn from it.
+fn into_the_battery(load: f64) -> f64 {
+    // Taken from zero, as the minus of a zero is a zero with a sign.
+    0.0 - load
 }
 
 /// The elevator trim as a share of its travel to that side, nose up positive.
