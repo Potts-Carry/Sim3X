@@ -75,7 +75,7 @@ fn route(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection, draft: 
     for planned in draft.plan.points() {
         let at = place(planned.at);
         if map.rect.inset(4.0).contains(at) {
-            layers::planned(ui.canvas, view.db, (at, planned), false, ground);
+            layers::planned(ui.canvas, view.db, (map, planned), false, ground);
         }
     }
 }
