@@ -6,9 +6,10 @@
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Advisory, AdvisoryKind, AirmetKind, Intensity, WeatherProduct};
+use sim3x_stations::day_of_month;
 
 use super::Air;
-use super::report::{clock, day_of_month};
+use super::report::clock;
 use super::survey::{Column, LEVEL_FT, Level, Survey};
 
 /// The least area of an advisory that is no centre's, square nautical miles: three thousand

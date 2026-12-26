@@ -8,9 +8,9 @@ use sim_geo::{Geodetic, UtcTime, egm96_undulation_m};
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::navdata::NavPoint;
 use sim3x_avionics::sensed::{Intensity, PilotReport, Reported, SkyCover};
+use sim3x_stations::{chance, number};
 
 use super::Air;
-use super::chance::{chance, number};
 use super::report::{FREEZING_K, clock, wind_of};
 use super::survey::{icing, is_cloudy, turbulence};
 

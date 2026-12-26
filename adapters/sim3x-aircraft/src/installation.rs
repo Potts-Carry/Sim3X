@@ -19,10 +19,11 @@ use sim3x_avionics::sensed::{
 };
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
+use sim3x_stations::Ground;
 
 use crate::air_data::{AirDataComputer, Pressures, in_g, upward};
 use crate::alignment::{ALIGN_S, Alignment};
-use crate::data_link::{self, DataLink, Ground};
+use crate::data_link::{self, DataLink};
 use crate::failing::taken_in;
 use crate::radio::Receivers;
 use crate::standby::{StandbyInstrument, StandbyReadings};
