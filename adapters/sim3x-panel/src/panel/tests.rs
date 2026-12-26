@@ -94,7 +94,8 @@ fn a_screen_that_cannot_be_shown_is_crossed_out_and_comes_back() {
 
     let knob = sim_glass::UnitInput::Press(sim_glass::Knob::Left);
     let shown = (&bench.flier.suite, &bench.flier.world as _);
-    let turned = bench.panel.work(Some(Worked::Display(knob)), shown);
+    let now = bench.panel.now();
+    let turned = bench.panel.work(Some(Worked::Display(knob)), now, shown);
     assert_eq!(turned, Vec::<CrewAction>::new(), "nobody turns it unseen");
 
     bench.draw();
@@ -117,7 +118,8 @@ fn a_panel_goes_on_as_it_was_on_another_device() {
     bench.draw();
     let first = bench.seen();
     let shown = (&bench.flier.suite, &bench.flier.world as _);
-    bench.panel.work(Some(Worked::Display(knob)), shown);
+    let now = bench.panel.now();
+    bench.panel.work(Some(Worked::Display(knob)), now, shown);
     bench.draw();
     let before = bench.seen();
     let face = bench.face();
