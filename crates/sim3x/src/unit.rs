@@ -28,6 +28,7 @@ mod pfd;
 mod planning;
 mod popup;
 mod position;
+mod reach;
 mod reduce;
 mod screen;
 mod state;
@@ -53,6 +54,7 @@ use cache::Cache;
 use state::State;
 
 pub use host::HostTerrain;
+pub use reach::{Moment, Reach, Touchable, Word, command_name, words};
 
 /// Width and height of the screen, pixels.
 pub const SCREEN_PX: [u32; 2] = [1_280, 768];
