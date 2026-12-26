@@ -33,7 +33,7 @@ pub(crate) fn status(standing: Standing) -> (&'static str, Rgba8) {
         Nearness::Ahead => ("Ahead", Theme::WHITE),
         Nearness::Near => ("Near", Theme::WHITE),
         Nearness::NearAndAhead => ("Near & Ahead", Theme::YELLOW),
-        Nearness::Inside => ("Inside", Theme::YELLOW),
+        Nearness::Inside => ("Inside Airspace", Theme::YELLOW),
     }
 }
 
@@ -68,28 +68,24 @@ fn row(ui: &mut Ui<'_, '_, Act>, cell: Rect, space: &Airspace, standing: Standin
     let left = cell.x + 12.0;
     let right = cell.right() - 12.0;
     let small = bold(PageCaps::LABEL, Theme::WHITE);
+    let (words, colour) = status(standing);
+    let status = bold(PageCaps::ROW, colour).right();
+    // The names end where the status begins.
+    let room = right - left - ui.canvas.width(status, words) - 8.0;
+    let room = room.min(cell.w - 160.0);
     ui.canvas.text_fitted(
         pt(left, cell.y + 16.0),
         bold(PageCaps::ROW, Theme::CYAN).left(),
-        cell.w - 160.0,
+        room,
         &space.name,
     );
     let agency = space.agency.as_deref().unwrap_or("____");
-    ui.canvas.text_fitted(
-        pt(left, cell.y + 36.0),
-        small.left(),
-        cell.w - 160.0,
-        agency,
-    );
+    ui.canvas
+        .text_fitted(pt(left, cell.y + 36.0), small.left(), room, agency);
     let about = format!("{}   {}", space.class.name(), limits(space));
     ui.canvas
         .text(pt(left, cell.y + 55.0), small.left(), &about);
-    let (words, colour) = status(standing);
-    ui.canvas.text(
-        pt(right, cell.y + 24.0),
-        bold(PageCaps::ROW, colour).right(),
-        words,
-    );
+    ui.canvas.text(pt(right, cell.y + 24.0), status, words);
     if let Some(seconds) = standing.entry_s {
         let at = pt(right, cell.y + 46.0);
         ui.canvas.text(
