@@ -1,6 +1,7 @@
 //! What a simulator that needs to be told so is told: that the controls are the pilot's
 //! again, and settings only as long as it has others.
 
+mod pictures;
 mod unpowered;
 mod weather;
 
@@ -160,7 +161,7 @@ struct Bench {
     sensed: Sensed,
     clock_s: f64,
     now: Instant,
-    _folder: TempDir,
+    folder: TempDir,
 }
 
 impl Bench {
@@ -189,7 +190,7 @@ impl Bench {
             sensed: Flier::at(270.0, 20.0, 90.0).suite.sensed.clone(),
             clock_s: 10.0,
             now: Instant::now(),
-            _folder: folder,
+            folder,
         }
     }
 

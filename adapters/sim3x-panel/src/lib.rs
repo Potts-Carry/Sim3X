@@ -21,14 +21,14 @@ mod storage;
 #[cfg(test)]
 mod tests;
 
-pub use crew::CrewAction;
+pub use crew::{CrewAction, PicturePart};
 pub use error::PanelError;
 #[cfg(not(target_arch = "wasm32"))]
-pub use link::PanelLink;
+pub use link::{PanelLink, parts};
 pub use panel::{Gpu, Panel, Shown};
 pub use placement::{GlassSize, standard_margin_px};
 #[cfg(not(target_arch = "wasm32"))]
 pub use places::{navigation_data, unit_folder};
 pub use remote::{Ground, PROTOCOL, Published, Received, Survey};
 #[cfg(not(target_arch = "wasm32"))]
-pub use storage::{DataLogError, Storage, StorageError, pixels_blocking};
+pub use storage::{DataLogError, Storage, StorageError, asked_picture_blocking, pixels_blocking};

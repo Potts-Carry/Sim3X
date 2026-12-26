@@ -155,6 +155,8 @@ impl<S: Simulator> Host<S> {
             Heard::Nothing => {}
         }
         self.link.hear(|action| self.deck.work(action));
+        self.link
+            .keep_pictures(|png| self.storage.keep_picture_blocking(png));
         while let Some(answer) = self.simulator.air() {
             self.deck.hear_air(answer);
         }

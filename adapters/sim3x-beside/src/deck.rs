@@ -166,6 +166,8 @@ impl<E: Equipment> Deck<E> {
             CrewAction::Command(_) if !self.has_power() => {}
             CrewAction::Command(command) => self.command(command),
             CrewAction::Hold(yoke) => self.held = yoke,
+            // The link keeps those for the card.
+            CrewAction::Picture(_) => {}
         }
     }
 

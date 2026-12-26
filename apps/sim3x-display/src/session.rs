@@ -1,6 +1,7 @@
 //! Whose avionics are shown: a simulator's, found on the network, or a demonstration's.
 
 mod library;
+mod picture;
 #[cfg(test)]
 mod tests;
 
@@ -20,6 +21,7 @@ use tracing::{info, warn};
 use crate::arguments::Arguments;
 use crate::bell::Bell;
 use library::Library;
+use picture::Sent;
 
 /// How long a simulator has to answer a call; one on a busy computer may need a while.
 const PATIENCE: Duration = Duration::from_secs(6);
@@ -69,6 +71,10 @@ struct Linked {
     station: Link,
     shown: Option<Box<Suite>>,
     heard: Instant,
+    /// How many pictures from the devices are on the card there.
+    pictures: u32,
+    /// The picture that is on its way.
+    sent: Sent,
 }
 
 /// What to tell the crew.
@@ -144,10 +150,16 @@ impl Session {
         session
     }
 
-    /// Saves a picture of `panel` if the crew asked for one.
+    /// Saves a picture of `panel` if the crew asked for one, on the card of the avionics that
+    /// it shows.
     pub(crate) fn picture_blocking(&self, panel: &mut Panel, gpu: (&wgpu::Device, &wgpu::Queue)) {
-        if let Some(storage) = &self.storage {
-            storage.picture_blocking(panel, gpu);
+        match (&self.doing, &self.storage) {
+            (Doing::Linked(linked), _) => {
+                let (kept, link) = (linked.pictures, &linked.station);
+                linked.sent.go_on_blocking(kept, link, panel, gpu);
+            }
+            (_, Some(storage)) => storage.picture_blocking(panel, gpu),
+            _ => {}
         }
     }
 
@@ -314,6 +326,8 @@ impl Session {
             station,
             shown: None,
             heard: Instant::now(),
+            pictures: 0,
+            sent: Sent::default(),
         }))
     }
 
@@ -336,6 +350,7 @@ impl Linked {
         if let Some(received) = self.station.latest() {
             library.go_by(received.suite.sensed.utc_s);
             self.shown = Some(received.suite);
+            self.pictures = received.pictures;
             self.heard = Instant::now();
             library.stand_on(received.ground);
         }

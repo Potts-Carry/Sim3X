@@ -97,6 +97,9 @@ The attitude reference then takes half a minute with the wings level to find its
 No simulator plays that, so it is played here, beside each of them alike. A flight that begins on the ground begins
 with it; one that begins in the air does not.
 
+A picture of the screen that the crew saves at a display goes to the card of the avionics it shows, on the simulator's
+computer: `card/screenshots` in the folder of the memory. The display says so once it is there.
+
 No simulator tells of the satellites either. The page shows those of a nominal constellation over the place of the
 aircraft, at its time; they are not the ones of that day. In X-Plane's window for failures `GPS` takes the position
 away, and the receiver for corrections makes it worse, by which an approach loses its glidepath.
