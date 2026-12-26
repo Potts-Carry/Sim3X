@@ -336,6 +336,22 @@ fn a_blinking_marker_is_received_until_it_stays_dark() {
 }
 
 #[test]
+fn the_radios_tell_what_they_do() {
+    let mut datarefs = Datarefs::flying();
+    let told = |datarefs: &Datarefs| {
+        let sensed = sensed(datarefs);
+        let com = [sensed.com_receiving, sensed.com_transmitting];
+        (com, sensed.units.replying)
+    };
+    assert_eq!(told(&datarefs), ([[false; 2]; 2], false));
+    datarefs.set("sim/atc/com2_rx", 1.0);
+    datarefs.set("sim/atc/com1_tx", 1.0);
+    assert_eq!(told(&datarefs), ([[false, true], [true, false]], false));
+    datarefs.set("sim/cockpit/radios/transponder_light", 1.0);
+    assert!(told(&datarefs).1);
+}
+
+#[test]
 fn the_avionics_hear_the_aircraft_around() {
     let mut datarefs = Datarefs::flying();
     datarefs.set("sim/cockpit2/tcas/indicators/tcas_num_acf", 2.0);

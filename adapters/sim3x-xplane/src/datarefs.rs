@@ -66,6 +66,12 @@ pub(crate) const MARKERS: [&str; 3] = [
     "sim/cockpit2/radios/indicators/middle_marker_lit",
     "sim/cockpit2/radios/indicators/inner_marker_lit",
 ];
+/// Each communication radio receives a transmission, X-Plane's own or that of a plugin.
+pub(crate) const RECEIVING: [&str; 2] = ["sim/atc/com1_rx", "sim/atc/com2_rx"];
+/// The pilot's voice goes out on it.
+pub(crate) const TRANSMITTING: [&str; 2] = ["sim/atc/com1_tx", "sim/atc/com2_tx"];
+/// The reply light of the transponder.
+pub(crate) const REPLYING: &str = "sim/cockpit/radios/transponder_light";
 pub(crate) const FLAPS: &str = "sim/cockpit2/controls/flap_system_deploy_ratio";
 pub(crate) const TRIM: &str = "sim/cockpit2/controls/elevator_trim";
 
@@ -133,7 +139,7 @@ const FAILED: [&str; 7] = [
     ADC_2_FAILED,
     MAGNETOMETER_FAILED,
 ];
-const SINGLE: [&str; 42] = [
+const SINGLE: [&str; 43] = [
     CLOCK,
     PAUSED,
     REPLAY,
@@ -174,6 +180,7 @@ const SINGLE: [&str; 42] = [
     OVERRIDE,
     BUTTONS,
     AIRCRAFT,
+    REPLYING,
     TANKS[0],
     TANKS[1],
 ];
@@ -258,6 +265,7 @@ pub(crate) fn target(index: usize, name: &str) -> String {
 pub(crate) fn all() -> Vec<String> {
     let single = SINGLE.iter().chain(&MARKERS).chain(&HEADS).chain(&EXHAUSTS);
     let single = single.chain(&VANE).chain(&SECOND).chain(&FAILED);
+    let single = single.chain(&RECEIVING).chain(&TRANSMITTING);
     let mut paths: Vec<String> = single.map(ToString::to_string).collect();
     paths.extend((0..2).flat_map(|n| Receiver::ALL.map(|what| what.of(n))));
     paths.extend((1..=TRAFFIC).flat_map(|n| TARGET.map(|name| target(n, name))));
