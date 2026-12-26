@@ -4,7 +4,7 @@ use sim3x_avionics::aircraft::{CoDetector, Fitted};
 use sim3x_avionics::sensed::failures::{
     AttitudeFailure, DataLinkFailure, DisconnectFailure, Failure,
 };
-use sim3x_avionics::sensed::units::RadioUnits;
+use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
 use sim3x_avionics::sensed::{ReceiverState, Sensed, WeatherProduct};
 
 use super::*;
@@ -186,6 +186,25 @@ fn only_the_power_of_the_transponder_takes_the_new_weather() {
         let same_picture = (older - LASTS_S / 60.0).abs() < 0.01;
         assert_eq!(same_picture, !received, "{name}: {older}");
         assert_eq!(flown.sensed().data_link.uplink, received, "{name}");
+    }
+}
+
+/// The line of the transponder runs through the air data and attitude unit.
+#[test]
+fn the_transponder_is_not_heard_past_a_unit_that_gives_nothing() {
+    let mut flown = Flown::at(FIELD, 70.0);
+    let told = |flown: &Flown| flown.sensed().units.transponder;
+    for (reference_silent, air_silent, silent) in [
+        (true, false, None),
+        (false, true, None),
+        (true, true, Some(TransponderFault::Silent)),
+        (false, false, None),
+    ] {
+        flown.fell_silent = flown.now();
+        flown.broken.reference_silent = reference_silent;
+        flown.broken.air_silent = air_silent;
+        flown.fly(10.0);
+        assert_eq!(told(&flown), silent, "{reference_silent} {air_silent}");
     }
 }
 
