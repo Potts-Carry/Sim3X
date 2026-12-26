@@ -15,6 +15,8 @@
 #[allow(dead_code, reason = "the plugin uses more of it")]
 #[path = "../src/raw.rs"]
 mod raw;
+#[path = "xplm_stand_in/weather.rs"]
+mod weather;
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::ptr::null_mut;
@@ -413,7 +415,7 @@ extern "C" fn stand_in_draw() -> c_int {
 extern "C" fn stand_in_frame() {
     let frame = world().frame;
     if let Some(frame) = frame {
-        check(frame(0.0, 0.0, 0, null_mut()) == -1.0);
+        weather::in_frame(|| check(frame(0.0, 0.0, 0, null_mut()) == -1.0));
     }
 }
 

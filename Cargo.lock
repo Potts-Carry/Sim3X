@@ -7154,10 +7154,12 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "signal-hook",
+ "sim-air-link",
  "sim-glass-link",
  "sim3x-avionics",
  "sim3x-beside",
  "sim3x-panel",
+ "sim3x-stations",
  "sim3x-xplane",
  "tempfile",
  "thiserror 2.0.21",
@@ -7170,6 +7172,7 @@ name = "sim3x-xplane-plugin"
 version = "0.1.0"
 dependencies = [
  "libloading",
+ "sim-air-link",
  "sim3x-cockpit",
  "tempfile",
 ]

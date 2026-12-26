@@ -62,6 +62,7 @@ mod loaded {
 }
 
     mod sharing;
+    mod weather;
 
     impl XPlane {
         fn start() -> Self {
@@ -228,6 +229,9 @@ mod loaded {
         let address = server.address();
         // SAFETY: no other thread of this process reads its environment now.
         unsafe { std::env::set_var("SIM3X_COCKPIT_PORT", address.port().to_string()) }
+        let air = weather::free();
+        // SAFETY: as above.
+        unsafe { std::env::set_var("SIM3X_AIR_PORT", air.port().to_string()) }
         let xplane = XPlane::start();
         assert!(!xplane.frame(), "it draws before it is enabled");
         xplane.enable();
@@ -268,6 +272,7 @@ mod loaded {
         xplane.disable();
         assert_eq!(xplane.left(), (0, 0), "{}", xplane.log());
         assert!(!xplane.frame());
+        weather::told(&xplane, air);
         xplane.enable();
         until("the picture after enabling again", || {
             server.show(Some(&picture));
