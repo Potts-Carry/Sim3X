@@ -24,12 +24,12 @@ if run 'exit 101'; then fail "a tree that cannot be read passes"; fi
 if run 'true'; then fail "an empty tree passes"; fi
 # The rule about unsafe code, on a small workspace of its own.
 root="$bin/root"
-mkdir -p "$root/crates/one" "$root/adapters/sim-glass-shared" "$root/adapters/sim-glass-shared-too" \
+mkdir -p "$root/crates/sim3x-lines" "$root/adapters/sim-glass-shared" "$root/adapters/sim-glass-shared-too" \
     "$root/apps/sim3x-xplane-plugin" "$root/apps/sim3x-display"
 lay() {
     printf '[workspace.lints.rust]\nunsafe_code = "forbid"\n' >"$root/Cargo.toml"
     local crate
-    for crate in crates/one adapters/sim-glass-shared-too apps/sim3x-display; do
+    for crate in crates/sim3x-lines adapters/sim-glass-shared-too apps/sim3x-display; do
         printf '[lints]\nworkspace = true\n' >"$root/$crate/Cargo.toml"
     done
     for crate in adapters/sim-glass-shared apps/sim3x-xplane-plugin; do
@@ -39,16 +39,16 @@ lay() {
 clean='echo "$crate v0.1.0"'
 lay
 run "$clean" "$root" || fail "a workspace in which the two crates alone allow unsafe code is refused"
-printf '[lints.rust]\nunsafe_code = "allow"\n' >"$root/crates/one/Cargo.toml"
+printf '[lints.rust]\nunsafe_code = "allow"\n' >"$root/crates/sim3x-lines/Cargo.toml"
 if run "$clean" "$root"; then fail "a third crate may allow unsafe code"; fi
 lay
 printf '[lints.rust]\nunsafe_code = "deny"\n' >"$root/adapters/sim-glass-shared-too/Cargo.toml"
 if run "$clean" "$root"; then fail "a crate whose name begins like that of the textures may allow unsafe code"; fi
 lay
-printf '[package.metadata]\nworkspace = true\n' >"$root/crates/one/Cargo.toml"
+printf '[package.metadata]\nworkspace = true\n' >"$root/crates/sim3x-lines/Cargo.toml"
 if run "$clean" "$root"; then fail "a crate without the lints of the workspace passes"; fi
 lay
-printf '[dependencies]\nx = { path = "../../apps/sim3x-xplane-plugin" }\n' >>"$root/crates/one/Cargo.toml"
+printf '[dependencies]\nx = { path = "../../apps/sim3x-xplane-plugin" }\n' >>"$root/crates/sim3x-lines/Cargo.toml"
 if run "$clean" "$root"; then fail "a crate may depend on the plugin"; fi
 lay
 printf '[workspace.lints.rust]\nunsafe_code = "deny"\n' >"$root/Cargo.toml"
@@ -59,7 +59,7 @@ if run "$clean" "$root"; then fail "the plugin may be offered to other crates"; 
 lay
 printf '[dependencies]\nx = { path = "../../adapters/sim-glass-shared" }\n' >>"$root/apps/sim3x-display/Cargo.toml"
 run "$clean" "$root" || fail "the display may not depend on the textures"
-for crate in crates/one apps/sim3x-xplane-plugin; do
+for crate in crates/sim3x-lines apps/sim3x-xplane-plugin; do
     lay
     printf '[dependencies]\nx = { path = "../../adapters/sim-glass-shared" }\n' >>"$root/$crate/Cargo.toml"
     if run "$clean" "$root"; then fail "$crate may depend on the textures"; fi
@@ -67,4 +67,10 @@ done
 lay
 printf '[workspace.dependencies]\nsim-glass-shared = { path = "x" }\n' >>"$root/Cargo.toml"
 if run "$clean" "$root"; then fail "the textures may be offered to other crates"; fi
+lay
+mkdir "$root/crates/one"
+cp "$root/crates/sim3x-lines/Cargo.toml" "$root/crates/one/"
+if run "$clean" "$root"; then fail "a crate that no layer names passes"; fi
+rm -r "$root/crates/one"
+run "$clean" "$root" || fail "a workspace is refused after the crate that no layer names is gone"
 echo "check-boundaries.test: ok"

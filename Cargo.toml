@@ -28,6 +28,7 @@ members = [
     "crates/sim3x-lines",
     "crates/sim3x-sound",
     "crates/sim3x-transponder",
+    "crates/sim3x-units",
 ]
 
 [workspace.package]

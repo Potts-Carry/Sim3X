@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # The avionics stay independent of everything around them: the crates below may build on each
 # other and on published libraries, never on the simulator, a window, a GPU, or the second deck,
-# whose core comes under another licence. A tree that cannot be read counts as a failure: the
-# check says "ok" only of what it has seen.
+# whose core comes under another licence. A tree that cannot be read counts as a failure, and so
+# does a crate in crates/ without a `check` below: the check says "ok" only of what it has seen.
 # Usage: scripts/check-boundaries.sh [repo-root]
 set -euo pipefail
 cd "${1:-$(dirname "$0")/..}"
 
 outside='^(sim|avionics|glass|flightdeck|navigate|aviate|pilotage|maplibre|wgpu|winit|tokio|fg1000|jsbsim|world|flightbag|indicate)'
 failures=0
+named=' '
 check() {
     local crate="$1" allowed="$2" tree found
+    named+="$crate "
     if ! tree="$(cargo tree --locked -p "$crate" -e normal --prefix none --format '{p}')" ||
         ! grep -q "^$crate v" <<<"$tree"; then
         echo "check-boundaries: what $crate depends on cannot be read" >&2
@@ -30,6 +32,7 @@ check sim3x-avionics "sim3x-lines|avionics-base"
 check sim3x-lines none
 check sim3x-sound "sim3x-avionics|sim3x-lines|avionics-base"
 check sim3x-transponder sim3x-lines
+check sim3x-units sim3x-lines
 check sim3x "sim3x-avionics|sim3x-lines|avionics-base|sim-glass|$scenes"
 check sim-air-link none
 
@@ -46,6 +49,11 @@ manifests=0
 for manifest in crates/*/Cargo.toml adapters/*/Cargo.toml apps/*/Cargo.toml; do
     [ -f "$manifest" ] || continue
     manifests=$((manifests + 1))
+    folder="$(basename "$(dirname "$manifest")")"
+    if [[ "$manifest" = crates/* && "$named" != *" $folder "* ]]; then
+        echo "check-boundaries: no layer names $manifest: say above what it may depend on" >&2
+        failures=$((failures + 1))
+    fi
     if [ "$manifest" != "apps/$plugin/Cargo.toml" ] &&
         [ "$manifest" != "adapters/$textures/Cargo.toml" ] &&
         ! awk '/^\[/ { lints = ($0 == "[lints]") } lints && /^workspace = true$/ { found = 1 } END { exit !found }' "$manifest"; then

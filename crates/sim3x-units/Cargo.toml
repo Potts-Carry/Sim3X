@@ -1,0 +1,13 @@
+[package]
+name = "sim3x-units"
+description = "What every unit beside the display has in common: its supply, its coming on and failing, its lines as their receivers judge them, and its keys, without a clock or an operating system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sim3x-lines = { workspace = true }
