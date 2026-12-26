@@ -20,6 +20,7 @@ sim-navaids = { workspace = true }
 sim-rf = { workspace = true }
 sim-transponder = { workspace = true }
 sim3x-avionics = { workspace = true }
+sim3x-stations = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]

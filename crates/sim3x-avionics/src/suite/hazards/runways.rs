@@ -113,7 +113,8 @@ impl Runways {
         fix: &GpsFix,
         half_width_nm: impl Fn(f64) -> f64,
     ) -> Option<Descent> {
-        let sinks = -fix.vertical_fpm * 60.0 / fix.ground_speed_kt;
+        let (altitude_ft, vertical_fpm) = fix.altitude_ft.zip(fix.vertical_fpm)?;
+        let sinks = -vertical_fpm * 60.0 / fix.ground_speed_kt;
         let steepest = tan(STEEP_DEG.to_radians()) * FEET_PER_NM;
         let [least, most] = SINKS_PART;
         let led_to = self.ends.iter().filter_map(|end| {
@@ -121,7 +122,7 @@ impl Runways {
             let in_the_way = along_nm > 0.0
                 && fabs(end.place.across_nm) <= half_width_nm(along_nm)
                 && end.turned_deg <= OFFSET_DEG;
-            let slope = (fix.altitude_ft - end.elevation_ft) / (along_nm + TOUCHES_NM);
+            let slope = (altitude_ft - end.elevation_ft) / (along_nm + TOUCHES_NM);
             let comes_down =
                 slope > 0.0 && slope <= steepest && (slope * least..=slope * most).contains(&sinks);
             (in_the_way && comes_down).then_some(Descent {

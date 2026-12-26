@@ -41,16 +41,23 @@ impl Line {
         }
     }
 
-    /// Sends the picture `rgba` of `size` after the one `before`, which is empty at first.
+    /// Sends the picture `rgba` of `size` after the one `before`, which is empty if
+    /// all of it is to go. A page is told only what has changed, `opaque` or not.
     #[cfg_attr(
         not(feature = "page"),
         expect(unused_variables, reason = "a page needs it")
     )]
-    pub(super) fn show(&self, size: [u32; 2], before: &[u8], rgba: &[u8]) -> std::io::Result<()> {
+    pub(super) fn show(
+        &self,
+        size: [u32; 2],
+        before: &[u8],
+        rgba: &[u8],
+        opaque: bool,
+    ) -> std::io::Result<()> {
         match self {
             Self::Plain(stream) => wire::write_picture(&mut Pieces(stream), size, rgba),
             #[cfg(feature = "page")]
-            Self::Page(page) => page.show(size, before, rgba),
+            Self::Page(page) => page.show(size, before, rgba, opaque),
         }
     }
 

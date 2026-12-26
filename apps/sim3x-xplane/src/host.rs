@@ -31,7 +31,7 @@ impl Host {
             .clone()
             .or_else(|| unit_folder("xplane-panel"))
             .ok_or(HostError::NoFolder)?;
-        let link = Link::open(arguments.xplane)?;
+        let link = Link::open(arguments.xplane, arguments.air)?;
         let setup = Setup {
             panel: arguments.panel,
             folder,

@@ -93,10 +93,12 @@ fn what_is_published_arrives_as_it_was() {
     let sent = postcard::to_stdvec(&Published {
         suite: &flier.suite,
         ground: survey.ground(),
+        pictures: 7,
     })
     .unwrap();
     let received: Received = postcard::from_bytes(&sent).unwrap();
     assert_eq!(*received.suite, flier.suite);
     assert_eq!(&received.ground, survey.ground());
+    assert_eq!(received.pictures, 7);
     assert!(sent.len() < 128 << 10, "{} bytes", sent.len());
 }

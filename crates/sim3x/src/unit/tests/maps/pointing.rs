@@ -94,6 +94,33 @@ fn a_symbol_is_called_what_it_is_and_its_box_says_more() {
     }
 }
 
+/// As in the figure of 190-02472-00 Rev. F, section 5.2, on measuring bearing and distance.
+#[test]
+fn the_box_of_an_airport_ends_with_a_fuel_pump_where_fuel_is_sold() {
+    const PUMP: Rgba8 = Rgba8::rgb(48, 120, 240);
+    let mut crew = Crew::aboard();
+    for (ident, last, sold) in [
+        ("KABL", "180ft MSL", true),
+        ("KBRK", "420ft MSL", false),
+        ("TSV", "TSV POINT", false),
+    ] {
+        let point = crew.flier.world.named(ident, FIELD).remove(0);
+        look_near(&mut crew, point.at);
+        touch(&mut crew, point.at);
+        assert_eq!(feature(&crew)[1], ident);
+        let at = on_screen(&projection(&crew), point.at);
+        let ink = Ink::of(crew.frame());
+        let near = Rect::centred(at, 200.0, 180.0);
+        let line = ink.words_in(near).find(|word| word.text == last).unwrap();
+        let beneath = Rect::centred(pt(line.at.x, line.at.y + 20.0), 20.0, 20.0);
+        let mut fills = ink.fills.iter();
+        let drawn = fills.any(|fill| fill.colour == PUMP && beneath.contains(fill.at));
+        assert_eq!(drawn, sold, "{ident}");
+        // The sign stands on the plate, over the symbol.
+        assert!(!sold || beneath.bottom() < at.y, "{ident}");
+    }
+}
+
 /// The middle of the flag drawn beside `airport`, which hangs in a triangle.
 pub(in crate::unit::tests) fn flag_beside(crew: &Crew, airport: LatLon) -> Point {
     let at = on_screen(&projection(crew), airport);

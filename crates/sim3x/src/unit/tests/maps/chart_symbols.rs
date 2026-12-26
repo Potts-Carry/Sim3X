@@ -267,6 +267,10 @@ fn every_station_has_the_symbol_of_its_row() {
         let symbol = Symbol::of(&mut crew, ident);
         assert_eq!(station(&symbol), drawn, "{row}");
     }
+    // The cyan of the screens of 190-02472-00 Rev. F, section 5.4.
+    let ranges = Symbol::of(&mut crew, "TSV");
+    let cyan = |fill: &Fill| fill.colour == Rgba8::rgb(0, 240, 240);
+    assert!(ranges.fills().any(cyan));
     // A square frame with a point in its middle.
     let dme = Symbol::of(&mut crew, "GRA");
     let frames = crew.painted().into_iter().filter(|mark| {
@@ -276,6 +280,27 @@ fn every_station_has_the_symbol_of_its_row() {
     assert_eq!(frames.count(), 1);
     let (corners, wider, _) = station(&dme);
     assert_eq!((corners, wider), (4, false));
+}
+
+/// The symbols of a white map in 190-02472-00 Rev. F, section 11.
+#[test]
+fn a_dme_on_a_white_map_is_one_thin_square_with_a_dark_dot() {
+    let mut crew = country();
+    set_map(&mut crew, |map| map.map_type = MapType::Ifr);
+    crew.unit.state.map.zoom(2);
+    let dme = Symbol::of(&mut crew, "GRA");
+    let squares = crew.painted().into_iter().filter(|mark| {
+        let there = mark.at.len() == 4 && apart(mark.middle(), dme.at) < 1.0;
+        mark.shape == Shape::Outline && there
+    });
+    let squares: Vec<_> = squares.map(|mark| hue(mark.colour)).collect();
+    assert_eq!(squares, [Some(Hue::Dark)]);
+    let dots: Vec<&Fill> = dme.fills().collect();
+    let [dot] = dots[..] else {
+        panic!("{dots:?}");
+    };
+    assert_eq!((dot.corners, hue(dot.colour)), (0, Some(Hue::Dark)));
+    assert!(dot.over.w < 4.0, "{}", dot.over.w);
 }
 
 /// A beacon is a round cloud of purple dots, and one at the outer marker of an approach a flat

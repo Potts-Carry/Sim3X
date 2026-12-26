@@ -1,0 +1,16 @@
+[package]
+name = "sim3x-stations"
+description = "The simulated ground stations of the data link: where they stand, how far they are heard, and the airports' reports they send"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sim3x-avionics = { workspace = true }
+
+[dev-dependencies]
+sim3x-avionics = { workspace = true, features = ["demo"] }

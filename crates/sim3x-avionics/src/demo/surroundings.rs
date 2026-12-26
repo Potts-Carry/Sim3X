@@ -17,8 +17,8 @@ pub(super) use weather::weather;
 pub(super) fn add(mut sensed: Sensed, weather: &Weather, now_s: f64) -> Sensed {
     sensed.engine = engine(now_s);
     sensed.satellites = satellites();
-    if let Some(fix) = sensed.gps {
-        let mut heard = traffic(fix.at, fix.altitude_ft, now_s);
+    if let Some((at, altitude_ft)) = sensed.gps.and_then(|fix| Some((fix.at, fix.altitude_ft?))) {
+        let mut heard = traffic(at, altitude_ft, now_s);
         heard.extend(on_the_field(now_s));
         sensed.traffic = Some(heard);
     }

@@ -44,11 +44,11 @@ impl Elsewhere {
         {
             match PanelLink::listen(address, "Simulate", &files(&data(), deck.shared_database())) {
                 Ok(link) => {
-                    info!(address = %link.address(), "the panel can be shown on other devices");
+                    info!(address = %link.address(), "the panel can be shown with sim3x-display");
                     self.link = Some(link);
                 }
                 Err(error) => {
-                    warn!(%error, "the panel cannot be shown on other devices");
+                    warn!(%error, "the panel cannot be shown with sim3x-display");
                     self.address = None;
                 }
             }
@@ -59,6 +59,12 @@ impl Elsewhere {
                 link.restart(&files(&data(), deck.shared_database()));
             }
             link.hear(|action| deck.work(action));
+            link.keep_pictures(|png| {
+                let kept = deck
+                    .aboard
+                    .with_storage(|storage| storage.keep_picture_blocking(png));
+                kept.unwrap_or_default()
+            });
             // The avionics go on once a frame.
             link.frame(Instant::now());
             link.show(deck.suite(), deck.database());

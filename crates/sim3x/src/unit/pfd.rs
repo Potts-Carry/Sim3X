@@ -282,7 +282,7 @@ pub(crate) fn terrain_ahead(suite: &Suite, at: &Layout) -> Option<ConformalView>
     Some(ConformalView {
         lat_deg: fix.at.lat_deg,
         lon_deg: fix.at.lon_deg,
-        height_msl_m: fix.altitude_ft / FEET_PER_METRE,
+        height_msl_m: fix.altitude_ft? / FEET_PER_METRE,
         heading_true_deg: heading + suite.flight.variation_deg,
         pitch_deg: attitude.pitch_deg,
         bank_deg: attitude.roll_deg,

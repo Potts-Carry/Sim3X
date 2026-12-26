@@ -157,7 +157,7 @@ pub(super) fn page(
             not_shown(ui.canvas, area);
         }
         let zoom = |steps| Act::Chart(ChartAct::Zoom(steps));
-        zoom_buttons(ui, area, [zoom(1), zoom(-1)]);
+        zoom_buttons(ui, view.suite, area, [zoom(1), zoom(-1)]);
         expand_button(ui, area, look.expanded);
     })
 }

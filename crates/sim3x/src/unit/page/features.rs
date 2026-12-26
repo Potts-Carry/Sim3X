@@ -81,7 +81,8 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjectio
     // Zooming can leave the pointer beside the map.
     let shown = feature.filter(|_| map.rect.contains(pointer));
     if let Some(feature) = shown {
-        balloon(ui, map.rect, (pointer, clear), &feature.lines());
+        let told = (feature.lines(), feature.sells_fuel(view));
+        balloon(ui, map.rect, (pointer, clear), &told);
     }
 }
 
@@ -147,8 +148,43 @@ fn reference(ui: &mut Ui<'_, '_, Act>, button: Rect, on: LatLon) {
     ui.hit(button, Act::Map(MapAct::Reference(on)));
 }
 
-/// The white box with what is known of the feature, `clear` pixels over the pointer.
-fn balloon(ui: &mut Ui<'_, '_, Act>, rect: Rect, (pointer, clear): (Point, f32), lines: &[String]) {
+/// Blue of the sign for fuel.
+const FUEL: Rgba8 = Rgba8::rgb(48, 120, 240);
+
+/// A fuel pump, `half` half its height: the pump on its foot, and the hose at its side.
+fn fuel_pump(c: &mut Canvas<'_>, at: Point, half: f32) {
+    let place = |x: f32, y: f32| pt(at.x + x * half, at.y + y * half);
+    c.fill(
+        Rect::centred(place(-0.2, -0.1), half * 1.1, half * 1.8),
+        FUEL,
+    );
+    c.fill(
+        Rect::centred(place(-0.2, 0.9), half * 1.5, half * 0.3),
+        FUEL,
+    );
+    c.fill(
+        Rect::centred(place(-0.2, -0.5), half * 0.6, half * 0.5),
+        Theme::WHITE,
+    );
+    let hose = [
+        place(0.35, 0.1),
+        place(0.7, 0.1),
+        place(0.7, 0.7),
+        place(1.0, 0.7),
+        place(1.0, -0.4),
+        place(0.7, -0.8),
+    ];
+    c.path(&hose, 1.2, FUEL);
+}
+
+/// The white box with what is known of the feature, `clear` pixels over the pointer: its lines,
+/// and beneath them the sign for fuel where that is sold.
+fn balloon(
+    ui: &mut Ui<'_, '_, Act>,
+    rect: Rect,
+    (pointer, clear): (Point, f32),
+    (lines, fuel): &(Vec<String>, bool),
+) {
     /// From one line to the next, and what the first and the last have besides.
     const LINE: f32 = 20.0;
     const ROUND: f32 = 1.0;
@@ -164,9 +200,10 @@ fn balloon(ui: &mut Ui<'_, '_, Act>, rect: Rect, (pointer, clear): (Point, f32),
         text.extend(forms::wrapped(ui, style, longest, line));
     }
     text.truncate(8);
+    let rows = text.len() + usize::from(*fuel);
     let widths = text.iter().map(|line| ui.canvas.width(style, line));
     let wide = widths.fold(0.0, f32::max).min(longest) + 2.0 * ASIDE;
-    let tall = text.len() as f32 * LINE + 2.0 * ROUND;
+    let tall = rows as f32 * LINE + 2.0 * ROUND;
     let x = (pointer.x - wide / 2.0).clamp(rect.x + KEYS, rect.right() - wide - KEYS);
     let above = pointer.y - tall - clear;
     let y = if above > rect.y + 4.0 {
@@ -177,9 +214,14 @@ fn balloon(ui: &mut Ui<'_, '_, Act>, rect: Rect, (pointer, clear): (Point, f32),
     let plate = Rect::new(x, y, wide, tall);
     ui.canvas.fill(plate, Theme::WHITE);
     ui.canvas.frame(plate, 1.0, Theme::BLACK);
-    for (index, line) in text.iter().enumerate() {
+    let row = |index: usize| {
         let down = ROUND + (index as f32 + 0.5) * LINE;
-        let at = pt(plate.centre().x, plate.y + down);
-        ui.canvas.text_fitted(at, style, longest, line);
+        pt(plate.centre().x, plate.y + down)
+    };
+    for (index, line) in text.iter().enumerate() {
+        ui.canvas.text_fitted(row(index), style, longest, line);
+    }
+    if *fuel {
+        fuel_pump(ui.canvas, row(text.len()), 7.5);
     }
 }

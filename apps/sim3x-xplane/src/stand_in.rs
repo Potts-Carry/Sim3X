@@ -23,6 +23,11 @@ const FEET_PER_M: f64 = 1.0 / 0.3048;
 pub(crate) const OVERRIDE: &str = "sim/operation/override/override_autopilot";
 pub(crate) const ROLL: &str = "sim/joystick/servo_roll_ratio";
 pub(crate) const PITCH: &str = "sim/joystick/servo_pitch_ratio";
+/// What the plugin tells of the yoke: 1 for the disconnect, 2 and 4 for the trim switch up and
+/// down.
+pub(crate) const BUTTONS: &str = "sim3x/yoke/buttons";
+/// The setting of the standby altimeter.
+pub(crate) const SETTING_2: &str = "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot";
 pub(crate) const TRIM: &str = "sim/cockpit2/controls/elevator_trim";
 
 /// X-Plane running, with a Cessna in it that answers its controls as the avionics' servos
@@ -43,11 +48,13 @@ pub(crate) struct StandIn {
     pub(crate) clock_s: f64,
     pub(crate) altitude_ft: f64,
     pub(crate) latitude_deg: f64,
-    longitude_deg: f64,
+    pub(crate) longitude_deg: f64,
     /// True heading, degrees.
     pub(crate) heading_deg: f64,
     pub(crate) roll_deg: f64,
     pitch_deg: f64,
+    /// How much less the first airspeed indicator shows, with ice in its tube.
+    pub(crate) iced_kt: f64,
     /// What its two buses have.
     pub(crate) volts: [f64; 2],
     /// Rates of roll, pitch and turn, degrees per second.
@@ -73,11 +80,13 @@ impl StandIn {
             heading_deg: 45.0,
             roll_deg: 0.0,
             pitch_deg: LEVEL_DEG,
+            iced_kt: 0.0,
             volts: [28.0; 2],
             rates: [0.0; 3],
         };
         // A fifth of the elevator's travel in trim holds it level.
         stand_in.set(TRIM, 0.2 / 1.5);
+        stand_in.set(SETTING_2, 29.921_26);
         stand_in.show();
         stand_in
     }
@@ -189,6 +198,27 @@ impl StandIn {
         self.show();
     }
 
+    /// Writes down what X-Plane has of the second system, whose altimeter counts a thousand feet
+    /// for an inch of mercury.
+    fn show_second(&mut self) {
+        let set_ft = (f64::from(self.get(SETTING_2)) - 29.921_26) * 1_000.0;
+        for (name, value) in [
+            ("pitch_AHARS_deg_copilot", self.pitch_deg + 0.3),
+            ("roll_AHARS_deg_copilot", self.roll_deg - 0.4),
+            (
+                "heading_AHARS_deg_mag_copilot",
+                (self.heading_deg - VARIATION_DEG + 1.5).rem_euclid(360.0),
+            ),
+            ("airspeed_kts_copilot", IAS_KT - 1.0),
+            ("altitude_ft_copilot", self.altitude_ft + set_ft),
+        ] {
+            self.set(
+                &format!("sim/cockpit2/gauges/indicators/{name}"),
+                value as f32,
+            );
+        }
+    }
+
     fn climb_ft_s(&self) -> f64 {
         let along = TAS_KT * FEET_PER_NM / 3_600.0;
         along * (self.pitch_deg - LEVEL_DEG).to_radians().sin()
@@ -196,6 +226,7 @@ impl StandIn {
 
     /// Writes down what X-Plane would have of it.
     fn show(&mut self) {
+        self.show_second();
         let (pitch, roll) = (self.pitch_deg.to_radians(), self.roll_deg.to_radians());
         let gauges = "sim/cockpit2/gauges/indicators";
         let position = "sim/flightmodel/position";
@@ -213,7 +244,10 @@ impl StandIn {
             (format!("{position}/Q"), turn * roll.sin()),
             (format!("{position}/R"), turn * roll.cos()),
             ("sim/flightmodel/forces/g_nrml".to_owned(), 1.0 / roll.cos()),
-            (format!("{gauges}/airspeed_kts_pilot"), IAS_KT),
+            (
+                format!("{gauges}/airspeed_kts_pilot"),
+                IAS_KT - self.iced_kt,
+            ),
             (format!("{gauges}/altitude_ft_stby"), self.altitude_ft),
             (
                 "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_stby".to_owned(),

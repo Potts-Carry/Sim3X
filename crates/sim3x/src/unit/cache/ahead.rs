@@ -87,9 +87,16 @@ fn place(corner: LatLon, at: LatLon) -> Option<usize> {
 }
 
 impl Ahead {
-    /// Looks out again from `fix` when what was seen no longer holds.
-    pub(super) fn refresh(&mut self, fix: &GpsFix, suite: &Suite, db: &dyn NavDb, now_s: f64) {
-        let (here, high) = (fix.at, fix.altitude_ft);
+    /// Looks out again from `fix`, `high` feet above the sea, when what was seen no longer
+    /// holds.
+    pub(super) fn refresh(
+        &mut self,
+        (fix, high): (&GpsFix, f64),
+        suite: &Suite,
+        db: &dyn NavDb,
+        now_s: f64,
+    ) {
+        let here = fix.at;
         let before = self
             .looked
             .filter(|(_, from)| from.distance_nm(here) < JUMP_NM);
@@ -112,13 +119,13 @@ impl Ahead {
         towers.sort_by(|a, b| near(a).total_cmp(&near(b)));
         towers.truncate(TOWERS);
         self.towers = towers;
-        self.spread(fix, db);
+        self.spread((here, high), db);
     }
 
     /// Lays the net where the aircraft is and marks what of it is seen.
-    fn spread(&mut self, fix: &GpsFix, db: &dyn NavDb) {
+    fn spread(&mut self, (here, eye_ft): (LatLon, f64), db: &dyn NavDb) {
         let half_minutes = |deg: f64| (deg * 60.0 * f64::from(PER_MINUTE)).round() as i32;
-        let middle = [fix.at.lat_deg, fix.at.lon_deg].map(half_minutes);
+        let middle = [here.lat_deg, here.lon_deg].map(half_minutes);
         // Whole minutes lie on even knots.
         let middle = middle.map(|at| at - at.rem_euclid(PER_MINUTE));
         // Heights that were not known may have come since.
@@ -147,7 +154,7 @@ impl Ahead {
         for knot in &mut self.net {
             // The knot nearest the sight line's end is the end itself.
             let high = knot.ground_ft + 60.0;
-            knot.seen = !hidden(fix.at, fix.altitude_ft, knot.at, high, &ground);
+            knot.seen = !hidden(here, eye_ft, knot.at, high, &ground);
         }
     }
 

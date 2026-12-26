@@ -66,7 +66,7 @@ fn traffic(sensed: &mut Sensed) {
     let Some(fix) = sensed.gps else { return };
     let track = |right: f64, nm: f64, above_ft: f64, track_deg: f64| Traffic {
         at: fix.at.moved(COURSE + right, nm),
-        altitude_ft: Some(fix.altitude_ft + above_ft),
+        altitude_ft: fix.altitude_ft.map(|ft| ft + above_ft),
         track_deg: Some(track_deg),
         ground_speed_kt: 100.0,
         ..Traffic::default()

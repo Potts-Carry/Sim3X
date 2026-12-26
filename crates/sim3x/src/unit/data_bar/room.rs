@@ -61,7 +61,7 @@ const fn widest(field: DataField) -> (&'static str, &'static str) {
             FlightField::VerticalSpeed => ("-0000", "FPM"),
         },
         DataField::Fuel(fuel) => match fuel {
-            FuelField::Economy => ("00.0", "NM/G"),
+            FuelField::Economy => ("00.0", "MPG"),
             FuelField::Flow => ("00.0", "GPH"),
             FuelField::OverDestination | FuelField::Remaining | FuelField::Used => FUEL,
             FuelField::Endurance | FuelField::FlightTime | FuelField::TankTimer => TIME,

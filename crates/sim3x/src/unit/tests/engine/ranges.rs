@@ -123,7 +123,7 @@ fn looks(crew: &mut Crew, area: Rect, text: &str) -> (Vec<Rgba8>, bool) {
 fn a_value_has_the_colour_of_its_range_and_only_a_warning_flashes() {
     let strip = Rect::new(0.0, 60.0, 160.0, 660.0);
     let page = Rect::new(660.0, 60.0, 620.0, 560.0);
-    let cases: [(Fault, Rect, &str, Rgba8); 11] = [
+    let cases: [(Fault, Rect, &str, Rgba8); 14] = [
         (|s| s.engine.oil_psi = Some(71.0), strip, "71", Theme::WHITE),
         (
             |s| s.engine.oil_psi = Some(41.0),
@@ -154,6 +154,10 @@ fn a_value_has_the_colour_of_its_range_and_only_a_warning_flashes() {
         ),
         (|s| s.engine.volts = Some(26.1), page, "26.1", Theme::YELLOW),
         (|s| s.engine.amps = Some(-12.0), page, "-12", Theme::YELLOW),
+        // Which way the current goes is told by its sign.
+        (|s| s.engine.amps = Some(8.0), page, "+8", Theme::WHITE),
+        (|s| s.engine.amps = Some(-3.0), page, "-3", Theme::WHITE),
+        (|s| s.engine.amps = Some(-0.3), page, "0", Theme::WHITE),
         (|s| s.engine.fuel_psi = Some(11.0), page, "11.0", Theme::RED),
     ];
     for (fault, area, text, colour) in cases {
