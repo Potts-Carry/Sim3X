@@ -181,6 +181,9 @@ impl<E: Equipment> Deck<E> {
 
     /// Gives the avionics a command from outside the panel, such as from its card.
     pub fn command(&mut self, command: Command) {
+        if !self.failures.lets_through(&command, self.uptime_s) {
+            return;
+        }
         if let Err(refusal) = self.suite.command(command, self.database.as_ref()) {
             debug!(?refusal, "the avionics refused a command");
         }
@@ -341,7 +344,10 @@ impl<E: Equipment> Deck<E> {
 
     fn fly(&mut self, record: &E::Record, dt_s: f64) -> Option<E::Controls> {
         self.uptime_s += dt_s;
-        let grip = self.hands.take(E::yoke(record), E::disconnects(record));
+        let mut grip = self.hands.take(E::yoke(record), E::disconnects(record));
+        for yoke in [&mut grip.held, &mut grip.pressed] {
+            *yoke = self.failures.yoke(*yoke, self.uptime_s);
+        }
         let held = std::mem::replace(&mut self.goes_around, E::goes_around(record));
         let goes_around = self.goes_around && !held;
         let mut sensed = self.sense(record, grip.pressed, dt_s);

@@ -194,6 +194,9 @@ impl Flier {
     ///
     /// Returns why the avionics refused.
     pub fn ask(&mut self, command: Command) -> Result<(), Refusal> {
+        if !self.failures.lets_through(&command, self.uptime_s) {
+            return Ok(());
+        }
         self.suite.command(command, &self.world)
     }
 

@@ -135,6 +135,9 @@ impl FlightDeck {
 
     /// Does `command`; the avionics tell the crew when they cannot.
     fn ask(&mut self, command: Command) {
+        if !self.installation.lets_through(&command) {
+            return;
+        }
         if let Err(refusal) = self.command(command) {
             debug!(?refusal, "the avionics refused a command");
         }
@@ -150,13 +153,13 @@ impl InstalledAvionics for FlightDeck {
         if !self.knows_time {
             self.learn_time(readings.utc.unix_seconds() as i64);
         }
-        let pressed = self.aboard.take_pressed();
+        let pressed = self.installation.yoke(self.aboard.take_pressed());
         let traffic = readings::heard(readings.traffic);
         let given = readings::of_the_simulator(readings, traffic, pressed);
         let database = self.database.as_ref();
         let asked = self.installation.step(given, database, PERIOD.as_seconds());
         // Nobody knows for how long one was held that is free again, so it moves no trim.
-        servo_demand(&asked, self.yoke())
+        servo_demand(&asked, self.installation.yoke(self.yoke()))
     }
 
     fn copy(&self) -> Box<dyn InstalledAvionics> {

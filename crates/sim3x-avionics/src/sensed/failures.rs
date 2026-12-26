@@ -7,6 +7,7 @@
 mod effects;
 mod list;
 mod plan;
+mod switch;
 #[cfg(test)]
 mod tests;
 
@@ -21,6 +22,7 @@ use crate::aircraft::Aircraft;
 use crate::suite::alerts::AlertLevel;
 
 pub use plan::{PlannedFailure, UnreadFailure};
+pub use switch::DisconnectFailure;
 
 /// Something aboard that can fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +58,12 @@ pub enum Failure {
     PitchServo,
     /// The motor of the pitch trim.
     PitchTrim,
+    /// A servo of the autopilot works on, and reports what is wrong with it.
+    ServoFault(Servo, ServoFault),
+    /// What the trim system is given makes no sense.
+    TrimInput,
+    /// The switch on the yoke that disconnects the autopilot.
+    DisconnectSwitch(DisconnectFailure),
     /// What is measured of the air in the cabin.
     Cabin(CabinFailure),
     /// The unit that makes the landing and the taxi lights flash.
@@ -220,6 +228,28 @@ pub enum Probe {
     Trim,
 }
 
+/// A servo of the autopilot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Servo {
+    /// For the roll.
+    Roll,
+    /// For the pitch.
+    Pitch,
+    /// For the pitch trim.
+    Trim,
+}
+
+/// What a servo reports of itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ServoFault {
+    /// It is too hot or too cold.
+    Temperature,
+    /// Its supply is out of limits.
+    Supply,
+    /// Its clutch is stuck.
+    Clutch,
+}
+
 /// What is wrong in the cabin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CabinFailure {
@@ -312,7 +342,12 @@ impl Failure {
             Self::Cabin(_) => aircraft.fitted.co_detector.is_some(),
             Self::LightsController => aircraft.fitted.lights_controller,
             Self::Navigator(_) => aircraft.navigators.external,
-            Self::RollServo | Self::PitchServo | Self::PitchTrim => aircraft.has_own_autopilot(),
+            Self::RollServo
+            | Self::PitchServo
+            | Self::PitchTrim
+            | Self::ServoFault(..)
+            | Self::TrimInput
+            | Self::DisconnectSwitch(_) => aircraft.has_own_autopilot(),
             Self::Com(number, _) => number <= aircraft.com_radios,
             Self::Nav(number, _) | Self::RadioCourse(number) => number <= aircraft.nav_receivers,
             Self::Probe(Probe::CylinderHead(number)) => number <= aircraft.engine.probes.heads(),
@@ -423,5 +458,7 @@ impl Failures {
         for failure in self.failed(sensed.uptime_s) {
             failure.apply(sensed);
         }
+        let held = &mut sensed.servos.disconnect_held;
+        *held = self.disconnects(*held, sensed.uptime_s);
     }
 }
