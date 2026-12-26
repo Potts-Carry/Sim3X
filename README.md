@@ -57,7 +57,9 @@ It takes every option of Simulate, and these:
 ## Sound of `sim3x-display`
 
 `SIM3X_DISPLAY_SOUND` says when it is heard: `on` or a percentage for always, `off` for never. Without it
-the display is heard only while it flies its demonstration, as the simulator speaks for the panel it shows.
+a window or a tablet is heard only while it flies its demonstration, as Simulate speaks for the panel it shows.
+With `--cockpit` the display speaks for the aircraft of X-Plane or Microsoft Flight Simulator, for as long as a
+cockpit shows it. A window on the same computer is then silent, also with `on`: only one of them speaks.
 
 ## On an iPad or another computer
 
@@ -150,8 +152,8 @@ stock Cessna 172 SP with the glass cockpit. No file of the aircraft is changed. 
 1. `cargo build --release -p sim3x-xplane-plugin --features plugin` makes `sim3x_xplane_plugin.dll`. Copy it to
    `Resources/plugins/sim3x/win_x64/sim3x.xpl` in X-Plane's folder, and start X-Plane.
 2. Run the avionics beside X-Plane.
-3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the plugin, in no window. It is heard only
-   with `SIM3X_DISPLAY_SOUND=on`.
+3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the plugin, in no window. Its voices
+   and tones are heard on this computer.
 
 The knobs and keys around the screen work those of the panel that are like them. The mouse works the screen, the
 knobs and the keys of the panel, in the 3D cockpit and in X-Plane's enlarged view of the instrument. Its wheel over the
@@ -178,8 +180,8 @@ on Windows.
 1. `cargo run -p sim3x-msfs-cockpit -- FOLDER` writes the package `sim3x-cockpit` into the simulator's
    `Community` folder. Do it before the simulator starts. To remove it, delete that folder.
 2. `cargo run --release -p sim3x-msfs-host` runs the avionics.
-3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the script, in no window. Without
-   `--release` its pictures come later.
+3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the script, in no window. Its voices
+   and tones are heard on this computer. Without `--release` its pictures come later.
    Should spots of older pictures stay on the panel, add `--opaque`: the pictures are then sent in larger pieces.
 
 The script in the package only shows pictures and sends back what the crew does. Without a present picture the

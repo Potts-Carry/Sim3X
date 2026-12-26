@@ -25,7 +25,7 @@ use crate::bell::Bell;
 use crate::error::DisplayError;
 use crate::places::Places;
 use crate::session::{Session, Status};
-use crate::sound::Sound;
+use crate::sound::{Sound, Stand};
 use controls::{glass, is_between, place_of};
 use easel::Easel;
 use lending::{Lending, Turn};
@@ -58,7 +58,8 @@ pub(crate) fn run_blocking(arguments: &Arguments, address: SocketAddr) -> Result
         warn!(%error, "nothing will be kept for the next time");
     }
     let session = Session::begin(memory, DEFAULT_PORT, arguments.clone());
-    let mut unit = Unit::new(address, session, places.tiles)?;
+    let sound = Sound::new(Stand::Cockpit, &places.memory);
+    let mut unit = Unit::new(address, (session, sound), places.tiles)?;
     if arguments.opaque {
         unit.server.send_opaque();
     }
@@ -87,14 +88,18 @@ struct Unit {
 
 impl Unit {
     /// The panel for a cockpit that calls at `address`.
-    fn new(address: SocketAddr, session: Session, tiles: PathBuf) -> Result<Self, DisplayError> {
+    fn new(
+        address: SocketAddr,
+        (session, sound): (Session, Sound),
+        tiles: PathBuf,
+    ) -> Result<Self, DisplayError> {
         let bell = session.news();
         let ring = bell.clone();
         Ok(Self {
             server: Server::listen(address, move || ring.ring())?,
             bell,
             session,
-            sound: Sound::new(),
+            sound,
             easel: Easel::new(tiles)?,
             lending: Lending::default(),
             down: Vec::new(),
@@ -115,7 +120,9 @@ impl Unit {
 
     fn step_blocking(&mut self) -> Result<(), DisplayError> {
         self.session.step();
-        self.sound.follow(&self.session);
+        // Without a cockpit nobody is aboard, as after the flight.
+        let is_shown = self.server.wanted().is_some();
+        self.sound.follow(self.session.heard().filter(|_| is_shown));
         if matches!(self.session.status(), Status::Idle(_)) && self.looked.elapsed() > LOOK_AGAIN {
             self.looked = Instant::now();
             self.session.look();
