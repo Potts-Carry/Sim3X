@@ -127,6 +127,9 @@ impl Unit {
             self.looked = Instant::now();
             self.session.look();
         }
+        if let Some(error) = self.server.turned_away() {
+            warn!(%error, "the cockpit is not let in: write its package or plugin anew");
+        }
         let size = self.server.wanted();
         if size != self.size {
             info!(?size, "the cockpit asks for the panel");
