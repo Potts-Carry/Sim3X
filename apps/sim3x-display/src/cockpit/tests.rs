@@ -17,7 +17,9 @@ fn unit(folder: &std::path::Path) -> Unit {
         ..Arguments::default()
     };
     let session = Session::begin(folder.to_owned(), 0, arguments);
-    Unit::new(NOWHERE.parse().unwrap(), session, folder.join("tiles")).unwrap()
+    let sound = Sound::new(Stand::Cockpit, folder);
+    let tiles = folder.join("tiles");
+    Unit::new(NOWHERE.parse().unwrap(), (session, sound), tiles).unwrap()
 }
 
 /// Goes on until the screen has a new picture.
@@ -136,5 +138,31 @@ fn every_pixel_of_the_panel_is_opaque() {
         }
         assert!(before.rgba() != after.rgba(), "{at:?} does nothing");
         before = after;
+    }
+}
+
+/// Whether a window's display that may be heard would be, beside this one.
+fn leaves_the_floor(folder: &std::path::Path) -> bool {
+    let file = std::fs::File::open(folder.join("speaks.lock")).unwrap();
+    file.try_lock_shared().is_ok()
+}
+
+#[test]
+fn it_is_heard_for_as_long_as_a_cockpit_shows_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut unit = unit(folder.path());
+    unit.step_blocking().unwrap();
+    assert!(unit.session.heard().is_some(), "there is something to hear");
+    assert!(leaves_the_floor(folder.path()), "no cockpit is there");
+    let screen = Screen::open(unit.server.address(), SIZE).unwrap();
+    picture(&mut unit, &screen);
+    unit.step_blocking().unwrap();
+    assert!(!leaves_the_floor(folder.path()), "it speaks");
+    drop(screen);
+    let end = Instant::now() + Duration::from_secs(10);
+    while !leaves_the_floor(folder.path()) {
+        assert!(Instant::now() < end, "it goes on speaking");
+        unit.step_blocking().unwrap();
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
