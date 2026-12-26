@@ -114,7 +114,47 @@ fn the_vertical_speed_is_that_of_the_pressure_altitude() {
     let last = (0_u16..200).map(|n| climb(3_000.0 + 0.5 * f32::from(n)));
     let last = last.last().unwrap();
     assert!((last - 600.0).abs() < 5.0, "{last}");
-    assert_eq!(climb(9_000.0), 0.0, "it was put there");
+    near(climb(9_000.0), 300.0);
+}
+
+/// A real unit has been running before. The satellites tell of 300 feet a minute.
+#[test]
+fn the_vertical_speed_begins_with_that_of_the_satellites() {
+    let gauges = "sim/cockpit2/gauges/indicators";
+    let mut datarefs = both();
+    let mut sensing = Sensing::default();
+    let mut climb = |datarefs: &Datarefs| {
+        let sensed = sensing.sense(&datarefs.record(), Servos::default(), 1.0, 0.05);
+        [sensed.air, sensed.standby.unwrap().air].map(|air| air.unwrap().vs_fpm)
+    };
+    let put = |datarefs: &mut Datarefs, feet: f32| {
+        for name in ["altitude_ft_stby", "altitude_ft_copilot"] {
+            datarefs.set(&format!("{gauges}/{name}"), feet);
+        }
+    };
+    let both_near = |told: [f64; 2], expected: [f64; 2]| {
+        for (told, expected) in told.into_iter().zip(expected) {
+            near(told, expected);
+        }
+    };
+    // The standby instrument hears no satellites.
+    both_near(climb(&datarefs), [300.0, 0.0]);
+    // From then on it goes by the pressure alone.
+    datarefs.set("sim/flightmodel/position/local_vy", -50.0);
+    both_near(climb(&datarefs), [275.0, 0.0]);
+    datarefs.set("sim/flightmodel/position/local_vy", 1.524);
+    put(&mut datarefs, 9_000.0);
+    both_near(climb(&datarefs), [300.0, 0.0]);
+    // Without a fix there is nothing to begin with, and both measure for half a second.
+    datarefs.set("sim/operation/failures/rel_gps", 6.0);
+    put(&mut datarefs, 3_000.0);
+    both_near(climb(&datarefs), [0.0; 2]);
+    let mut told = [0.0; 2];
+    for frame in 1_u8..=11 {
+        put(&mut datarefs, 3_000.0 + 0.5 * f32::from(frame));
+        told = climb(&datarefs);
+    }
+    both_near(told, [600.0; 2]);
 }
 
 #[test]

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::earth::LatLon;
 
 mod broadcast;
+mod climb;
 mod data_link;
 pub mod failures;
 mod faults;
@@ -20,6 +21,7 @@ mod validity;
 mod weather;
 
 pub use broadcast::{Broadcasts, Bulletin, Saying, Terminal, Word};
+pub use climb::Climb;
 pub use data_link::{DataLink, GroundStation, ReceiverState, Traffic, TrafficService};
 pub use faults::{Fault, FaultKind, Unit};
 pub use navigator::{Navigator, NavigatorLink};

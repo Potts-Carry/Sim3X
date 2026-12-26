@@ -2,17 +2,13 @@
 
 use sim3x_avionics::earth::{LatLon, wrap_180, wrap_360};
 use sim3x_avionics::sensed::{
-    AirData, Attitude, DataLink, EngineSensors, GpsFix, NavGuidance, NavSignal, Navigator,
+    AirData, Attitude, Climb, DataLink, EngineSensors, GpsFix, NavGuidance, NavSignal, Navigator,
     ReceiverState, Sensed, Servos, Traffic, Yoke,
 };
 
 use crate::protocol::{Record, TRAFFIC, receiver, target};
 
 const FEET_PER_S2_IN_G: f64 = 32.174;
-/// The vertical speed is that of the pressure altitude, smoothed over this long, seconds.
-const CLIMB_OVER_S: f64 = 0.6;
-/// A pressure altitude that changes faster than this was put there, feet per second.
-const JUMP_FT_S: f64 = 1_000.0;
 /// FlightGear lets a marker's light blink; between two blinks it is still received.
 const BLINK_S: f64 = 0.6;
 /// Flaps of a Cessna 172 fully down, degrees.
@@ -24,8 +20,7 @@ const GPS_ERROR_FT: f64 = 12.0;
 /// The sensors' memory between two frames.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Sensing {
-    /// Pressure altitude, feet, and its rate, feet per second.
-    climb: Option<[f64; 2]>,
+    climb: Climb,
     /// The marker last lit, and for how long it has not been, seconds.
     marker: Option<(u8, f64)>,
 }
@@ -76,24 +71,15 @@ impl Sensing {
             Some((record.number(ias)?, record.number(altitude)?))
         };
         let Some((ias_kt, pressure_alt_ft)) = read() else {
-            self.climb = None;
+            self.climb = Climb::default();
             return None;
         };
-        let mut rate = 0.0;
-        if let Some([before_ft, before]) = self.climb {
-            rate = before;
-            let measured = (pressure_alt_ft - before_ft) / dt_s;
-            if dt_s > 0.0 {
-                let jumped = measured.abs() > JUMP_FT_S;
-                let step = (measured - before) * (dt_s / CLIMB_OVER_S).min(1.0);
-                rate = if jumped { 0.0 } else { before + step };
-            }
-        }
-        self.climb = Some([pressure_alt_ft, rate]);
+        let satellites = gps(record).and_then(|fix| fix.vertical_fpm);
+        let vs_fpm = self.climb.follow(pressure_alt_ft, dt_s, satellites);
         Some(AirData {
             ias_kt: ias_kt.max(0.0),
             pressure_alt_ft,
-            vs_fpm: rate * 60.0,
+            vs_fpm,
             oat_c: record.number("/environment/temperature-degc"),
             aoa: None,
         })
