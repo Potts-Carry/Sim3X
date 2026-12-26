@@ -1,8 +1,10 @@
 //! From the simulation variables to the readings of the avionics' own sensors.
 
+mod replies;
 mod standby;
 
 use sim3x_avionics::earth::{wrap_180, wrap_360};
+use sim3x_avionics::sensed::units::RadioUnits;
 use sim3x_avionics::sensed::{
     AirData, Attitude, DataLink, EngineSensors, GpsFix, NavGuidance, NavSignal, Navigator,
     ReceiverState, Sensed, Servos, Traffic,
@@ -41,6 +43,10 @@ pub fn sense(record: &Record, servos: Servos, uptime_s: f64) -> Sensed {
             ..Navigator::default()
         },
         nav: [0, 1].map(|index| nav(record, index)),
+        units: RadioUnits {
+            replying: replies::replying(record, uptime_s),
+            ..RadioUnits::default()
+        },
         // It hears the aircraft the simulator knows of. The ground stations are added to them.
         data_link: DataLink {
             state: ReceiverState::Operating,

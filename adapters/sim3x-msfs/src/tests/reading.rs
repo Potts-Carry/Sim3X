@@ -164,6 +164,38 @@ fn the_receivers_give_a_localizer_and_a_range() {
     assert_eq!((range.khz, range.dme_nm), (113_400, Some(7.5)));
 }
 
+/// How often the transponder begins to answer in 48 seconds, which are ten turns of a radar.
+fn replies(aircraft: &Aircraft) -> usize {
+    let record = aircraft.record();
+    let lit = |frame: u32| {
+        let uptime_s = 100.0 + f64::from(frame) / 30.0;
+        let sensed = sense(&record, Servos::default(), uptime_s);
+        sensed.units.replying
+    };
+    (0..48 * 30)
+        .filter(|frame| lit(frame + 1) && !lit(*frame))
+        .count()
+}
+
+#[test]
+fn a_transponder_that_can_answer_a_radar_does_at_each_of_its_turns() {
+    let mut aircraft = Aircraft::flying();
+    assert_eq!(replies(&aircraft), 0, "the aircraft tells of none");
+    // Off, standby, test, on, with altitude, on the ground.
+    for (state, answered) in [(0, 0), (1, 0), (2, 0), (3, 10), (4, 10), (5, 0)] {
+        aircraft.set("TRANSPONDER STATE:1", f64::from(state));
+        assert_eq!(replies(&aircraft), answered, "in state {state}");
+    }
+    aircraft.set("TRANSPONDER STATE:1", 4.0);
+    aircraft.set("ELECTRICAL BUS VOLTAGE:1", 27.9);
+    assert_eq!(replies(&aircraft), 10);
+    aircraft.set("ELECTRICAL BUS VOLTAGE:1", 0.4);
+    assert_eq!(replies(&aircraft), 0, "it has no power");
+    aircraft.set("ELECTRICAL BUS VOLTAGE:1", 27.9);
+    aircraft.set("SIM ON GROUND", 1.0);
+    assert_eq!(replies(&aircraft), 0, "with altitude, and on the ground");
+}
+
 #[test]
 fn the_markers_are_counted_from_the_outer_one() {
     let hears = |state: f64| {
