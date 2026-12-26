@@ -14,10 +14,11 @@ use sim3x_avionics::suite::flight as marks;
 
 use crate::datarefs::{
     ADC_FAILED, AHRS_FAILED, AIRCRAFT, AIRSPEED, ALTITUDE, ALTITUDE_SETTING, AMPS, BUSES, CLIMB,
-    ELEVATION, EXHAUSTS, FLAPS, FUEL_FLOW, FUEL_PRESSURE, GROUND_SPEED, HEADING, HEADS, INCIDENCE,
-    INOPERATIVE, MAGNETOMETER_FAILED, MANIFOLD, MARKERS, NORMAL_G, OIL_IN_CELSIUS, OIL_PRESSURE,
-    OIL_TEMPERATURE, ON_GROUND, OUTSIDE_AIR, PITCH, PITCH_RATE, ROLL, RPM, SIDE_G, STALL_WARNING,
-    TANKS, TRACK, TRAFFIC, TRIM, VANE_FAILED, YAW_RATE, target,
+    CORRECTIONS_FAILED, ELEVATION, EXHAUSTS, FLAPS, FUEL_FLOW, FUEL_PRESSURE, GROUND_SPEED,
+    HEADING, HEADS, INCIDENCE, INOPERATIVE, MAGNETOMETER_FAILED, MANIFOLD, MARKERS, NORMAL_G,
+    OIL_IN_CELSIUS, OIL_PRESSURE, OIL_TEMPERATURE, ON_GROUND, OUTSIDE_AIR, PITCH, PITCH_RATE,
+    RECEIVER_FAILED, ROLL, RPM, SIDE_G, STALL_WARNING, TANKS, TRACK, TRAFFIC, TRIM, VANE_FAILED,
+    YAW_RATE, target,
 };
 use crate::record::Record;
 use climb::Climb;
@@ -33,7 +34,10 @@ const BLINK_S: f64 = 0.6;
 const FULL_FLAPS_DEG: f64 = 30.0;
 /// The slowest air that lifts the vane for the angle of attack, knots.
 const VANE_FROM_KT: f64 = 25.0;
+/// How far off a position is with the corrections for a wide area and without, feet. X-Plane
+/// does not tell: its own positions have no error.
 const GPS_ERROR_FT: f64 = 12.0;
+const UNCORRECTED_FT: f64 = 32.0;
 
 /// The sensors' memory between two frames.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -174,14 +178,22 @@ fn attitude(record: &Record, paths: [&str; 3]) -> Option<Attitude> {
 
 fn gps(record: &Record) -> Option<GpsFix> {
     let number = |path| record.number(path);
+    if has_failed(record, RECEIVER_FAILED) {
+        return None;
+    }
+    let augmented = !has_failed(record, CORRECTIONS_FAILED);
     Some(GpsFix {
         at: record.at()?,
         altitude_ft: Some(number(ELEVATION)? * FEET_PER_M),
         ground_speed_kt: number(GROUND_SPEED)?.max(0.0) * KT_PER_M_S,
         track_deg: wrap_360(number(TRACK)?),
         vertical_fpm: Some(number(CLIMB)? * FEET_PER_M * 60.0),
-        accuracy_ft: GPS_ERROR_FT,
-        augmented: true,
+        accuracy_ft: if augmented {
+            GPS_ERROR_FT
+        } else {
+            UNCORRECTED_FT
+        },
+        augmented,
         integrity_lost: false,
     })
 }

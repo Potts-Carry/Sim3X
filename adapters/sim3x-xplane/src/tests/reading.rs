@@ -183,6 +183,18 @@ fn what_fails_in_x_plane_gives_nothing_and_the_other_goes_on() {
     assert_eq!(failed("rel_g_magmtr"), [true, true, true, true, false]);
 }
 
+#[test]
+fn a_receiver_that_fails_in_x_plane_has_no_position_or_a_worse_one() {
+    let mut datarefs = Datarefs::flying();
+    let fix = sensed(&datarefs).gps.unwrap();
+    assert!(fix.augmented);
+    datarefs.set("sim/operation/failures/rel_gp", 6.0);
+    let worse = sensed(&datarefs).gps.unwrap();
+    assert!(!worse.augmented && worse.accuracy_ft > fix.accuracy_ft);
+    datarefs.set("sim/operation/failures/rel_gps", 6.0);
+    assert_eq!(sensed(&datarefs).gps, None);
+}
+
 /// The altimeter's needle travels to a new setting. The pressure has not changed.
 #[test]
 fn a_new_setting_of_the_standby_altimeter_is_no_other_altitude() {

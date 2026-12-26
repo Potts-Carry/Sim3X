@@ -97,6 +97,10 @@ The attitude reference then takes half a minute with the wings level to find its
 No simulator plays that, so it is played here, beside each of them alike. A flight that begins on the ground begins
 with it; one that begins in the air does not.
 
+No simulator tells of the satellites either. The page shows those of a nominal constellation over the place of the
+aircraft, at its time; they are not the ones of that day. In X-Plane's window for failures `GPS` takes the position
+away, and the receiver for corrections makes it worse, by which an approach loses its glidepath.
+
 ## Beside X-Plane
 
 X-Plane 12 needs no setting for it, and a plugin only for the buttons on the yoke and the [weather](#the-weather).
