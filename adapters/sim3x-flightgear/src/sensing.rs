@@ -79,14 +79,19 @@ impl Sensing {
             self.climb = None;
             return None;
         };
-        let mut rate = 0.0;
+        // A real unit has been running before, and has its rate already. This one begins anew when
+        // the power comes on, after a gap and after a jump, and then with the rate that the
+        // satellite receiver has at that moment, or with none.
+        let start = gps(record).and_then(|fix| fix.vertical_fpm);
+        let start = start.map_or(0.0, |fpm| fpm / 60.0);
+        let mut rate = start;
         if let Some([before_ft, before]) = self.climb {
             rate = before;
             let measured = (pressure_alt_ft - before_ft) / dt_s;
             if dt_s > 0.0 {
                 let jumped = measured.abs() > JUMP_FT_S;
                 let step = (measured - before) * (dt_s / CLIMB_OVER_S).min(1.0);
-                rate = if jumped { 0.0 } else { before + step };
+                rate = if jumped { start } else { before + step };
             }
         }
         self.climb = Some([pressure_alt_ft, rate]);

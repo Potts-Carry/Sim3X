@@ -104,6 +104,30 @@ fn a_localizer_and_a_range_guide_as_the_avionics_expect() {
     assert_eq!(range.dme_nm, Some(7.5));
 }
 
+/// A real unit has been running before. The satellites tell of 300 feet a minute.
+#[test]
+fn the_vertical_speed_begins_with_that_of_the_satellites() {
+    let altitude = "/instrumentation/altimeter/pressure-alt-ft";
+    let satellites = "/velocities/vertical-speed-fps";
+    let mut sensing = Sensing::default();
+    let mut tree = Tree::flying();
+    let mut climb = |tree: &Tree| {
+        let sensed = sensing.sense(&tree.record(), Servos::default(), 1.0, 0.05);
+        sensed.air.unwrap().vs_fpm
+    };
+    assert_eq!(climb(&tree), 300.0);
+    // From then on it goes by the pressure alone.
+    tree.set(satellites, -150);
+    assert!((climb(&tree) - 275.0).abs() < 1e-6);
+    tree.set(satellites, 5);
+    tree.set(altitude, 9_000);
+    assert_eq!(climb(&tree), 300.0, "it was put there");
+    // Without a fix there is nothing to begin with.
+    tree.set(satellites, "nan");
+    tree.set(altitude, 3_000);
+    assert_eq!(climb(&tree), 0.0);
+}
+
 #[test]
 fn a_blinking_marker_is_received_until_it_stays_dark() {
     let mut sensing = Sensing::default();

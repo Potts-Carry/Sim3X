@@ -12,15 +12,20 @@ pub(super) struct Climb(Option<[f64; 2]>);
 impl Climb {
     /// The rate, feet per second, with the pressure altitude at `now_ft`, `dt_s` after the one
     /// before.
-    pub(super) fn follow(&mut self, now_ft: f64, dt_s: f64) -> f64 {
-        let mut rate = 0.0;
+    ///
+    /// A real unit has been running before, and has its rate already. This one begins anew when
+    /// the power comes on, after a gap and after a jump, and then `starts` with the rate the
+    /// satellite receiver has at that moment, feet per second, or with none.
+    pub(super) fn follow(&mut self, now_ft: f64, dt_s: f64, starts: Option<f64>) -> f64 {
+        let start = starts.unwrap_or(0.0);
+        let mut rate = start;
         if let Some([before_ft, before]) = self.0 {
             rate = before;
             let measured = (now_ft - before_ft) / dt_s;
             if dt_s > 0.0 {
                 let jumped = measured.abs() > JUMP_FT_S;
                 let step = (measured - before) * (dt_s / OVER_S).min(1.0);
-                rate = if jumped { 0.0 } else { before + step };
+                rate = if jumped { start } else { before + step };
             }
         }
         self.0 = Some([now_ft, rate]);

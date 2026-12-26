@@ -114,7 +114,41 @@ fn the_vertical_speed_is_that_of_the_pressure_altitude() {
     let last = (0_u16..200).map(|n| climb(3_000.0 + 0.5 * f32::from(n)));
     let last = last.last().unwrap();
     assert!((last - 600.0).abs() < 5.0, "{last}");
-    assert_eq!(climb(9_000.0), 0.0, "it was put there");
+    near(climb(9_000.0), 300.0);
+}
+
+/// A real unit has been running before. The satellites tell of 300 feet a minute.
+#[test]
+fn the_vertical_speed_begins_with_that_of_the_satellites() {
+    let gauges = "sim/cockpit2/gauges/indicators";
+    let mut datarefs = both();
+    let mut sensing = Sensing::default();
+    let mut climb = |datarefs: &Datarefs| {
+        let sensed = sensing.sense(&datarefs.record(), Servos::default(), 1.0, 0.05);
+        [sensed.air, sensed.standby.unwrap().air].map(|air| air.unwrap().vs_fpm)
+    };
+    let put = |datarefs: &mut Datarefs, feet: f32| {
+        for name in ["altitude_ft_stby", "altitude_ft_copilot"] {
+            datarefs.set(&format!("{gauges}/{name}"), feet);
+        }
+    };
+    for fpm in climb(&datarefs) {
+        near(fpm, 300.0);
+    }
+    // From then on it goes by the pressure alone.
+    datarefs.set("sim/flightmodel/position/local_vy", -50.0);
+    for fpm in climb(&datarefs) {
+        near(fpm, 275.0);
+    }
+    datarefs.set("sim/flightmodel/position/local_vy", 1.524);
+    put(&mut datarefs, 9_000.0);
+    for fpm in climb(&datarefs) {
+        near(fpm, 300.0);
+    }
+    // Without a fix there is nothing to begin with.
+    datarefs.set("sim/operation/failures/rel_gps", 6.0);
+    put(&mut datarefs, 3_000.0);
+    assert_eq!(climb(&datarefs), [0.0; 2]);
 }
 
 #[test]
@@ -211,6 +245,7 @@ fn a_receiver_that_fails_in_x_plane_has_no_position_or_a_worse_one() {
 fn a_new_setting_of_the_standby_altimeter_is_no_other_altitude() {
     let mut sensing = Sensing::default();
     let mut datarefs = both();
+    datarefs.set("sim/flightmodel/position/local_vy", 0.0);
     let mut altitude = |setting: f32, indicated: f32| {
         let gauges = "sim/cockpit2/gauges";
         datarefs.set(

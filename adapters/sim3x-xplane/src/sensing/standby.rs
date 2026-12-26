@@ -7,7 +7,7 @@
 
 use sim3x_avionics::sensed::{AirData, Attitude, Standby};
 
-use super::{attitude, has_failed, standard_ft};
+use super::{attitude, climb_ft_s, has_failed, standard_ft};
 use crate::datarefs::{
     ADC_2_FAILED, AHRS_2_FAILED, AIRSPEED_2, ALTITUDE_2, ALTITUDE_2_SETTING, HEADING_2, PITCH_2,
     ROLL_2,
@@ -57,8 +57,9 @@ impl Instrument {
         let follows = self.follows_s > 0.0;
         self.follows_s = (self.follows_s - dt_s).max(0.0);
         let reckoned = follows.then(|| self.climb.reckon(dt_s)).flatten();
+        let start = climb_ft_s(record);
         let [pressure_alt_ft, rate] =
-            reckoned.unwrap_or_else(|| [read_ft, self.climb.follow(read_ft, dt_s)]);
+            reckoned.unwrap_or_else(|| [read_ft, self.climb.follow(read_ft, dt_s, start)]);
         (!has_failed(record, ADC_2_FAILED)).then_some(AirData {
             ias_kt,
             pressure_alt_ft,

@@ -98,7 +98,7 @@ impl Sensing {
             self.climb = Climb::default();
             return None;
         };
-        let rate = self.climb.follow(pressure_alt_ft, dt_s);
+        let rate = self.climb.follow(pressure_alt_ft, dt_s, climb_ft_s(record));
         if has_failed(record, ADC_FAILED) {
             return None;
         }
@@ -178,6 +178,11 @@ fn attitude(record: &Record, paths: [&str; 3]) -> Option<Attitude> {
         lateral_g: number(SIDE_G).unwrap_or_default(),
         normal_g: number(NORMAL_G).unwrap_or(1.0),
     })
+}
+
+/// The vertical speed that the satellite receiver has, feet per second.
+fn climb_ft_s(record: &Record) -> Option<f64> {
+    Some(gps(record)?.vertical_fpm? / 60.0)
 }
 
 fn gps(record: &Record) -> Option<GpsFix> {
