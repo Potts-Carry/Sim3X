@@ -209,7 +209,7 @@ pub enum Probe {
     FuelRight,
     /// Bus voltage.
     Volts,
-    /// Alternator load.
+    /// What flows into the battery.
     Amps,
     /// Flap position.
     Flaps,

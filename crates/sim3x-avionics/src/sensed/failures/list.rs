@@ -84,7 +84,7 @@ pub(super) const ALL: [Listed; 103] = [
     row(Failure::Probe(Probe::FuelLeft), "probe-fuel-left", "Fuel quantity, left tank", Advisory, "the fuel in that tank"),
     row(Failure::Probe(Probe::FuelRight), "probe-fuel-right", "Fuel quantity, right tank", Advisory, "the fuel in that tank"),
     row(Failure::Probe(Probe::Volts), "probe-volts", "Voltmeter", Advisory, "bus voltage and its warning"),
-    row(Failure::Probe(Probe::Amps), "probe-amps", "Ammeter", Advisory, "alternator load"),
+    row(Failure::Probe(Probe::Amps), "probe-amps", "Ammeter", Advisory, "battery current"),
     row(Failure::Probe(Probe::Flaps), "probe-flaps", "Flap position", Advisory, "flap position"),
     row(Failure::Probe(Probe::Trim), "probe-trim", "Trim position", Advisory, "trim position"),
     row(Failure::RollServo, "roll-servo", "Roll servo", Warning, "the autopilot"),

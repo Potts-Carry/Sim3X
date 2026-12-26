@@ -105,7 +105,9 @@ pub(crate) const BUSES: [&str; 2] = [
     "sim/cockpit2/electrical/bus_volts[0]",
     "sim/cockpit2/electrical/bus_volts[1]",
 ];
-pub(crate) const AMPS: &str = "sim/cockpit2/electrical/generator_amps[0]";
+/// What flows into the battery; less than none while it is discharged. The generator's own never
+/// tell of that.
+pub(crate) const AMPS: &str = "sim/cockpit2/electrical/battery_amps[0]";
 
 /// What the servos hold, for right and nose up. X-Plane adds it to the yoke while the flag for
 /// its own autopilot is overridden.

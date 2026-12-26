@@ -46,6 +46,17 @@ fn every_reading_finds_its_place_unit_and_sign() {
 }
 
 #[test]
+fn the_ammeter_is_the_batterys_and_falls_below_none_without_the_alternator() {
+    let mut datarefs = Datarefs::flying();
+    for (battery, generator) in [(4.0, 14.0), (-12.5, 0.0)] {
+        datarefs.set("sim/cockpit2/electrical/battery_amps[0]", battery);
+        datarefs.set("sim/cockpit2/electrical/generator_amps[0]", generator);
+        let amps = sensed(&datarefs).engine.amps;
+        assert_eq!(amps, Some(f64::from(battery)));
+    }
+}
+
+#[test]
 fn the_oil_is_in_the_unit_of_the_aircrafts_gauge() {
     let mut datarefs = Datarefs::flying();
     near(sensed(&datarefs).engine.oil_f.unwrap(), 153.9);
