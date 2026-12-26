@@ -4,7 +4,7 @@ use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
 
 use super::{Aircraft, begun, event};
-use crate::variables::List;
+use crate::wire::{Data, Kind, Message};
 use crate::{Moved, News, Servos, Session, Trims, sense};
 
 fn clock(news: &News) -> Option<f64> {
@@ -96,7 +96,7 @@ fn the_aircraft_around_are_heard_once_all_are_told_of() {
         other
     };
     let mut heard = |ident: &str, entry| {
-        session.take(other(ident).message(3, &List::around(), entry));
+        session.take(other(ident).around(entry));
         match session.take(Aircraft::flying().frame()) {
             News::Record(record) => record.traffic,
             news => panic!("{news:?}"),
@@ -127,7 +127,7 @@ fn track_of(velocity: Option<[f64; 2]>) -> Option<f64> {
     }
     let mut session = begun();
     session.take(Aircraft::flying().frame());
-    session.take(other.message(3, &List::around(), [1, 1]));
+    session.take(other.around([1, 1]));
     match session.take(Aircraft::flying().frame()) {
         News::Record(record) => record.traffic[0].track_deg,
         news => panic!("{news:?}"),
@@ -144,7 +144,7 @@ fn another_aircraft_goes_where_the_wind_takes_it_and_not_where_it_points() {
     near([0.0, -100.0], 180.0);
     near([-100.0, 0.0], 270.0);
     assert_eq!(track_of(Some([0.1, 0.1])), Some(225.0), "it stands");
-    assert_eq!(track_of(None), None);
+    assert_eq!(track_of(None), Some(225.0), "nothing is told of its way");
 }
 
 /// The user's aircraft has a number of its own in what is told, and not the one it is asked
@@ -156,7 +156,7 @@ fn the_users_aircraft_is_no_traffic() {
     own.set("PLANE LONGITUDE", -75.47);
     let mut session = begun();
     session.take(own.frame());
-    session.take(own.message(3, &List::around(), [1, 1]));
+    session.take(own.around([1, 1]));
     let News::Record(record) = session.take(own.frame()) else {
         panic!("no record");
     };
@@ -302,4 +302,39 @@ fn the_servos_move_with_the_simulators_signs_and_its_travel_of_the_trim() {
     // Three hundredths of the travel, of which 20 degrees are above neutral.
     assert!((trimmed(1) - 3.6).abs() < 1e-9);
     assert!((trimmed(-1) - 2.4).abs() < 1e-9);
+}
+
+/// Bytes as the simulator sent them on 26 December 2026 for an aircraft over Lake Brienz: the
+/// latitude, the longitude and the altitude, with no number before any of them. The
+/// other values are left zero here.
+#[test]
+fn the_aircraft_around_come_without_numbers() {
+    let heard = [
+        0x4047_5b55_b796_95f5_u64,
+        0x401f_e7f1_d49b_9a5d,
+        0x40bb_3015_6333_8ecb,
+    ];
+    let mut values: Vec<u8> = heard.iter().flat_map(|bits| bits.to_le_bytes()).collect();
+    values.resize(9 * 8 + Kind::Text.length(), 0);
+    assert_eq!(values.len(), 104);
+    let told = |count, values| {
+        let mut session = begun();
+        session.take(Aircraft::flying().frame());
+        session.take(Message::Data(Data {
+            request: 3,
+            object: 541_000,
+            entry: [1, 1],
+            count,
+            values,
+        }));
+        match session.take(Aircraft::flying().frame()) {
+            News::Record(record) => record.traffic,
+            news => panic!("{news:?}"),
+        }
+    };
+    let [one] = told(10, values.clone()).try_into().unwrap();
+    assert!((one.at.lat_deg - 46.7136).abs() < 1e-4, "{:?}", one.at);
+    assert!((one.at.lon_deg - 7.9765).abs() < 1e-4, "{:?}", one.at);
+    assert!((one.altitude_ft.unwrap() - 6_960.1).abs() < 0.1, "{one:?}");
+    assert_eq!(told(9, values), [], "nobody knows which one is missing");
 }

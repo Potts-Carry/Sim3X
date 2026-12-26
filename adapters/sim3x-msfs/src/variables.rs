@@ -174,16 +174,24 @@ impl List {
             let Some((name, _, kind)) = reader.number().and_then(|n| self.0.get(n as usize)) else {
                 break;
             };
-            let taken = match kind {
-                Kind::Number => reader.real().map(|number| {
-                    read.numbers.insert(name.clone(), number);
-                }),
-                Kind::Text => reader.text(kind.length()).map(|word| {
-                    read.words.insert(name.clone(), word);
-                }),
-            };
-            if taken.is_none() {
+            if read.take(&mut reader, name, *kind).is_none() {
                 break;
+            }
+        }
+        read
+    }
+
+    /// Reads `count` values that come without numbers, in the order of the list: so the
+    /// simulator tells of the aircraft around, for whom numbers cannot be asked. Nothing is
+    /// read when they are not as many as were asked for, as nobody knows then which is which.
+    pub(crate) fn read_in_order(&self, count: u32, values: &[u8]) -> Values {
+        let mut reader = Reader(values);
+        let mut read = Values::default();
+        if usize::try_from(count) == Ok(self.0.len()) {
+            for (name, _, kind) in &self.0 {
+                if read.take(&mut reader, name, *kind).is_none() {
+                    break;
+                }
             }
         }
         read
@@ -198,6 +206,20 @@ pub(crate) struct Values {
 }
 
 impl Values {
+    /// Takes the value of `name` from `reader`, if it has one.
+    fn take(&mut self, reader: &mut Reader<'_>, name: &str, kind: Kind) -> Option<()> {
+        match kind {
+            Kind::Number => {
+                self.numbers.insert(name.to_owned(), reader.real()?);
+            }
+            Kind::Text => {
+                self.words
+                    .insert(name.to_owned(), reader.text(kind.length())?);
+            }
+        }
+        Some(())
+    }
+
     /// The number `name` has, if the aircraft has the variable.
     pub(crate) fn number(&self, name: &str) -> Option<f64> {
         let number = self.numbers.get(name).copied();
