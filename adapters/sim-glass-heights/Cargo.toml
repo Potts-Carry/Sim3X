@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Fang Luo
+[package]
+name = "sim-glass-heights"
+description = "Terrain heights around an aircraft from the public elevation tiles, for avionics beside a simulator that does not tell its own: fetched on a thread of its own, kept on disk, read without waiting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+avionics-base = { workspace = true }
+reqwest = { workspace = true }
+sim-geo = { workspace = true }
+sim-scenery = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+image = { workspace = true }
+tempfile = { workspace = true }
