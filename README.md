@@ -207,10 +207,10 @@ fifty nautical miles away, at the surface and every 3,000 feet up to 42,000. The
 around the aircraft. Where X-Plane knows nothing, and at the surface where the height of the ground is not known,
 nothing is shown. The other products do not come.
 
-X-Plane tells only a plugin of the weather away from the aircraft, so this needs the
-[plugin for X-Plane's cockpit](#inside-x-planes-cockpit), on Windows and on the same computer. The panel need not be
-in the cockpit. Without the plugin, and where X-Plane knows nothing, the panel says that it has no weather. What falls
-from the clouds is not in the reports yet.
+X-Plane tells only a plugin of the weather away from the aircraft, so this needs the [plugin for X-Plane's
+cockpit](#inside-x-planes-cockpit), on Windows and on the same computer. The panel need not be in the cockpit. Without
+the plugin, and where X-Plane knows nothing, the stations are heard and the panel says that it has no weather. What
+falls from the clouds is not in the reports yet.
 
 The program asks for one place after the other: the airports every five minutes, the air aloft every ten, the clouds
 every fifteen. X-Plane is asked at most ten times a second.
@@ -252,6 +252,9 @@ failed, and the autopilot disconnects. The readings of the GPS and of the engine
 simulator is closed it takes one second instead of six.
 
 The avionics live on the first bus of the aircraft and lose their power with it, as beside FlightGear.
+
+The data link hears the same simulated ground stations as [beside X-Plane](#the-weather). They send no weather here,
+since the simulator tells none, and the panel says so.
 
 With an aircraft in level flight, 4,000 feet or more above the ground and at full throttle,
 `cargo test -p sim3x-msfs-host live -- --ignored --nocapture` has the autopilot hold, turn, climb and

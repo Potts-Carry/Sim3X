@@ -77,7 +77,7 @@ impl Sensing {
                 replying: record.flag(REPLYING),
                 ..RadioUnits::default()
             },
-            // It hears the aircraft X-Plane knows of; there is no ground station.
+            // It hears the aircraft X-Plane knows of. The ground stations are added to them.
             data_link: DataLink {
                 state: ReceiverState::Operating,
                 ..DataLink::default()
