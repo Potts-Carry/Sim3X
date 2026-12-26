@@ -40,7 +40,7 @@ struct Shared {
     opaque: AtomicBool,
     /// Called when something was heard.
     bell: Box<dyn Fn() + Send + Sync>,
-    /// The cockpit shown to, and how many there have been.
+    /// The cockpit shown to, and the number of its call. The number stays when it leaves.
     viewer: Mutex<(Option<Arc<Viewer>>, u32)>,
     /// Each with when it came.
     heard: Mutex<Vec<(Instant, Heard)>>,
@@ -75,13 +75,50 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Shared {
-    fn hear(&self, heard: Heard) {
+    fn keep(&self, heard: Heard) {
         let mut all = locked(&self.heard);
         if all.len() < MOST_HEARD {
             all.push((Instant::now(), heard));
         }
-        drop(all);
+    }
+
+    /// Hears `viewer`, if no other has its place.
+    fn hear(&self, viewer: &Arc<Viewer>, heard: Heard) {
+        let mut shown_to = locked(&self.viewer);
+        let has_place = shown_to.0.as_ref();
+        if !has_place.is_some_and(|now| Arc::ptr_eq(now, viewer)) {
+            return;
+        }
+        if heard == Heard::Left {
+            shown_to.0 = None;
+        }
+        // Before another can take the place, or its finger would be lifted by this one's leaving.
+        self.keep(heard);
+        drop(shown_to);
         (self.bell)();
+    }
+
+    /// Gives `viewer`, which came with the call of this `number`, the place, unless a later
+    /// call has or had it. Whichever of the two loses is told so. Nothing is given once the
+    /// server ends.
+    fn place(&self, viewer: &Arc<Viewer>, number: u32) -> bool {
+        let mut shown_to = locked(&self.viewer);
+        if self.stop.load(Ordering::Relaxed) {
+            return false;
+        }
+        if is_later(shown_to.1, number) {
+            viewer.replace();
+            return true;
+        }
+        let before = shown_to.0.replace(Arc::clone(viewer));
+        shown_to.1 = number;
+        if let Some(before) = before {
+            before.replace();
+            self.keep(Heard::Left);
+            drop(shown_to);
+            (self.bell)();
+        }
+        true
     }
 
     /// Remembers why a cockpit was not let in.
@@ -93,8 +130,15 @@ impl Shared {
     }
 }
 
-/// Shows pictures to the screen in a cockpit on this computer. The newest screen that calls is
-/// the one shown to.
+/// Whether call `one` came after the `other`, however many there have been.
+const fn is_later(one: u32, other: u32) -> bool {
+    let ahead = one.wrapping_sub(other);
+    ahead != 0 && ahead <= u32::MAX / 2
+}
+
+/// Shows pictures to the screen in a cockpit on this computer. The screen that called last is
+/// the one shown to: a screen ends its call before the next one, so its living call is always
+/// the latest of its own.
 pub struct Server {
     shared: Arc<Shared>,
     address: SocketAddr,
@@ -295,54 +339,42 @@ impl Drop for Server {
 
 /// Lets in whoever calls, until the server ends.
 fn accept(listener: &TcpListener, shared: &Arc<Shared>) {
+    let mut number = 0_u32;
     while !shared.stop.load(Ordering::Relaxed) {
         let Ok((stream, _)) = listener.accept() else {
             std::thread::sleep(LOOK);
             continue;
         };
+        // In the order they came, whichever is attended to first.
+        number = number.wrapping_add(1);
         let theirs = Arc::clone(shared);
         // Without a thread the cockpit is not let in, and calls again.
         std::thread::Builder::new()
             .name("sim3x cockpit hands".to_owned())
-            .spawn(move || attend(stream, &theirs))
+            .spawn(move || attend(stream, number, &theirs))
             .ok();
     }
 }
 
 /// Greets the cockpit on `stream`, shows it the pictures and hears it until it leaves.
-fn attend(stream: TcpStream, shared: &Shared) {
+fn attend(stream: TcpStream, number: u32, shared: &Shared) {
     let opaque = shared.opaque.load(Ordering::Relaxed);
     let viewer = match Viewer::greet(stream, opaque) {
         Ok(viewer) => Arc::new(viewer),
         Err(error) => return shared.turn_away(error),
     };
     locked(&shared.turned_away).version = None;
-    {
-        let mut shown_to = locked(&shared.viewer);
-        if shared.stop.load(Ordering::Relaxed) {
-            return;
-        }
-        if let Some(before) = shown_to.0.replace(Arc::clone(&viewer)) {
-            before.close();
-        }
-        shown_to.1 = shown_to.1.wrapping_add(1);
+    if !shared.place(&viewer, number) {
+        return;
     }
     viewer.serve(|told| match told {
         Told::Here => {}
-        Told::Said(said) => shared.hear(Heard::Said(said)),
+        Told::Said(said) => shared.hear(&viewer, Heard::Said(said)),
         told => {
             if viewer.note(told) {
                 (shared.bell)();
             }
         }
     });
-    shared.hear(Heard::Left);
-    let mut shown_to = locked(&shared.viewer);
-    if shown_to
-        .0
-        .as_ref()
-        .is_some_and(|now| Arc::ptr_eq(now, &viewer))
-    {
-        shown_to.0 = None;
-    }
+    shared.hear(&viewer, Heard::Left);
 }

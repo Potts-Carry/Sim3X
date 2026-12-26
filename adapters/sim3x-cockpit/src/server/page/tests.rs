@@ -1,5 +1,6 @@
 //! A page as a browser would have it, on a socket of this computer.
 
+mod calls;
 mod whole;
 
 use std::io::{Read, Write};
