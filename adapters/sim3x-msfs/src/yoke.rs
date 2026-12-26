@@ -15,6 +15,10 @@ const FIRST: u32 = 201;
 /// An event tells that a button went down and never that it came up, and is sent again and
 /// again while one is held. The button counts as held for so long after each, seconds.
 const HELD_S: f64 = 0.3;
+/// An event of the disconnect within so many seconds of the one before is of the same press.
+/// A keyboard repeats a key for the first time after a quarter of a second to a whole one,
+/// and an alert that such a repeat silences would hardly have been heard.
+const SAME_PRESS_S: f64 = 1.0;
 
 /// A button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,7 +68,12 @@ impl<T: Copy> Press<T> {
 
     /// What is held in the frame at `flown_s`; the press is forgotten once it is over.
     fn at(press: &mut Option<Self>, flown_s: f64) -> Option<T> {
-        let until_s = press.as_mut()?.until_s.get_or_insert(flown_s + HELD_S);
+        Self::lasting(press, flown_s, HELD_S)
+    }
+
+    /// The same of a press that counts for `held_s`.
+    fn lasting(press: &mut Option<Self>, flown_s: f64, held_s: f64) -> Option<T> {
+        let until_s = press.as_mut()?.until_s.get_or_insert(flown_s + held_s);
         if flown_s > *until_s {
             *press = None;
         }
@@ -76,6 +85,8 @@ impl<T: Copy> Press<T> {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(crate) struct Hands {
     disconnect: Option<Press<()>>,
+    /// The last event of the disconnect, for as long as another is of the same press.
+    same_press: Option<Press<()>>,
     trim: Option<Press<i8>>,
 }
 
@@ -85,7 +96,10 @@ impl Hands {
         let known = (FIRST..).zip(EVENTS).find(|(number, _)| *number == event);
         match known {
             Some((_, (DISENGAGE_SET, _))) if value == 0 => {}
-            Some((_, (_, Button::Disconnect))) => self.disconnect = Press::new(()),
+            Some((_, (_, Button::Disconnect))) => {
+                self.disconnect = Press::new(());
+                self.same_press = Press::new(());
+            }
             Some((_, (_, Button::Trim(toward)))) => self.trim = Press::new(toward),
             None => {}
         }
@@ -97,5 +111,10 @@ impl Hands {
             disconnect: Press::at(&mut self.disconnect, flown_s).is_some(),
             trim: Press::at(&mut self.trim, flown_s).unwrap_or_default(),
         }
+    }
+
+    /// Whether a press of the disconnect goes on in that frame, or may go on.
+    pub(crate) fn disconnects(&mut self, flown_s: f64) -> bool {
+        Press::lasting(&mut self.same_press, flown_s, SAME_PRESS_S).is_some()
     }
 }

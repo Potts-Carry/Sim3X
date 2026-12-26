@@ -1,4 +1,6 @@
-//! Buttons of the yoke at a panel that are pressed and let go between two records.
+//! Buttons of the yoke that are pressed: at a panel between two records, and in the aircraft.
+
+use sim3x_avionics::suite::afcs::Disconnect;
 
 use super::*;
 
@@ -16,6 +18,18 @@ impl Bench {
         for held in [yoke, FREE] {
             self.host.deck.work(CrewAction::Hold(held));
         }
+    }
+
+    /// Has the disconnect in the aircraft held or free for so many records.
+    fn button(&mut self, held: bool, records: u32) {
+        for _ in 0..records {
+            self.clock_s += FRAME.as_secs_f64();
+            self.hear(self.record(held));
+        }
+    }
+
+    fn alert(&self) -> Option<Disconnect> {
+        self.host.suite().afcs.disconnect
     }
 
     fn servos(&self) -> [bool; 2] {
@@ -75,4 +89,34 @@ fn a_tap_during_a_silence_is_forgotten() {
     bench.hear(Heard::Nothing);
     bench.fly(FRAME.as_secs_f64());
     assert_eq!(bench.servos(), [false; 2]);
+}
+
+#[test]
+fn the_disconnect_in_the_aircraft_silences_the_alert_with_its_next_press() {
+    let mut bench = Bench::engaged();
+    bench.button(true, 20);
+    assert!(!bench.host.suite().afcs.engaged);
+    let alert = bench.alert();
+    assert!(
+        matches!(alert, Some(Disconnect::Manual(_))),
+        "one press, however long: {alert:?}"
+    );
+    bench.button(false, 5);
+    assert!(bench.alert().is_some(), "letting go is no press");
+    bench.button(true, 1);
+    assert_eq!(bench.alert(), None);
+}
+
+/// That one alerts until somebody answers it.
+#[test]
+fn the_disconnect_in_the_aircraft_silences_an_autopilot_that_went_off_by_itself() {
+    let mut bench = Bench::engaged();
+    let attitude = bench.sensed.attitude.take();
+    bench.button(false, 5);
+    bench.sensed.attitude = attitude;
+    bench.button(false, 200);
+    assert_eq!(bench.alert(), Some(Disconnect::Automatic));
+    bench.button(true, 1);
+    assert_eq!(bench.alert(), None);
+    assert!(!bench.host.suite().afcs.engaged);
 }
