@@ -177,7 +177,8 @@ impl Order {
             .number(0)
     }
 
-    /// Asks once for what is on the list `list` of every aircraft within `metres`.
+    /// Asks once for what is on the list `list` of every aircraft within `metres`. Unlike the
+    /// other requests this one has no room for flags, so the values come without numbers.
     pub(crate) fn request_aircraft(request: u32, list: u32, metres: u32) -> Self {
         const AIRCRAFT: u32 = 2;
         Self::new(0x0F, "the aircraft around")
@@ -278,7 +279,7 @@ pub struct Data {
     pub(crate) entry: [u32; 2],
     /// How many values there are.
     pub(crate) count: u32,
-    /// The values, each after its number.
+    /// The values, each after its number, but for those of the aircraft around.
     pub(crate) values: Vec<u8>,
 }
 

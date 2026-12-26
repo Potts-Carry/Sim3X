@@ -237,7 +237,9 @@ impl Session {
             coming.clear();
         }
         if self.own.is_some_and(|own| own != data.object) {
-            coming.extend(aircraft(&self.around.read(data.count, &data.values)));
+            coming.extend(aircraft(
+                &self.around.read_in_order(data.count, &data.values),
+            ));
         }
         if entry >= of {
             *known = std::mem::take(coming);

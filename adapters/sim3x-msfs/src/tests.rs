@@ -93,6 +93,33 @@ impl Aircraft {
         })
     }
 
+    /// The message of this aircraft as one of those around. The simulator tells all that was
+    /// asked for there, without numbers, and zero for what the aircraft has not.
+    fn around(&self, entry: [u32; 2]) -> Message {
+        let mut values = Vec::new();
+        for (_, (name, _), kind) in List::around().iter() {
+            match kind {
+                Kind::Number => {
+                    let number = self.numbers.get(name).copied().unwrap_or_default();
+                    values.extend(number.to_le_bytes());
+                }
+                Kind::Text => {
+                    let word = self.words.get(name).cloned().unwrap_or_default();
+                    let mut field = word.into_bytes();
+                    field.resize(kind.length(), 0);
+                    values.extend(field);
+                }
+            }
+        }
+        Message::Data(Data {
+            request: 3,
+            object: self.object.unwrap_or(OWN),
+            entry,
+            count: 10,
+            values,
+        })
+    }
+
     /// The first frame of a flight with this aircraft.
     fn record(&self) -> Record {
         let mut session = begun();
