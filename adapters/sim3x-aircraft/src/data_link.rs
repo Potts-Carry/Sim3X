@@ -8,6 +8,7 @@
 
 mod advisory;
 mod aloft;
+mod freezing;
 mod lightning;
 mod notices;
 mod pilots;

@@ -1,14 +1,15 @@
 //! How the outlines of areas on a map are drawn, at rest and with the pointer on them.
 
-use sim_glass::Theme;
+use sim_glass::{Point, Theme, pt};
 
 use sim3x_avionics::demo::FIELD;
 use sim3x_avionics::sensed::{AdvisoryKind, AirmetKind};
 
 use super::super::album::show_page;
 use super::super::crew::Crew;
+use super::super::drawn::{on_screen, projection};
 use super::super::ink::{Ink, Line};
-use crate::unit::act::{MapAct, Page, Tabs};
+use crate::unit::act::{Act, MapAct, Page, Tabs, WeatherChoice};
 use crate::unit::page::layers::advisory_colour;
 
 const AIRMETS: usize = 6;
@@ -101,4 +102,46 @@ fn a_flight_restriction_is_a_red_line_and_stays_one_under_the_pointer() {
         fill.colour == Theme::WHITE && fill.corners == 0 && (fill.over.w - 22.8).abs() < 0.1
     });
     assert_eq!(pointer.count(), 1);
+}
+
+/// "16000ft" on a dashed line in the figure of 190-02472-00 Rev. F, section 7.1, on graphical
+/// AIRMETs.
+#[test]
+fn the_freezing_level_is_an_open_line_with_its_height_on_it() {
+    let mut crew = Crew::aboard();
+    show_page(&mut crew, Page::Weather);
+    crew.unit.state.tabs.insert(Tabs::Weather, AIRMETS);
+    crew.pass(0.5);
+    // Twenty miles on the scale: the line is all on the map and long enough for many dashes.
+    crew.unit.state.map.range = 14;
+    let chosen = AirmetKind::ALL
+        .iter()
+        .position(|kind| *kind == AirmetKind::FreezingLevel);
+    let kind = AdvisoryKind::Airmet(AirmetKind::FreezingLevel);
+    // The box of the kinds leads from one to the next alone.
+    for index in 0..=chosen.unwrap() {
+        crew.tap(&Act::Tab(Tabs::Sky(WeatherChoice::Airmets), index + 1));
+    }
+    assert_eq!(crew.lettered("Freezing Level"), 1);
+    let map = projection(&crew);
+    let ink = Ink::of(crew.frame());
+    let mut heights = ink.words.iter().filter(|word| word.text == "8000ft");
+    let height = heights.next().unwrap();
+    assert!(heights.next().is_none() && map.rect.contains(height.at));
+    let dashes: Vec<&Line> = ink.lines_of(advisory_colour(kind)).collect();
+    assert!(dashes.len() > 10, "{} dashes", dashes.len());
+    let off = |at: Point| {
+        let points = dashes.iter().flat_map(|dash| &dash.points);
+        let far = points.map(|p| (p.x - at.x).hypot(p.y - at.y));
+        far.fold(f32::INFINITY, f32::min)
+    };
+    assert!(off(height.at) < 12.0);
+    // No line closes it from its last point to its first.
+    let weather = crew.flier.suite.sensed.weather.as_ref().unwrap();
+    let line = weather.advisories.iter().find(|a| a.kind == kind).unwrap();
+    let [first, last] = [line.outline.first(), line.outline.last()];
+    let [a, b] = [first, last].map(|at| on_screen(&map, *at.unwrap()));
+    let middle = pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    let whole = (a.x - b.x).hypot(a.y - b.y);
+    assert!(off(middle) > whole / 10.0, "{} of {whole}", off(middle));
 }

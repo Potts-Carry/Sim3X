@@ -1,12 +1,13 @@
 //! The weather, drawn as cells and outlines.
 
-use sim_glass::{Canvas, MapProjection, Point, Rgba8, Theme};
+use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rgba8, Theme};
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Advisory, AdvisoryKind, AirmetKind, Weather, WeatherGrid};
 
 use super::super::super::painter::SCREEN;
-use super::super::chart_frame::{Pattern, patterned};
+use super::super::super::style::bold;
+use super::super::chart_frame::{Pattern, patterned, visible_middle};
 use super::cells::{Cells, Shading, cells};
 use super::{may_show, traced};
 
@@ -159,14 +160,20 @@ pub(crate) const fn advisory_colour(kind: AdvisoryKind) -> Rgba8 {
         AdvisoryKind::Airmet(AirmetKind::MountainObscuration) => Rgba8::rgb(160, 96, 240),
         AdvisoryKind::Airmet(AirmetKind::SurfaceWinds) => Rgba8::rgb(222, 40, 84),
         AdvisoryKind::Airmet(AirmetKind::WindShear) => Rgba8::rgb(150, 200, 90),
+        AdvisoryKind::Airmet(AirmetKind::FreezingLevel) => Rgba8::rgb(90, 140, 255),
     }
 }
 
-/// The outline of an area as it lies on the screen, closed, when any of it may be seen.
+/// The outline of an area as it lies on the screen, closed, or a line as it is, when any of it
+/// may be seen.
 fn outlined(map: &MapProjection, advisory: &Advisory) -> Option<Vec<Point>> {
     let mut points = traced(map, &advisory.outline);
-    let shown = points.len() > 2 && may_show(&points, map.rect);
-    points.extend(points.first().copied());
+    let is_line = advisory.kind.is_line();
+    let least = if is_line { 2 } else { 3 };
+    let shown = points.len() >= least && may_show(&points, map.rect);
+    if !is_line {
+        points.extend(points.first().copied());
+    }
     shown.then_some(points)
 }
 
@@ -190,6 +197,24 @@ pub(crate) fn advisories<'a>(
     let on_map = advisories.filter_map(|advisory| Some((advisory, outlined(map, advisory)?)));
     for (advisory, points) in on_map.take(60) {
         advisory_line(c, &points, advisory.kind);
+        if let Some(height_ft) = advisory.height_ft {
+            height(c, map, &points, (height_ft, advisory_colour(advisory.kind)));
+        }
+    }
+}
+
+/// Letters the height of a line on the middle of what shows of it.
+fn height(
+    c: &mut Canvas<'_>,
+    map: &MapProjection,
+    points: &[Point],
+    (height_ft, colour): (f64, Rgba8),
+) {
+    const RIM_PX: f32 = 1.6;
+    if let Some(at) = visible_middle(map.rect, points) {
+        let style = bold(PageCaps::SMALL, colour);
+        let text = format!("{height_ft:.0}ft");
+        c.rimmed_text(at, style, (RIM_PX, Theme::BLACK), &text);
     }
 }
 
