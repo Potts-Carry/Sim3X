@@ -7,6 +7,7 @@ use sim3x_avionics::navdata::{
 use super::codes;
 use crate::Sim3xNavDb;
 use crate::fixtures::{Waypoint, airport_directory, waypoint_pack};
+use crate::left_out::LeftOut;
 use crate::parts::Parts;
 
 const WILMINGTON: LatLon = LatLon::new(39.6787, -75.6066);
@@ -49,6 +50,27 @@ fn over(tables: Option<&str>) -> Sim3xNavDb {
         airport_directory: Some(airport_directory(&[], tables)),
         ..Parts::default()
     })
+}
+
+#[test]
+fn what_the_avionics_have_no_room_for_is_counted_and_named() {
+    assert_eq!(Sim3xNavDb::default().left_out, LeftOut::default());
+    assert_eq!(over(Some(TABLES)).left_out, LeftOut::default());
+    let long = "M".repeat(129);
+    let tables = TABLES
+        .replace("MILLVILLE", &long)
+        .replace("ZNY", "ZNY NEW YORK CENTRE");
+    let db = over(Some(&tables));
+    let expected = LeftOut {
+        points: vec!["ZNY NEW YORK CENTRE".to_owned()],
+        names: vec![long.clone()],
+    };
+    assert_eq!(db.left_out, expected);
+    let sites = |kind| db.nearest(kind, WILMINGTON, 9);
+    assert!(sites(PointKind::Centre).is_empty());
+    let cut = sites(PointKind::FlightService);
+    let cut = cut.iter().find(|site| site.name.starts_with('M'));
+    assert_eq!(cut.unwrap().name, &long[..128]);
 }
 
 /// Each end of the airport's runways with its traffic, and the surface of the runway.
@@ -204,7 +226,7 @@ fn a_transmitter_for_tests_is_no_range_and_the_one_beside_it_stays() {
 fn a_radio_site_has_the_frequency_to_call_and_the_range_it_answers_on() {
     let db = over(Some(TABLES));
     let near = |kind| db.nearest(kind, WILMINGTON, 9);
-    let told = |point: &NavPoint| (point.name.clone(), point.khz);
+    let told = |point: &NavPoint| (point.name.to_string(), point.khz);
     let sites = near(PointKind::FlightService);
     let expected = [("DUPONT", 122_100), ("MILLVILLE", 122_200)];
     let expected = expected.map(|(name, khz)| (name.to_owned(), Some(khz)));

@@ -421,7 +421,7 @@ fn the_silence_near_a_runway_begins_two_miles_from_its_end() {
 /// The runways of the airport near the demonstration's, or none.
 fn field_at(at: LatLon, runways: bool) -> Airport {
     let mut field = Flier::touring().world.airport("KTST").unwrap();
-    field.point.ident = "KNEW".into();
+    field.point.ident = crate::demo::called("KNEW");
     field.point.at = at;
     if runways {
         for end in field.runways.iter_mut().flat_map(|runway| &mut runway.ends) {

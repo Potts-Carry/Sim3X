@@ -1,7 +1,7 @@
 //! Messages about the flight: the next turn, the arrival, the descent and the tanks.
 
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use libm::tan;
 use serde::{Deserialize, Serialize};
@@ -120,7 +120,7 @@ impl Advisories {
         let guidance = progress.fms.guidance?;
         let now = progress.fms.leg.as_ref()?.to.ends_at()?;
         let next = progress.fms.next_leg()?.figures(Some(now.at), true);
-        let told = self.turn.as_ref().filter(|told| told.ident == now.ident);
+        let told = self.turn.as_ref().filter(|told| told.ident == *now.ident);
         let within = |seconds: f64| guidance.ete_s.is_some_and(|ete| ete <= seconds);
         let (alarm, due) = match alarms.next_waypoint {
             NextWaypointAlarm::Off => (false, false),
@@ -140,7 +140,7 @@ impl Advisories {
         let steep = told.is_some_and(|told| told.steep)
             || within(STEEP_AHEAD_S) && steep().unwrap_or_default();
         Some(Turn {
-            ident: now.ident.clone(),
+            ident: now.ident.to_string(),
             track: track.filter(|_| alarm),
             steep,
         })
@@ -163,5 +163,5 @@ fn arrival(progress: &Progress<'_>, alarms: &AlarmSetup) -> Option<String> {
         return None;
     }
     let last = progress.fms.leg.as_ref()?.to.ends_at()?;
-    (guidance.ahead_nm? <= within).then(|| last.ident.clone())
+    (guidance.ahead_nm? <= within).then(|| last.ident.to_string())
 }

@@ -3,13 +3,13 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use sim_glass_link::{Heard, Host, Protocol};
+use sim_glass_link::{Heard, Host, LinkError, Protocol};
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::demo::Flier;
 use sim3x_navdata::{Parts, demo};
 use sim3x_panel::{CrewAction, PROTOCOL, Published, Survey};
 
-use super::{Doing, Session, Status, Whose};
+use super::{Doing, Otherwise, Session, Status, Whose};
 use crate::arguments::Arguments;
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -293,4 +293,26 @@ fn it_says_so_when_the_simulator_has_another_panel() {
     let mut session = begin(folder.path(), port);
     let says_why = |session: &Session| matches!(session.status(), Status::Idle(why) if why.contains("another panel"));
     until(&mut session, || {}, says_why);
+}
+
+/// It does not call a simulator again that cannot be shown here, and does one that hung up: that
+/// may be of an older version, but also have all its places taken for now.
+#[test]
+fn a_simulator_of_an_older_version_is_not_called_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let session = begin(folder.path(), 1);
+    let address = "127.0.0.1:46420".parse().unwrap();
+    let after = |otherwise, error: &LinkError| session.unanswered(address, otherwise, error);
+    let versions = LinkError::OtherVersion { own: 2, other: 1 };
+    for error in [LinkError::Older, versions] {
+        for otherwise in [Otherwise::CallAgain, Otherwise::Look] {
+            let doing = after(otherwise, &error);
+            assert!(
+                matches!(&doing, Doing::Idle(why) if why.contains("version")),
+                "{error}"
+            );
+        }
+    }
+    let doing = after(Otherwise::CallAgain, &LinkError::HungUp);
+    assert!(matches!(doing, Doing::Waiting { .. }));
 }

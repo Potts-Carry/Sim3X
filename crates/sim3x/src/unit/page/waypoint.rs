@@ -165,7 +165,7 @@ pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
     let takes = view.state.worked_on().takes_approaches(view.suite);
     if takes && point.kind == PointKind::Airport {
         let approaches = Popup::Procedures {
-            airport: point.ident.clone(),
+            airport: point.ident.to_string(),
             kind: ProcedureKind::Approach,
         };
         rows.push(Row::Button(

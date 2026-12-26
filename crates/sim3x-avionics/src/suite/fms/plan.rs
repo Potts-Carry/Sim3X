@@ -3,7 +3,7 @@
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
@@ -136,7 +136,7 @@ impl FlightPlan {
             (Some(first), Some(last)) if self.legs.len() > 1 => {
                 format!("{}-{}", first.ident, last.ident)
             }
-            (Some(only), _) => only.ident.clone(),
+            (Some(only), _) => only.ident.to_string(),
             _ => "Empty".to_owned(),
         }
     }

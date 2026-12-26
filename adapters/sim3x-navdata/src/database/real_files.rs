@@ -8,12 +8,14 @@ use std::time::Instant;
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    AirportCriteria, AirportMark, AirspaceClass, AirwayLevel, ApproachGuidance, FixRole, NavDb,
-    NavPoint, NavaidKind, PointKind, ProcedureKind, ProcedureLeg, Site, Surface, WantedSurface,
+    AirportCriteria, AirportMark, AirspaceClass, AirwayLevel, ApproachGuidance, Database, FixRole,
+    NavDb, NavPoint, NavaidKind, PointKind, ProcedureKind, ProcedureLeg, Site, Surface,
+    WantedSurface,
 };
 
 use super::Sim3xNavDb;
 use crate::Parts;
+use crate::left_out::LeftOut;
 
 mod glide;
 mod paths;
@@ -120,7 +122,10 @@ fn check_squares(db: &Sim3xNavDb) {
 fn check_airway(db: &Sim3xNavDb) {
     let idents = |from, to| -> Vec<String> {
         let points = db.airway("V16", from, to);
-        points.into_iter().map(|point| point.ident).collect()
+        points
+            .into_iter()
+            .map(|point| point.ident.to_string())
+            .collect()
     };
     let out = idents("ENO", "CYN");
     tracing::info!("V16: {}", out.join(" "));
@@ -179,7 +184,7 @@ fn check_marks(db: &Sim3xNavDb) {
         ("serviced", count(|m| m.serviced)),
         ("hard", count(|m| m.surface == Surface::Hard)),
         ("soft", count(|m| m.surface == Surface::Soft)),
-        ("with an approach", count(|m| m.instrument)),
+        ("with an approach", count(|m| m.instrument == Some(true))),
     ];
     tracing::info!(?kinds, "airports within 42 nm");
     assert!(kinds.iter().all(|(_, count)| *count > 5), "{kinds:?}");
@@ -275,6 +280,14 @@ fn a_real_cycle_has_the_delaware_valley() {
     check_airspace(&db);
     check_marks(&db);
     measure(&db);
+}
+
+#[test]
+#[ignore = "needs a cycle of compiled navigation data; see SIM3X_NAVDATA_DIRS"]
+fn the_avionics_have_room_for_all_of_a_real_cycle() {
+    let db = open();
+    assert!(!db.missing.contains(&Database::Navigation));
+    assert_eq!(db.left_out, LeftOut::default());
 }
 
 #[test]

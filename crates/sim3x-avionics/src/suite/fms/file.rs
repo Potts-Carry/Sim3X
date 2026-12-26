@@ -17,7 +17,7 @@ use super::user::LONGEST_IDENT;
 use super::{FlightPlan, MAX_USER, PlanLeg};
 use crate::calendar::{Date, time_of_day};
 use crate::earth::LatLon;
-use crate::navdata::{NavDb, NavPoint, PointKind, ProcedureKind, UserSymbol};
+use crate::navdata::{Ident, NavDb, NavPoint, PointKind, ProcedureKind, UserSymbol, place_name};
 use crate::suite::logs::track::SavedTrack;
 use xml::{Node, written};
 
@@ -79,7 +79,7 @@ pub(super) struct PlanFile {
 }
 
 /// A name as this unit can write it, or nothing when none of it is left.
-fn tidy(name: &str) -> Option<String> {
+fn tidy(name: &str) -> Option<Ident> {
     let letters = name
         .trim()
         .chars()
@@ -87,7 +87,8 @@ fn tidy(name: &str) -> Option<String> {
     let kept = letters.filter(|letter| letter.is_ascii_alphanumeric() || *letter == ' ');
     let name: String = kept.take(LONGEST_IDENT).collect();
     let name = name.trim();
-    (!name.is_empty()).then(|| name.to_owned())
+    // Its letters have one byte each, so there is always room.
+    Ident::new(name).ok().filter(|name| !name.is_empty())
 }
 
 fn number(text: Option<&str>) -> Result<f64, FileFault> {
@@ -129,9 +130,7 @@ fn listed(node: &Node, db: &dyn NavDb) -> Result<NavPoint, FileFault> {
     }
     let mut point = NavPoint::new(ident, *kind, at);
     point.elevation_ft = height(node, "elevation")?;
-    node.value("comment")
-        .unwrap_or("")
-        .clone_into(&mut point.name);
+    point.name = place_name(node.value("comment").unwrap_or(""));
     Ok(point)
 }
 
@@ -257,7 +256,7 @@ pub(super) fn read_points(text: &str) -> Result<Vec<NavPoint>, FileFault> {
             let ident = node.value("name").and_then(tidy).unwrap_or_default();
             let mut point = NavPoint::new(ident, PointKind::User, at);
             point.elevation_ft = height(node, "ele")?;
-            node.value("cmt").unwrap_or("").clone_into(&mut point.name);
+            point.name = place_name(node.value("cmt").unwrap_or(""));
             let symbol = node.value("sym").unwrap_or("").to_lowercase();
             let known = SYMBOLS.iter().find(|(word, _)| symbol.contains(word));
             point.symbol = known.map_or(UserSymbol::Waypoint, |(_, symbol)| *symbol);

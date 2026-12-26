@@ -272,7 +272,7 @@ pub(super) const SHOTS: &[Shot] = &[
     ("45-duplicates-found", |crew| {
         let mut other =
             sim3x_avionics::demo::point("TSV", sim3x_avionics::navdata::PointKind::Ndb, 20.0, 80.0);
-        other.name = "Tanager".to_owned();
+        other.name = sim3x_avionics::navdata::PlaceName::new("Tanager").unwrap();
         crew.flier.world.more.push(other);
         crew.unit.state.show(Page::Waypoint);
         crew.look();

@@ -9,7 +9,7 @@ use super::super::ink::{Ink, Line, Word};
 use super::setting_up::range;
 use crate::unit::act::MapAct;
 use crate::unit::symbols;
-use sim3x_avionics::demo::{FIELD, point};
+use sim3x_avionics::demo::{FIELD, called, point};
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{AirportSize, Airspace, AirspaceClass, NavDb, PointKind, Usage};
 use sim3x_avionics::suite::settings::{MapOrientation, MapType, Shown};
@@ -129,7 +129,7 @@ fn a_military_airport_is_marked_like_a_public_one() {
         ("KPRV", Usage::Private, 185.0),
     ] {
         let mut field = public.clone();
-        ident.clone_into(&mut field.point.ident);
+        field.point.ident = called(ident);
         field.point.at = FIELD.moved(course_deg, 45.0);
         field.usage = usage;
         crew.flier.world.fields.push(field);
@@ -151,7 +151,11 @@ fn named_airports(crew: &Crew) -> Vec<(String, String, AirportSize)> {
     known
         .map(|mark| {
             let size = mark.size();
-            (mark.point.ident, mark.point.name, size)
+            (
+                mark.point.ident.to_string(),
+                mark.point.name.to_string(),
+                size,
+            )
         })
         .collect()
 }
@@ -246,10 +250,10 @@ fn an_ifr_map_marks_airports_by_their_approaches() {
     let marks = crew.flier.world.airport_marks(everywhere, 99);
     let equipped = marks
         .iter()
-        .find(|mark| mark.instrument && !mark.usage.is_restricted());
+        .find(|mark| mark.instrument == Some(true) && !mark.usage.is_restricted());
     let other = marks
         .iter()
-        .find(|mark| !mark.instrument && !mark.usage.is_restricted());
+        .find(|mark| mark.instrument != Some(true) && !mark.usage.is_restricted());
     let (Some(equipped), Some(other)) = (equipped, other) else {
         panic!("{marks:?}");
     };

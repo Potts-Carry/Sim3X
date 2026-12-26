@@ -79,7 +79,7 @@ pub(crate) struct Places {
 impl Places {
     /// The table of `places`.
     pub(crate) fn new(mut places: Vec<Place>) -> Self {
-        places.sort_by(|a, b| a.point.ident.cmp(&b.point.ident));
+        places.sort_by_key(|place| place.point.ident);
         let numbered = || (0_u32..).zip(&places);
         let mut kinds: Vec<PointKind> = places.iter().map(|place| place.point.kind).collect();
         kinds.sort_unstable();

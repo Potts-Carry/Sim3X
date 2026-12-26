@@ -144,7 +144,7 @@ fn a_pointer_leads_to_the_best_airport_of_a_glide() {
     flier.fly(12.0);
     let best = flier.suite.glide.pointed.clone().unwrap();
     let window = &flier.suite.nav.bearings[1];
-    assert_eq!(window.ident, best.ident);
+    assert_eq!(window.ident, *best.ident);
     let here = flier.at.course_deg(best.at) - flier.suite.flight.variation_deg;
     let off = crate::earth::wrap_180(window.bearing_deg.unwrap() - here);
     assert!(off.abs() < 1.0, "{off}");

@@ -21,9 +21,9 @@ use super::{FIELD, FIELD_FT, LOCALIZER, VARIATION_DEG, VOR_KHZ, antenna};
 use crate::earth::LatLon;
 use crate::navdata::{
     Airport, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel, AltitudeLimit,
-    ApproachGuidance, Database, DirectoryEntry, Edition, FixRole, Holds, NavDb, NavPoint,
+    ApproachGuidance, Database, DirectoryEntry, Edition, FixRole, Holds, Ident, NavDb, NavPoint,
     NavaidMark, Obstacle, PathPoint, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
-    StationFacts, SurfacePart, TerminalChart, UserSymbol,
+    StationFacts, SurfacePart, TerminalChart, UserSymbol, place_name, region,
 };
 
 /// Height the final path crosses the threshold at, feet.
@@ -31,13 +31,19 @@ const CROSSING_FT: f64 = 50.0;
 /// Angle of the final path, degrees.
 const DESCENT_DEG: f64 = 3.0;
 
+/// `text` as an identifier, which is empty where it is too long to be one.
+#[must_use]
+pub fn called(text: &str) -> Ident {
+    Ident::new(text).unwrap_or_default()
+}
+
 /// A point of the world, by its true bearing and distance from the airport.
 #[must_use]
 pub fn point(ident: &str, kind: PointKind, course_deg: f64, nm: f64) -> NavPoint {
     NavPoint {
-        ident: ident.to_owned(),
-        name: format!("{ident} POINT"),
-        region: "XX".to_owned(),
+        ident: called(ident),
+        name: place_name(&format!("{ident} POINT")),
+        region: region("XX"),
         kind,
         at: FIELD.moved(course_deg, nm),
         elevation_ft: (kind == PointKind::Airport).then_some(FIELD_FT),
@@ -258,7 +264,7 @@ impl NavDb for World {
         let airports = points.iter().filter_map(|point| self.airport(&point.ident));
         let known = airports.map(|airport| {
             let instrument = airport.point.towered;
-            AirportMark::of(&airport, instrument)
+            airport.mark(Some(instrument))
         });
         known
             .chain(charted::others().filter(|_| self.hilly))

@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use crate::command::Command;
 use crate::demo::{Flier, point};
 use crate::earth::LatLon;
-use crate::navdata::{NavPoint, PointKind};
+use crate::navdata::{Ident, NavPoint, PointKind};
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::fms::edit::MAX_POINTS;
 use crate::suite::fms::file::write_plan;
@@ -237,7 +237,7 @@ fn a_plan_that_is_too_long_comes_from_the_card_cut_and_the_pilot_is_told() {
         let along = |_| {
             leg += 0.5;
             let turn = NavPoint::new(
-                alloc::format!("T{}", leg * 2.0),
+                crate::demo::called(&alloc::format!("T{}", leg * 2.0)),
                 PointKind::User,
                 LatLon::new(38.0 + leg / 60.0, -75.0),
             );
@@ -254,9 +254,9 @@ fn a_plan_that_is_too_long_comes_from_the_card_cut_and_the_pilot_is_told() {
         card(&mut flier, CardCommand::Text(write_plan(&long))).unwrap();
         let outcome = flier.suite.fms.card.outcome.clone().unwrap();
         assert!(outcome.message().starts_with("Flight plan LONG imported"));
-        let idents = |legs: &[PlanLeg]| -> Vec<Option<String>> {
+        let idents = |legs: &[PlanLeg]| -> Vec<Option<Ident>> {
             let ends = legs.iter().map(PlanLeg::ends_at);
-            ends.map(|end| Some(end?.ident.clone())).collect()
+            ends.map(|end| Some(end?.ident)).collect()
         };
         let stored = &flier.suite.fms.stored[0].legs;
         assert_eq!(idents(stored), idents(&long.legs[..MAX_POINTS]));

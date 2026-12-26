@@ -99,7 +99,7 @@ fn the_airports_report_the_air_that_the_simulator_tells_of() {
     let stations = reporting(FIELD, &bench.world);
     assert_eq!(metars.len(), stations.len());
     assert!(metars.iter().all(|metar| metar.text.contains("09012KT")));
-    assert_eq!(metars[0].ident, stations[0].ident, "the nearest first");
+    assert_eq!(metars[0].ident, *stations[0].ident, "the nearest first");
     assert!(sensed.data_link.uplink && !sensed.data_link.stations.is_empty());
     // Every airport is asked for once, until the next reports are due.
     assert_eq!(bench.asked.len(), stations.len());

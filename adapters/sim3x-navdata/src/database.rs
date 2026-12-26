@@ -14,9 +14,9 @@ use flightbag_core::{AirportDatabase, CommIndex};
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::navdata::{
     Airport, AirportCriteria, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel,
-    Database, DirectoryEntry, Edition, NEAREST_NM, NavDb, NavPoint, NavaidMark, Obstacle,
+    Database, DirectoryEntry, Edition, Ident, NEAREST_NM, NavDb, NavPoint, NavaidMark, Obstacle,
     PathPoint, PointKind, ProcedureHead, ProcedureLeg, StationFacts, Surface, SurfacePart,
-    TerminalChart, UserSymbol,
+    TerminalChart,
 };
 use world_core::{DecimalYear, GeodeticPosition};
 
@@ -27,6 +27,7 @@ use crate::directory::Directory;
 use crate::error::NavDataError;
 use crate::grid::Bounds;
 use crate::landings::Landings;
+use crate::left_out::LeftOut;
 use crate::marks::Navaids;
 use crate::obstacles::Obstacles;
 use crate::off_route::OffRoute;
@@ -69,6 +70,7 @@ pub struct Sim3xNavDb {
     editions: Vec<Edition>,
     missing: Vec<Database>,
     chart_files: Vec<PathBuf>,
+    pub(crate) left_out: LeftOut,
 }
 
 impl std::fmt::Debug for Sim3xNavDb {
@@ -79,6 +81,7 @@ impl std::fmt::Debug for Sim3xNavDb {
             .field("obstacles", &self.obstacles.len())
             .field("terrain", &self.terrain.is_some())
             .field("editions", &self.editions)
+            .field("left_out", &self.left_out)
             .finish_non_exhaustive()
     }
 }
@@ -171,18 +174,8 @@ impl Sim3xNavDb {
                 at,
                 ..place.point.clone()
             },
-            None => NavPoint {
-                ident: ident.to_owned(),
-                name: String::new(),
-                region: String::new(),
-                kind,
-                at,
-                elevation_ft: None,
-                khz: None,
-                longest_runway_ft: None,
-                towered: false,
-                symbol: UserSymbol::Waypoint,
-            },
+            // The packs give a fix eight letters at most, and an identifier has room for sixteen.
+            None => NavPoint::new(Ident::new(ident).unwrap_or_default(), kind, at),
         }
     }
 
@@ -335,7 +328,7 @@ impl NavDb for Sim3xNavDb {
             airports.next_if(nearer).or_else(|| others.next())
         });
         let airports = points.filter_map(|(_, point)| self.airport(&point.ident));
-        let admitted = airports.filter(|airport| criteria.admit(airport));
+        let admitted = airports.filter(|airport| airport.is_wanted_by(criteria));
         admitted.take(limit).collect()
     }
 
@@ -351,8 +344,8 @@ impl NavDb for Sim3xNavDb {
             .filter_map(|point| {
                 let airport = self.airport(&point.ident)?;
                 let approaches = self.procedures.as_ref();
-                let instrument = approaches.is_some_and(|all| all.has_approach(&point.ident));
-                let mut mark = AirportMark::of(&airport, instrument);
+                let instrument = approaches.map(|all| all.has_approach(&point.ident));
+                let mut mark = airport.mark(instrument);
                 if mark.surface == Surface::Unknown && point.longest_runway_ft.is_some() {
                     mark.surface = self.landings.surface(&point.ident);
                 }

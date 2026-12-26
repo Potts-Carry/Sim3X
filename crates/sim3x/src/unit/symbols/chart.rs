@@ -98,7 +98,7 @@ pub(crate) fn airport(
     let colour = match ground {
         Ground::Coloured if mark.point.towered => BLUE,
         Ground::Coloured => UNTOWERED,
-        Ground::White if mark.instrument => EQUIPPED,
+        Ground::White if mark.instrument == Some(true) => EQUIPPED,
         Ground::White => BROWN,
     };
     // A military airport shows its runway and its services like a public one.
@@ -376,6 +376,6 @@ pub(super) fn unknown(point: &NavPoint) -> AirportMark {
         surface: Surface::Unknown,
         serviced: false,
         usage: Usage::Unknown,
-        instrument: false,
+        instrument: None,
     }
 }

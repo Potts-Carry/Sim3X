@@ -37,6 +37,10 @@ pub(super) fn draw(
         return Ok(None);
     };
     p.map(chart_frame::ground(view, "page", map));
+    if !chart_frame::is_somewhere(&map) {
+        p.scene(|ui| chart_frame::nowhere(ui, view, area))?;
+        return Ok(None);
+    }
     let ages = ages(p, view, &map, foot(view, area.w));
     let mut room = layers::Room::before_names(view, &map, plate_of(p, ages.as_ref()));
     under(p, view, &map, &mut room)?;

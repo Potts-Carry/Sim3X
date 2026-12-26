@@ -1,7 +1,7 @@
 //! The choice among many airports.
 
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use super::super::landing::head_wind_kt;
@@ -256,7 +256,7 @@ fn rank(start: Start, known: Known<'_>, airport: &Airport) -> Option<Rank> {
     let report = known
         .reports
         .iter()
-        .find(|r| r.ident == airport.point.ident);
+        .find(|r| r.ident == *airport.point.ident);
     let seen = report.is_none_or(|r| r.ceiling_ft.is_none_or(|ft| ft >= 1_000.0));
     let calm = report.is_none_or(|r| r.gust_kt.is_none_or(|kt| kt <= GUSTS_KT));
     let public = airport.usage != Usage::Private;
@@ -288,7 +288,7 @@ fn the_best_airport_is_the_one_that_weighing_every_airport_gives() {
     let any = flier.weather.as_ref().unwrap().metars[0].clone();
     let low = every.iter().enumerate().filter(|(n, _)| n % 3 != 1);
     let low = low.map(|(n, airport)| Metar {
-        ident: airport.point.ident.clone(),
+        ident: airport.point.ident.to_string(),
         ceiling_ft: (n % 3 == 0).then_some(400.0),
         gust_kt: (n % 3 == 2).then_some(20.0 + (n % 10) as f64),
         visibility_sm: None,
@@ -326,9 +326,9 @@ fn the_best_airport_is_the_one_that_weighing_every_airport_gives() {
             .iter()
             .filter_map(|a| Some((rank(start, known, a)?, a)));
         let wanted = ranked.max_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
-        let wanted = wanted.map(|(_, airport)| airport.point.ident.clone());
+        let wanted = wanted.map(|(_, airport)| airport.point.ident.to_string());
         let found = Glide::from(start, known).best;
-        let ident = found.as_ref().map(|airport| airport.ident.clone());
+        let ident = found.as_ref().map(|airport| airport.ident.to_string());
         assert_eq!(ident, wanted, "{altitude_ft} ft at place {n}");
         if let Some(best) = found {
             let nm = |at: LatLon| at.distance_nm(start.at);

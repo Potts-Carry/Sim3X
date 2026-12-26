@@ -184,7 +184,7 @@ impl State {
         self.map.follow(suite);
         self.follow_plan(suite);
         self.beside.follow(self.beside(suite));
-        let airport = self.subject(suite).map(|point| point.ident.clone());
+        let airport = self.subject(suite).map(|point| point.ident.to_string());
         self.chart.follow(airport.as_deref());
         self.follow_heading(suite, now_s);
         self.follow_received(suite);

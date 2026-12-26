@@ -46,7 +46,7 @@ fn what_is_lit_has_the_disc_and_the_box_of_the_figures() {
     let plate = ink.fills.iter().rev();
     let plate = plate.filter(|fill| fill.colour == Theme::WHITE && fill.over.w > 60.0);
     let plate = plate.map(|fill| fill.over).find(|plate| {
-        let named = ink.words_in(*plate).any(|word| word.text == field.ident);
+        let named = ink.words_in(*plate).any(|word| word.text == *field.ident);
         named && over.contains(plate.centre())
     });
     let plate = plate.unwrap();

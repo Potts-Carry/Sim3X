@@ -53,12 +53,12 @@ pub(crate) fn mark_here(view: &View<'_>, at: LatLon) -> Act {
 
 /// The window that changes a stored waypoint.
 pub(crate) fn editing(point: &NavPoint) -> Popup {
-    Popup::Point(PointWindow::User(point.ident.clone()))
+    Popup::Point(PointWindow::User(point.ident.to_string()))
 }
 
 /// Asks whether to delete a stored waypoint.
 pub(crate) fn deleting(point: &NavPoint) -> Popup {
-    let ident = point.ident.clone();
+    let ident = point.ident.to_string();
     Popup::asking(format!("Delete {ident}?"), send(UserCommand::Delete(ident)))
 }
 

@@ -62,11 +62,11 @@ impl PlanLeg {
     ) -> Self {
         let point = leg.fix().map(|fix| {
             let known = |point: NavPoint| NavPoint {
-                ident: fix.ident.clone(),
+                ident: fix.ident,
                 at: fix.at,
                 ..point
             };
-            let unknown = || NavPoint::new(fix.ident.clone(), PointKind::Fix, fix.at);
+            let unknown = || NavPoint::new(fix.ident, PointKind::Fix, fix.at);
             point.map_or_else(unknown, known)
         });
         Self {
@@ -225,7 +225,7 @@ fn along(centre: LatLon, turn: Side, [from, to]: [LatLon; 2]) -> (f64, f64) {
 
 fn fix_of(point: &NavPoint) -> Fix {
     Fix {
-        ident: point.ident.clone(),
+        ident: point.ident,
         at: point.at,
     }
 }

@@ -110,6 +110,8 @@ struct Drawn {
     kink_at: String,
     /// Legs that no line was drawn for, by the letters of their kind.
     without: BTreeMap<&'static str, usize>,
+    /// Legs whose way has more pieces than there is room for.
+    too_long: Vec<String>,
     /// Legs that never come to the line, the distance or the bearing they are to end at, by
     /// the letters of their kind: only the crew ends them.
     unmet: BTreeMap<&'static str, usize>,
@@ -132,7 +134,12 @@ impl Drawn {
         let mut is_whole = true;
         for (index, leg) in legs.iter().enumerate() {
             self.legs += 1;
-            let Some(row) = Row::of(leg, legs.get(index + 1), &begin, pace) else {
+            let row = Row::of(leg, legs.get(index + 1), &begin, pace);
+            if row.is_err() {
+                let (airport, ident) = (shown(&name.airport), shown(&name.ident));
+                self.too_long.push(format!("{airport} {ident} {index}"));
+            }
+            let Some(row) = row.ok().flatten() else {
                 *self.without.entry(leg.code().letters()).or_default() += 1;
                 is_whole = false;
                 // As if the next leg were the first.
@@ -167,7 +174,9 @@ impl Drawn {
             }
             let next = legs.get(index + 1).filter(|_| row.missed);
             if let Some(next) = next {
+                // One that is too long is counted when its own turn comes.
                 let row = Row::of(next, legs.get(index + 2), &row.next, pace);
+                let row = row.ok().flatten();
                 let missed = self.missed.entry(letters).or_default();
                 missed.0 += 1;
                 missed.1 += usize::from(row.is_some_and(|row| comes_to_line(next, &row)));
@@ -340,6 +349,7 @@ fn every_leg_of_a_cycle_is_read_and_drawn() {
         for (name, (within_nm, far_nm)) in &drawn.outside {
             assert!(*within_nm < room_nm, "{name}: {far_nm}");
         }
+        assert_eq!(drawn.too_long, Vec::<String>::new());
         assert_eq!(drawn.without, BTreeMap::new());
         assert_eq!(drawn.whole, drawn.ways);
     }

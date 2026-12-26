@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    Airport, AirportMark, Airspace, AirwayLeg, AirwayLevel, NavDb, NavPoint, NavaidMark, Obstacle,
-    PointKind, Surface, SurfaceKind, SurfacePart,
+    Airport, AirportMark, Airspace, AirwayLeg, AirwayLevel, Ident, NavDb, NavPoint, NavaidMark,
+    Obstacle, PointKind, Surface, SurfaceKind, SurfacePart,
 };
 
 use super::super::detail::Shows;
@@ -102,7 +102,7 @@ impl Around {
         let known = paved.filter_map(|mark| {
             let ident = &mark.point.ident;
             let course = symbols::main_course(&db.airport(ident)?)?;
-            Some((ident.clone(), course))
+            Some((ident.to_string(), course))
         });
         self.courses = known.collect();
         self.airports = if shows.runways() {
@@ -115,7 +115,7 @@ impl Around {
         let mut through: Vec<&NavPoint> = self.airways.iter().flat_map(|leg| &leg.ends).collect();
         through.sort_unstable_by_key(|point| &point.ident);
         through.dedup_by_key(|point| &point.ident);
-        let is_through = |ident: &String| {
+        let is_through = |ident: &Ident| {
             let found = through.binary_search_by_key(&ident, |point| &point.ident);
             found.is_ok()
         };

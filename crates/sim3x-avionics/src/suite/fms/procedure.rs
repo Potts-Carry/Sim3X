@@ -35,7 +35,7 @@ impl FlightPlan {
             .ok_or(Refusal::NoSuchProcedure)?;
         let mut legs = db.procedure(&airport, &key, transition.as_deref());
         if final_only {
-            legs = final_course(legs);
+            legs = final_course(&legs).to_vec();
         }
         if legs.is_empty() {
             return Err(Refusal::ProcedureNotFlyable);

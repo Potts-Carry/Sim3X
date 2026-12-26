@@ -229,7 +229,7 @@ pub(super) fn one(
         body = rest;
     }
     let mut legs = view.db.procedure(airport, key, transition.as_deref());
-    let last = final_course(legs.clone());
+    let last = final_course(&legs).to_vec();
     if worked.takes_final_only(view.suite) {
         legs.clone_from(&last);
     } else {

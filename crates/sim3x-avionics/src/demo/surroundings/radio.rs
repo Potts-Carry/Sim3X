@@ -40,7 +40,7 @@ fn read_out(khz: u32, here: LatLon, now: i64, weather: &Weather, world: &World) 
         let mut frequencies = airport.frequencies.iter();
         let sent = frequencies.find(|sent| sent.khz == khz && sent.is_automatic())?;
         let mut reports = weather.metars.iter();
-        let report = reports.find(|report| report.ident == airport.point.ident)?;
+        let report = reports.find(|report| report.ident == *airport.point.ident)?;
         let observed = now - report.age_min as i64;
         let terminal = Terminal::of(&airport, observed, report.wind_deg);
         let bulletin = Bulletin {

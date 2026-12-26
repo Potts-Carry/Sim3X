@@ -28,6 +28,7 @@ mod error;
 mod fixtures;
 mod grid;
 mod landings;
+mod left_out;
 mod marks;
 mod navaids;
 mod obstacles;

@@ -167,10 +167,11 @@ impl Navigation {
         };
         let flown = self.flown.as_mut()?;
         if core::mem::take(&mut self.leaves_hold) {
-            flown.leave_hold(&leg, &moving);
+            // With no room for the turn inbound the hold is left at the end of the round.
+            flown.leave_hold(&leg, &moving).ok();
         }
         flown.keep_holding(self.sequence == Sequence::Stopped);
-        flown.step(pair, &moving)
+        flown.step(pair, &moving).ok().flatten()
     }
 
     fn moving(&self, fix: &GpsFix, aboard: Aboard<'_>, near_nm: f64) -> Moving {
@@ -209,7 +210,7 @@ impl Navigation {
             leg: &leg,
             next: next.as_ref(),
         };
-        Flown::take_up(pair, begin, pace)
+        Flown::take_up(pair, begin, pace).ok().flatten()
     }
 
     /// Goes on along the plan's leg `index`, come to by `begin`.

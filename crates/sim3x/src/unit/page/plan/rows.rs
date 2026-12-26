@@ -344,7 +344,7 @@ fn named(plan: &FlightPlan, planned: &PlanLeg) -> String {
         || {
             planned
                 .point()
-                .map(|point| point.name.clone())
+                .map(|point| point.name.to_string())
                 .unwrap_or_default()
         },
         |loaded| format!("{} - {}", loaded.airport, loaded.title),

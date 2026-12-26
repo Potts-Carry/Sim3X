@@ -108,7 +108,7 @@ fn the_nearest_airports_are_those_that_measuring_every_airport_gives() {
             let mut near: Vec<(f64, &Airport)> = every
                 .iter()
                 .map(|airport| (airport.point.at.distance_nm(here), airport))
-                .filter(|(nm, airport)| *nm <= NEAREST_NM && criteria.admit(airport))
+                .filter(|(nm, airport)| *nm <= NEAREST_NM && airport.is_wanted_by(&criteria))
                 .collect();
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
             let near: Vec<&str> = near.iter().map(|(_, a)| a.point.ident.as_str()).collect();

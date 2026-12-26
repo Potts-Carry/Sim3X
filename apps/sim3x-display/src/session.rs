@@ -333,7 +333,11 @@ impl Session {
 
     fn unanswered(&self, address: SocketAddr, otherwise: Otherwise, error: &LinkError) -> Doing {
         match (otherwise, error) {
-            (_, LinkError::OtherVersion { .. } | LinkError::OtherPanel { .. })
+            // To call or look again would not make the other end another one.
+            (
+                _,
+                LinkError::OtherVersion { .. } | LinkError::OtherPanel { .. } | LinkError::Older,
+            )
             | (Otherwise::GiveUp, _) => Doing::Idle(reason(error)),
             (Otherwise::Look, _) => look(self.port),
             (Otherwise::CallAgain, _) => Doing::Waiting {

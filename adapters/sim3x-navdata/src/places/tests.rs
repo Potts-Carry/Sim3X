@@ -1,16 +1,18 @@
 use super::{Place, Places};
 use crate::grid::Bounds;
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{NavPoint, PointKind, UserSymbol};
+use sim3x_avionics::navdata::{
+    Ident, NavPoint, PlaceName, PointKind, Region, UserSymbol, place_name,
+};
 
 const HERE: LatLon = LatLon::new(40.0, -75.0);
 
 fn place(ident: &str, kind: PointKind, east_nm: f64) -> Place {
     Place {
         point: NavPoint {
-            ident: ident.to_owned(),
-            name: String::new(),
-            region: String::new(),
+            ident: Ident::new(ident).unwrap(),
+            name: PlaceName::EMPTY,
+            region: Region::EMPTY,
             kind,
             at: HERE.moved(90.0, east_nm),
             elevation_ft: None,
@@ -71,7 +73,7 @@ fn the_more_important_come_first_and_survive_a_limit() {
 #[test]
 fn an_identifier_is_shared_and_the_nearest_comes_first() {
     let mut far = place("AB", PointKind::Ndb, 300.0);
-    far.point.name = "Far".to_owned();
+    far.point.name = place_name("Far");
     let db = Places::new(vec![
         far,
         place("ABCDE", PointKind::Fix, 9.0),
@@ -95,10 +97,10 @@ fn an_identifier_is_shared_and_the_nearest_comes_first() {
 #[test]
 fn names_and_cities_are_searched_apart_and_without_regard_to_case() {
     let mut newark = place("KEWR", PointKind::Airport, 80.0);
-    newark.point.name = "Newark Liberty International".to_owned();
+    newark.point.name = place_name("Newark Liberty International");
     newark.city = "Newark".to_owned();
     let mut field = place("4N1", PointKind::Airport, 10.0);
-    field.point.name = "Greenwood Lake".to_owned();
+    field.point.name = place_name("Greenwood Lake");
     field.city = "West Milford, near Newark".to_owned();
     let db = Places::new(vec![newark, field]);
     assert_eq!(idents(&db.searching(" newARK", false, HERE, 9)), ["KEWR"]);
@@ -123,7 +125,7 @@ fn what_is_not_listed_is_found_by_name_but_never_offered() {
 #[test]
 fn a_radio_site_is_near_but_has_no_identifier_of_its_own() {
     let mut site = place("ZNY", PointKind::Centre, 1.0);
-    site.point.name = "Lancaster".to_owned();
+    site.point.name = place_name("Lancaster");
     let db = Places::new(vec![site]);
     assert_eq!(idents(&db.nearest(PointKind::Centre, HERE, 5)), ["ZNY"]);
     assert!(db.named("ZNY", HERE).is_empty());

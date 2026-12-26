@@ -108,7 +108,7 @@ fn user_waypoints_are_written_and_read_once_the_pilot_says_yes() {
     serve(&mut crew, &mut files);
     assert_eq!(crew.top(), Some(&Popup::Card(CardWindow::Points)));
     let names = |points: &[sim3x_avionics::navdata::NavPoint]| {
-        let names = points.iter().map(|p| p.ident.clone());
+        let names = points.iter().map(|p| p.ident.to_string());
         names.collect::<Vec<_>>()
     };
     assert_eq!(names(&crew.flier.suite.fms.user_points), names(&before));

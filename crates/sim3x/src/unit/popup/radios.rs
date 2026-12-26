@@ -324,7 +324,10 @@ impl State {
     pub(crate) fn open_airport(&mut self, id: TunerId, point: &NavPoint) {
         if point.kind == PointKind::Airport {
             self.popups.pop();
-            self.open(Popup::Radio(RadioWindow::Airport(id, point.ident.clone())));
+            self.open(Popup::Radio(RadioWindow::Airport(
+                id,
+                point.ident.to_string(),
+            )));
         } else {
             self.refused = Some("Enter an airport");
         }

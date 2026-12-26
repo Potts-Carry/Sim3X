@@ -129,7 +129,7 @@ fn a_plan_goes_from_one_aircraft_to_another_on_the_card() {
     ));
     let route = |unit: &Unit| {
         let plan = unit.flier.suite.fms.stored.last().unwrap();
-        let points = plan.points().map(|point| point.ident.clone());
+        let points = plan.points().map(|point| point.ident);
         points.collect::<Vec<_>>()
     };
     assert_eq!(route(&second), route(&unit));

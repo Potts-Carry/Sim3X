@@ -187,7 +187,7 @@ impl<'a> Feature<'a> {
     /// What it is and its name.
     pub(super) fn named(&self) -> (&'static str, String) {
         match self {
-            Self::Point(point) => (point_kind(point.kind), point.ident.clone()),
+            Self::Point(point) => (point_kind(point.kind), point.ident.to_string()),
             Self::Traffic(track) => ("Traffic", track.traffic.ident.clone()),
             Self::Sky(part) => (part.kind, part.name.clone()),
             Self::Obstacle(_) => ("Obstacle", "Obstacle".to_owned()),
@@ -210,8 +210,8 @@ impl<'a> Feature<'a> {
     pub(super) fn lines(&self) -> Vec<String> {
         match self {
             Self::Point(point) => {
-                let mut lines = vec![point.ident.clone()];
-                if point.name != point.ident && !point.name.is_empty() {
+                let mut lines = vec![point.ident.to_string()];
+                if *point.name != *point.ident && !point.name.is_empty() {
                     lines.push(point.name.to_uppercase());
                 }
                 lines.extend(point.elevation_ft.map(|ft| feet(ft, " MSL")));

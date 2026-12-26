@@ -95,7 +95,7 @@ fn clocks(view: &View<'_>, airport: Option<&Airport>) -> String {
     let now = view.suite.sensed.utc_s.unwrap_or_default();
     let written = standard.written(now);
     if !zone.daylight {
-        return written;
+        return written.to_string();
     }
     let forward = TimeZone {
         standard_min: zone.standard_min + 60,

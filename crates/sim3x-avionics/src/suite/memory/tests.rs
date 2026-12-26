@@ -286,7 +286,11 @@ fn a_memory_that_was_damaged_harms_nothing() {
     plans.user_points.as_mut().unwrap()[0].at.lat_deg = f64::NAN;
     let place = |lat_deg, lon_deg| {
         let at = LatLon { lat_deg, lon_deg };
-        PlanLeg::to(NavPoint::new(String::from("LOST"), PointKind::Fix, at))
+        PlanLeg::to(NavPoint::new(
+            crate::demo::called("LOST"),
+            PointKind::Fix,
+            at,
+        ))
     };
     plans.stored.as_mut().unwrap()[0].legs[0] = place(39.0, 1e300);
     let flown = &mut plans.navigator.as_mut().unwrap().plan;

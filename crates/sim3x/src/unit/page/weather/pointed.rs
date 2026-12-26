@@ -79,7 +79,7 @@ impl Pointed<'_> {
         });
         let named = airport.and_then(|metar| {
             let near = db.nearest(PointKind::Airport, metar.at, 1);
-            near.into_iter().find(|point| point.ident == metar.ident)
+            near.into_iter().find(|point| *point.ident == *metar.ident)
         });
         if let Some(airport) = named {
             return Act::All(vec![

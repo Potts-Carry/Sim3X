@@ -25,7 +25,7 @@ use crate::suite::engine::{EngineLog, LostCounts};
 use crate::suite::fms::{PlanCommand, PlanEdit};
 
 pub use crowd::swarm;
-pub use world::{Procedure, World, point};
+pub use world::{Procedure, World, called, point};
 
 /// Seconds between two steps of the avionics.
 pub const STEP_S: f64 = 0.05;

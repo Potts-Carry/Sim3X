@@ -22,7 +22,7 @@ pub(crate) fn procedures_airport(view: &View<'_>) -> Option<String> {
     let airport = plan
         .and_then(FlightPlan::destination)
         .or(view.suite.nearest_airport.as_ref())
-        .map(|point| point.ident.clone());
+        .map(|point| point.ident.to_string());
     loaded.or(airport)
 }
 

@@ -214,8 +214,11 @@ impl Navigation {
             let into = next.as_ref().filter(|_| !is_missed_point);
             let is_turn = is_back && begin.is_some_and(|begin| begin.turning.is_some());
             is_back = turns_back(&planned);
-            let row = begin
-                .and_then(|begin| Row::of(planned.leg(), into.map(PlanLeg::leg), &begin, pace));
+            // A way of more pieces than there is room for is not drawn, as one that cannot be flown.
+            let row = begin.and_then(|begin| {
+                let row = Row::of(planned.leg(), into.map(PlanLeg::leg), &begin, pace);
+                row.ok().flatten()
+            });
             is_unflown = row.is_none() && (is_unflown || begin.is_some());
             if is_unflown {
                 lines.push(LegLine::unflown(Some(at)));

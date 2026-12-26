@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use flightbag_core::{AirportDatabase, SimWptIndex};
 use flightdeck_map::cifp::CifpDatabase;
-use sim3x_avionics::navdata::{Database, Edition, Holds};
+use sim3x_avionics::navdata::{Database, Edition, Holds, NavaidMark};
 use world_core::DecimalYear;
 
 use super::Sim3xNavDb;
@@ -17,16 +17,50 @@ use crate::directory::Directory;
 use crate::editions::{self, coverage};
 use crate::error::NavDataError;
 use crate::landings::Landings;
+use crate::left_out::LeftOut;
 use crate::navaids;
 use crate::obstacles::Obstacles;
 use crate::off_route::OffRoute;
 use crate::parts::Parts;
-use crate::places::Places;
+use crate::places::{Place, Places};
 use crate::procedures::{Procedures, PublishedLegs, ServiceLevels};
+use crate::published::Published;
 use crate::zones::Zones;
 
 /// The years the magnetic model holds for. Outside them its nearest year is used.
 const MAGNETIC_YEARS: [f64; 2] = [2025.0, 2029.99];
+
+/// The points of all the sources, and what of them had no room.
+struct Points {
+    places: Vec<Place>,
+    marks: Vec<NavaidMark>,
+    landings: Landings,
+    left_out: LeftOut,
+}
+
+impl Points {
+    /// Reads them, and tells the log what had no room.
+    fn read(
+        pack: Option<&SimWptIndex>,
+        airports: &AirportDatabase,
+        published: Option<&Published>,
+    ) -> Self {
+        let mut left_out = LeftOut::default();
+        let supplement = navaids::supplement(pack, airports, published, &mut left_out);
+        let landings = pack.map_or_else(Landings::default, |pack| {
+            Landings::read(pack, airports, &mut left_out)
+        });
+        let mut places: Vec<_> = airports::places(airports, &mut left_out).collect();
+        places.extend(supplement.places);
+        left_out.log();
+        Self {
+            places,
+            marks: supplement.marks,
+            landings,
+            left_out,
+        }
+    }
+}
 
 impl Sim3xNavDb {
     /// The database of the parts that can be read, and what is wrong with the others.
@@ -48,12 +82,7 @@ impl Sim3xNavDb {
             let cycle = parts.waypoint_cycle.unwrap_or_default();
             editions.push(editions::of_cycle(coverage::WAYPOINTS, &cycle));
         }
-        let supplement = navaids::supplement(pack.as_ref(), &parts.airports, published);
-        let landings = pack.as_ref().map_or_else(Landings::default, |pack| {
-            Landings::read(pack, &parts.airports)
-        });
-        let mut places: Vec<_> = airports::places(&parts.airports).collect();
-        places.extend(supplement.places);
+        let points = Points::read(pack.as_ref(), &parts.airports, published);
 
         let off_route = parts.service_levels.as_deref().map(OffRoute::read);
         let (procedures, airways) = procedures(
@@ -90,9 +119,9 @@ impl Sim3xNavDb {
             (Database::Obstacle, obstacles.is_some()),
         ]);
         let db = Self {
-            places: Places::new(places),
-            landings,
-            navaids: supplement.marks.into(),
+            places: Places::new(points.places),
+            landings: points.landings,
+            navaids: points.marks.into(),
             comms: pack.and_then(|pack| pack.comms().cloned()),
             procedures,
             airways,
@@ -106,6 +135,7 @@ impl Sim3xNavDb {
             editions,
             missing,
             chart_files,
+            left_out: points.left_out,
             airports: parts.airports,
         };
         (db, problems)

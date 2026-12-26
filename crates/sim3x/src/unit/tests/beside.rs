@@ -2,6 +2,7 @@
 
 use sim_glass::{MapContent, MapProjection, Point, Rect, Rgba8, Theme};
 
+use sim3x_avionics::demo::called;
 use sim3x_avionics::earth::{LatLon, wrap_180};
 use sim3x_avionics::navdata::{NavPoint, PointKind, Traffic, UserSymbol};
 
@@ -44,7 +45,7 @@ fn every_page_of_what_is_nearest_has_a_map_that_shows_the_nearest() {
     let mut crew = Crew::aboard();
     let here = |crew: &Crew| crew.flier.suite.sensed.gps.unwrap().at;
     let mut stored = NavPoint::new(
-        "MINE".to_owned(),
+        called("MINE"),
         PointKind::User,
         here(&crew).moved(200.0, 31.0),
     );
@@ -131,7 +132,7 @@ fn direct_to_shows_the_way_there_beside_a_page_and_over_the_instruments() {
         };
         assert!(!over("inset-0") && !over("inset-1"), "split: {split}");
         let ink = Ink::of(crew.frame());
-        assert!(ink.words_in(map.rect).any(|word| word.text == to.ident));
+        assert!(ink.words_in(map.rect).any(|word| word.text == *to.ident));
         // No instrument is seen through the window before the ground is there.
         let covers = |over: Rect| {
             let sides = [over.x <= map.rect.x, over.right() >= map.rect.right()];
@@ -217,7 +218,7 @@ fn a_bearing_pointer_leads_to_the_best_airport() {
     let best = suite.glide.pointed.as_ref().expect("an airport in reach");
     let here = suite.sensed.gps.unwrap().at;
     let pointer = &suite.nav.bearings[0];
-    assert_eq!(pointer.ident, best.ident);
+    assert_eq!(pointer.ident, *best.ident);
     let magnetic = here.course_deg(best.at) - suite.flight.variation_deg;
     let off = wrap_180(pointer.bearing_deg.unwrap() - magnetic);
     assert!(off.abs() < 0.5, "{off}");

@@ -1,6 +1,6 @@
 //! Vertical navigation: a descent to an altitude at a place along the plan.
 
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use core::slice;
 use serde::{Deserialize, Serialize};
 
@@ -48,7 +48,7 @@ impl VnavProfile {
     pub fn first(fms: &Fms) -> Option<Self> {
         let last = route(fms).iter().rev().find_map(PlanLeg::ends_at)?;
         Some(Self {
-            waypoint: last.ident.clone(),
+            waypoint: last.ident.to_string(),
             rate_fpm: 500.0,
             altitude_ft: 1_000.0,
             above_waypoint: last.elevation_ft.is_some(),
