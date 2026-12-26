@@ -131,7 +131,7 @@ fn core_steps(legs: &[CifpLegSummary]) -> Vec<Step> {
 /// Adds a step, or joins it to the last one when both are at one fix. The missed approach
 /// can begin at the fix it is flown from, and stays apart from it.
 fn push(steps: &mut Vec<Step>, step: Step) {
-    let is_missed = |step: &Step| step.role == FixRole::Missed;
+    let is_missed = |step: &Step| step.role.is_missed();
     match steps.last_mut() {
         Some(last) if last.is_at(&step) && is_missed(last) == is_missed(&step) => {
             last.absorb(step);
@@ -141,7 +141,7 @@ fn push(steps: &mut Vec<Step>, step: Step) {
 }
 
 const fn is_past_final(role: FixRole) -> bool {
-    matches!(role, FixRole::MissedApproachPoint | FixRole::Missed)
+    matches!(role, FixRole::MissedApproachPoint) || role.is_missed()
 }
 
 /// Which role a fix keeps when it has two: the one the avionics must not miss.
@@ -152,6 +152,7 @@ const fn rank(role: FixRole) -> u8 {
         FixRole::Final => 2,
         FixRole::MissedApproachPoint => 3,
         FixRole::Missed => 4,
+        FixRole::MissedHold => 5,
     }
 }
 

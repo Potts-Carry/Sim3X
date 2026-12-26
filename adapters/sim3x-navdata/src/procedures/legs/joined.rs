@@ -189,5 +189,5 @@ fn is_at(a: &Fix, b: &Fix) -> bool {
 }
 
 const fn is_past_final(role: FixRole) -> bool {
-    matches!(role, FixRole::MissedApproachPoint | FixRole::Missed)
+    matches!(role, FixRole::MissedApproachPoint) || role.is_missed()
 }

@@ -179,7 +179,7 @@ impl Navigation {
 
     /// How far the flight has come with the plan's leg `index`, which is not the one flown.
     fn phase_of(&self, index: usize) -> Phase {
-        let is_missed = |leg: &PlanLeg| leg.role() == FixRole::Missed;
+        let is_missed = |leg: &PlanLeg| leg.role().is_missed();
         let climbs_out = self.leg.as_ref().is_some_and(|leg| is_missed(&leg.to));
         if self.active_index().is_some_and(|active| index < active) {
             Phase::Flown
