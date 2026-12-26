@@ -136,8 +136,8 @@ impl Unit {
         if let Some(size) = size {
             self.easel.stand_in(size);
         }
-        for heard in self.server.heard() {
-            self.hear(heard);
+        for (when, heard) in self.server.heard() {
+            self.hear(heard, when);
         }
         self.hold();
         if let Some(charts) = self.session.new_charts() {
@@ -173,7 +173,7 @@ impl Unit {
         Ok(())
     }
 
-    fn hear(&mut self, heard: Heard) {
+    fn hear(&mut self, heard: Heard, when: Instant) {
         match heard {
             Heard::Said(Said::Touch { phase, at }) => {
                 let phase = match phase {
@@ -182,7 +182,7 @@ impl Unit {
                     Phase::Up => TouchPhase::Up,
                     Phase::Cancel => TouchPhase::Cancel,
                 };
-                self.finger(FINGER, phase, at.map(f64::from));
+                self.finger(FINGER, phase, at.map(f64::from), when);
             }
             Heard::Said(Said::Wheel { at, rows }) => {
                 let at = at.map(f64::from);
@@ -192,20 +192,21 @@ impl Unit {
                 let at = self.easel.pixel_of(place_of(control));
                 let id = CONTROLS + control as u32;
                 match worked {
-                    Worked::Pressed => self.finger(id, TouchPhase::Down, at),
-                    Worked::Released => self.finger(id, TouchPhase::Up, at),
+                    Worked::Pressed => self.finger(id, TouchPhase::Down, at, when),
+                    Worked::Released => self.finger(id, TouchPhase::Up, at, when),
                     Worked::Turned(by) => self.scroll(at, f64::from(by)),
                 }
             }
             Heard::Left => {
                 for (id, at) in std::mem::take(&mut self.down) {
-                    self.finger(id, TouchPhase::Cancel, at);
+                    self.finger(id, TouchPhase::Cancel, at, when);
                 }
             }
         }
     }
 
-    fn finger(&mut self, id: u32, phase: TouchPhase, at: [f64; 2]) {
+    /// Takes a finger that did this at the time `when`.
+    fn finger(&mut self, id: u32, phase: TouchPhase, at: [f64; 2], when: Instant) {
         self.down.retain(|(down, _)| *down != id);
         if matches!(phase, TouchPhase::Down | TouchPhase::Move) {
             self.down.push((id, at));
@@ -217,7 +218,7 @@ impl Unit {
         if !panel.takes(id, phase, at) {
             return;
         }
-        for action in panel.finger(id, phase, at, shown) {
+        for action in panel.finger_when(id, (phase, when), at, shown) {
             self.session.work(action);
         }
     }

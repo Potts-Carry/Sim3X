@@ -230,7 +230,7 @@ mod loaded {
     fn heard(server: &Server, count: usize) -> Vec<Heard> {
         let mut heard = Vec::new();
         until("the hands", || {
-            heard.extend(server.heard());
+            heard.extend(server.heard().into_iter().map(|(_, heard)| heard));
             heard.len() >= count
         });
         heard
