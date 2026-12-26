@@ -69,7 +69,7 @@ fn with_procedure(kind: ProcedureKind, guidance: ApproachGuidance, legs: Vec<Cod
     let legs = legs.into_iter().map(|(code, place, role, given)| {
         let point = place.map(|(ident, deg, nm)| point(ident, PointKind::Fix, deg, nm));
         let fix = point.as_ref().map(|point| Fix {
-            ident: point.ident.clone(),
+            ident: point.ident,
             at: point.at,
         });
         let mut leg = Leg::coded(code, &Given { fix, ..given }).unwrap();

@@ -157,7 +157,7 @@ fn winds(
     let title = bold(PageCaps::LABEL, Theme::WHITE).left();
     ui.canvas.text(pt(x, below.y + FACTS), title, "Wind");
     let metars = view.suite.sensed.weather.as_ref().map(|w| &w.metars);
-    let metar = metars.and_then(|metars| metars.iter().find(|m| m.ident == point.ident));
+    let metar = metars.and_then(|metars| metars.iter().find(|m| m.ident == *point.ident));
     let blows = metar.and_then(|metar| Some((metar.wind_deg?, metar.wind_kt, metar.gust_kt)));
     for (index, end) in (0_u8..).zip(&runway.ends) {
         let at = pt(x, below.y + FACTS + 19.0 * f32::from(index + 1));

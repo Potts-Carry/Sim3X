@@ -151,7 +151,7 @@ pub(super) fn plan_menu(view: &View<'_>, index: usize) -> Vec<Row> {
     let takes = view.state.worked_on().takes_approaches(view.suite);
     if let Some(airport) = airport.filter(|_| takes) {
         let approaches = Popup::Procedures {
-            airport: airport.ident.clone(),
+            airport: airport.ident.to_string(),
             kind: ProcedureKind::Approach,
         };
         rows.push(Row::Button(

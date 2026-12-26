@@ -169,7 +169,7 @@ fn as_row(airport: &Airport, band: Band) -> Option<Row> {
     }
     let point = &airport.point;
     Some(Row::Several(
-        point.ident.clone(),
+        point.ident.to_string(),
         format!("{}  {}", point.ident, point.name),
     ))
 }

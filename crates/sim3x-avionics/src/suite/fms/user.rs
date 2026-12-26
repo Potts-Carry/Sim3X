@@ -1,9 +1,8 @@
 //! The waypoints in memory.
 
 use alloc::collections::BTreeSet;
-use alloc::string::String;
 
-use crate::navdata::{NavPoint, PointKind};
+use crate::navdata::{Ident, NavPoint, PointKind};
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::beside::Beside;
 
@@ -53,7 +52,7 @@ impl Fms {
             }
             UserCommand::Delete(ident) => {
                 self.user(&ident)?;
-                self.user_points.retain(|kept| kept.ident != ident);
+                self.user_points.retain(|kept| *kept.ident != *ident);
             }
         }
         Ok(())
@@ -95,7 +94,7 @@ impl Fms {
 
     /// The first automatic name no stored waypoint has: `USR001`.
     #[must_use]
-    pub fn free_name(&self) -> String {
+    pub fn free_name(&self) -> Ident {
         let number = |ident: &str| ident.strip_prefix("USR")?.parse::<usize>().ok();
         let points = self.user_points.iter();
         let taken: BTreeSet<usize> = points.filter_map(|p| number(&p.ident)).collect();
@@ -103,7 +102,8 @@ impl Fms {
             .zip(taken.range(1..))
             .find(|(free, taken)| free != *taken);
         let next = free.map_or(taken.range(1..).count() + 1, |(free, _)| free);
-        alloc::format!("USR{next:03}")
+        // There is room for any number of waypoints the memory holds.
+        Ident::written(format_args!("USR{next:03}")).unwrap_or_default()
     }
 }
 

@@ -2,7 +2,7 @@
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::legs::{Code, Fix, Given, Leg, LegFault, LegSpeed, Length, Side, SpeedKind};
-use sim3x_avionics::navdata::{AltitudeLimit, PointKind};
+use sim3x_avionics::navdata::{AltitudeLimit, Ident, PointKind};
 
 use super::places::{Places, Station};
 use super::{byte, number, text};
@@ -150,11 +150,12 @@ impl Row<'_> {
             self.places
                 .fix(pair(section), columns, pair(region), airport)
         });
-        let at = found.ok_or_else(|| LegProblem::Place {
+        let problem = || LegProblem::Place {
             what,
             ident: ident.to_owned(),
-        })?;
-        let ident = ident.to_owned();
+        };
+        let at = found.ok_or_else(problem)?;
+        let ident = Ident::new(ident).map_err(|_| problem())?;
         Ok(Some(Fix { ident, at }))
     }
 

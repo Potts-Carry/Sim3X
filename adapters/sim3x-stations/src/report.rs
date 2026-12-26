@@ -90,7 +90,7 @@ impl Reading {
         let blows = self.wind_kt >= CALM_KT;
         let gusts = self.gust_kt > self.wind_kt + GUST_KT;
         let mut metar = Metar {
-            ident: station.ident.clone(),
+            ident: station.ident.to_string(),
             at: station.at,
             text: String::new(),
             ceiling_ft: self.clouds.iter().find(is_ceiling).map(|l| l.base_ft),

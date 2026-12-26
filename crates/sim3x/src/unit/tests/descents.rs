@@ -109,7 +109,7 @@ fn an_altitude_is_counted_from_a_waypoint_of_known_height_only() {
     );
     crew.choose(&first.ident);
     let profile = crew.flier.suite.vnav.profile.clone().unwrap();
-    assert_eq!(profile.waypoint, first.ident);
+    assert_eq!(profile.waypoint, *first.ident);
     assert!(!profile.above_waypoint);
     crew.tap_on(reference);
     assert!(!crew.offers(above));

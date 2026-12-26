@@ -4,8 +4,9 @@ use flightbag_core::{
 };
 use sim3x_avionics::navdata::PointKind;
 
-use super::{station, supplement};
+use super::{Supplement, station, supplement};
 use crate::fixtures::{Waypoint, waypoint_pack};
+use crate::left_out::LeftOut;
 
 fn frequency(role: CommFrequencyRole, freq_khz: u32, sector: &str) -> CommFrequencyRecord {
     CommFrequencyRecord {
@@ -35,6 +36,12 @@ fn a_station_is_split_into_its_name_and_its_frequency() {
     ] {
         assert_eq!(station(described), None, "{described}");
     }
+}
+
+/// What `pack` adds to the embedded airports.
+fn added_by(pack: &SimWptIndex) -> Supplement {
+    let airports = sim_scenery::builtin_airport_database();
+    supplement(Some(pack), airports, None, &mut LeftOut::default())
 }
 
 #[test]
@@ -87,7 +94,7 @@ fn the_pack_adds_only_what_the_embedded_airports_lack() {
         None,
     );
     let pack = SimWptIndex::from_bytes(&pack).expect("the fixture is a pack");
-    let added = supplement(Some(&pack), sim_scenery::builtin_airport_database(), None);
+    let added = added_by(&pack);
     let of = |ident: &str| added.places.iter().find(|place| place.point.ident == ident);
     assert!(of("KILG").is_none(), "the embedded airport is the one");
     assert!(
@@ -145,7 +152,7 @@ fn a_radio_site_has_the_civil_frequency_of_its_low_sector() {
     )];
     let pack = waypoint_pack(&one, Some(&comms));
     let pack = SimWptIndex::from_bytes(&pack).expect("the fixture is a pack");
-    let added = supplement(Some(&pack), sim_scenery::builtin_airport_database(), None);
+    let added = added_by(&pack);
     let sites: Vec<_> = added.places[1..]
         .iter()
         .map(|place| (place.point.kind, place.point.khz))

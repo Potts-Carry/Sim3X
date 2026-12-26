@@ -24,7 +24,7 @@ fn offered(crew: &Crew) -> Option<String> {
         .and_then(|leg| leg.to.point());
     let point = direct.or(flown)?;
     assert!(crew.lettered(&point.ident) > 0);
-    Some(point.ident.clone())
+    Some(point.ident.to_string())
 }
 
 fn activates(act: &Act) -> bool {
@@ -86,7 +86,7 @@ fn the_pointer_on_the_map_chooses_where_to_go() {
     let on_field = map.project(field.at.lat_deg, field.at.lon_deg);
     crew.finger(&[on_field]);
     crew.key(Key::DirectTo);
-    assert_eq!(offered(&crew), Some(field.ident));
+    assert_eq!(offered(&crew), Some(field.ident.to_string()));
     crew.key(Key::Back);
     // Where there is nothing, a waypoint is made of the place.
     let bare = pt(on_field.x - 74.0, on_field.y - 33.0);
@@ -194,7 +194,7 @@ fn the_best_airport_in_a_glide_stands_over_the_nearest() {
     crew.tap(&Act::Tab(Tabs::Find, 1));
     assert_eq!(crew.lettered("Best Glide Airport"), 1);
     crew.tap(&Act::Take(PointFor::Direct, Box::new(best.clone())));
-    assert_eq!(offered(&crew), Some(best.ident));
+    assert_eq!(offered(&crew), Some(best.ident.to_string()));
 }
 
 #[test]
@@ -293,7 +293,7 @@ fn a_waypoint_made_on_the_map_is_named_and_moved_in_its_window() {
     let lake = points.iter().find(|p| p.ident == "LAKE").unwrap();
     assert_eq!((lake.elevation_ft, lake.at.lat_deg), (Some(850.0), 39.5));
     assert_eq!(lake.symbol, sim3x_avionics::navdata::UserSymbol::Fuel);
-    assert!(points.iter().all(|p| p.ident != ident));
+    assert!(points.iter().all(|p| *p.ident != *ident));
 }
 
 #[test]
@@ -310,10 +310,8 @@ fn deleting_a_waypoint_is_asked_about_and_its_page_goes_on_without_it() {
     assert_eq!(crew.flier.suite.fms.user_points.len(), before);
     crew.tap_on(|act| matches!(act, Act::All(acts) if format!("{acts:?}").contains("Delete(")));
     assert_eq!(crew.flier.suite.fms.user_points.len(), before - 1);
-    assert_ne!(
-        crew.unit.state.subject(&crew.flier.suite).unwrap().ident,
-        ident
-    );
+    let subject = crew.unit.state.subject(&crew.flier.suite).unwrap();
+    assert_ne!(*subject.ident, *ident);
 }
 
 #[test]

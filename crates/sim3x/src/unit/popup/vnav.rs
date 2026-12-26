@@ -30,15 +30,15 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         .iter()
         .map(|p| {
             let changed = VnavProfile {
-                waypoint: p.ident.clone(),
+                waypoint: p.ident.to_string(),
                 // Only a waypoint of known elevation can be flown above.
                 above_waypoint: profile.above_waypoint && p.elevation_ft.is_some(),
                 ..profile.clone()
             };
-            (p.ident.clone(), set_close(changed))
+            (p.ident.to_string(), set_close(changed))
         })
         .collect();
-    let chosen = points.iter().position(|p| p.ident == profile.waypoint);
+    let chosen = points.iter().position(|p| *p.ident == *profile.waypoint);
     let high = chosen.and_then(|at| points.get(at)?.elevation_ft);
     let after = profile.before_nm.is_sign_negative();
     let typed = |name, value: String, what| Row::typed(name, value, Entry::Number(what));

@@ -72,7 +72,7 @@ pub(super) struct Drawn<'a> {
 impl Drawn<'_> {
     /// The line of the leg, of a hold once round it, and what it is drawn with.
     pub(super) fn drawn(&self) -> (Vec<Segment>, Vec<Stroke>) {
-        let whole = &self.row.segments;
+        let whole = self.row.segments.items();
         if self.row.round.is_some() {
             return self.hold();
         }
@@ -87,7 +87,7 @@ impl Drawn<'_> {
             _ if self.turns_back => self.parted(1, [Mark::Arrows, Mark::Line]),
             _ => vec![self.stroke(Mark::Line, whole)],
         };
-        (whole.clone(), strokes)
+        (whole.to_vec(), strokes)
     }
 
     fn stroke(&self, mark: Mark, pieces: &[Segment]) -> Stroke {
@@ -100,7 +100,7 @@ impl Drawn<'_> {
 
     /// The leg in two parts, the second from its piece `at` on.
     fn parted(&self, at: usize, marks: [Mark; 2]) -> Vec<Stroke> {
-        let whole = &self.row.segments;
+        let whole = self.row.segments.items();
         let (first, second) = whole.split_at_checked(at).unwrap_or((whole, &[]));
         let parts = [first, second].into_iter().zip(marks);
         let parts = parts.filter(|(pieces, _)| !pieces.is_empty());
@@ -127,7 +127,7 @@ impl Drawn<'_> {
     fn hold(&self) -> (Vec<Segment>, Vec<Stroke>) {
         let round = self.row.round.map(|round| (round.from, round.entry));
         let (from, entry) = round.unwrap_or((0, Entry::Direct));
-        let whole = &self.row.segments;
+        let whole = self.row.segments.items();
         let (way, first) = whole.split_at_checked(from).unwrap_or((&[], whole));
         let is_pattern = entry == Entry::Direct && self.is_inbound(first);
         let pattern = if is_pattern {
@@ -179,8 +179,10 @@ impl Drawn<'_> {
                 &Begin::from(at, inbound_deg),
                 self.pace,
             )
+            .ok()
+            .flatten()
         });
-        row.map(|row| row.segments).unwrap_or_default()
+        row.map(|row| row.segments.to_vec()).unwrap_or_default()
     }
 }
 

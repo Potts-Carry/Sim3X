@@ -48,7 +48,7 @@ fn leg(code: Code, place: Option<Place>, role: FixRole, given: Given) -> Option<
         point(ident, kind, course_deg, nm)
     });
     let fix = point.as_ref().map(|point| Fix {
-        ident: point.ident.clone(),
+        ident: point.ident,
         at: point.at,
     });
     let mut leg = Leg::coded(code, &Given { fix, ..given }).ok()?;

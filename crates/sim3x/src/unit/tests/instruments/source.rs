@@ -226,7 +226,7 @@ fn a_pointer_to_the_best_airport_is_chosen_in_the_options() {
     let nav = &crew.flier.suite.nav;
     assert_eq!(nav.bearing_sources[0], BearingSource::BestAirport);
     let best = crew.flier.suite.glide.pointed.as_ref().unwrap();
-    assert_eq!(nav.bearings[0].ident, best.ident);
+    assert_eq!(nav.bearings[0].ident, *best.ident);
     assert_eq!(crew.words(&best.ident.clone()).len(), 1, "its window");
 }
 

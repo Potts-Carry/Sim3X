@@ -10,10 +10,13 @@ use flightbag_core::waypoints::{
 };
 use flightbag_core::{AirportDatabase, NavPointKind, NavPointRecord, SimWptIndex};
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{Airport, AirportMark, NavPoint, PointKind, Site, Surface, Usage};
+use sim3x_avionics::navdata::{
+    Airport, AirportMark, NavPoint, PointKind, Site, Surface, Usage, region,
+};
 
 use crate::airports::by_code_at;
 use crate::grid::Bounds;
+use crate::left_out::LeftOut;
 use crate::places::{Place, Places};
 
 const FEET_PER_RUNWAY_UNIT: f64 = 100.0;
@@ -63,7 +66,11 @@ const fn usage(flags: u32) -> Usage {
 impl Landings {
     /// What `pack` says. Its airports that are among `airports` go by the identifier they
     /// have there.
-    pub(crate) fn read(pack: &SimWptIndex, airports: &AirportDatabase) -> Self {
+    pub(crate) fn read(
+        pack: &SimWptIndex,
+        airports: &AirportDatabase,
+        left_out: &mut LeftOut,
+    ) -> Self {
         let mut known = BTreeMap::new();
         let mut others = Vec::new();
         for record in pack.records() {
@@ -77,7 +84,7 @@ impl Landings {
                 |airport| airport.ids.primary.to_string(),
             );
             if site != Site::Land && embedded.is_none() {
-                others.push(place(record, at));
+                others.extend(place(record, at, left_out));
             }
             known.insert(ident, (site, record.flags));
         }
@@ -90,7 +97,7 @@ impl Landings {
 
     /// Adds what the pack says to what else is known of `airport`.
     pub(crate) fn complete(&self, airport: &mut Airport) {
-        let Some((site, flags)) = self.known.get(&airport.point.ident) else {
+        let Some((site, flags)) = self.known.get(airport.point.ident.as_str()) else {
             return;
         };
         airport.site = *site;
@@ -120,13 +127,13 @@ impl Landings {
         let mut marks: Vec<AirportMark> = points
             .into_iter()
             .filter_map(|point| {
-                let (site, flags) = self.known.get(&point.ident)?;
+                let (site, flags) = self.known.get(point.ident.as_str())?;
                 Some(AirportMark {
                     site: *site,
                     surface: Surface::Unknown,
                     serviced: flags & FLAG_APT_HAS_FUEL != 0,
                     usage: usage(*flags),
-                    instrument: false,
+                    instrument: Some(false),
                     point,
                 })
             })
@@ -142,19 +149,20 @@ impl Landings {
     }
 }
 
-fn place(record: &NavPointRecord, at: LatLon) -> Place {
+/// None where its identifier is too long to be one.
+fn place(record: &NavPointRecord, at: LatLon, left_out: &mut LeftOut) -> Option<Place> {
     let (name, city) = record
         .name
         .rsplit_once(" - ")
         .unwrap_or((record.name.as_str(), ""));
-    let mut point = NavPoint::new(record.ident.clone(), PointKind::Airport, at);
-    name.clone_into(&mut point.name);
-    point.region.clone_from(&record.state);
+    let mut point = NavPoint::new(left_out.ident(&record.ident)?, PointKind::Airport, at);
+    point.name = left_out.name(name);
+    point.region = region(&record.state);
     point.longest_runway_ft =
         (record.aux1 > 0).then(|| f64::from(record.aux1) * FEET_PER_RUNWAY_UNIT);
-    Place {
+    Some(Place {
         point,
         city: city.to_owned(),
         unlisted: false,
-    }
+    })
 }

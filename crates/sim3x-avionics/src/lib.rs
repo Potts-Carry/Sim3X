@@ -16,12 +16,13 @@ pub mod checklists;
 pub mod command;
 #[cfg(any(test, feature = "demo"))]
 pub mod demo;
+pub mod navdata;
 pub mod refusal;
 pub mod regions;
 pub mod sensed;
 pub mod suite;
 
-pub use avionics_base::{calendar, earth, legs, morse, navdata, sun};
+pub use avionics_base::{calendar, earth, legs, morse, sun};
 pub use command::Command;
 pub use refusal::Refusal;
 pub use suite::Suite;

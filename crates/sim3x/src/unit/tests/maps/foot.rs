@@ -10,7 +10,7 @@ use super::super::ink::{Ink, Word};
 use crate::unit::Key;
 use crate::unit::act::{Act, DraftAct, MapAct, Page, PointFor};
 use sim3x_avionics::command::Command;
-use sim3x_avionics::demo::FIELD;
+use sim3x_avionics::demo::{FIELD, called};
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit};
@@ -158,7 +158,7 @@ fn names_a_place(crew: &Crew, word: &Word) -> bool {
     let mut places = shown.chain(planned);
     places.any(|place| {
         let line_of = word.text.len() > 2 && place.name.to_uppercase().contains(&word.text);
-        place.ident == word.text || line_of
+        *place.ident == *word.text || line_of
     })
 }
 
@@ -324,7 +324,7 @@ fn many_points_of_the_plan_beneath_the_ages_have_names_clear_of_each_other() {
             let [right, down] = [index % 2, index].map(f32::from);
             let part = [0.3 + right * 0.2, 0.1 + down * 0.16];
             let at = pt(ages.x + ages.w * part[0], ages.y + ages.h * part[1]);
-            point.ident = format!("LOW{index}");
+            point.ident = called(&format!("LOW{index}"));
             point.at = on_ground(&map, at);
             let insert = PlanEdit::Insert(usize::from(index), Box::new(point));
             crew.flier.send(Command::Plan(PlanCommand::Edit(insert)));
@@ -387,7 +387,7 @@ fn the_limits_of_an_airspace_make_way_for_a_name_of_the_plan() {
         let stood = stood.expect("limits beside the ages");
         // The name of a point beneath the ages has its first place there too.
         let mut point = crew.flier.suite.fms.plan.points().next().unwrap().clone();
-        point.ident = "LIMIT".to_owned();
+        point.ident = called("LIMIT");
         point.at = on_ground(&map, pt(ages.right() - 12.0, stood.y - 12.0));
         let insert = PlanEdit::Insert(0, Box::new(point.clone()));
         crew.flier.send(Command::Plan(PlanCommand::Edit(insert)));

@@ -55,7 +55,7 @@ fn notice(point: &NavPoint, air: Air<'_>) -> Option<Notam> {
     let number = 1.0 + (spread(4) * 60.0).floor();
     let month = Date::of(begin_s).month;
     Some(Notam {
-        ident: point.ident.clone(),
+        ident: point.ident.to_string(),
         text: format!(
             "!{place} {month:02}/{number:03.0} {place} {what} {}-{}",
             stamp(begin_s),

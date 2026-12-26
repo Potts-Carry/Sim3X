@@ -51,7 +51,7 @@ fn a_plan_is_the_same_after_it_was_written_and_read() {
     let db = World::default();
     let airport = db.named("KTST", LatLon::new(0.0, 0.0)).remove(0);
     let mut cabin = point("CABIN", PointKind::User, 40.0, 12.0);
-    cabin.name = String::from("<Lake> & \"dock\"");
+    cabin.name = crate::navdata::place_name("<Lake> & \"dock\"");
     let mut plan = FlightPlan {
         name: Some(String::from("Fishing & back")),
         ..FlightPlan::default()

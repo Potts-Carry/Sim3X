@@ -4,7 +4,7 @@
 mod named;
 
 use alloc::borrow::ToOwned;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use libm::sin;
 use serde::{Deserialize, Serialize};
 
@@ -489,7 +489,7 @@ fn toward_airport(airport: Option<&NavPoint>, here: Option<LatLon>, variation: f
     };
     Bearing {
         bearing_deg: Some(wrap_360(here.course_deg(airport.at) - variation)),
-        ident: airport.ident.clone(),
+        ident: airport.ident.to_string(),
         distance_nm: Some(here.distance_nm(airport.at)),
     }
 }

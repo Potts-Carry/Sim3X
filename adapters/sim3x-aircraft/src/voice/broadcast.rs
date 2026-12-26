@@ -88,7 +88,7 @@ impl Receivers {
         };
         let ident = &station.airport.point.ident;
         let known = self.read.iter().find(|read| {
-            read.khz == khz && read.observed_min == observed_min && read.ident == *ident
+            read.khz == khz && read.observed_min == observed_min && read.ident == **ident
         });
         if let Some(read) = known {
             return Some(read.words.clone());
@@ -96,7 +96,7 @@ impl Receivers {
         let words = station.words(observed_min, outside);
         let read = Read {
             khz,
-            ident: ident.clone(),
+            ident: ident.to_string(),
             observed_min,
             words: words.clone(),
         };

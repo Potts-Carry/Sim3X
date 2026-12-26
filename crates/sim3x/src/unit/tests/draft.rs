@@ -101,7 +101,7 @@ fn an_empty_place_becomes_a_user_waypoint_when_the_pilot_says_so() {
     crew.tap_on(|act| matches!(act, Act::All(acts) if format!("{acts:?}").contains("Store(")));
     let points = &crew.flier.suite.fms.user_points;
     assert_eq!(points.len(), before + 1);
-    let made = points.last().unwrap().ident.clone();
+    let made = points.last().unwrap().ident;
     assert_eq!(drafted(&crew), ["VPBRG", "KTST", &made]);
 }
 

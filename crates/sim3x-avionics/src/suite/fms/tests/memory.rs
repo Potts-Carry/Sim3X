@@ -169,7 +169,7 @@ fn a_changed_waypoint_is_changed_wherever_it_is_used() {
     farm(&mut flier);
     let mut barn = flier.suite.fms.user_points[0].clone();
     assert_eq!(barn.kind, PointKind::User);
-    barn.ident = "BARN".to_owned();
+    barn.ident = crate::demo::called("BARN");
     barn.elevation_ft = Some(320.0);
     let change = UserCommand::Change("FARM".to_owned(), Box::new(barn.clone()));
     flier.send(user(change));

@@ -115,10 +115,10 @@ fn from_landmark(
     page: Rect,
 ) {
     let at = |x: f32, y: f32| pt(page.x + x, page.y + y);
-    let named = if landmark.name.is_empty() || landmark.name == landmark.ident {
-        landmark.ident.clone()
+    let named = if landmark.name.is_empty() || *landmark.name == *landmark.ident {
+        landmark.ident.to_string()
     } else if landmark.kind == PointKind::City {
-        landmark.name.clone()
+        landmark.name.to_string()
     } else {
         format!("{} ({})", landmark.name, landmark.ident)
     };

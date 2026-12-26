@@ -4,7 +4,7 @@ use super::super::FIELD;
 use super::point;
 use crate::navdata::{
     AirportMark, AirwayLeg, AirwayLevel, NavPoint, NavaidKind, NavaidMark, PointKind, Site,
-    Surface, Usage,
+    Surface, Usage, place_name,
 };
 use alloc::borrow::ToOwned;
 use alloc::vec::Vec;
@@ -44,7 +44,7 @@ const HIGH: [Leg; 2] = [
 
 fn placed(ident: &str, name: &str, kind: PointKind, [course, nm]: [f64; 2]) -> NavPoint {
     NavPoint {
-        name: name.to_owned(),
+        name: place_name(name),
         khz: None,
         longest_runway_ft: None,
         at: FIELD.moved(course, nm),
@@ -63,7 +63,7 @@ pub(super) fn others() -> impl Iterator<Item = AirportMark> {
             surface: Surface::Unknown,
             serviced: false,
             usage: Usage::Public,
-            instrument: false,
+            instrument: Some(false),
         })
 }
 

@@ -369,7 +369,7 @@ fn five_hundred_is_called_above_the_destination_and_no_other_airport() {
 
 /// Stores a waypoint with `symbol`.
 fn store(flier: &mut Flier, at: crate::earth::LatLon, symbol: UserSymbol) -> NavPoint {
-    let mut point = NavPoint::new("BARN".into(), PointKind::User, at);
+    let mut point = NavPoint::new(crate::demo::called("BARN"), PointKind::User, at);
     point.symbol = symbol;
     let kept = alloc::boxed::Box::new(point.clone());
     flier.send(Command::Plan(PlanCommand::User(UserCommand::Store(kept))));

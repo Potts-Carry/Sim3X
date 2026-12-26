@@ -16,6 +16,7 @@ use serde::Deserialize;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{Airport, NavPoint, PointKind, Runway, StationFacts, Voice};
 
+use crate::left_out::LeftOut;
 use crate::places::Place;
 pub(crate) use channels::common;
 use channels::{Channel, Localizer};
@@ -110,7 +111,7 @@ impl Published {
 
     /// Adds what the tables say to what else is known of `airport`.
     pub(crate) fn complete(&self, airport: &mut Airport) {
-        let place = self.airports.get(&airport.point.ident).filter(|place| {
+        let place = self.airports.get(&*airport.point.ident).filter(|place| {
             LatLon::new(place.1, place.2).distance_nm(airport.point.at) <= SAME_AIRPORT_NM
         });
         let Some(LandingPlace(idents, _, _, fuel, runways)) = place else {
@@ -139,7 +140,7 @@ impl Published {
         let near = |lat, lon| LatLon::new(lat, lon).distance_nm(point.at) <= SAME_STATION_NM;
         if let Some(kind) = Outlet::kind(point.kind) {
             let mut sites = self.outlets.iter();
-            let site = sites.find(|o| o.0 == point.ident && o.2 == kind && near(o.3, o.4))?;
+            let site = sites.find(|o| o.0 == *point.ident && o.2 == kind && near(o.3, o.4))?;
             return Some(StationFacts {
                 voice: site.6.as_ref().map(|(ident, mhz)| Voice {
                     ident: ident.clone(),
@@ -175,8 +176,9 @@ impl Published {
     }
 
     /// The radio sites of the centres and of the flight service stations.
-    pub(crate) fn sites(&self) -> impl Iterator<Item = Place> + '_ {
-        self.outlets.iter().filter_map(Outlet::site)
+    pub(crate) fn sites(&self, left_out: &mut LeftOut) -> Vec<Place> {
+        let sites = self.outlets.iter();
+        sites.filter_map(|outlet| outlet.site(left_out)).collect()
     }
 }
 
@@ -213,7 +215,7 @@ impl Outlet {
     }
 
     /// The site with the frequency a pilot in the lower airspace calls it on.
-    fn site(&self) -> Option<Place> {
+    fn site(&self, left_out: &mut LeftOut) -> Option<Place> {
         let Self(facility, name, kind, lat, lon, channels, _) = self;
         let kinds = [PointKind::Centre, PointKind::FlightService];
         let kind = kinds.into_iter().find(|k| Self::kind(*k) == Some(kind))?;
@@ -224,8 +226,8 @@ impl Outlet {
             (!sector.contains("LOW"), khz == DISTRESS_KHZ, apart)
         };
         let (mhz, _) = channels.iter().min_by_key(rank)?;
-        let mut point = NavPoint::new(facility.clone(), kind, LatLon::new(*lat, *lon));
-        point.name.clone_from(name);
+        let mut point = NavPoint::new(left_out.ident(facility)?, kind, LatLon::new(*lat, *lon));
+        point.name = left_out.name(name);
         point.khz = Some(khz(*mhz));
         Some(Place {
             point,

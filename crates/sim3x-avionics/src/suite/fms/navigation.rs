@@ -1,6 +1,6 @@
 //! One navigator at work: its plan, the leg being flown and the guidance along it.
 
-use alloc::string::String;
+use alloc::string::{String, ToString};
 
 use serde::{Deserialize, Serialize};
 
@@ -275,7 +275,7 @@ impl Navigation {
         let before = index
             .checked_sub(1)
             .and_then(|before| self.plan.legs.get(before)?.ends_at());
-        let from_ident = before.map_or_else(String::new, |point| point.ident.clone());
+        let from_ident = before.map_or_else(String::new, |point| point.ident.to_string());
         let from = match to.leg().path() {
             Path::Start | Path::Track | Path::Arc { .. } => {
                 before.map(|point| point.at).or(here).or(to.place())

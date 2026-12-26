@@ -301,7 +301,11 @@ fn a_descent_goes_on_round_the_corners_of_the_plan() {
         let beyond = corner.moved(90.0 + corner_deg, 8.0);
         let places = [("ALPHA", flier.at), ("CORNR", corner), ("BRAVO", beyond)];
         for (ident, at) in places {
-            let point = Box::new(NavPoint::new(ident.to_owned(), PointKind::Fix, at));
+            let point = Box::new(NavPoint::new(
+                crate::demo::called(ident),
+                PointKind::Fix,
+                at,
+            ));
             let insert = PlanEdit::Insert(usize::MAX, point);
             flier.send(Command::Plan(PlanCommand::Edit(insert)));
         }

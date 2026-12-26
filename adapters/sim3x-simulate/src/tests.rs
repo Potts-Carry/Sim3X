@@ -69,7 +69,7 @@ fn panel(bench: &mut Bench) -> &mut DeckPanel {
 
 fn on_panel(bench: &Bench) -> Vec<String> {
     let points = suite(bench).fms.plan.points();
-    points.map(|point| point.ident.clone()).collect()
+    points.map(|point| point.ident.to_string()).collect()
 }
 
 /// The crew flies the route the panel says has come in.

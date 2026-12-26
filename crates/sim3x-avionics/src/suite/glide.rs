@@ -315,7 +315,7 @@ impl<'a> Reach<'a> {
         if airport.point.at.distance_nm(point.at) > SAME_AIRPORT_NM {
             return None;
         }
-        let report = reports.iter().find(|report| report.ident == point.ident);
+        let report = reports.iter().find(|report| report.ident == *point.ident);
         let wind = match report {
             Some(report) => reported_wind(report),
             None => wind_near(point.at, reports),

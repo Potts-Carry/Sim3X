@@ -2,7 +2,7 @@
 
 use super::legs::published;
 use super::steering::{at_navigator, plan};
-use crate::demo::{Flier, World, point};
+use crate::demo::{Flier, World, called, point};
 use crate::earth::{LatLon, wrap_180};
 use crate::legs::{Code, End, Fix, Given, Leg, Path, Segment};
 use crate::navdata::{FixRole, PointKind, ProcedureKind, ProcedureLeg};
@@ -147,7 +147,7 @@ fn legs_behind_the_active_one_are_drawn_and_a_point_outside_the_plan_too() {
 fn the_way_to_the_missed_approach_point_cuts_no_corner() {
     let along = |ident: &str, place, role| {
         let fix = Fix {
-            ident: ident.to_owned(),
+            ident: crate::demo::called(ident),
             at: place,
         };
         let given = Given {
@@ -240,7 +240,7 @@ fn the_display_draws_its_own_plan_from_place_to_place() {
 /// way along it where it begins at that place: a track of no length has no course.
 fn without_way(place: LatLon) -> PlanLeg {
     const CREW: u8 = 6;
-    let ident = "NOWAY".to_owned();
+    let ident = called("NOWAY");
     let mut leg = postcard::to_allocvec(&Leg::track(Fix { ident, at: place })).unwrap();
     // The path has the first byte, and what ends the leg the second.
     leg[1] = CREW;

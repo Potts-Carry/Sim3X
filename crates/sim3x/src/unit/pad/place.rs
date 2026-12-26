@@ -3,7 +3,7 @@
 use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, polar, pt};
 
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind};
+use sim3x_avionics::navdata::{Ident, NavDb, NavPoint, PointKind};
 
 use super::super::act::{Act, KeyCap, Pad};
 use super::super::style::bold;
@@ -59,7 +59,7 @@ pub(super) fn meant(typed: &str) -> Result<LatLon, &'static str> {
 }
 
 /// What a place without a name is called: its degrees and minutes, `3905N07532W`.
-fn name(at: LatLon) -> String {
+fn name(at: LatLon) -> Ident {
     let part = |deg: f64, [plus, minus]: [char; 2], figures: usize| {
         let letter = if deg < 0.0 { minus } else { plus };
         let minutes = (deg.abs() * 60.0).round();
@@ -68,7 +68,8 @@ fn name(at: LatLon) -> String {
     };
     let north = part(at.lat_deg, ['N', 'S'], 2);
     let east = part(at.lon_deg, ['E', 'W'], 3);
-    format!("{north}{east}")
+    // There is room for more than these eleven letters.
+    Ident::written(format_args!("{north}{east}")).unwrap_or_default()
 }
 
 /// A waypoint at a place that has none.

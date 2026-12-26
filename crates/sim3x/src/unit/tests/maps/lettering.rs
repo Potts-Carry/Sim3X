@@ -126,7 +126,7 @@ fn airway_names_and_altitudes_leave_the_symbols_free() {
         let room = &crew.unit.cache.around;
         let symbols = room.points_shown().map(|point| {
             let at = map.project(point.at.lat_deg, point.at.lon_deg);
-            (point.ident.clone(), at)
+            (point.ident, at)
         });
         let symbols: Vec<_> = symbols.filter(|(_, at)| map.rect.contains(*at)).collect();
         for word in ink.words_in(map.rect).filter(lettering) {
@@ -291,7 +291,7 @@ fn the_letters_of_a_point_are_as_high_as_it_matters() {
         let ident = &mark.point.ident;
         matters && !planned(ident) && ink.says(map.rect, ident)
     });
-    let large = large.unwrap().point.ident.clone();
+    let large = large.unwrap().point.ident;
     assert_eq!(lettered(&crew, &large), (12.2, edge));
 }
 
@@ -308,7 +308,7 @@ fn the_plate_of_a_point_of_the_plan_stands_over_its_symbol() {
     let point = leg.to.point().unwrap();
     let symbol = map.project(point.at.lat_deg, point.at.lon_deg);
     let mut words = ink.words_in(map.rect);
-    let word = words.find(|word| word.text == point.ident).unwrap();
+    let word = words.find(|word| word.text == *point.ident).unwrap();
     assert_eq!(word.size, 10.2);
     let plate = |fill: &&Fill| fill.corners == 4 && fill.over.contains(word.at);
     let plate = ink.fills.iter().rfind(plate).unwrap();

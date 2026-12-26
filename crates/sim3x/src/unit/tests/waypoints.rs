@@ -12,7 +12,7 @@ use crate::unit::fields::to_magnetic;
 use crate::unit::popup::{area, choose_radio};
 use crate::unit::position::written;
 use crate::unit::style::{compass, distance};
-use sim3x_avionics::demo::point;
+use sim3x_avionics::demo::{called, point};
 use sim3x_avionics::earth::{FEET_PER_NM, LatLon, wrap_180};
 use sim3x_avionics::navdata::{
     NavDb, PointKind, ProcedureKind, RunwayLights, RunwaySurface, Usage,
@@ -57,7 +57,7 @@ fn the_display_chooses_again_once_it_would_choose_what_the_pilot_did() {
     let mut crew = Crew::aboard();
     let ident = |crew: &Crew| {
         let shown = crew.unit.state.subject(&crew.flier.suite).unwrap();
-        shown.ident.clone()
+        shown.ident
     };
     look_up(&mut crew, "KIVY");
     crew.pass(5.0);
@@ -231,7 +231,7 @@ fn one_runway_of_several_is_chosen_and_each_end_has_its_traffic() {
     assert_eq!(crew.lettered("13 Left, 31 Right Traffic"), 1);
     // Another airport starts with its longest runway again.
     let mut other = crew.flier.world.airport("KCOL").unwrap();
-    "KTWO".clone_into(&mut other.point.ident);
+    other.point.ident = called("KTWO");
     crew.flier.world.fields.push(other);
     look_up(&mut crew, "KTWO");
     assert_eq!(shown(&crew), [1, 1, 0, 1]);
@@ -270,7 +270,7 @@ fn the_ground_and_the_lights_of_a_runway_have_the_words_of_the_guide() {
     ] {
         let runway = field.runways.first_mut().unwrap();
         (runway.surface, runway.lights) = (surface, lights);
-        field.point.ident = format!("K{}", surface.word().to_uppercase());
+        field.point.ident = called(&format!("K{}", surface.word().to_uppercase()));
         crew.flier.world.fields = vec![field.clone()];
         look_up(&mut crew, &field.point.ident);
         assert_eq!(crew.lettered("Military Airport"), 1);
@@ -334,7 +334,7 @@ fn a_waypoint_tells_its_region_at_the_right_of_its_first_line() {
     ];
     for (ident, kind) in kinds {
         let mut there = point(ident, kind, 0.0, 0.0);
-        there.region = "AZ".to_owned();
+        there.region = called("AZ");
         there.at = LatLon::new(33.4, -112.0);
         crew.flier.world.more.push(there);
     }

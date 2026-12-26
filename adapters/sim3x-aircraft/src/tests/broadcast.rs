@@ -2,6 +2,7 @@
 
 use glam::DVec3;
 use sim_atmosphere::{AtmosphereError, AtmosphereField, AtmosphereSample, IcingRegime};
+use sim3x_avionics::demo::called;
 use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind};
 use sim3x_avionics::sensed::{Advisory, AdvisoryKind, AirmetKind, Intensity, Reported, Weather};
 
@@ -253,7 +254,7 @@ impl Airports {
 
     fn points() -> impl Iterator<Item = NavPoint> {
         (0..Self::COUNT).map(|n| NavPoint {
-            ident: format!("K{:02}X", n),
+            ident: called(&format!("K{n:02}X")),
             elevation_ft: Some(100.0),
             longest_runway_ft: Some(if n % 3 == 0 { 2_800.0 } else { 6_000.0 }),
             towered: n % 5 == 1,

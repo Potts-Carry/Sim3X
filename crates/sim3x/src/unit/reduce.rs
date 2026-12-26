@@ -155,7 +155,7 @@ impl DisplayUnit {
                 let list = |popup: &Popup| matches!(popup, Popup::Procedures { .. });
                 let beneath = state.popups.iter().rposition(list);
                 state.popups.truncate(beneath.unwrap_or(0));
-                let airport = point.ident;
+                let airport = point.ident.to_string();
                 state.open(Popup::Procedures { airport, kind });
             }
         }
@@ -194,7 +194,7 @@ impl DisplayUnit {
         };
         let state = &mut self.state;
         for looked_at in [&mut state.looked_up, &mut state.direct] {
-            let same = |point: &NavPoint| point.kind == PointKind::User && point.ident == *ident;
+            let same = |point: &NavPoint| point.kind == PointKind::User && *point.ident == **ident;
             if looked_at.as_ref().is_some_and(same) {
                 *looked_at = next.cloned();
             }

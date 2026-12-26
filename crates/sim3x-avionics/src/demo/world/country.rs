@@ -5,7 +5,7 @@ use crate::earth::{LatLon, wrap_360};
 use crate::navdata::{
     Airport, AirportFrequency, Airspace, AirspaceClass, COMMON_TRAFFIC, FrequencyUse, NavPoint,
     Obstacle, PointKind, Runway, RunwayEnd, RunwayLights, RunwaySurface, Site, TimeZone, Usage,
-    UserSymbol,
+    UserSymbol, place_name, region,
 };
 use alloc::borrow::ToOwned;
 use alloc::format;
@@ -139,9 +139,9 @@ const PLACES: [Place; 14] = [
 pub(super) fn points() -> Vec<NavPoint> {
     let fields = FIELDS.iter().map(
         |(ident, name, towered, [course, nm], [_, length, elevation])| NavPoint {
-            ident: (*ident).to_owned(),
-            name: (*name).to_owned(),
-            region: "XX".to_owned(),
+            ident: super::called(ident),
+            name: place_name(name),
+            region: region("XX"),
             kind: PointKind::Airport,
             at: FIELD.moved(*course, *nm),
             elevation_ft: Some(*elevation),
@@ -154,9 +154,9 @@ pub(super) fn points() -> Vec<NavPoint> {
     let places = PLACES
         .iter()
         .map(|(ident, name, kind, [course, nm], khz)| NavPoint {
-            ident: (*ident).to_owned(),
-            name: (*name).to_owned(),
-            region: "XX".to_owned(),
+            ident: super::called(ident),
+            name: place_name(name),
+            region: region("XX"),
             kind: *kind,
             at: FIELD.moved(*course, *nm),
             elevation_ft: None,
@@ -202,7 +202,7 @@ fn runway(point: &NavPoint, [course, length_ft]: [f64; 2], width_ft: f64) -> Run
 /// The whole of an airport.
 pub(super) fn airport(point: NavPoint) -> Airport {
     use FrequencyUse::{Navigate, ReceiveOnly, TalkAndListen, TransmitOnly};
-    let known = FIELDS.iter().find(|field| field.0 == point.ident);
+    let known = FIELDS.iter().find(|field| point.ident == field.0);
     let channel = |service: &str, khz: u32, usable: FrequencyUse| AirportFrequency {
         service: service.to_owned(),
         khz,
@@ -229,7 +229,7 @@ pub(super) fn airport(point: NavPoint) -> Airport {
                 frequencies.push(common(122_800 + step % 300));
             }
             let mut runways = vec![runway(&point, [*course, *length], 75.0)];
-            if let Some((_, across, shorter)) = CROSSED.iter().find(|c| c.0 == point.ident) {
+            if let Some((_, across, shorter)) = CROSSED.iter().find(|c| point.ident == c.0) {
                 runways.push(runway(&point, [*across, *shorter], 75.0));
             }
             runways

@@ -17,7 +17,7 @@ fn at(course_deg: f64, nm: f64) -> LatLon {
 /// A published leg with the fix `ident` at a place, and with what `given` adds.
 pub(super) fn published(code: Code, ident: &str, place: LatLon, given: Given) -> PlanLeg {
     let fix = crate::legs::Fix {
-        ident: ident.into(),
+        ident: crate::demo::called(ident),
         at: place,
     };
     let leg = Leg::coded(

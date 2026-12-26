@@ -7,6 +7,7 @@ use crate::unit::fields::to_destination;
 use crate::unit::planning::Worked;
 use crate::unit::style::compass;
 use sim3x_avionics::command::Command;
+use sim3x_avionics::demo::called;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::legs::End;
 use sim3x_avionics::navdata::{NavPoint, PointKind, ProcedureKind};
@@ -69,7 +70,7 @@ fn every_course_of_the_plan_reads_as_the_needle_does() {
 /// be flown where it begins at the same place: a track of no length has no course.
 fn planned(ident: &str, at: LatLon, has_way: bool) -> PlanLeg {
     const CREW: u8 = 6;
-    let point = NavPoint::new(ident.to_owned(), PointKind::Fix, at);
+    let point = NavPoint::new(called(ident), PointKind::Fix, at);
     let mut leg = postcard::to_stdvec(&PlanLeg::to(point)).unwrap();
     if !has_way {
         // The path has the first byte, and what ends the leg the second.

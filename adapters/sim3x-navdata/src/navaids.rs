@@ -10,10 +10,11 @@ use flightbag_core::{
 };
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    NavPoint, NavaidKind, NavaidMark, PointKind, StationClass, UserSymbol,
+    NavPoint, NavaidKind, NavaidMark, PointKind, Region, StationClass, UserSymbol, region,
 };
 
 use crate::airports::by_code_at;
+use crate::left_out::LeftOut;
 use crate::marks::navaid;
 use crate::places::Place;
 use crate::published::Published;
@@ -33,6 +34,7 @@ pub(crate) fn supplement(
     pack: Option<&SimWptIndex>,
     airports: &AirportDatabase,
     published: Option<&Published>,
+    left_out: &mut LeftOut,
 ) -> Supplement {
     let mut added = Supplement::default();
     for record in pack.map_or(&[][..], SimWptIndex::records) {
@@ -41,7 +43,7 @@ pub(crate) fn supplement(
         {
             continue;
         }
-        let Some(place) = place(record, at) else {
+        let Some(place) = place(record, at, left_out) else {
             continue;
         };
         // A pack has a test transmitter as a range like any other.
@@ -57,8 +59,8 @@ pub(crate) fn supplement(
     }
     // The tables have the place of each antenna, and a pack that of the airport it serves.
     match (published, pack.and_then(SimWptIndex::comms)) {
-        (Some(published), _) => added.places.extend(published.sites()),
-        (None, Some(comms)) => added.places.extend(radio_sites(comms)),
+        (Some(published), _) => added.places.extend(published.sites(left_out)),
+        (None, Some(comms)) => added.places.extend(radio_sites(comms, left_out)),
         (None, None) => {}
     }
     added
@@ -82,7 +84,7 @@ impl Supplement {
     }
 }
 
-fn place(record: &NavPointRecord, at: LatLon) -> Option<Place> {
+fn place(record: &NavPointRecord, at: LatLon, left_out: &mut LeftOut) -> Option<Place> {
     let kind = match record.kind {
         NavPointKind::Airport => PointKind::Airport,
         NavPointKind::Vor | NavPointKind::VorDme | NavPointKind::Vortac => PointKind::Vor,
@@ -98,9 +100,9 @@ fn place(record: &NavPointRecord, at: LatLon) -> Option<Place> {
     let (name, city, khz) = describe(record);
     Some(Place {
         point: NavPoint {
-            ident: record.ident.clone(),
-            name,
-            region: record.state.clone(),
+            ident: left_out.ident(&record.ident)?,
+            name: left_out.name(&name),
+            region: region(&record.state),
             kind,
             at,
             elevation_ft: None,
@@ -145,19 +147,26 @@ fn station(described: &str) -> Option<(&str, u32)> {
 }
 
 /// The remote radios a pack has.
-fn radio_sites(comms: &CommIndex) -> impl Iterator<Item = Place> + '_ {
+fn radio_sites(comms: &CommIndex, left_out: &mut LeftOut) -> Vec<Place> {
     let kinds = [
         (CommFrequencyRole::Center, PointKind::Centre),
         (CommFrequencyRole::Fss, PointKind::FlightService),
     ];
-    comms.agency_sites.iter().flat_map(move |site| {
-        kinds
-            .into_iter()
-            .filter_map(|(role, kind)| radio_site(site, role, kind))
-    })
+    let mut places = Vec::new();
+    for site in &comms.agency_sites {
+        for (role, kind) in kinds {
+            places.extend(radio_site(site, role, kind, left_out));
+        }
+    }
+    places
 }
 
-fn radio_site(site: &AgencyFreqSite, role: CommFrequencyRole, kind: PointKind) -> Option<Place> {
+fn radio_site(
+    site: &AgencyFreqSite,
+    role: CommFrequencyRole,
+    kind: PointKind,
+    left_out: &mut LeftOut,
+) -> Option<Place> {
     let civil = || {
         site.frequencies
             .iter()
@@ -169,9 +178,9 @@ fn radio_site(site: &AgencyFreqSite, role: CommFrequencyRole, kind: PointKind) -
         .or_else(|| civil().next())?;
     Some(Place {
         point: NavPoint {
-            ident: site.agency_id.clone(),
-            name: site.agency_name.clone(),
-            region: String::new(),
+            ident: left_out.ident(&site.agency_id)?,
+            name: left_out.name(&site.agency_name),
+            region: Region::EMPTY,
             kind,
             at: LatLon::new(site.lat_deg, site.lon_deg),
             elevation_ft: None,

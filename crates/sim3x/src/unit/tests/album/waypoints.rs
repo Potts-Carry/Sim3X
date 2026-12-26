@@ -1,6 +1,6 @@
 //! What is known of airports, stations and points.
 
-use sim3x_avionics::demo::point;
+use sim3x_avionics::demo::{called, point};
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{NavDb, PointKind, Usage};
 
@@ -37,7 +37,7 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("22-waypoint-military-field", |crew| {
         let mut field = crew.flier.world.airport("KCOL").unwrap();
-        "KMIL".clone_into(&mut field.point.ident);
+        field.point.ident = called("KMIL");
         field.usage = Usage::Military;
         crew.flier.world.fields.push(field);
         look_up(crew, "KMIL");

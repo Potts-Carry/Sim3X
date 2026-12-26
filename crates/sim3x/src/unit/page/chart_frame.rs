@@ -212,6 +212,23 @@ pub(crate) fn chrome(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProject
     }
     scale(ui, map, ground, super::features::strip_h(view, rect.w));
     cross_failed(ui, view, rect);
+    map_keys(ui, view, rect);
+}
+
+/// Whether `map` looks at a place. Nothing has a place on one that does not.
+pub(crate) fn is_somewhere(map: &MapProjection) -> bool {
+    let looks = [map.lat_deg, map.lon_deg, map.zoom, map.up_true_deg];
+    looks.into_iter().all(f64::is_finite)
+}
+
+/// What is left of a map that looks at no place: a cross, and the keys it has in `rect`.
+pub(crate) fn nowhere(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect) {
+    super::layers::crossed_map(ui.canvas, rect);
+    map_keys(ui, view, rect);
+}
+
+/// The keys over the map of the page.
+fn map_keys(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect) {
     let zooms = [1, -1].map(|steps| Act::Map(MapAct::Zoom(steps)));
     let back = view.state.map.centre.map(|_| Act::Map(MapAct::Recentre));
     keys::strip(ui, view.suite, rect, zooms, back);

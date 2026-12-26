@@ -7,10 +7,11 @@ use flightbag_core::{
 };
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon, METRES_PER_NM};
 use sim3x_avionics::navdata::{
-    Airport, AirportFrequency, COMMON_TRAFFIC, FrequencyUse, NavPoint, PointKind, Runway,
-    RunwayEnd, RunwayLights, RunwaySurface, Site, Usage, UserSymbol,
+    Airport, AirportFrequency, COMMON_TRAFFIC, FrequencyUse, Ident, NavPoint, PointKind, Region,
+    Runway, RunwayEnd, RunwayLights, RunwaySurface, Site, Usage, UserSymbol, region,
 };
 
+use crate::left_out::LeftOut;
 use crate::places::Place;
 use crate::published::common;
 
@@ -35,9 +36,12 @@ pub(crate) fn by_code_at<'a>(
 }
 
 /// Every embedded airport as a place.
-pub(crate) fn places(airports: &AirportDatabase) -> impl Iterator<Item = Place> + '_ {
-    airports.records().iter().map(|record| Place {
-        point: point(record),
+pub(crate) fn places<'a>(
+    airports: &'a AirportDatabase,
+    left_out: &'a mut LeftOut,
+) -> impl Iterator<Item = Place> + 'a {
+    airports.records().iter().map(move |record| Place {
+        point: point(record, left_out),
         city: record.municipality.to_string(),
         unlisted: record.runways.is_empty(),
     })
@@ -49,7 +53,8 @@ pub(crate) fn airport(record: &AirportRecord, comms: Option<&CommIndex>) -> Airp
     let runways = record.runways.iter();
     let mut runways: Vec<Runway> = runways.map(|record| runway(record, policy)).collect();
     runways.sort_by(|a, b| b.length_ft.total_cmp(&a.length_ft));
-    let point = point(record);
+    // What has no room was told when the database was opened.
+    let point = point(record, &mut LeftOut::default());
     let published = comms.map_or_else(Vec::new, |comms| frequencies(comms, &point.ident));
     Airport {
         city: record.municipality.to_string(),
@@ -198,11 +203,12 @@ fn feet(metres: f32) -> f64 {
     f64::from(metres) * FEET_PER_METRE
 }
 
-fn point(record: &AirportRecord) -> NavPoint {
+fn point(record: &AirportRecord, left_out: &mut LeftOut) -> NavPoint {
     NavPoint {
-        ident: record.ids.primary.to_string(),
-        name: record.name.to_string(),
-        region: region(record),
+        // The codes of the embedded airports have eight letters at most.
+        ident: Ident::new(&record.ids.primary.to_string()).unwrap_or_default(),
+        name: left_out.name(&record.name),
+        region: state(record),
         kind: PointKind::Airport,
         at: position(record),
         elevation_ft: Some(feet(record.elevation_msl_m)),
@@ -214,11 +220,11 @@ fn point(record: &AirportRecord) -> NavPoint {
 }
 
 /// The state of an airport in the United States, `DE`; the country of any other.
-fn region(record: &AirportRecord) -> String {
+fn state(record: &AirportRecord) -> Region {
     let code = record.region_code.to_string();
     match code.strip_prefix("US-") {
-        Some(state) => state.to_owned(),
-        None => String::from_utf8_lossy(&record.country_iso2).into_owned(),
+        Some(state) => region(state),
+        None => region(&String::from_utf8_lossy(&record.country_iso2)),
     }
 }
 

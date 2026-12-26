@@ -44,7 +44,7 @@ pub(super) fn complete(airport: &mut Airport) {
 /// What the tables say of the station at `point`.
 pub(super) fn station(point: &NavPoint) -> Option<StationFacts> {
     let mut known = STATIONS.iter();
-    let (_, city, class, voice) = known.find(|station| station.0 == point.ident)?;
+    let (_, city, class, voice) = known.find(|station| point.ident == station.0)?;
     Some(StationFacts {
         city: (*city).to_owned(),
         class: *class,

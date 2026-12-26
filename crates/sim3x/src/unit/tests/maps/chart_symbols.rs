@@ -8,7 +8,7 @@ use super::super::crew::Crew;
 use super::super::ink::{Fill, Ink, Line, Ring};
 use super::super::painted::Shape;
 use super::marks::{apart, country, look_at};
-use sim3x_avionics::demo::{FIELD, point};
+use sim3x_avionics::demo::{FIELD, called, point};
 use sim3x_avionics::navdata::{NavDb, PointKind};
 use sim3x_avionics::suite::settings::MapType;
 
@@ -140,7 +140,7 @@ fn every_airport() -> Crew {
     let mut crew = country();
     for (like, ident, course_deg) in [("KELM", "KDRT", 200.0), ("KDUN", "KDRS", 215.0)] {
         let mut dry = crew.flier.world.airport(like).unwrap();
-        ident.clone_into(&mut dry.point.ident);
+        dry.point.ident = called(ident);
         dry.point.at = FIELD.moved(course_deg, 45.0);
         dry.fuel = Some(false);
         crew.flier.world.fields.push(dry);

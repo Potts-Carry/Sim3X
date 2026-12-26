@@ -129,7 +129,7 @@ pub(super) fn placed(
         let plate = name.plate(foot, (&point.ident, ident));
         let shown = !name.lines.is_empty() && map.rect.contains(at);
         if shown && room.take_name(at, plate) {
-            names.insert(point.ident.clone(), name);
+            names.insert(point.ident.to_string(), name);
         }
     }
     names

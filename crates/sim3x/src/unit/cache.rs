@@ -151,7 +151,7 @@ impl Cache {
         }
         for vor in db.nearest(PointKind::Vor, here, 10).into_iter().rev() {
             if let Some(khz) = vor.khz {
-                self.stations.insert(khz, vor.ident);
+                self.stations.insert(khz, vor.ident.to_string());
             }
         }
         self.stations.insert(

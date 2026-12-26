@@ -293,4 +293,4 @@ The terrain heights are from the Terrain Tiles that Mapzen made and Amazon Web S
 [sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 
 The lettering is made from the B612 typeface, under the SIL Open Font License 1.1:
-[B612-OFL.txt](https://github.com/luofang34/avionics-core/blob/f5268280de58e351cb4c11cce6a659201146561a/crates/sim-glass/assets/faces/B612-OFL.txt).
+[B612-OFL.txt](https://github.com/luofang34/avionics-core/blob/8ff7948fd09a5747a3f526b4b3e987159e31c49c/crates/sim-glass/assets/faces/B612-OFL.txt).

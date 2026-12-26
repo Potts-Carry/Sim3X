@@ -109,7 +109,7 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<
         leg.is_some_and(|leg| matches!(leg.kind, LegKind::DirectTo | LegKind::DirectToPlan(_)));
     let there = leg
         .zip(point)
-        .is_some_and(|(leg, point)| leg.to.ident() == point.ident);
+        .is_some_and(|(leg, point)| *leg.to.ident() == *point.ident);
     let with = |act: fn(Box<NavPoint>) -> Act| {
         point.map_or(Act::Nothing, |point| act(Box::new(point.clone())))
     };
@@ -151,7 +151,7 @@ pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
         .state
         .offered(view.suite)
         .filter(|point| point.kind == PointKind::Airport)
-        .map(|point| point.ident.clone())
+        .map(|point| point.ident.to_string())
         .or_else(|| procedures_airport(view));
     let takes = view.state.worked_on().takes_approaches(view.suite);
     if let Some(airport) = airport.filter(|_| takes) {

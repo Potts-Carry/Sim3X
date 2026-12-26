@@ -81,7 +81,9 @@ fn the_nearest_airports_are_those_the_pilot_wants() {
         let found = db.nearest_airports(HERE, &criteria, 15);
         assert_eq!(found.len(), 15);
         let close = |ident: &String| ident.contains("DE");
-        let idents = found.into_iter().map(|airport| airport.point.ident);
+        let idents = found
+            .into_iter()
+            .map(|airport| airport.point.ident.to_string());
         idents.filter(close).collect()
     };
     let any = AirportCriteria::default();

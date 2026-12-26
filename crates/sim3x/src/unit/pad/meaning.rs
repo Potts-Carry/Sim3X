@@ -2,7 +2,7 @@
 
 use sim3x_avionics::command::{Command, RadioCommand, Select, Setting, TunerId, VnavCommand};
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{AltitudeLimit, NavDb, NavPoint};
+use sim3x_avionics::navdata::{AltitudeLimit, Ident, NavDb, NavPoint};
 use sim3x_avionics::suite::Suite;
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanEdit, Transition, UserCommand};
@@ -346,7 +346,8 @@ fn renamed(old: &str, typed: &str, suite: &Suite) -> Result<Act, &'static str> {
     if typed != old && taken(typed) {
         return Err("Waypoint already exists");
     }
-    let change = changed(old, suite, |point| typed.clone_into(&mut point.ident))?;
+    let ident = Ident::new(typed).map_err(|_| "Name is too long")?;
+    let change = changed(old, suite, |point| point.ident = ident)?;
     let window = Popup::Point(PointWindow::User(typed.to_owned()));
     Ok(Act::All(vec![change, Act::Instead(window)]))
 }
@@ -386,9 +387,12 @@ fn airway(
             let load = PlanEdit::InsertAirway {
                 index,
                 route: route.to_owned(),
-                exit: point.ident.clone(),
+                exit: point.ident.to_string(),
             };
-            (point.ident, Act::All(vec![Act::Edit(load), Act::CloseAll]))
+            (
+                point.ident.to_string(),
+                Act::All(vec![Act::Edit(load), Act::CloseAll]),
+            )
         })
         .collect();
     Ok(Act::Instead(Popup::Choices(Box::new(

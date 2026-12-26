@@ -59,7 +59,7 @@ impl State {
     pub(super) fn beside(&self, suite: &Suite) -> Option<About> {
         match popup::with_map(self) {
             Some(Popup::Direct) => {
-                let ident = self.offered(suite).map(|point| point.ident.clone());
+                let ident = self.offered(suite).map(|point| point.ident.to_string());
                 return Some(About::Direct(ident));
             }
             Some(_) => return None,
@@ -72,7 +72,7 @@ impl State {
                 let airport = self
                     .subject(suite)
                     .filter(|point| point.kind == PointKind::Airport)?;
-                Some(About::Runways(airport.ident.clone()))
+                Some(About::Runways(airport.ident.to_string()))
             }
             _ => None,
         }

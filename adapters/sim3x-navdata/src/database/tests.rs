@@ -240,7 +240,7 @@ fn a_chart_marks_what_the_pack_knows_of_airports_and_navaids() {
         found.unwrap_or_else(|| panic!("no {ident}"))
     };
     let kilg = of("KILG");
-    assert_eq!((kilg.surface, kilg.instrument), (Surface::Hard, true));
+    assert_eq!((kilg.surface, kilg.instrument), (Surface::Hard, Some(true)));
     assert_eq!(
         (of("DE98").surface, of("DE98").usage),
         (Surface::Hard, Usage::Private)

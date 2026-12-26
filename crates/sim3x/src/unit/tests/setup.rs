@@ -386,7 +386,7 @@ fn the_small_lists_beside_the_compass_scroll_under_a_finger() {
     assert!(!crew.unit.state.split, "dragging opens nothing");
     assert!(crew.lettered(last) > 0);
     let airports = &crew.unit.cache.airports;
-    let farthest = airports.last().unwrap().point.ident.clone();
+    let farthest = airports.last().unwrap().point.ident;
     assert_eq!(crew.lettered(&farthest), 0, "beneath the edge");
     let list = crew.place(|act| matches!(act, Act::Take(PointFor::Look, _)));
     let list = list.unwrap();
