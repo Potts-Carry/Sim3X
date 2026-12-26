@@ -355,9 +355,43 @@ fn the_avionics_hear_the_aircraft_around() {
         panic!("{heard:?}")
     };
     assert_eq!(other.ident, "00BEEF");
-    near(other.altitude_ft.unwrap(), 4_101.05);
+    // It is 250 m above the pilot's own aircraft, whose pressure altitude is 3,450 ft.
+    near(other.altitude_ft.unwrap(), 4_270.21);
     near(other.ground_speed_kt, 116.631);
     assert_eq!((other.vs_fpm, other.track_deg), (-500.0, Some(210.0)));
+    assert!(!other.on_ground);
+}
+
+/// An aircraft beside the pilot's own is level with it, whatever the pressure of the day is.
+#[test]
+fn the_altitude_of_another_aircraft_is_that_of_its_transponder() {
+    let mut datarefs = Datarefs::flying();
+    datarefs.set("sim/cockpit2/tcas/indicators/tcas_num_acf", 2.0);
+    datarefs.set(&target(1, "position/ele"), 1_000.0);
+    datarefs.set(
+        "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_stby",
+        29.42,
+    );
+    let level = |datarefs: &Datarefs| {
+        let sensed = sensed(datarefs);
+        let its = sensed.traffic.unwrap().remove(0).altitude_ft;
+        (its.unwrap(), sensed.air.map(|air| air.pressure_alt_ft))
+    };
+    let (its, own) = level(&datarefs);
+    near(its, own.unwrap());
+    // Its transponder does not need the pilot's air data computer.
+    datarefs.set("sim/operation/failures/rel_adc_comp", 6.0);
+    assert_eq!(level(&datarefs), (its, None));
+}
+
+#[test]
+fn an_aircraft_that_stands_on_its_wheels_is_on_the_ground() {
+    let mut datarefs = Datarefs::flying();
+    datarefs.set("sim/cockpit2/tcas/indicators/tcas_num_acf", 3.0);
+    datarefs.set(&target(2, "position/weight_on_wheels"), 1.0);
+    let heard = sensed(&datarefs).traffic.unwrap();
+    let on_ground: Vec<bool> = heard.iter().map(|one| one.on_ground).collect();
+    assert_eq!(on_ground, [false, true]);
 }
 
 #[test]

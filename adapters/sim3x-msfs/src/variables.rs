@@ -103,11 +103,13 @@ const RADIOS: [Variable; 12] = [
     ("KOHLSMAN SETTING HG:1", "inches of mercury"),
 ];
 /// What is asked of every aircraft around.
-const AROUND: [Variable; 7] = [
+const AROUND: [Variable; 9] = [
     ("PLANE LATITUDE", "degrees"),
     ("PLANE LONGITUDE", "degrees"),
     ("PLANE ALTITUDE", "feet"),
     ("VELOCITY WORLD Y", "feet per second"),
+    ("VELOCITY WORLD X", "feet per second"),
+    ("VELOCITY WORLD Z", "feet per second"),
     ("PLANE HEADING DEGREES TRUE", "degrees"),
     ("GROUND VELOCITY", "knots"),
     ("SIM ON GROUND", "bool"),

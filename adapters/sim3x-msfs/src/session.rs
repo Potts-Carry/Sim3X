@@ -26,6 +26,8 @@ const PAUSED: u32 = 102;
 const RADIUS_M: u32 = 74_000;
 /// The cameras of the menus begin here; those before belong to a flight.
 const MENUS: f64 = 11.0;
+/// An aircraft that is slower stands, and has no track, feet per second.
+const STANDS_FPS: f64 = 1.5;
 
 /// What is known after a message.
 #[derive(Debug, Clone, PartialEq)]
@@ -241,7 +243,19 @@ impl Session {
     }
 }
 
-/// The aircraft these values are of.
+/// Where an aircraft goes, which in a wind is not where its nose points. One that stands tells
+/// its heading.
+fn track_deg(values: &Values) -> Option<f64> {
+    let east = values.number("VELOCITY WORLD X")?;
+    let north = values.number("VELOCITY WORLD Z")?;
+    if east.hypot(north) < STANDS_FPS {
+        return values.number("PLANE HEADING DEGREES TRUE").map(wrap_360);
+    }
+    Some(wrap_360(east.atan2(north).to_degrees()))
+}
+
+/// The aircraft these values are of. Its altitude is how high it is, and not yet that of its
+/// transponder.
 fn aircraft(values: &Values) -> Option<Traffic> {
     let number = |name| values.number(name);
     Some(Traffic {
@@ -249,7 +263,7 @@ fn aircraft(values: &Values) -> Option<Traffic> {
         at: LatLon::new(number("PLANE LATITUDE")?, number("PLANE LONGITUDE")?),
         altitude_ft: number("PLANE ALTITUDE"),
         vs_fpm: number("VELOCITY WORLD Y").unwrap_or_default() * 60.0,
-        track_deg: number("PLANE HEADING DEGREES TRUE").map(wrap_360),
+        track_deg: track_deg(values),
         ground_speed_kt: number("GROUND VELOCITY").unwrap_or_default(),
         on_ground: values.flag("SIM ON GROUND"),
         ..Traffic::default()

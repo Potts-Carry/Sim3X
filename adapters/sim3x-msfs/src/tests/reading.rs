@@ -1,6 +1,6 @@
 //! What the avionics' sensors read.
 
-use sim3x_avionics::sensed::{NavGuidance, Sensed, Servos};
+use sim3x_avionics::sensed::{NavGuidance, Sensed, Servos, Traffic};
 
 use super::Aircraft;
 use crate::sense;
@@ -30,6 +30,18 @@ fn every_reading_finds_its_place_and_its_sign() {
     assert_eq!(sensed.engine.rpm, Some(2_310.0));
     assert_eq!(sensed.engine.flaps_deg, Some(10.0));
     assert!(sensed.servos.available && !sensed.on_ground);
+}
+
+/// The user's aircraft is at 3,520 ft, where its pressure altitude is 3,450 ft.
+#[test]
+fn the_altitude_of_another_aircraft_is_that_of_its_transponder() {
+    let mut record = Aircraft::flying().record();
+    record.traffic = vec![Traffic {
+        altitude_ft: Some(4_520.0),
+        ..Traffic::default()
+    }];
+    let heard = sense(&record, Servos::default(), 100.0).traffic.unwrap();
+    assert_eq!(heard[0].altitude_ft, Some(4_450.0));
 }
 
 #[test]

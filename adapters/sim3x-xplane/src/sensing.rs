@@ -77,11 +77,7 @@ impl Sensing {
                 state: ReceiverState::Operating,
                 ..DataLink::default()
             },
-            traffic: Some(
-                (1..=TRAFFIC)
-                    .filter_map(|index| traffic(record, index))
-                    .collect(),
-            ),
+            traffic: Some(around(record)),
             on_ground: record.flag(ON_GROUND),
             marker: self.marker(record, dt_s),
             servos,
@@ -90,12 +86,7 @@ impl Sensing {
     }
 
     fn air(&mut self, record: &Record, dt_s: f64) -> Option<AirData> {
-        let read = || {
-            let indicated_ft = record.number(ALTITUDE)?;
-            let setting_inhg = record.number(ALTITUDE_SETTING)?;
-            let pressure_alt_ft = indicated_ft + standard_ft(setting_inhg)?;
-            Some((record.number(AIRSPEED)?, pressure_alt_ft))
-        };
+        let read = || Some((record.number(AIRSPEED)?, pressure_altitude_ft(record)?));
         let Some((ias_kt, pressure_alt_ft)) = read() else {
             self.climb = Climb::default();
             return None;
@@ -124,6 +115,12 @@ impl Sensing {
         };
         self.marker.map(|(marker, _)| marker)
     }
+}
+
+/// The pressure altitude where the aircraft is, whether or not its air data computer works.
+fn pressure_altitude_ft(record: &Record) -> Option<f64> {
+    let indicated_ft = record.number(ALTITUDE)?;
+    Some(indicated_ft + standard_ft(record.number(ALTITUDE_SETTING)?)?)
 }
 
 /// How high the pressure `inhg` is in the standard atmosphere, feet: what an altimeter with
@@ -232,7 +229,20 @@ fn fahrenheit(celsius: f64) -> f64 {
     celsius * 1.8 + 32.0
 }
 
-fn traffic(record: &Record, index: usize) -> Option<Traffic> {
+/// The aircraft around. X-Plane tells how high they are, and their transponders the pressure
+/// altitude: that is as much more or less as it is where the pilot's own aircraft is.
+fn around(record: &Record) -> Vec<Traffic> {
+    let own_ft = record.number(ELEVATION).map(|m| m * FEET_PER_M);
+    let more_ft = pressure_altitude_ft(record)
+        .zip(own_ft)
+        .map(|(pressure, own)| pressure - own);
+    (1..=TRAFFIC)
+        .filter_map(|index| traffic(record, index, more_ft))
+        .collect()
+}
+
+/// The aircraft numbered `index`, whose pressure altitude is `more_ft` above its height.
+fn traffic(record: &Record, index: usize, more_ft: Option<f64>) -> Option<Traffic> {
     let number = |name| record.number(&target(index, name));
     // The pilot's own is counted with them, and is the first.
     if index as f64 >= record.number(AIRCRAFT)? {
@@ -241,10 +251,13 @@ fn traffic(record: &Record, index: usize) -> Option<Traffic> {
     Some(Traffic {
         ident: format!("{:06X}", number("modeS_id").unwrap_or_default() as u32),
         at: LatLon::new(number("position/lat")?, number("position/lon")?),
-        altitude_ft: number("position/ele").map(|m| m * FEET_PER_M),
+        altitude_ft: number("position/ele")
+            .zip(more_ft)
+            .map(|(m, more_ft)| m * FEET_PER_M + more_ft),
         vs_fpm: number("position/vertical_speed").unwrap_or_default(),
         track_deg: number("position/hpath").map(wrap_360),
         ground_speed_kt: number("position/V_msc").unwrap_or_default() * KT_PER_M_S,
+        on_ground: record.flag(&target(index, "position/weight_on_wheels")),
         ..Traffic::default()
     })
 }

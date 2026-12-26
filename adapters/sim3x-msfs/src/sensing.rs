@@ -5,7 +5,7 @@ mod standby;
 use sim3x_avionics::earth::{wrap_180, wrap_360};
 use sim3x_avionics::sensed::{
     AirData, Attitude, DataLink, EngineSensors, GpsFix, NavGuidance, NavSignal, Navigator,
-    ReceiverState, Sensed, Servos,
+    ReceiverState, Sensed, Servos, Traffic,
 };
 
 use crate::variables::{Record, receiver};
@@ -46,7 +46,7 @@ pub fn sense(record: &Record, servos: Servos, uptime_s: f64) -> Sensed {
             state: ReceiverState::Operating,
             ..DataLink::default()
         },
-        traffic: Some(record.traffic.clone()),
+        traffic: Some(around(record)),
         on_ground: record.flight.flag("SIM ON GROUND"),
         marker: number("MARKER BEACON STATE").and_then(marker),
         servos: Servos {
@@ -55,6 +55,23 @@ pub fn sense(record: &Record, servos: Servos, uptime_s: f64) -> Sensed {
         },
         ..Sensed::default()
     }
+}
+
+/// The aircraft around. The simulator tells how high they are, and their transponders the
+/// pressure altitude: that is as much more or less as it is where the user's own aircraft is.
+fn around(record: &Record) -> Vec<Traffic> {
+    let number = |name| record.flight.number(name);
+    let more_ft = number("PRESSURE ALTITUDE")
+        .zip(number("GPS POSITION ALT"))
+        .map(|(pressure, own)| pressure - own);
+    let mut around = record.traffic.clone();
+    for traffic in &mut around {
+        traffic.altitude_ft = traffic
+            .altitude_ft
+            .zip(more_ft)
+            .map(|(its, more)| its + more);
+    }
+    around
 }
 
 fn air(record: &Record) -> Option<AirData> {
