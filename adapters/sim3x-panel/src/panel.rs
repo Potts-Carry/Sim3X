@@ -1,5 +1,6 @@
 //! The panel and the hands on it.
 
+mod ground_log;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,7 @@ use web_time::Instant;
 use crate::crew::CrewAction;
 use crate::error::{PanelError, reasons};
 use crate::placement::{GlassSize, Placement};
+use ground_log::GroundLog;
 
 /// What a panel is drawn with.
 pub type Gpu<'a> = (&'a wgpu::Device, &'a wgpu::Queue);
@@ -46,6 +48,7 @@ pub struct Panel {
     failure: Option<String>,
     /// Why a map could not be drawn, while one cannot.
     maps_failure: Option<String>,
+    ground: GroundLog,
     placement: Placement,
     yoke: Yoke,
     clock: Instant,
@@ -69,6 +72,7 @@ impl Panel {
             wheel_owed: 0.0,
             failure: None,
             maps_failure: None,
+            ground: GroundLog::default(),
             placement: Placement::default(),
             yoke: Yoke::default(),
             clock: Instant::now(),
@@ -185,6 +189,7 @@ impl Panel {
             self.tell_of_maps(suite);
             frame = self.display.draw(suite, database, now)?;
         }
+        self.ground.tell(self.display.ground_view(&frame), now);
         self.show(gpu, &frame)
     }
 

@@ -112,9 +112,12 @@ fn the_ground_ahead_is_blue_over_brown_until_it_is_whole_and_again_after_a_jump(
         bench.draw();
         let share = brown(&bench);
         assert!(share > 0.3, "{place}: {share} brown before the tiles");
+        let quiet = GroundLog::default();
+        assert_ne!(bench.panel.ground, quiet, "{place}: the log waits for it");
         settle(&mut bench, place);
         let share = brown(&bench);
         assert!(share < 0.02, "{place}: {share} brown over whole ground");
+        assert_eq!(bench.panel.ground, quiet, "{place}: nothing is missing");
         bench.flier.at = bench.flier.at.moved(0.0, 120.0);
         bench.flier.fly(0.1);
     }

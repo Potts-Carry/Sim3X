@@ -53,7 +53,7 @@ use act::{Act, Dragging};
 use cache::Cache;
 use state::State;
 
-pub use host::HostTerrain;
+pub use host::{GroundView, HostTerrain};
 pub use reach::{Moment, Reach, Touchable, Word, command_name, words};
 
 /// Width and height of the screen, pixels.
@@ -135,6 +135,23 @@ impl DisplayUnit {
     /// it, the display paints a plain sky and ground itself.
     pub const fn set_terrain(&mut self, terrain: HostTerrain) {
         self.state.host.terrain = terrain;
+    }
+
+    /// How it stands with the view of the ground ahead in `frame`, the one drawn last.
+    #[must_use]
+    pub fn ground_view(&self, frame: &UnitFrame) -> GroundView {
+        let lacks_heights = !self.cache.ahead.charted();
+        let lacks_picture = self.state.host.terrain != HostTerrain::Whole;
+        if !frame.maps().any(|map| map.id == pfd::TERRAIN_AHEAD) {
+            GroundView::NotAsked
+        } else if lacks_heights || lacks_picture {
+            GroundView::Covered {
+                lacks_heights,
+                lacks_picture,
+            }
+        } else {
+            GroundView::Shown
+        }
     }
 
     /// Forgets all that goes with the power.
