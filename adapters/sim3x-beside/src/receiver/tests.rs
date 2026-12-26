@@ -111,7 +111,8 @@ fn the_airports_report_the_air_that_the_simulator_tells_of() {
 
 #[test]
 fn without_the_simulators_air_there_is_neither_weather_nor_a_station() {
-    let simulators: [(fn(Place) -> Option<Answer>, usize); 2] = [(silent, 12), (unknown, 24)];
+    type Tells = fn(Place) -> Option<Answer>;
+    let simulators: [(Tells, usize); 2] = [(silent, 12), (unknown, 24)];
     for (tells, most) in simulators {
         let mut bench = Bench::new(tells);
         let sensed = bench.on(60.0);
