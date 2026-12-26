@@ -23,7 +23,7 @@ mod tests;
 mod wire;
 
 pub use error::RecordError;
-pub use record::{Record, requests, silences};
+pub use record::{Pressed, Record, requests, silences};
 pub use sensing::Sensing;
 pub use servos::{Controls, Servos};
 pub use settings::Settings;

@@ -1,5 +1,7 @@
 //! What the pilot does at X-Plane's yoke in records that the host never works on.
 
+use sim3x_avionics::suite::afcs::Lateral;
+
 use super::*;
 
 const PAUSED: &str = "sim/time/paused";
@@ -32,6 +34,19 @@ fn a_button_pressed_and_let_go_while_the_host_is_held_up_works() {
         let servos = together.suite().sensed.servos;
         assert!(!servos.disconnect_held && !servos.trim_switch, "it sticks");
     }
+}
+
+#[test]
+fn a_go_around_pressed_while_the_host_is_held_up_works_once() {
+    let mut together = Together::engaged();
+    for told in [0.0, 8.0, 0.0, 0.0] {
+        together.tell_unheard(told);
+    }
+    together.fly(FRAME_S);
+    assert_eq!(together.suite().afcs.lateral, Lateral::GoAround);
+    together.press(Command::Afcs(AfcsKey::Heading));
+    together.fly(1.0);
+    assert_eq!(together.suite().afcs.lateral, Lateral::Heading);
 }
 
 #[test]

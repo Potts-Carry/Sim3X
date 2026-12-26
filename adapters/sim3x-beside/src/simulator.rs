@@ -42,6 +42,13 @@ pub trait Equipment: Default {
         Self::yoke(record).disconnect
     }
 
+    /// The button for a takeoff or a go-around is held in the aircraft. A simulator that does
+    /// not tell of it has none.
+    fn goes_around(record: &Self::Record) -> bool {
+        let _ = record;
+        false
+    }
+
     /// What the sensors read, and the servos report, in the moment `record` tells of, `dt_s`
     /// after the one before. `yoke` has the hands at the panels on it too; `uptime_s` is how
     /// long the avionics have been on. The volts of the engine's gauges are those of the bus

@@ -43,7 +43,16 @@ pub struct Record {
     /// The time on the clock of this computer, seconds from 1970.
     today_s: f64,
     /// What was held on the yoke in records before this one that the avionics never had.
-    passed_over: Yoke,
+    passed_over: Pressed,
+}
+
+/// The buttons of X-Plane's aircraft that were held at some time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Pressed {
+    /// Those on the yoke.
+    pub yoke: Yoke,
+    /// The one for a takeoff or a go-around.
+    pub goes_around: bool,
 }
 
 impl Record {
@@ -75,14 +84,14 @@ impl Record {
             paths,
             values: found.into_iter().flatten().collect(),
             today_s,
-            passed_over: Yoke::default(),
+            passed_over: Pressed::default(),
         })
     }
 
-    /// Adds the buttons that were held on the `yoke` in records passed over before this one.
+    /// Adds the buttons that were `pressed` in records passed over before this one.
     #[must_use]
-    pub const fn after_passing_over(mut self, yoke: Yoke) -> Self {
-        self.passed_over = yoke;
+    pub const fn after_passing_over(mut self, pressed: Pressed) -> Self {
+        self.passed_over = pressed;
         self
     }
 
@@ -121,17 +130,36 @@ impl Record {
     /// plugin tells of them; without it none is held.
     #[must_use]
     pub fn yoke(&self) -> Yoke {
-        let told = self.number(BUTTONS).unwrap_or_default() as u8;
-        let held = |button: Button| told & button.number() != 0;
-        let trim = i8::from(held(Button::NoseUp)) - i8::from(held(Button::NoseDown));
+        let trim = i8::from(self.holds(Button::NoseUp)) - i8::from(self.holds(Button::NoseDown));
         Yoke {
-            disconnect: held(Button::Disconnect) || self.passed_over.disconnect,
+            disconnect: self.holds(Button::Disconnect) || self.passed_over.yoke.disconnect,
             trim: if trim == 0 {
-                self.passed_over.trim
+                self.passed_over.yoke.trim
             } else {
                 trim
             },
         }
+    }
+
+    /// The button for a takeoff or a go-around is held in X-Plane's aircraft, as the plugin
+    /// tells, or was in a record passed over.
+    #[must_use]
+    pub fn goes_around(&self) -> bool {
+        self.holds(Button::GoAround) || self.passed_over.goes_around
+    }
+
+    /// All the buttons that the plugin tells of, in this record or in those passed over.
+    #[must_use]
+    pub fn pressed(&self) -> Pressed {
+        Pressed {
+            yoke: self.yoke(),
+            goes_around: self.goes_around(),
+        }
+    }
+
+    fn holds(&self, button: Button) -> bool {
+        let told = self.number(BUTTONS).unwrap_or_default() as u8;
+        told & button.number() != 0
     }
 
     pub(crate) const fn today_s(&self) -> f64 {

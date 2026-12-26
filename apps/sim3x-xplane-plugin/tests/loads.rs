@@ -389,6 +389,7 @@ mod loaded {
             ("sim/autopilot/servos_off_any", 1),
             ("sim/flight_controls/pitch_trim_up", 2),
             ("sim/flight_controls/pitch_trim_down", 4),
+            ("sim/autopilot/take_off_go_around", 8),
         ] {
             until("the yoke let go of", || xplane.buttons() == 0);
             for phase in 0..3 {

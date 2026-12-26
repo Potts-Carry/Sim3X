@@ -26,17 +26,20 @@ enum Button {
     Disconnect,
     /// The trim switch, toward nose up or nose down.
     Trim(i8),
+    /// The one for a takeoff or a go-around.
+    GoAround,
 }
 
 /// The event that carries whether to disconnect in its value.
 const DISENGAGE_SET: &str = "AUTOPILOT_DISENGAGE_SET";
 /// The events. An axis for the trim is a wheel, and no switch.
-const EVENTS: [(&str, Button); 5] = [
+const EVENTS: [(&str, Button); 6] = [
     ("AUTOPILOT_OFF", Button::Disconnect),
     (DISENGAGE_SET, Button::Disconnect),
     ("AUTOPILOT_DISENGAGE_TOGGLE", Button::Disconnect),
     ("ELEV_TRIM_UP", Button::Trim(1)),
     ("ELEV_TRIM_DN", Button::Trim(-1)),
+    ("AUTO_THROTTLE_TO_GA", Button::GoAround),
 ];
 
 /// What asks the simulator to tell of the buttons, before anybody else can take an event
@@ -88,6 +91,7 @@ pub(crate) struct Hands {
     /// The last event of the disconnect, for as long as another is of the same press.
     same_press: Option<Press<()>>,
     trim: Option<Press<i8>>,
+    go_around: Option<Press<()>>,
 }
 
 impl Hands {
@@ -101,6 +105,7 @@ impl Hands {
                 self.same_press = Press::new(());
             }
             Some((_, (_, Button::Trim(toward)))) => self.trim = Press::new(toward),
+            Some((_, (_, Button::GoAround))) => self.go_around = Press::new(()),
             None => {}
         }
     }
@@ -116,5 +121,10 @@ impl Hands {
     /// Whether a press of the disconnect goes on in that frame, or may go on.
     pub(crate) fn disconnects(&mut self, flown_s: f64) -> bool {
         Press::lasting(&mut self.same_press, flown_s, SAME_PRESS_S).is_some()
+    }
+
+    /// Whether the button for a go-around is held in that frame.
+    pub(crate) fn goes_around(&mut self, flown_s: f64) -> bool {
+        Press::at(&mut self.go_around, flown_s).is_some()
     }
 }

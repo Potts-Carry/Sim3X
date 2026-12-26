@@ -222,6 +222,7 @@ impl Session {
             clock_s: Some(self.flown_s),
             yoke: self.hands.yoke(self.flown_s),
             disconnects: self.hands.disconnects(self.flown_s),
+            goes_around: self.hands.goes_around(self.flown_s),
             flight,
             names: self.named.clone(),
             traffic: self.traffic[0].clone(),

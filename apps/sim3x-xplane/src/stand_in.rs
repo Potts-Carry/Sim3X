@@ -24,7 +24,7 @@ pub(crate) const OVERRIDE: &str = "sim/operation/override/override_autopilot";
 pub(crate) const ROLL: &str = "sim/joystick/servo_roll_ratio";
 pub(crate) const PITCH: &str = "sim/joystick/servo_pitch_ratio";
 /// What the plugin tells of the yoke: 1 for the disconnect, 2 and 4 for the trim switch up and
-/// down.
+/// down, 8 for the go-around.
 pub(crate) const BUTTONS: &str = "sim3x/yoke/buttons";
 /// The setting of the standby altimeter.
 pub(crate) const SETTING_2: &str = "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot";

@@ -177,7 +177,8 @@ the first press takes the autopilot off, and the next silences the alert. Howeve
 
 With [the plugin](#inside-x-planes-cockpit) in X-Plane, the buttons on the yoke work too, whether or not a display
 runs: any command that takes the servos of X-Plane's autopilot off is the disconnect, and the commands of the pitch
-trim, but not of its wheel, are the trim switch. X-Plane moves the trim by them itself. Without the plugin
+trim, but not of its wheel, are the trim switch. X-Plane moves the trim by them itself.
+`sim/autopilot/take_off_go_around` is the button for a takeoff or a go-around. Without the plugin
 X-Plane does not tell of them, and only those of the display work.
 
 X-Plane's second attitude reference and its second altimeter and airspeed indicator are the standby instrument. They
@@ -227,8 +228,9 @@ last had it, as in an aircraft: be ready to fly and to trim. What is bound to `A
 `AUTOPILOT_DISENGAGE_SET` or `AUTOPILOT_DISENGAGE_TOGGLE` is the disconnect on the yoke, and `ELEV_TRIM_UP` and
 `ELEV_TRIM_DN` are its trim switch, by which the simulator moves the trim itself. The simulator repeats
 the event of a button that is held, so the press that silences an alert has to come more than a second
-after the last. The radios, the transponder and the altimeter follow the panel. The pilot also talks on the radio that
-is chosen there and listens to the same ones, but how loud a radio is stays with the simulator.
+after the last. `AUTO_THROTTLE_TO_GA` is the button for a takeoff or a go-around. The radios, the transponder
+and the altimeter follow the panel. The pilot also talks on the radio that is chosen there and listens to the same
+ones, but how loud a radio is stays with the simulator.
 
 The standby instrument has the simulator's gyro horizon and directional gyro, and reckons airspeed and altitude from
 the air outside. A difference from the primary sensors is told, as with ice in the pitot tube or with a directional

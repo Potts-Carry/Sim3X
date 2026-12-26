@@ -32,6 +32,10 @@ impl Equipment for Aircraft {
         record.yoke()
     }
 
+    fn goes_around(record: &Record) -> bool {
+        record.goes_around()
+    }
+
     fn sense(&mut self, record: &Record, yoke: Yoke, uptime_s: f64, dt_s: f64) -> Sensed {
         let report = self.servos.report(yoke);
         self.sensing.sense(record, report, uptime_s, dt_s)
