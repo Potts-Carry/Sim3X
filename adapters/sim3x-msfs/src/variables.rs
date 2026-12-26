@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::sensed::Traffic;
+use sim3x_avionics::sensed::{Traffic, Yoke};
 
 use crate::wire::{Kind, Reader};
 
@@ -206,6 +206,7 @@ pub struct Record {
     pub(crate) flight: Values,
     pub(crate) names: Values,
     pub(crate) traffic: Vec<Traffic>,
+    pub(crate) yoke: Yoke,
 }
 
 impl Record {
@@ -213,6 +214,12 @@ impl Record {
     #[must_use]
     pub const fn clock_s(&self) -> Option<f64> {
         self.clock_s
+    }
+
+    /// The buttons held on the yoke in the simulator's aircraft.
+    #[must_use]
+    pub const fn yoke(&self) -> Yoke {
+        self.yoke
     }
 
     /// Where the aircraft is.

@@ -24,10 +24,8 @@ impl Equipment for Aircraft {
         record.at()
     }
 
-    /// The simulator has no variables for the buttons on the yoke: those of the panel are
-    /// used.
-    fn yoke(_: &Box<Record>) -> Yoke {
-        Yoke::default()
+    fn yoke(record: &Box<Record>) -> Yoke {
+        record.yoke()
     }
 
     fn sense(&mut self, record: &Box<Record>, yoke: Yoke, uptime_s: f64, _: f64) -> Sensed {
@@ -42,6 +40,12 @@ impl Equipment for Aircraft {
         sensed: &Sensed,
         dt_s: f64,
     ) -> Option<Controls> {
+        // The simulator moves the trim itself by the switch in its aircraft. The servos move it
+        // by the one at the panels alone, or it would run at twice its speed.
+        let yoke = match Self::yoke(record).trim {
+            0 => yoke,
+            _ => Yoke { trim: 0, ..yoke },
+        };
         self.servos.drive(record, (asked, yoke), sensed, dt_s)
     }
 }

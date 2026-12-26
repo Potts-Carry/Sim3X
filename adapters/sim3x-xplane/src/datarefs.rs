@@ -83,12 +83,15 @@ pub(crate) const SERVO_ROLL: &str = "sim/joystick/servo_roll_ratio";
 pub(crate) const SERVO_PITCH: &str = "sim/joystick/servo_pitch_ratio";
 pub(crate) const OVERRIDE: &str = "sim/operation/override/override_autopilot";
 
+/// The buttons on the yoke, as the plugin tells of them. X-Plane itself has none.
+pub(crate) const BUTTONS: &str = sim3x_cockpit::xplane::yoke::BUTTONS;
+
 /// Aircraft in the world, that of the pilot with them.
 pub(crate) const AIRCRAFT: &str = "sim/cockpit2/tcas/indicators/tcas_num_acf";
 /// Aircraft around whose reports are read.
 pub(crate) const TRAFFIC: usize = 8;
 
-const SINGLE: [&str; 41] = [
+const SINGLE: [&str; 42] = [
     CLOCK,
     PAUSED,
     REPLAY,
@@ -127,6 +130,7 @@ const SINGLE: [&str; 41] = [
     SERVO_ROLL,
     SERVO_PITCH,
     OVERRIDE,
+    BUTTONS,
     AIRCRAFT,
     TANKS[0],
     TANKS[1],

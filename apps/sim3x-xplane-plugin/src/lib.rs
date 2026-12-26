@@ -12,6 +12,9 @@
 //! programs of X-Plane's air, `entry` is what X-Plane calls, and `plugin` is the rest, without
 //! unsafe code. A panic ends in `entry` and leaves the plugin idle.
 //!
+//! `yoke` is by itself: it tells the avionics of the buttons on the yoke, whatever becomes of
+//! the screen.
+//!
 //! It is built for Windows, with
 //! `cargo build --release -p sim3x-xplane-plugin --features plugin`, and goes to
 //! `Resources/plugins/sim3x/win_x64/sim3x.xpl` in X-Plane's folder.
@@ -33,3 +36,5 @@ mod shared;
 mod sim;
 #[cfg(all(windows, feature = "plugin"))]
 mod weather;
+#[cfg(all(windows, feature = "plugin"))]
+mod yoke;

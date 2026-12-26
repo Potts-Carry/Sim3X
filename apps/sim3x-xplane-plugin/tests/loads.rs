@@ -21,6 +21,7 @@ mod loaded {
 
     use libloading::Library;
     use sim3x_cockpit::xplane::COMMANDS;
+    use sim3x_cockpit::xplane::yoke::BUTTONS;
     use sim3x_cockpit::{Control, Heard, Phase, Said, Server, Worked};
 
     const PATIENCE: Duration = Duration::from_secs(10);
@@ -173,8 +174,21 @@ mod loaded {
         /// Whether X-Plane goes on with a phase of the command of `control`.
         fn command(&self, control: Control, phase: c_int) -> bool {
             let of_it = |command: &sim3x_cockpit::xplane::Command| command.control == control;
-            let index = COMMANDS.iter().position(of_it).unwrap();
-            call!(self.xplm, b"stand_in_command", (usize, c_int) -> c_int, index, phase) == 1
+            self.command_named(COMMANDS.iter().find(|of| of_it(of)).unwrap().name, phase)
+        }
+
+        /// The same of the command `name`.
+        fn command_named(&self, name: &str, phase: c_int) -> bool {
+            let name = CString::new(name).unwrap();
+            call!(self.xplm, b"stand_in_command", (*const c_char, c_int) -> c_int,
+                name.as_ptr(), phase)
+                == 1
+        }
+
+        /// The buttons on the yoke, as others read them.
+        fn buttons(&self) -> c_int {
+            let name = CString::new(BUTTONS).unwrap();
+            call!(self.xplm, b"stand_in_published", (*const c_char) -> c_int, name.as_ptr())
         }
 
         /// Engages the servos or not, and tells whether they are engaged.
@@ -241,6 +255,8 @@ mod loaded {
             "it takes a key of X-Plane's"
         );
 
+        // No panel's program has said a word yet.
+        yoke(&xplane);
         let picture = vec![90; PIXELS];
         until("the picture", || {
             server.show(Some(&picture));
@@ -257,6 +273,7 @@ mod loaded {
         until("a frame with the panel", || xplane.frame());
         assert!(xplane.servos(false));
         drop(server);
+        yoke(&xplane);
         until("X-Plane's own instrument", || !xplane.frame());
         until("the end of the servos", || {
             xplane.frame();
@@ -271,6 +288,7 @@ mod loaded {
 
         xplane.disable();
         assert_eq!(xplane.left(), (0, 0), "{}", xplane.log());
+        assert_eq!(xplane.buttons(), -1);
         assert!(!xplane.frame());
         weather::told(&xplane, air);
         xplane.enable();
@@ -363,6 +381,21 @@ mod loaded {
             said(Control::RightOuter, Worked::Turned(1)),
         ];
         assert_eq!(heard(server, 3), expected);
+    }
+
+    /// X-Plane goes on with the buttons on the yoke, and others can read them.
+    fn yoke(xplane: &XPlane) {
+        for (name, number) in [
+            ("sim/autopilot/servos_off_any", 1),
+            ("sim/flight_controls/pitch_trim_up", 2),
+            ("sim/flight_controls/pitch_trim_down", 4),
+        ] {
+            until("the yoke let go of", || xplane.buttons() == 0);
+            for phase in 0..3 {
+                assert!(xplane.command_named(name, phase), "{name} is taken away");
+                assert_eq!(xplane.buttons(), number, "{name} in {phase}");
+            }
+        }
     }
 
     fn aircraft(xplane: &XPlane, server: &mut Server, picture: &[u8]) {

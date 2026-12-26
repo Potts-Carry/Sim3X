@@ -1,8 +1,10 @@
 //! What X-Plane's datarefs were in one frame.
 
 use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::sensed::Yoke;
+use sim3x_cockpit::xplane::yoke::Button;
 
-use crate::datarefs::{CLOCK, LATITUDE, LONGITUDE, OVERRIDE, PAUSED, REPLAY, all};
+use crate::datarefs::{BUTTONS, CLOCK, LATITUDE, LONGITUDE, OVERRIDE, PAUSED, REPLAY, all};
 use crate::error::RecordError;
 use crate::wire;
 
@@ -102,6 +104,18 @@ impl Record {
     #[must_use]
     pub fn has_servos(&self) -> bool {
         self.flag(OVERRIDE)
+    }
+
+    /// The buttons held on the yoke in X-Plane's aircraft. The plugin tells of them; without it
+    /// none is held.
+    #[must_use]
+    pub fn yoke(&self) -> Yoke {
+        let told = self.number(BUTTONS).unwrap_or_default() as u8;
+        let held = |button: Button| told & button.number() != 0;
+        Yoke {
+            disconnect: held(Button::Disconnect),
+            trim: i8::from(held(Button::NoseUp)) - i8::from(held(Button::NoseDown)),
+        }
     }
 
     pub(crate) const fn today_s(&self) -> f64 {

@@ -1,7 +1,7 @@
 //! The Sim3X flight deck in an aircraft that X-Plane 12 flies.
 //!
-//! X-Plane is spoken to through the UDP interface it always has, with no plugin and no change
-//! of its settings. It is [asked](requests) for some hundred datarefs, and then sends all of
+//! X-Plane is spoken to through the UDP interface it always has, with no change of its settings.
+//! Only the buttons on the yoke need the plugin, for X-Plane has no dataref for them. It is [asked](requests) for some hundred datarefs, and then sends all of
 //! them in one datagram a frame: a [`Record`] is one datagram, so everything in it is of the
 //! same moment. [`Sensing`] turns it into what the avionics' own sensors would give.
 //!

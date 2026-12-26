@@ -4,8 +4,8 @@ use std::ffi::c_int;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
-use sim3x_cockpit::xplane::Keys;
 use sim3x_cockpit::xplane::servos::{DEFLECTIONS, OVERRIDE, Watch};
+use sim3x_cockpit::xplane::{COMMANDS, Keys};
 use sim3x_cockpit::{DEFAULT_PORT, Glass, Hand, Phase, Said, Screen, Tally};
 
 use crate::aim::Aim;
@@ -93,7 +93,7 @@ impl Plugin {
             return None;
         };
         let window = sim.open_window(entry::window())?;
-        let commands = sim.take_commands(entry::command);
+        let commands = sim.take_commands(COMMANDS.map(|command| command.name), entry::command);
         let known = commands.count();
         sim.log(&format!(
             "waits for sim3x-display --cockpit at {address}, with {known} knobs and keys"

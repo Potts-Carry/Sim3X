@@ -6,13 +6,15 @@ use std::time::{Duration, Instant};
 use sim3x_avionics::command::{Command, NavCommand, RadioCommand, Select, TunerId};
 use sim3x_avionics::demo::{FIELD, FIELD_FT, LOCALIZER_KHZ, VARIATION_DEG, World};
 use sim3x_avionics::earth::{FEET_PER_NM, LatLon, wrap_180, wrap_360};
+use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_beside::{Deck, Heard};
+use sim3x_panel::CrewAction;
 use sim3x_xplane::{Controls, Record, requests};
 
 use super::Aircraft;
-use crate::stand_in::StandIn;
+use crate::stand_in::{BUTTONS, StandIn, TRIM};
 use crate::standstill::Standstill;
 
 /// The times between two records in turn, seconds, as X-Plane sends them.
@@ -296,5 +298,49 @@ fn the_servos_let_go_with_the_first_record_of_a_pause_by_any_clock() {
         flight.xplane.set("sim/time/paused", 0.0);
         flight.fly(1.0);
         assert!(flight.deck.has_controls(), "{clock_s} {gaps_s:?}");
+    }
+}
+
+#[test]
+fn the_disconnect_on_the_yoke_works_without_a_panel() {
+    for (clock_s, gaps_s) in cases() {
+        let mut flight = Flight::at(clock_s, gaps_s, |_| {});
+        flight.press(&[Command::Afcs(AfcsKey::Autopilot)]);
+        flight.fly(2.0);
+        assert!(flight.deck.has_controls(), "{clock_s} {gaps_s:?}");
+        flight.xplane.set(BUTTONS, 1.0);
+        flight.fly(0.1);
+        assert!(!flight.deck.has_controls(), "{clock_s} {gaps_s:?}");
+        flight.xplane.set(BUTTONS, 0.0);
+        flight.fly(1.0);
+        assert!(!flight.deck.suite().afcs.engaged, "{clock_s} {gaps_s:?}");
+        flight.press(&[Command::Afcs(AfcsKey::Autopilot)]);
+        flight.fly(1.0);
+        assert!(flight.deck.has_controls(), "{clock_s} {gaps_s:?}");
+    }
+}
+
+#[test]
+fn the_trim_switch_on_the_yoke_disconnects_and_x_plane_alone_moves_the_trim() {
+    for (number, trim) in [(2.0, 1), (4.0, -1)] {
+        let mut flight = Flight::at(40.0, GAPS_S[0], |_| {});
+        flight.press(&[Command::Afcs(AfcsKey::Autopilot)]);
+        flight.fly(2.0);
+        flight.xplane.set(BUTTONS, number);
+        flight.fly(0.1);
+        assert!(!flight.deck.suite().afcs.engaged);
+        let stood = flight.xplane.get(TRIM);
+        flight.fly(1.0);
+        assert!(flight.deck.suite().sensed.servos.trim_switch);
+        assert_eq!(flight.xplane.get(TRIM), stood);
+        // The switch at the panel is the servos' own, and X-Plane knows nothing of it.
+        flight.xplane.set(BUTTONS, 0.0);
+        flight.deck.work(CrewAction::Hold(Yoke {
+            disconnect: false,
+            trim,
+        }));
+        flight.fly(1.0);
+        let moved = (flight.xplane.get(TRIM) - stood) * f32::from(trim);
+        assert!(moved > 0.03, "{moved}");
     }
 }

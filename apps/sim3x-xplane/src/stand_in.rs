@@ -23,6 +23,9 @@ const FEET_PER_M: f64 = 1.0 / 0.3048;
 pub(crate) const OVERRIDE: &str = "sim/operation/override/override_autopilot";
 pub(crate) const ROLL: &str = "sim/joystick/servo_roll_ratio";
 pub(crate) const PITCH: &str = "sim/joystick/servo_pitch_ratio";
+/// What the plugin tells of the yoke: 1 for the disconnect, 2 and 4 for the trim switch up and
+/// down.
+pub(crate) const BUTTONS: &str = "sim3x/yoke/buttons";
 pub(crate) const TRIM: &str = "sim/cockpit2/controls/elevator_trim";
 
 /// X-Plane running, with a Cessna in it that answers its controls as the avionics' servos
