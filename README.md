@@ -243,6 +243,10 @@ and the altimeter follow the panel. The pilot also talks on the radio that is ch
 ones, as loud as the panel says, to one percent. The simulator does not tell when somebody is received, so a radio
 does not fall silent for another that receives.
 
+**The light for the transponder's replies is played.** The simulator does not tell of them, nor of any radar. While the
+transponder is on and has power, the light comes on every 4.8 seconds, which is the turn of an airport's radar,
+wherever the aircraft is. It stays dark in standby, without power, and on the ground unless the mode is `ON`.
+
 The standby instrument has the simulator's gyro horizon and directional gyro, and reckons airspeed and altitude from
 the air outside. A difference from the primary sensors is told, as with ice in the pitot tube or with a directional
 gyro that has drifted: `D` sets that one in the simulator. Its altimeter setting is not shared with the panel's.
