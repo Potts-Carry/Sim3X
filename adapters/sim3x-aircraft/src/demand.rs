@@ -42,7 +42,7 @@ pub fn servo_demand(asked: &ServoCommands, yoke: Yoke) -> ServoDemand {
 /// The autopilot flies both axes, so it is available when the servos of both are ready.
 #[must_use]
 pub fn servos_told(tell: ServoReport, yoke: Yoke) -> Servos {
-    let ready = |servo: Option<ServoState>| servo.is_some_and(|servo| servo.ready);
+    let ready = |servo: Option<ServoState>| servo.is_some_and(|servo| servo.ready && !servo.failed);
     Servos {
         available: ready(tell.roll) && ready(tell.pitch),
         disconnect_held: yoke.disconnect,

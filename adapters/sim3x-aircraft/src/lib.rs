@@ -10,7 +10,6 @@
 //! autopilot to the aircraft's servos, which fly the attitude the flight director asks for
 //! while the pilot keeps the throttle and the rudder.
 
-mod air_data;
 mod alignment;
 mod cabin;
 mod data_link;
@@ -18,6 +17,7 @@ mod demand;
 mod engine;
 mod failing;
 mod installation;
+mod measured;
 mod radio;
 mod satellites;
 mod standby;
@@ -28,5 +28,4 @@ mod voice;
 
 pub use demand::{servo_demand, servos_told};
 pub use installation::{Installation, Readings};
-pub use standby::StandbyReadings;
 pub use voice::Cockpit;

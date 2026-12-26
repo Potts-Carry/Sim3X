@@ -14,13 +14,11 @@ workspace = true
 linux-sound = ["sim3x-speaker/linux-sound"]
 
 [dependencies]
-glam = { workspace = true }
 sim-avionics-bay = { workspace = true }
 sim-core = { workspace = true }
 sim-geo = { workspace = true }
 sim-glass = { workspace = true }
 sim-glass-maps = { workspace = true }
-sim-indicate = { workspace = true }
 sim-render = { workspace = true }
 sim3x-aircraft = { workspace = true }
 sim3x-avionics = { workspace = true }

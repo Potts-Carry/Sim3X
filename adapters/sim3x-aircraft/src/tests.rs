@@ -3,25 +3,29 @@
 //! would see it; they are not the tuning's.
 
 use sim_atmosphere::GeoidStandardAtmosphere;
-use sim_core::{ControlInputs, SimInstant, TICKS_PER_SECOND, TickSpan};
+use sim_avionics_bay::{AirData, Attitude, SatelliteFix, SatelliteReceiver, StandbyReadings};
+use sim_core::{
+    ControlInputs, SimInstant, SourceValidity, StampedReading, TICKS_PER_SECOND, TickSpan,
+};
 use sim_devices::{AirDataSample, indicated_airspeed_m_s};
 use sim_flight_chain::{
     AttitudeServos, C172_RATE_HZ, C172Board, C172Setup, SharedAir, VehicleId, c172_board,
     c172_sensor_suite,
 };
-use sim_geo::{Geodetic, UtcTime, ecef_to_geodetic, egm96_undulation_m};
+use sim_geo::{Geodetic, LocalFrame, UtcTime, ecef_to_geodetic, egm96_undulation_m};
+use sim_gnss::Bounds;
 use sim_navaids::{Listener, RunwayInUse};
 use sim_rf::{RadarSurface, RfScene, SurfaceKind, SurfacePatch};
 use sim_scenery::SceneryError;
 use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::c172s;
 use sim3x_avionics::command::{Command, Select};
-use sim3x_avionics::demo::{FIELD, World};
+use sim3x_avionics::demo::{FIELD, VARIATION_DEG, World};
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon, wrap_180};
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::{AfcsKey, ServoCommands};
 
-use crate::{Cockpit, Installation, Readings, StandbyReadings, servo_demand, servos_told};
+use crate::{Cockpit, Installation, Readings, servo_demand, servos_told};
 
 mod broadcast;
 mod course;
@@ -79,6 +83,39 @@ struct Broken {
     static_port: bool,
     /// What the pitot tube loses of the airspeed, metres per second.
     pitot_m_s: f64,
+    /// The attitude reference repeats what it measured when it fell silent.
+    reference_silent: bool,
+    /// The satellite receiver does.
+    receiver_silent: bool,
+    /// The satellite receiver has no fix.
+    no_fix: bool,
+}
+
+/// What the units measure at one step.
+struct Measured {
+    attitude: Option<StampedReading<Attitude>>,
+    air: Option<StampedReading<AirData>>,
+    standby: Option<StampedReading<StandbyReadings>>,
+    fix: Option<SatelliteFix>,
+}
+
+/// How well the satellite receiver knows its place, metres.
+const BOUNDS: Bounds = Bounds {
+    horizontal_m: 2.0,
+    vertical_m: 3.0,
+};
+
+const fn valid<T>(at: SimInstant, value: T) -> StampedReading<T> {
+    StampedReading::new(value, at, SourceValidity::Valid)
+}
+
+/// The impact pressure of an airspeed that is `lost_m_s` less than that of `impact_pa`.
+fn losing(impact_pa: f64, lost_m_s: f64) -> f64 {
+    let m_s = indicated_airspeed_m_s(impact_pa);
+    if m_s <= lost_m_s {
+        return 0.0;
+    }
+    impact_pa * ((m_s - lost_m_s) / m_s).powi(2)
 }
 
 /// The aeroplane, its flight deck and its pilot.
@@ -100,9 +137,13 @@ struct Flown {
     gear_out: Option<f64>,
     /// The wheels bear weight, though the aeroplane flies.
     on_wheels: bool,
+    /// The scenery gives its heights over the ellipsoid and knows no sea.
+    without_a_sea: bool,
     /// The runway a tower nearby lands its traffic on.
     runway: Option<RunwayInUse>,
     elapsed_s: f64,
+    /// When the units that are silent fell so.
+    fell_silent: SimInstant,
 }
 
 impl Flown {
@@ -153,8 +194,10 @@ impl Flown {
             cockpit: Cockpit::default(),
             gear_out: None,
             on_wheels: false,
+            without_a_sea: false,
             runway: None,
             elapsed_s: 0.0,
+            fell_silent: SimInstant::START,
         };
         flown.fly(10.0);
         flown
@@ -178,43 +221,100 @@ impl Flown {
             self.air = self.board.last_samples().air_data.or(self.air);
         }
         self.elapsed_s += STEP_S;
-        let avionics = self.board.avionics();
         let mut airframe = self.board.airframe().fdm().articulation();
         airframe.gear_pos_norm = self.gear_out.unwrap_or(airframe.gear_pos_norm);
         if self.on_wheels {
             airframe.gear_wow.fill(true);
         }
-        let broken = self.broken;
-        let indicated_m_s = self
-            .air
-            .and_then(|air| air.differential_pressure_pa)
-            .map(indicated_airspeed_m_s);
-        let static_pa = self.air.map(|air| air.static_pressure_pa);
         let sky = GeoidStandardAtmosphere::new();
+        let measured = self.measured();
+        let receivers = [SatelliteReceiver {
+            fix: measured.fix,
+            satellites: &[],
+        }];
         let readings = Readings {
-            utc_s: START_UNIX_S + self.elapsed_s,
-            solution: avionics.estimate,
-            reference: true,
-            fix: true,
-            specific_force_m_s2: avionics.specific_force_body_m_s2,
-            indicated_m_s: indicated_m_s.map(|m_s| m_s - broken.pitot_m_s),
-            static_pa: static_pa.filter(|_| !broken.static_port),
-            standby: Some(StandbyReadings {
-                motion: self.board.true_state(),
-                specific_force_m_s2: avionics.specific_force_body_m_s2,
-                indicated_m_s,
-                static_pa,
-            }),
-            outside_air_k: self.air.map(|air| air.static_temperature_k),
-            airframe: &airframe,
-            antenna: self.antenna(),
-            around: around(&sky, START_UNIX_S + self.elapsed_s),
+            sensors: sim_avionics_bay::Readings {
+                now: self.now(),
+                receivers: &receivers,
+                attitudes: &[measured.attitude],
+                air: &[measured.air],
+                standby: &[measured.standby],
+                airframe: &airframe,
+                airframe_at: self.now(),
+                antenna: self.antenna(),
+                around: around(&sky, START_UNIX_S + self.elapsed_s),
+                traffic: &[],
+                weather: &sky,
+                servos: self.servos.report(&self.board),
+                signals: &[],
+                signals_at: None,
+            },
             traffic: Some(Vec::new()),
             ground_weather: self.weather.then_some(&sky),
             servos: servos_told(self.servos.report(&self.board), self.yoke),
             cockpit: self.cockpit.clone(),
         };
         self.asked = self.deck.step(readings, &self.world, STEP_S);
+    }
+
+    /// What the units of the aeroplane measure now, with what is broken outside them.
+    fn measured(&self) -> Measured {
+        let avionics = self.board.avionics();
+        let force = avionics.specific_force_body_m_s2;
+        let stamped = |silent: bool| if silent { self.fell_silent } else { self.now() };
+        let ports = self.air.map(|air| AirData {
+            static_pa: Some(air.static_pressure_pa),
+            impact_pa: air.differential_pressure_pa,
+            temperature_k: Some(air.static_temperature_k),
+        });
+        let broken = self.broken;
+        let primary = ports.map(|ports| AirData {
+            static_pa: ports.static_pa.filter(|_| !broken.static_port),
+            impact_pa: ports
+                .impact_pa
+                .map(|impact_pa| losing(impact_pa, broken.pitot_m_s)),
+            ..ports
+        });
+        let estimate = avionics.estimate;
+        Measured {
+            attitude: estimate.map(|state| {
+                let attitude = Attitude {
+                    body_to_level: crate::standby::to_level(&state, VARIATION_DEG),
+                    rates_body_rad_s: state.angular_rate_body,
+                    specific_force_m_s2: force,
+                };
+                valid(stamped(broken.reference_silent), attitude)
+            }),
+            air: primary.map(|air| valid(self.now(), air)),
+            standby: Some(valid(
+                self.now(),
+                StandbyReadings {
+                    motion: self.board.true_state(),
+                    specific_force_m_s2: force,
+                    air: ports,
+                },
+            )),
+            fix: estimate.filter(|_| !broken.no_fix).map(|state| {
+                let position = ecef_to_geodetic(state.position_ecef);
+                let frame = LocalFrame::at(&position);
+                SatelliteFix {
+                    at: stamped(broken.receiver_silent),
+                    utc: UtcTime::from_unix_seconds(START_UNIX_S + self.elapsed_s),
+                    position,
+                    velocity_ned_m_s: frame.ecef_to_ned_vector(state.velocity_ecef),
+                    accuracy: BOUNDS,
+                    protection: Some(BOUNDS),
+                    corrected: true,
+                    height_held: false,
+                }
+            }),
+        }
+    }
+
+    /// The instant of the last step.
+    fn now(&self) -> SimInstant {
+        let ticks = (self.elapsed_s * TICKS_PER_SECOND as f64) as u64;
+        SimInstant::START.advanced(TickSpan::from_ticks(ticks))
     }
 
     fn fly(&mut self, seconds: f64) {
@@ -236,12 +336,15 @@ impl Flown {
     fn antenna(&self) -> Listener {
         let state = self.board.true_state();
         let position = self.position();
-        let ticks = (self.elapsed_s * TICKS_PER_SECOND as f64) as u64;
         Listener {
-            at: SimInstant::START.advanced(TickSpan::from_ticks(ticks)),
+            at: self.now(),
             position,
             velocity_ecef_m_s: state.velocity_ecef,
-            geoid_m: egm96_undulation_m(position.lat_rad, position.lon_rad),
+            geoid_m: if self.without_a_sea {
+                0.0
+            } else {
+                egm96_undulation_m(position.lat_rad, position.lon_rad)
+            },
             heading_rad: 0.0,
             pitch_rad: 0.0,
             roll_rad: 0.0,
