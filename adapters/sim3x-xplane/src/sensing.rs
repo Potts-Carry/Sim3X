@@ -35,6 +35,10 @@ const BLINK_S: f64 = 0.6;
 const FULL_FLAPS_DEG: f64 = 30.0;
 /// The slowest air that lifts the vane for the angle of attack, knots.
 const VANE_FROM_KT: f64 = 25.0;
+/// The most lift of a light aircraft's wing with its flaps up, as a coefficient, and how much of
+/// it a degree gives: what textbooks take for any such wing, not for one aircraft.
+const MOST_LIFT: f64 = 1.5;
+const LIFT_PER_DEG: f64 = 0.08;
 /// How far off a position is with the corrections for a wide area and without, feet. X-Plane
 /// does not tell: its own positions have no error.
 const GPS_ERROR_FT: f64 = 12.0;
@@ -139,6 +143,11 @@ fn standard_ft(inhg: f64) -> Option<f64> {
 
 /// The angle of attack as a part of the stall's, for which X-Plane gives the angle at which
 /// the aircraft's stall warning comes on. There the gauge warns of the stall too.
+///
+/// The marks of the gauge are shares of the lift, so it counts from where the wing gives none.
+/// The vane's own zero is along the fuselage, where the wing already lifts. X-Plane does not tell
+/// that angle: it is as far below the warning as a wing takes to give that much lift. The airspeed
+/// has no part in it, or a blocked tube would mislead this gauge as well.
 fn incidence(record: &Record, ias_kt: f64) -> Option<f64> {
     let warned_deg = record.number(STALL_WARNING).filter(|deg| *deg > 0.0)?;
     let angle_deg = record.number(INCIDENCE)?;
@@ -146,12 +155,11 @@ fn incidence(record: &Record, ias_kt: f64) -> Option<f64> {
         return None;
     }
     // Slower than that no air lifts the vane.
-    let angle_deg = if ias_kt < VANE_FROM_KT {
-        0.0
-    } else {
-        angle_deg
-    };
-    Some((marks::INCIDENCE.stall * angle_deg / warned_deg).clamp(-1.0, 2.0))
+    if ias_kt < VANE_FROM_KT {
+        return Some(0.0);
+    }
+    let part = marks::INCIDENCE.stall + (angle_deg - warned_deg) * LIFT_PER_DEG / MOST_LIFT;
+    Some(part.clamp(-1.0, 2.0))
 }
 
 /// Whether what the dataref at `path` is of has failed.
