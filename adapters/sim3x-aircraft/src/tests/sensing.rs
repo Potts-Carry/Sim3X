@@ -123,8 +123,9 @@ fn a_landing_gear_that_is_still_moving_is_not_down() {
 fn the_photocell_feels_the_day() {
     let flown = Flown::at(FIELD, 0.0);
     let lux = flown.deck.suite.sensed.cockpit_lux.unwrap();
-    let place = flown.position();
-    assert!((lux - crate::daylight::on_the_panel_lux(place, START_UNIX_S)).abs() < 0.1 * lux);
+    let at = flown.position();
+    let place = LatLon::new(at.lat_rad.to_degrees(), at.lon_rad.to_degrees());
+    assert!((lux - sim3x_stations::on_the_panel_lux(place, START_UNIX_S)).abs() < 0.1 * lux);
 }
 
 #[test]

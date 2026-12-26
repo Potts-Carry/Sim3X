@@ -27,6 +27,7 @@ use sim3x_avionics::suite::afcs::{EnvelopePush, ServoCommands};
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::memory::Memory;
 use sim3x_panel::CrewAction;
+use sim3x_stations::on_the_panel_lux;
 use tracing::{debug, info, warn};
 
 use crate::receiver::Receiver;
@@ -262,6 +263,7 @@ impl<E: Equipment> Deck<E> {
             Some(silence) if silence <= STALE => aged(&self.sensed, silence.as_secs_f64()),
             _ => Sensed {
                 on_ground: self.sensed.on_ground,
+                cockpit_lux: self.sensed.cockpit_lux,
                 ..Sensed::default()
             },
         };
@@ -382,12 +384,15 @@ impl<E: Equipment> Deck<E> {
             .drive(record, &asked, yoke, &self.suite.sensed, dt_s)
     }
 
-    /// What the equipment senses, and the satellites by which it knows its place.
+    /// What the equipment senses, the satellites by which it knows its place, and the daylight.
     fn sense(&mut self, record: &E::Record, yoke: Yoke, dt_s: f64) -> Sensed {
         let mut sensed = self.equipment.sense(record, yoke, self.uptime_s, dt_s);
         let place = sensed.gps.as_ref().map(|fix| fix.at).zip(sensed.utc_s);
         sensed.satellites =
             place.map_or_else(Vec::new, |(at, utc_s)| satellites::in_view(at, utc_s));
+        // The sun shines on the panel wherever it is, with a receiver that works or without.
+        let lit = E::at(record).zip(sensed.utc_s);
+        sensed.cockpit_lux = lit.map(|(at, utc_s)| on_the_panel_lux(at, utc_s));
         sensed
     }
 

@@ -19,7 +19,7 @@ use sim3x_avionics::sensed::{
 };
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
-use sim3x_stations::Ground;
+use sim3x_stations::{Ground, on_the_panel_lux};
 
 use crate::air_data::{AirDataComputer, Pressures, in_g, upward};
 use crate::alignment::{ALIGN_S, Alignment};
@@ -29,7 +29,7 @@ use crate::radio::Receivers;
 use crate::standby::{StandbyInstrument, StandbyReadings};
 use crate::transponder::Answering;
 use crate::voice::{Cockpit, Outside, VoiceRadios};
-use crate::{cabin, daylight, engine, satellites};
+use crate::{cabin, engine, satellites};
 
 const SECONDS_PER_HOUR: f64 = 3_600.0;
 /// Horizontal error the receiver estimates for itself with corrections in use, feet.
@@ -248,7 +248,7 @@ impl Installation {
             servos: readings.servos,
             light_bus: readings.cockpit.light_bus,
             devices: readings.cockpit.devices.clone(),
-            cockpit_lux: Some(daylight::on_the_panel_lux(antenna, readings.utc_s)),
+            cockpit_lux: Some(on_the_panel_lux(place, readings.utc_s)),
             faults: faults(reference.is_none(), utc_s),
             terrain_failed: false,
             display_unpowered: false,

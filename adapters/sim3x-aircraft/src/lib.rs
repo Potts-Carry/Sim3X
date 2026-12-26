@@ -14,7 +14,6 @@ mod air_data;
 mod alignment;
 mod cabin;
 mod data_link;
-mod daylight;
 mod demand;
 mod engine;
 mod failing;
