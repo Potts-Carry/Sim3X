@@ -48,3 +48,19 @@ impl Host {
         OF_A_PAGE.iter().any(|id| self.lacks(id))
     }
 }
+
+/// How it stands with the view of the ground ahead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroundView {
+    /// The display does not ask for it.
+    NotAsked,
+    /// All of it is seen.
+    Shown,
+    /// The standard sky and ground are in its place, as one of the two is missing, or both.
+    Covered {
+        /// The heights of the ground here and as far ahead as alerts look.
+        lacks_heights: bool,
+        /// The host's picture with all its ground.
+        lacks_picture: bool,
+    },
+}

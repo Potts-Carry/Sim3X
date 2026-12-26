@@ -12,7 +12,7 @@ use super::super::album::instruments::{approaching, busy_sky, masts, ridge};
 use super::super::painted::{Mark, Shape};
 use super::outside::{BOARD, NET, asks_for_terrain, horizons, view};
 use super::{Crew, full, layout};
-use crate::unit::HostTerrain;
+use crate::unit::{GroundView, HostTerrain};
 
 /// The line of the horizon over a plain ground and a plain sky.
 const COVERED: [usize; 3] = [1, 1, 1];
@@ -299,5 +299,31 @@ fn the_net_lies_over_the_ground_as_soon_as_its_heights_are_known() {
         crew.flier.at = there;
         crew.pass(LOOK_S);
         assert_eq!((horizons(&crew), net(&crew)), (OPEN, seen));
+    }
+}
+
+/// What the log of the host is told, when the standard sky and ground are in the view's place.
+#[test]
+fn the_display_tells_which_of_the_two_the_view_lacks() {
+    let lacks = |lacks_heights, lacks_picture| GroundView::Covered {
+        lacks_heights,
+        lacks_picture,
+    };
+    let turns = [
+        (false, HostTerrain::Whole, GroundView::Shown),
+        (false, HostTerrain::Coming, lacks(false, true)),
+        (true, HostTerrain::Whole, lacks(true, false)),
+        (true, HostTerrain::Coming, lacks(true, true)),
+        (false, HostTerrain::Absent, GroundView::NotAsked),
+    ];
+    for (unknown, terrain, expected) in turns {
+        let mut crew = over_whole_ground();
+        if unknown {
+            crew.flier.world.uncharted = vec![(crew.flier.at, 1.0)];
+        }
+        crew.unit.set_terrain(terrain);
+        crew.pass(3.0);
+        assert_eq!(crew.unit.ground_view(crew.frame()), expected);
+        assert_eq!(horizons(&crew) == OPEN, expected == GroundView::Shown);
     }
 }
