@@ -177,7 +177,7 @@ const SINGLE: [&str; 42] = [
     TANKS[0],
     TANKS[1],
 ];
-const TARGET: [&str; 7] = [
+const TARGET: [&str; 8] = [
     "modeS_id",
     "position/lat",
     "position/lon",
@@ -185,6 +185,7 @@ const TARGET: [&str; 7] = [
     "position/vertical_speed",
     "position/hpath",
     "position/V_msc",
+    "position/weight_on_wheels",
 ];
 
 /// What is read of a navigation receiver.

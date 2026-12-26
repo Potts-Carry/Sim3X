@@ -111,6 +111,42 @@ fn the_aircraft_around_are_heard_once_all_are_told_of() {
     assert_eq!(after.len(), 1, "the other is gone");
 }
 
+/// The track of another aircraft that goes so many feet a second east and north, with its nose
+/// to the south-west.
+fn track_of(velocity: Option<[f64; 2]>) -> Option<f64> {
+    let mut other = Aircraft {
+        object: Some(541_000),
+        ..Aircraft::default()
+    };
+    other.set("PLANE LATITUDE", 39.2);
+    other.set("PLANE LONGITUDE", -75.4);
+    other.set("PLANE HEADING DEGREES TRUE", 225.0);
+    if let Some([east, north]) = velocity {
+        other.set("VELOCITY WORLD X", east);
+        other.set("VELOCITY WORLD Z", north);
+    }
+    let mut session = begun();
+    session.take(Aircraft::flying().frame());
+    session.take(other.message(3, &List::around(), [1, 1]));
+    match session.take(Aircraft::flying().frame()) {
+        News::Record(record) => record.traffic[0].track_deg,
+        news => panic!("{news:?}"),
+    }
+}
+
+#[test]
+fn another_aircraft_goes_where_the_wind_takes_it_and_not_where_it_points() {
+    let near = |velocity, expected: f64| {
+        let track = track_of(Some(velocity)).unwrap();
+        assert!((track - expected).abs() < 1e-6, "{track}");
+    };
+    near([100.0, 0.0], 90.0);
+    near([0.0, -100.0], 180.0);
+    near([-100.0, 0.0], 270.0);
+    assert_eq!(track_of(Some([0.1, 0.1])), Some(225.0), "it stands");
+    assert_eq!(track_of(None), None);
+}
+
 /// The user's aircraft has a number of its own in what is told, and not the one it is asked
 /// for with. If it is told of among those around, it is left out.
 #[test]

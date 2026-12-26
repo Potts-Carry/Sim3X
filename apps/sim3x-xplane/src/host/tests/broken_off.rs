@@ -33,11 +33,18 @@ fn told_to_stop_it_takes_the_servos_off_and_asks_for_nothing_more() {
     assert_eq!(together.servos(), [0.0; 3]);
 }
 
+/// All its requests are ended by then, and one after the other: X-Plane has to read them
+/// meanwhile, since they do not all fit where they wait for it.
 #[test]
 fn a_host_that_ends_in_any_other_way_takes_them_off_too() {
     let mut together = Together::engaged();
-    drop(together.host.take());
-    together.xplane.take();
+    let host = together.host.take();
+    let ending = std::thread::Builder::new()
+        .name("xplane host".to_owned())
+        .spawn(move || drop(host))
+        .unwrap();
+    run_until(&mut together.xplane, |xplane| !xplane.is_asked());
+    ending.join().unwrap();
     assert_eq!(together.servos(), [0.0; 3]);
 }
 
