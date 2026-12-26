@@ -3,19 +3,18 @@
 use sim3x_avionics::command::{Command, RadioCommand, Select, Setting};
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::fms::{CdiScale, FlightPhase, PlanCommand, PlanSource, Transition};
-use sim3x_avionics::suite::settings::{
-    FuelUsedReset, GMeterView, KnobAction, PfdSetup, Side, WindView,
-};
+use sim3x_avionics::suite::settings::{FuelUsedReset, GMeterView, KnobAction, PfdSetup, WindView};
 
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, NumberFor, TextFor};
 use super::super::super::forms::Row;
+use super::super::super::state::instruments_left;
 use super::super::options::pfd_choice;
 use super::choice;
 
 pub(super) fn pfd(view: &View<'_>) -> Vec<Row> {
     let setup = view.suite.settings.pfd;
-    let side = if view.suite.settings.display.split_side == Side::Left {
+    let side = if instruments_left(view.suite) {
         "Right Side Knob Action"
     } else {
         "Left Side Knob Action"

@@ -16,6 +16,8 @@ use super::View;
 use super::act::{Act, Page};
 use super::style::{BAR, bold, flash};
 
+/// This display carries the strip, as every one built here does.
+pub(crate) const ABOARD: bool = true;
 /// Width of the strip.
 pub(crate) const WIDTH: f32 = 158.0;
 /// Radius of a dial, and where the middles of the two are in the strip.

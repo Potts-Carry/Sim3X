@@ -76,7 +76,8 @@ pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
         "Chart Colors...".to_owned(),
         Act::Instead(Popup::Setup(Setup::Display)),
     )];
-    if let Some(airport) = procedures_airport(view) {
+    let takes = view.state.worked_on().takes_approaches(view.suite);
+    if let Some(airport) = procedures_airport(view).filter(|_| takes) {
         rows.push(Row::Button(
             format!("Procedures at {airport}..."),
             Act::Instead(Popup::Procedures {

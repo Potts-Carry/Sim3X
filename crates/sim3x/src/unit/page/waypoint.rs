@@ -162,7 +162,8 @@ pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
         let add = take(PointFor::Insert(end));
         rows.push(Row::Button("Add to Flight Plan".to_owned(), add));
     }
-    if point.kind == PointKind::Airport {
+    let takes = view.state.worked_on().takes_approaches(view.suite);
+    if takes && point.kind == PointKind::Airport {
         let approaches = Popup::Procedures {
             airport: point.ident.clone(),
             kind: ProcedureKind::Approach,

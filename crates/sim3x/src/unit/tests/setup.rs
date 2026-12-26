@@ -1,5 +1,6 @@
 //! The setup pages: every row changes what it names.
 
+mod sides;
 mod sounds;
 mod zooming;
 
