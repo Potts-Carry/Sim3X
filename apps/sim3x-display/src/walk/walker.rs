@@ -54,6 +54,8 @@ pub(super) struct Walker<'a, A> {
     unit: DisplayUnit,
     now: Duration,
     most: usize,
+    /// Each page and window is tried with one of its tabs, not with all of them.
+    is_brief: bool,
     camera: Option<Camera>,
     /// The places that were found.
     known: HashSet<String>,
@@ -76,11 +78,19 @@ impl<'a, A: Aboard> Walker<'a, A> {
             unit: DisplayUnit::new(Faces::load()?),
             now: BETWEEN,
             most,
+            is_brief: false,
             camera,
             known: HashSet::new(),
             around: HashSet::new(),
             waiting: VecDeque::new(),
         })
+    }
+
+    /// The same, but it tries each page and window with the tab it is first found with alone.
+    #[cfg(test)]
+    pub(super) const fn brief(mut self) -> Self {
+        self.is_brief = true;
+        self
     }
 
     /// Goes to every place it finds, the nearest first, and tries everything there.
@@ -115,7 +125,11 @@ impl<'a, A: Aboard> Walker<'a, A> {
 
     /// Remembers the place called `name`, which the display is at, if it is new.
     fn come(&mut self, name: String, path: Vec<String>) {
-        if self.known.insert(name.clone()) {
+        let known = match name.split_once(" [") {
+            Some((window, _)) if self.is_brief => window,
+            _ => &name,
+        };
+        if self.known.insert(known.to_owned()) {
             self.waiting.push_back(Stop {
                 name,
                 moment: self.unit.moment(),

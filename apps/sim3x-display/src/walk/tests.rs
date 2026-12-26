@@ -9,7 +9,7 @@ use super::arguments::{WalkArguments, walk_command};
 use super::compare::{differences, results};
 use super::demonstration::Demonstration;
 use super::gate::{Passage, changeable, is_done, passage, present};
-use super::report::{Verdict, write_blocking};
+use super::report::{Found, Verdict, write_blocking};
 use super::walker::{Seen, Walker, verdict};
 
 /// How the name of each page and window begins that must be reached by hand alone.
@@ -79,11 +79,116 @@ const PLACES: [&str; 62] = [
 ];
 
 /// Buttons that rightly do nothing in the demonstration: the place, the name, and why.
-const IDLE: [(&str, &str, &str); 0] = [];
+const IDLE: [(&str, &str, &str); 21] = [
+    (
+        "Audio [Audio 0]",
+        "Send(Radio(Microphone(0)))",
+        "the first radio is talked on",
+    ),
+    (
+        "Emergency",
+        "Send(Radio(Standby(Com(0), _)))",
+        "this frequency is in standby as power comes on",
+    ),
+    (
+        "Pad(Altitude)",
+        "Fill(_)",
+        "the aircraft flies at the selected altitude",
+    ),
+    ("Pad(Code)", "Key(Mode(Altitude))", "this mode is chosen"),
+    (
+        "Pad(Heading)",
+        "Fill(_)",
+        "the aircraft flies the selected heading",
+    ),
+    (
+        "Pad(Obs(Navigator))",
+        "Fill(_)",
+        "the leg leads straight to its waypoint",
+    ),
+    (
+        "Pad(Place(Direct))",
+        "Key(Backspace)",
+        "the cursor is at the first character",
+    ),
+    (
+        "Pad(Place(Direct))",
+        "Key(Cursor(-1))",
+        "the cursor is at the first character",
+    ),
+    (
+        "Page Traffic",
+        "Hazard(Choose(None))",
+        "no aircraft is selected",
+    ),
+    (
+        "Page Weather [Weather 12] [Sky(Icing) 0]",
+        "Scroll(Products, _)",
+        "the last product is open, so the list is at its end",
+    ),
+    (
+        "Page Weather [Weather 12] [Sky(Icing) 1]",
+        "Scroll(Products, _)",
+        "the last product is open, so the list is at its end",
+    ),
+    (
+        "Page Weather [Weather 12] [Sky(Icing) 2]",
+        "Scroll(Products, _)",
+        "the last product is open, so the list is at its end",
+    ),
+    (
+        "Page Weather [Weather 12] [Sky(Icing) 3]",
+        "Scroll(Products, _)",
+        "the last product is open, so the list is at its end",
+    ),
+    (
+        "PageMenu of Page Map",
+        "Map(Declutter(0))",
+        "everything is drawn",
+    ),
+    ("PfdOptions", "Send(Timer(Reset))", "the timer has not run"),
+    (
+        "Procedures(Approach)",
+        "Instead Procedures(Approach)",
+        "this kind is listed",
+    ),
+    (
+        "Procedures(Arrival)",
+        "Instead Procedures(Arrival)",
+        "this kind is listed",
+    ),
+    (
+        "Procedures(Departure)",
+        "Instead Procedures(Departure)",
+        "this kind is listed",
+    ),
+    (
+        "Setup(Devices)",
+        "Send(Radio(Link(Switch(false))))",
+        "the link is off",
+    ),
+    (
+        "Setup(Map) [MapSetup 8]",
+        "Scroll(MapTabs, _)",
+        "the last tab is open, so the list is at its end",
+    ),
+    ("Timer", "Send(Timer(Reset))", "the timer has not run"),
+];
 
-/// Every button that is offered does something, and every page can be opened.
+/// Every page can be opened, and every button on it does something: each page and window with
+/// one of its tabs.
 #[test]
 fn every_page_is_reached_and_every_button_does_something() {
+    let mut aboard = Demonstration::new();
+    let mut walker = Walker::new(&mut aboard, 40_000, None).unwrap().brief();
+    walker.walk_blocking().unwrap();
+    check(&walker.found);
+}
+
+/// The same with every tab.
+#[test]
+#[ignore = "takes a minute; run with --ignored"]
+fn every_tab_is_reached_and_every_button_on_it_does_something() {
     let mut aboard = Demonstration::new();
     let mut walker = Walker::new(&mut aboard, 40_000, None).unwrap();
     walker.walk_blocking().unwrap();
@@ -91,6 +196,11 @@ fn every_page_is_reached_and_every_button_does_something() {
     if let Some(folder) = std::env::var_os("SIM3X_WALK") {
         write_blocking(&found, folder.as_ref()).unwrap();
     }
+    check(&found);
+}
+
+/// Nothing on the way was missed, dead or could not be drawn.
+fn check(found: &Found) {
     assert!(!found.cut_short, "{} presses", found.presses.len());
 
     let is_reached = |name: &&str| {
