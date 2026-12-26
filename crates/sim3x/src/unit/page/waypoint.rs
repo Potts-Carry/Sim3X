@@ -9,6 +9,7 @@ mod terminal;
 
 use sim_glass::{GlassError, MapProjection, PageCaps, Rect, Theme, Ui, pt};
 
+use sim3x_avionics::earth::FEET_PER_NM;
 use sim3x_avionics::navdata::{NavPoint, PointKind, ProcedureKind};
 
 use super::super::View;
@@ -113,14 +114,26 @@ fn about(
     Ok(map)
 }
 
+/// Below this a distance is told in feet, nautical miles: where the scale of the map changes too.
+const FEET_BELOW_NM: f64 = 0.15;
+
+/// A distance with its unit: a short one in feet.
+fn how_far(nm: f64) -> (String, &'static str) {
+    if nm < FEET_BELOW_NM {
+        (format!("{:.0}", nm * FEET_PER_NM), "ft")
+    } else {
+        (distance(nm), "NM")
+    }
+}
+
 /// The way there and where it is, at the foot of `panel`.
 fn position(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, point: &NavPoint) {
     let style = bold(PageCaps::LABEL, Theme::WHITE);
     if let Some(fix) = view.suite.sensed.gps {
         let bearing = compass(to_magnetic(view.suite, fix.at.course_deg(point.at)));
-        let nm = distance(fix.at.distance_nm(point.at));
+        let (far, unit) = how_far(fix.at.distance_nm(point.at));
         let y = panel.bottom() - 24.0;
-        for (name, figure, unit, x) in [("Brg", bearing, "°M", 15.0), ("Dist", nm, "NM", 115.5)] {
+        for (name, figure, unit, x) in [("Brg", bearing, "°M", 15.0), ("Dist", far, unit, 115.5)] {
             let left = panel.x + x;
             let label = style.coloured(Theme::LABEL).left();
             ui.canvas.text(pt(left, y), label, name);
