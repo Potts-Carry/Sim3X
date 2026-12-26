@@ -1,6 +1,6 @@
 //! Weight and balance.
 
-use sim_glass::{Theme, pt};
+use sim_glass::{Rgba8, Theme, pt};
 
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::suite::load::{Balance, LoadCommand};
@@ -124,6 +124,19 @@ fn a_station_over_its_limit_is_kept_as_it_was_typed() {
     assert!(!crew.flier.suite.aircraft.mass.stations[1].holds(900.0));
     assert_eq!(crew.lettered("900.0lbs"), 1);
     assert_ne!(plain, *crew.frame());
+    // Its name, arm and limit are yellow, and what was typed is not.
+    let station = &crew.flier.suite.aircraft.mass.stations[1];
+    let arm = format!("Arm {:.2}", station.arm_in);
+    assert!(crew.reads(&station.name, Theme::YELLOW) && crew.reads(&arm, Theme::YELLOW));
+    assert!(limit_in(&crew, Theme::YELLOW));
+    assert!(crew.reads("900.0lbs", Theme::WHITE) && !crew.reads("900.0lbs", Theme::YELLOW));
+}
+
+/// Whether the greatest weight of a station is lettered in `colour`.
+fn limit_in(crew: &Crew, colour: Rgba8) -> bool {
+    let says = |mark: &Mark| matches!(&mark.shape, Shape::Word(word) if word.starts_with("Max "));
+    let mut painted = crew.painted().into_iter();
+    painted.any(|mark| mark.colour == colour && says(&mark))
 }
 
 #[test]
@@ -163,7 +176,9 @@ fn the_stations_stand_beside_the_graph_on_the_full_screen() {
     let (name, value) = (down("Front Seats"), down("340.0lbs"));
     assert!((name.x - value.x).abs() < 1.0 && value.y > name.y);
     load(&mut crew, 0, "900");
-    assert!(crew.reads("900.0lbs", Theme::YELLOW) && crew.reads("Arm +37.0", Theme::YELLOW));
+    assert!(crew.reads("Front Seats", Theme::YELLOW) && crew.reads("Arm +37.0", Theme::YELLOW));
+    assert!(limit_in(&crew, Theme::YELLOW));
+    assert!(crew.reads("900.0lbs", Theme::CYAN) && !crew.reads("900.0lbs", Theme::YELLOW));
 }
 
 #[test]

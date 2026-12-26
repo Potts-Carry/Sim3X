@@ -19,22 +19,24 @@ fn a_percentage_or_off_sets_the_volume() {
 }
 
 #[test]
-fn a_plain_start_is_heard_and_shown_to_other_devices() {
+fn a_plain_start_is_heard_and_shown_to_this_computer_alone() {
     let options = given(&["--weather", "vfr"], &[]).unwrap();
     let address = options.link.unwrap();
-    assert_eq!(address.to_string(), "0.0.0.0:46420");
+    assert_eq!(address.to_string(), "127.0.0.1:46420");
     assert_eq!(options.volume, 1.0);
     assert_eq!(options.failures, []);
 }
 
 #[test]
-fn the_panel_is_kept_to_its_window_by_either_way() {
+fn the_panel_is_kept_to_its_window_or_opened_to_the_network() {
     for (arguments, link) in [(&["--no-panel-bridge"][..], ""), (&[], "off")] {
         let options = given(arguments, &[(LINK, link)]).unwrap();
         assert_eq!(options.link, None);
     }
     let elsewhere = given(&[], &[(LINK, "127.0.0.1:5000")]).unwrap();
     assert_eq!(elsewhere.link.unwrap().to_string(), "127.0.0.1:5000");
+    let network = given(&[], &[(LINK, "0.0.0.0:46420")]).unwrap();
+    assert!(network.link.unwrap().ip().is_unspecified());
     // A slip of the pen does not open the panel to the whole network.
     let wrong = given(&[], &[(LINK, "127.0.0.1")]).unwrap_err();
     assert!(wrong.to_string().contains("127.0.0.1"), "{wrong}");

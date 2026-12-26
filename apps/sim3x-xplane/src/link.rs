@@ -6,12 +6,14 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sim3x_avionics::Suite;
-use sim3x_beside::{Heard, PATIENCE, Simulator};
+use sim3x_beside::{Answer, Heard, PATIENCE, Place, Simulator};
 use sim3x_xplane::{Controls, Record, RecordError, Settings, requests, silences};
 use tracing::{debug, info, warn};
 
 use crate::HostError;
+use crate::air::AirLink;
 use crate::aircraft::Aircraft;
+use crate::standstill::Standstill;
 
 /// Larger than any datagram, so that none is cut off here.
 const DATAGRAM: usize = 65_536;
@@ -52,17 +54,19 @@ pub(crate) struct Link {
     asking: VecDeque<Vec<u8>>,
     /// When X-Plane was asked last.
     asked: Option<Instant>,
-    /// The clock of the last record.
-    clock_s: Option<f64>,
-    /// When it came.
+    standstill: Standstill,
+    /// When the last record came.
     heard: Option<Instant>,
     hold: Hold,
     /// The user has been told that X-Plane does not take what is sent.
     told: bool,
+    /// The way to X-Plane's plugin, which tells of the weather.
+    air: Option<AirLink>,
 }
 
 impl Link {
-    pub(crate) fn open(xplane: SocketAddr) -> Result<Self, HostError> {
+    /// Asks the X-Plane at `xplane`, and its plugin at `air`.
+    pub(crate) fn open(xplane: SocketAddr, air: SocketAddr) -> Result<Self, HostError> {
         let failed = |source| HostError::Connect {
             address: xplane,
             source,
@@ -82,10 +86,11 @@ impl Link {
             buffer: vec![0; DATAGRAM],
             asking: VecDeque::new(),
             asked: None,
-            clock_s: None,
+            standstill: Standstill::default(),
             heard: None,
             hold: Hold::Unknown,
             told: false,
+            air: AirLink::open(air, xplane),
         })
     }
 
@@ -206,19 +211,7 @@ impl Simulator for Link {
         };
         self.heard = Some(now);
         self.see_off(&record);
-        let clock_s = record.clock_s();
-        let stands = self.clock_s == clock_s;
-        self.clock_s = clock_s;
-        // In a pause the sensors go on reading, once somebody listens again; in a replay they
-        // would read what is past.
-        Ok(if record.is_replay() || (record.is_paused() && !deaf) {
-            Heard::Paused
-        } else if stands && !record.is_paused() {
-            // The same frame again.
-            Heard::Nothing
-        } else {
-            Heard::Record(record)
-        })
+        Ok(self.standstill.hear(record, deaf))
     }
 
     fn send_controls(&mut self, controls: &Controls) {
@@ -237,6 +230,16 @@ impl Simulator for Link {
 
     fn send_settings(&mut self, settings: &Settings) {
         self.send(&settings.datagrams());
+    }
+
+    fn ask_air(&mut self, place: Place) {
+        if let Some(air) = &mut self.air {
+            air.ask(place);
+        }
+    }
+
+    fn air(&mut self) -> Option<Answer> {
+        self.air.as_mut()?.answer()
     }
 }
 

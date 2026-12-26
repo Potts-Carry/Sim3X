@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "adapters/sim-air-link",
     "adapters/sim-glass-shared",
     "adapters/sim3x-aircraft",
     "adapters/sim3x-beside",
@@ -12,6 +13,7 @@ members = [
     "adapters/sim3x-servos",
     "adapters/sim3x-simulate",
     "adapters/sim3x-speaker",
+    "adapters/sim3x-stations",
     "adapters/sim3x-xplane",
     "apps/sim3x-display",
     "apps/sim3x-flightgear",
@@ -43,6 +45,7 @@ sim-glass-link = { git = "https://github.com/luofang34/avionics-core", rev = "f5
 sim-glass-maps = { git = "https://github.com/luofang34/avionics-core", rev = "f5268280de58e351cb4c11cce6a659201146561a" }
 sim-glass-view = { git = "https://github.com/luofang34/avionics-core", rev = "f5268280de58e351cb4c11cce6a659201146561a" }
 
+sim-air-link = { path = "adapters/sim-air-link" }
 sim3x = { path = "crates/sim3x" }
 sim3x-aircraft = { path = "adapters/sim3x-aircraft" }
 sim3x-avionics = { path = "crates/sim3x-avionics" }
@@ -57,6 +60,7 @@ sim3x-servos = { path = "adapters/sim3x-servos" }
 sim3x-simulate = { path = "adapters/sim3x-simulate" }
 sim3x-sound = { path = "crates/sim3x-sound" }
 sim3x-speaker = { path = "adapters/sim3x-speaker" }
+sim3x-stations = { path = "adapters/sim3x-stations" }
 sim3x-xplane = { path = "adapters/sim3x-xplane" }
 
 # Every crate of the simulator at one `rev`, and its siblings at the revisions it pins, so

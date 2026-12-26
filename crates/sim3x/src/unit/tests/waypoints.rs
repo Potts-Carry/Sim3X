@@ -1,5 +1,7 @@
 //! Waypoints: finding one, what is known of it, and those the pilot stores.
 
+use sim_glass::Theme;
+
 use super::crew::Crew;
 use super::ink::Ink;
 use crate::unit::Key;
@@ -10,7 +12,7 @@ use crate::unit::popup::{area, choose_radio};
 use crate::unit::position::written;
 use crate::unit::style::{compass, distance};
 use sim3x_avionics::demo::point;
-use sim3x_avionics::earth::wrap_180;
+use sim3x_avionics::earth::{FEET_PER_NM, LatLon, wrap_180};
 use sim3x_avionics::navdata::{
     NavDb, PointKind, ProcedureKind, RunwayLights, RunwaySurface, Usage,
 };
@@ -298,6 +300,59 @@ fn an_intersection_tells_its_region_and_where_it_is() {
         let shown = ink.words.iter().filter(|word| word.text == text).count();
         assert_eq!(shown, 1, "{text}");
     }
+}
+
+/// "Dist 0ft" in the figure of 190-02472-00 Rev. F, section 5.4.
+#[test]
+fn a_short_distance_to_a_waypoint_is_told_in_feet() {
+    let mut crew = Crew::aboard();
+    look_up(&mut crew, "GAMMA");
+    let gps = crew.flier.suite.sensed.gps.unwrap().at;
+    let gamma = crew.flier.world.named("GAMMA", gps).remove(0).at;
+    for (nm, in_feet) in [(0.0, true), (0.1, true), (0.2, false)] {
+        let here = gamma.moved(90.0, nm);
+        crew.flier.suite.sensed.gps.as_mut().unwrap().at = here;
+        crew.look();
+        let nm = here.distance_nm(gamma);
+        let ink = Ink::of(crew.frame());
+        let feet = ink.measured(&format!("{:.0}", nm * FEET_PER_NM), "ft");
+        assert_eq!(feet > 0, in_feet, "{nm}");
+        assert_eq!(ink.measured(&distance(nm), "NM") > 0, !in_feet, "{nm}");
+    }
+}
+
+/// As in the figure of 190-02472-00 Rev. F, section 5.4, on the information on airports.
+#[test]
+fn a_waypoint_tells_its_region_at_the_right_of_its_first_line() {
+    let mut crew = Crew::aboard();
+    let kinds = [
+        ("KAZZ", PointKind::Airport),
+        ("AZFIX", PointKind::Fix),
+        ("AZV", PointKind::Vor),
+        ("AZN", PointKind::Ndb),
+    ];
+    for (ident, kind) in kinds {
+        let mut there = point(ident, kind, 0.0, 0.0);
+        there.region = "AZ".to_owned();
+        there.at = LatLon::new(33.4, -112.0);
+        crew.flier.world.more.push(there);
+    }
+    for (ident, _) in kinds {
+        look_up(&mut crew, ident);
+        assert_eq!(crew.lettered("SW USA"), 1, "{ident}");
+        let ink = Ink::of(crew.frame());
+        let region = ink.words.iter().find(|word| word.text == "SW USA").unwrap();
+        // The code of a station keeps the end of the line, and the region stands before it.
+        let code = ink.fills.iter().filter(|fill| {
+            fill.colour == Theme::WHITE
+                && (fill.over.h - 3.0).abs() < 0.1
+                && (fill.at.y - region.at.y).abs() < 1.0
+        });
+        assert!(code.clone().all(|part| part.over.x > region.at.x + 8.0));
+        assert_eq!(code.count() > 0, matches!(ident, "AZV" | "AZN"), "{ident}");
+    }
+    look_up(&mut crew, "KTST");
+    assert_eq!(crew.lettered("USA"), 0);
 }
 
 #[test]

@@ -31,6 +31,7 @@ check sim3x-lines none
 check sim3x-sound "sim3x-avionics|sim3x-lines|avionics-base"
 check sim3x-transponder sim3x-lines
 check sim3x "sim3x-avionics|sim3x-lines|avionics-base|sim-glass|$scenes"
+check sim-air-link none
 
 # Unsafe code is for two crates alone: the plugin that X-Plane loads, and the textures that the
 # display shares with it. Every other takes the lints of the workspace, which forbid it. None

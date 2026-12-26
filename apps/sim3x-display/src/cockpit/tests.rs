@@ -17,7 +17,9 @@ fn unit(folder: &std::path::Path) -> Unit {
         ..Arguments::default()
     };
     let session = Session::begin(folder.to_owned(), 0, arguments);
-    Unit::new(NOWHERE.parse().unwrap(), session, folder.join("tiles")).unwrap()
+    let sound = Sound::new(Stand::Cockpit, folder);
+    let tiles = folder.join("tiles");
+    Unit::new(NOWHERE.parse().unwrap(), (session, sound), tiles).unwrap()
 }
 
 /// Goes on until the screen has a new picture.
@@ -104,5 +106,63 @@ fn a_finger_is_lifted_when_the_cockpit_goes() {
     while !unit.down.is_empty() {
         assert!(Instant::now() < end, "the finger stays");
         unit.step_blocking().unwrap();
+    }
+}
+
+/// A page is told with a pixel without colour that it is as before, so none may be the
+/// panel's own.
+#[test]
+fn every_pixel_of_the_panel_is_opaque() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut unit = unit(folder.path());
+    let screen = Screen::open(unit.server.address(), SIZE).unwrap();
+    let is_opaque = |picture: &Picture| {
+        let pixels = picture.rgba().as_chunks::<4>().0;
+        pixels.iter().all(|pixel| pixel[3] == u8::MAX)
+    };
+    let mut before = picture(&mut unit, &screen);
+    assert!(is_opaque(&before));
+    // The key that goes on from there, and one for a list over the map.
+    for at in [[512.0, 597.0], [200.0, 707.0]] {
+        for phase in [Phase::Down, Phase::Up] {
+            screen.say(Said::Touch { phase, at });
+            let end = Instant::now() + Duration::from_millis(150);
+            while Instant::now() < end {
+                unit.step_blocking().unwrap();
+            }
+        }
+        let mut after = picture(&mut unit, &screen);
+        for _ in 0..10 {
+            assert!(is_opaque(&after));
+            after = picture(&mut unit, &screen);
+        }
+        assert!(before.rgba() != after.rgba(), "{at:?} does nothing");
+        before = after;
+    }
+}
+
+/// Whether a window's display that may be heard would be, beside this one.
+fn leaves_the_floor(folder: &std::path::Path) -> bool {
+    let file = std::fs::File::open(folder.join("speaks.lock")).unwrap();
+    file.try_lock_shared().is_ok()
+}
+
+#[test]
+fn it_is_heard_for_as_long_as_a_cockpit_shows_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut unit = unit(folder.path());
+    unit.step_blocking().unwrap();
+    assert!(unit.session.heard().is_some(), "there is something to hear");
+    assert!(leaves_the_floor(folder.path()), "no cockpit is there");
+    let screen = Screen::open(unit.server.address(), SIZE).unwrap();
+    picture(&mut unit, &screen);
+    unit.step_blocking().unwrap();
+    assert!(!leaves_the_floor(folder.path()), "it speaks");
+    drop(screen);
+    let end = Instant::now() + Duration::from_secs(10);
+    while !leaves_the_floor(folder.path()) {
+        assert!(Instant::now() < end, "it goes on speaking");
+        unit.step_blocking().unwrap();
+        std::thread::sleep(Duration::from_millis(5));
     }
 }

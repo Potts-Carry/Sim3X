@@ -83,10 +83,10 @@ impl Attitude {
 impl GpsFix {
     fn believed(self) -> Option<Self> {
         let sound = self.at.is_on_earth()
-            && within(self.altitude_ft, -2_000.0, 200_000.0)
+            && (self.altitude_ft).is_none_or(|ft| within(ft, -2_000.0, 200_000.0))
             && within(self.ground_speed_kt, 0.0, 2_000.0)
             && within(self.track_deg, 0.0, 360.0)
-            && self.vertical_fpm.is_finite()
+            && self.vertical_fpm.is_none_or(f64::is_finite)
             && within(self.accuracy_ft, 0.0, f64::MAX);
         sound.then_some(self)
     }

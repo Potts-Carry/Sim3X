@@ -1,5 +1,7 @@
 //! From the simulation variables to the readings of the avionics' own sensors.
 
+mod standby;
+
 use sim3x_avionics::earth::{wrap_180, wrap_360};
 use sim3x_avionics::sensed::{
     AirData, Attitude, DataLink, EngineSensors, GpsFix, NavGuidance, NavSignal, Navigator,
@@ -12,6 +14,10 @@ const FEET_PER_S2_IN_G: f64 = 32.174;
 /// The simulator counts pitch positive nose down, and bank positive to the left.
 const NOSE_UP: f64 = -1.0;
 const RIGHT_WING_DOWN: f64 = -1.0;
+/// The slowest air that lifts the vane for the angle of attack, knots.
+const VANE_FROM_KT: f64 = 25.0;
+/// No wing stalls so soon after it begins to lift, degrees: the aircraft does not tell.
+const LEAST_RANGE_DEG: f64 = 3.0;
 const GPS_ERROR_FT: f64 = 12.0;
 /// From the beginning of the year 1, from which the simulator counts, to that of 1970,
 /// seconds.
@@ -27,6 +33,7 @@ pub fn sense(record: &Record, servos: Servos, uptime_s: f64) -> Sensed {
         utc_s: number("ABSOLUTE TIME").map(|time_s| time_s - TO_1970_S),
         air: air(record),
         attitude: attitude(record),
+        standby: standby::standby(record),
         gps: gps(record),
         engine: engine(record),
         navigator: Navigator {
@@ -59,8 +66,28 @@ fn air(record: &Record) -> Option<AirData> {
         // aircraft climbs smoothly. Its vertical speed does not, so it is not worked out here.
         vs_fpm: number("VERTICAL SPEED")?,
         oat_c: number("AMBIENT TEMPERATURE"),
-        aoa: None,
+        aoa: incidence(record),
     })
+}
+
+/// The angle of attack as a part of the stall's, from where the wing gives no lift to where it
+/// gives the most. The lift goes with it, as the marks of the gauge take it to.
+fn incidence(record: &Record) -> Option<f64> {
+    let number = |name| record.flight.number(name);
+    let no_lift_deg = number("ZERO LIFT ALPHA")?;
+    let range_deg = number("STALL ALPHA")? - no_lift_deg;
+    let angle_deg = number("INCIDENCE ALPHA")? - no_lift_deg;
+    if range_deg < LEAST_RANGE_DEG {
+        return None;
+    }
+    // Slower than that no air lifts the vane.
+    let is_lifted = number("AIRSPEED INDICATED")? >= VANE_FROM_KT;
+    let part = if is_lifted {
+        angle_deg / range_deg
+    } else {
+        0.0
+    };
+    Some(part.clamp(-1.0, 2.0))
 }
 
 /// The marker beacon the avionics know as this one of the simulator's, which counts them from
@@ -95,10 +122,10 @@ fn gps(record: &Record) -> Option<GpsFix> {
     let number = |name| record.flight.number(name);
     Some(GpsFix {
         at: record.at()?,
-        altitude_ft: number("GPS POSITION ALT")?,
+        altitude_ft: Some(number("GPS POSITION ALT")?),
         ground_speed_kt: number("GPS GROUND SPEED")?.max(0.0),
         track_deg: wrap_360(number("GPS GROUND TRUE TRACK")?),
-        vertical_fpm: number("VELOCITY WORLD Y")? * 60.0,
+        vertical_fpm: Some(number("VELOCITY WORLD Y")? * 60.0),
         accuracy_ft: GPS_ERROR_FT,
         augmented: true,
         integrity_lost: false,

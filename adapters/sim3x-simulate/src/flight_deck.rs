@@ -128,6 +128,8 @@ impl FlightDeck {
         match action {
             CrewAction::Command(command) => self.ask(command),
             CrewAction::Hold(yoke) => self.aboard.yoke.set(yoke),
+            // The link keeps those for the card.
+            CrewAction::Picture(_) => {}
         }
     }
 

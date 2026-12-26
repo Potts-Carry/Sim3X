@@ -151,7 +151,8 @@ enum Offered {
 }
 
 macro_rules! fields {
-    ($($place:ident $group:ident $kind:ident $name:ident $short:literal $long:literal;)*) => {
+    ($($place:ident $group:ident $kind:ident $name:ident $short:literal $long:literal
+        $(page $tile:literal $listed:literal)?;)*) => {
         /// Every field with a value and where it is offered, in the order a list shows them.
         const FIELDS: &[(Offered, DataField)] =
             &[$((Offered::$place, DataField::$group($kind::$name))),*];
@@ -172,6 +173,16 @@ macro_rules! fields {
                 match self {
                     Self::Emergency => "Emergency",
                     $(Self::$group($kind::$name) => $long),*
+                }
+            }
+
+            /// Its names at the information page: that over the value, and that in the list
+            /// it is chosen from. Where the table gives none, they are those of the bar.
+            #[must_use]
+            pub const fn on_the_page(self) -> [&'static str; 2] {
+                match self {
+                    $($(Self::$group($kind::$name) => [$tile, $listed],)?)*
+                    _ => [self.label(), self.title()],
                 }
             }
         }
@@ -206,54 +217,54 @@ impl DataField {
 }
 
 fields! {
-    Both Flight FlightField AboveGround "AGL" "Height Above Ground";
+    Both Flight FlightField AboveGround "AGL" "Height Above Ground" page "AGL" "Height Above Ground Level";
     Both Plan PlanField Bearing "BRG" "Bearing";
-    Both Flight FlightField CabinAltitude "CABIN" "Cabin Altitude";
-    Both Flight FlightField ClimbPercent "CLG" "Climb Gradient (Percent)";
-    Both Flight FlightField ClimbPerMile "CLM" "Climb Gradient (Alt/NM)";
+    Both Flight FlightField CabinAltitude "CABIN" "Cabin Altitude" page "CABIN ALT" "Cabin Altitude";
+    Both Flight FlightField ClimbPercent "CLG" "Climb Gradient (Percent)" page "CLIMB GRAD" "Climb Gradient (Percent)";
+    Both Flight FlightField ClimbPerMile "CLM" "Climb Gradient (Alt/NM)" page "CLIMB/NM" "Climb Gradient (Alt/NM)";
     Bar Flight FlightField CarbonMonoxide "CO" "PPM";
     Page Plan PlanField CourseToSteer "CTS" "Course to Steer";
-    Both Flight FlightField DensityAltitude "DA" "Density Altitude";
-    Both Plan PlanField Distance "DIST" "Distance";
-    Both Plan PlanField DistanceToDestination "DISTD" "Distance to Destination";
+    Both Flight FlightField DensityAltitude "DA" "Density Altitude" page "DENSITY ALT" "Density Altitude";
+    Both Plan PlanField Distance "DIST" "Distance" page "DIST NEXT" "Distance (Next Waypoint)";
+    Both Plan PlanField DistanceToDestination "DISTD" "Distance to Destination" page "DIST DEST" "Distance (Destination)";
     Both Plan PlanField DesiredTrack "DTK" "Desired Track";
-    Both Fuel FuelField Economy "ECO" "Fuel Economy";
-    Both Fuel FuelField Endurance "EDR" "Fuel Endurance";
-    Both Plan PlanField RouteSafeAltitude "ESA" "En Route Safe Altitude";
-    Both Plan PlanField ArrivalTime "ETA" "Time of Arrival";
-    Both Plan PlanField ArrivalAtDestination "ETAD" "Time of Arrival at Destination";
-    Both Plan PlanField TimeEnroute "ETE" "Time En Route";
-    Both Plan PlanField TimeToDestination "ETED" "Time to Destination";
-    Both Plan PlanField TimeToProfile "ETV" "Time to VNAV";
-    Both Fuel FuelField Flow "FF" "Fuel Flow";
+    Both Fuel FuelField Economy "ECO" "Fuel Economy" page "ECONOMY" "Fuel Economy";
+    Both Fuel FuelField Endurance "EDR" "Fuel Endurance" page "ENDURANCE" "Fuel Endurance";
+    Both Plan PlanField RouteSafeAltitude "ESA" "En Route Safe Altitude" page "ESA" "Enroute Safe Altitude";
+    Both Plan PlanField ArrivalTime "ETA" "Time of Arrival" page "ETA NEXT" "Time of Arrival (Next Waypoint)";
+    Both Plan PlanField ArrivalAtDestination "ETAD" "Time of Arrival at Destination" page "ETA DEST" "Time of Arrival (Destination)";
+    Both Plan PlanField TimeEnroute "ETE" "Time En Route" page "ETE NEXT" "Time En Route (Next Waypoint)";
+    Both Plan PlanField TimeToDestination "ETED" "Time to Destination" page "ETE DEST" "Time En Route (Destination)";
+    Both Plan PlanField TimeToProfile "ETV" "Time to VNAV" page "VNAV TIME" "Time to VNAV";
+    Both Fuel FuelField Flow "FF" "Fuel Flow" page "FUEL FLOW" "Fuel Flow";
     Both Flight FlightField FlightLevel "FL" "Flight Level";
-    Both Fuel FuelField FlightTime "FLT" "Flight Time";
+    Both Fuel FuelField FlightTime "FLT" "Flight Time" page "FLT TIMER" "Flight Timer";
     Both Fuel FuelField OverDestination "FOD" "Fuel Over Destination";
-    Page Fuel FuelField TankTimer "FUEL TMR" "Fuel Tank Timer";
+    Page Fuel FuelField TankTimer "FUEL TMR" "Fuel Tank Timer" page "FUEL TIMER" "Fuel Timer";
     Bar Flight FlightField Load "G" "G Meter";
     Both Flight FlightField GpsAltitude "GPS ALT" "GPS Altitude";
-    Both Flight FlightField GlideRatio "GR" "Glide Ratio";
+    Both Flight FlightField GlideRatio "GR" "Glide Ratio" page "G/R" "Glide Ratio";
     Both Flight FlightField GroundSpeed "GS" "Ground Speed";
-    Both Flight FlightField StandardDeviation "ISA" "ISA Temperature Deviation";
-    Both Place PlaceField Local "LCL" "Local Time";
+    Both Flight FlightField StandardDeviation "ISA" "ISA Temperature Deviation" page "ISA" "ISA Temp Deviation";
+    Both Place PlaceField Local "LCL" "Local Time" page "TIME" "Time (Local)";
     Both Flight FlightField Mach "MACH" "Mach Number";
     Both Place PlaceField SafeAltitude "MSA" "Minimum Safe Altitude";
     Both Flight FlightField AirTemperature "OAT" "Outside Air Temperature";
-    Page Place PlaceField Accuracy "ACC" "Position Accuracy";
+    Page Place PlaceField Accuracy "ACC" "Position Accuracy" page "ACCURACY" "Accuracy";
     Both Flight FlightField RamTemperature "RAT" "Ram Air Temperature";
-    Both Fuel FuelField Remaining "REM" "Fuel Remaining";
+    Both Fuel FuelField Remaining "REM" "Fuel Remaining" page "FUEL REM" "Fuel Remaining";
     Page Place PlaceField Sunrise "SUNRISE" "Sunrise";
     Page Place PlaceField Sunset "SUNSET" "Sunset";
     Both Flight FlightField Track "TRK" "Ground Track";
-    Both Fuel FuelField Used "USD" "Fuel Used";
-    Both Place PlaceField Universal "UTC" "Universal Time";
+    Both Fuel FuelField Used "USD" "Fuel Used" page "FUEL USED" "Fuel Used";
+    Both Place PlaceField Universal "UTC" "Universal Time" page "UTC" "Time (UTC)";
     Page Flight FlightField VerticalSpeed "VS" "Vertical Speed";
     Both Plan PlanField RequiredVerticalSpeed "VSR" "Vertical Speed Required";
-    Both Plan PlanField Waypoint "WPT" "Next Waypoint";
-    Both Place PlaceField ReportedAltimeter "WX ALTIM" "Reported Altimeter Setting";
+    Both Plan PlanField Waypoint "WPT" "Next Waypoint" page "Next Waypoint" "Next Waypoint";
+    Both Place PlaceField ReportedAltimeter "WX ALTIM" "Reported Altimeter Setting" page "WX ALTIM" "Wx (Altimeter)";
     Page Place PlaceField ReportedDewPoint "WX DEW PT" "Wx (Dew Point)";
     Page Place PlaceField ReportedHumidity "WX HUMIDITY" "Wx (Rel. Humidity)";
     Page Place PlaceField ReportedTemperature "WX TEMP" "Wx (Temperature)";
-    Both Place PlaceField ReportedWind "WX WIND" "Reported Wind";
+    Both Place PlaceField ReportedWind "WX WIND" "Reported Wind" page "WX WIND" "Wx (Wind)";
     Both Plan PlanField CrossTrack "XTK" "Crosstrack Error";
 }

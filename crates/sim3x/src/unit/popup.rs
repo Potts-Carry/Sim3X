@@ -28,7 +28,7 @@ mod user_points;
 mod vnav;
 
 pub(crate) use databases::draw as databases;
-pub(crate) use find::row as find_row;
+pub(crate) use find::{row as find_row, unknown as find_unknown};
 pub(crate) use menus::{has_menu, procedures_airport};
 pub(crate) use options::chooser;
 pub(crate) use plan::limit;

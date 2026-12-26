@@ -9,8 +9,10 @@
 //! and soon after the avionics are off: dark, deaf to the crew, and started anew once the
 //! power is back. The readings of a simulator may stand still then and look sound.
 
+mod alignment;
 mod course;
 mod power;
+mod satellites;
 
 use std::time::{Duration, Instant};
 
@@ -18,7 +20,8 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::c172s;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
-use sim3x_avionics::sensed::failures::{Failures, PlannedFailure};
+use sim3x_avionics::sensed::failures::{DataLinkFailure, Failure, Failures, PlannedFailure};
+use sim3x_avionics::sensed::units::TransponderFault;
 use sim3x_avionics::sensed::{Ages, Sensed, Yoke};
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
@@ -26,7 +29,9 @@ use sim3x_avionics::suite::memory::Memory;
 use sim3x_panel::CrewAction;
 use tracing::{debug, info, warn};
 
-use crate::Equipment;
+use crate::receiver::Receiver;
+use crate::{Answer, Equipment, Place};
+use alignment::Alignment;
 use course::{Course, Moment};
 use power::{Power, Supply};
 
@@ -51,6 +56,8 @@ pub struct Deck<E> {
     has_controls: bool,
     /// What the aircraft gives the avionics.
     power: Power,
+    /// How far the attitude reference is, once the avionics have had power in this flight.
+    alignment: Option<Alignment>,
     course: Course,
     uptime_s: f64,
     /// They have been told the time since their power came on, and go by it.
@@ -67,6 +74,8 @@ pub struct Deck<E> {
     held: Yoke,
     /// What has failed aboard, or will once the avionics have been on for so long.
     failures: Failures,
+    /// The receiver of the data link.
+    receiver: Receiver,
 }
 
 impl<E> std::fmt::Debug for Deck<E> {
@@ -105,6 +114,7 @@ impl<E: Equipment> Deck<E> {
             equipment: E::default(),
             has_controls: false,
             power: Power::default(),
+            alignment: None,
             course: Course::default(),
             uptime_s: 0.0,
             knows_time: false,
@@ -114,6 +124,7 @@ impl<E: Equipment> Deck<E> {
             alone_s: 0.0,
             held: Yoke::default(),
             failures,
+            receiver: Receiver::default(),
         }
     }
 
@@ -155,6 +166,8 @@ impl<E: Equipment> Deck<E> {
             CrewAction::Command(_) if !self.has_power() => {}
             CrewAction::Command(command) => self.command(command),
             CrewAction::Hold(yoke) => self.held = yoke,
+            // The link keeps those for the card.
+            CrewAction::Picture(_) => {}
         }
     }
 
@@ -184,6 +197,7 @@ impl<E: Equipment> Deck<E> {
             Moment::Elsewhere => {
                 info!("another flight begins: the avionics are switched off and on");
                 self.power = Power::default();
+                self.alignment = None;
                 self.restart();
                 // Its controls stand as they were set for it.
                 self.equipment = E::default();
@@ -256,6 +270,16 @@ impl<E: Equipment> Deck<E> {
         self.suite.step(sensed, dt_s, self.database.as_ref());
     }
 
+    /// Where the simulator is to be asked for its air now, for the data link's weather.
+    pub(crate) fn asks_air(&mut self) -> Option<Place> {
+        self.receiver.asks()
+    }
+
+    /// Takes what the simulator told of its air.
+    pub(crate) fn hear_air(&mut self, answer: Answer) {
+        self.receiver.hear(answer);
+    }
+
     /// Lets go of the controls for good, and gives what is still to be sent for that.
     pub fn let_go(&mut self) -> Option<E::Controls> {
         self.equipment.let_go()
@@ -293,6 +317,7 @@ impl<E: Equipment> Deck<E> {
     fn restart(&mut self) {
         self.suite = self.suite.restarted();
         self.equipment.rest();
+        self.receiver = Receiver::default();
         self.has_controls = false;
         self.uptime_s = 0.0;
         self.knows_time = false;
@@ -301,7 +326,7 @@ impl<E: Equipment> Deck<E> {
     fn fly(&mut self, record: &E::Record, dt_s: f64) -> Option<E::Controls> {
         self.uptime_s += dt_s;
         let yoke = both(self.held, E::yoke(record));
-        let mut sensed = self.equipment.sense(record, yoke, self.uptime_s, dt_s);
+        let mut sensed = self.sense(record, yoke, dt_s);
         self.sensed.clone_from(&sensed);
         // By what the bus has, whatever becomes of the voltmeter.
         let supply = self.power.follow(sensed.engine.volts, dt_s);
@@ -318,10 +343,19 @@ impl<E: Equipment> Deck<E> {
             Supply::Returns => {
                 info!("the avionics have power again and start");
                 self.restart();
-                sensed = self.equipment.sense(record, yoke, self.uptime_s, 0.0);
+                self.alignment = Some(Alignment::powered_up());
+                sensed = self.sense(record, yoke, 0.0);
                 0.0
             }
         };
+        let on_ground = sensed.on_ground;
+        self.alignment
+            .get_or_insert_with(|| Alignment::found(on_ground))
+            .step(&mut sensed, dt_s);
+        // An attitude that is still to be found is not there in a silence either.
+        (self.sensed.attitude, self.sensed.aligning) = (sensed.attitude, sensed.aligning);
+        self.sensed.standby = sensed.standby;
+        self.receive(&mut sensed, dt_s);
         self.failures.apply(&mut sensed);
         self.fuelled(&sensed);
         self.suite.step(sensed, dt_s, self.database.as_ref());
@@ -334,6 +368,37 @@ impl<E: Equipment> Deck<E> {
         let asked = self.suite.afcs.servo_commands();
         self.equipment
             .drive(record, &asked, yoke, &self.suite.sensed, dt_s)
+    }
+
+    /// What the equipment senses, and the satellites by which it knows its place.
+    fn sense(&mut self, record: &E::Record, yoke: Yoke, dt_s: f64) -> Sensed {
+        let mut sensed = self.equipment.sense(record, yoke, self.uptime_s, dt_s);
+        let place = sensed.gps.as_ref().map(|fix| fix.at).zip(sensed.utc_s);
+        sensed.satellites =
+            place.map_or_else(Vec::new, |(at, utc_s)| satellites::in_view(at, utc_s));
+        sensed
+    }
+
+    /// Adds what the data link receives to what is `sensed`.
+    fn receive(&mut self, sensed: &mut Sensed, dt_s: f64) {
+        let cuts = |failure| {
+            matches!(
+                failure,
+                Failure::Transponder(TransponderFault::Failed)
+                    | Failure::TransponderLine
+                    | Failure::DataLink(
+                        DataLinkFailure::Lost
+                            | DataLinkFailure::Standby
+                            | DataLinkFailure::NoStation
+                    )
+            )
+        };
+        let is_deaf = self.failures.failed(self.uptime_s).any(cuts);
+        let database = self.database.as_ref();
+        self.receiver.receive(sensed, is_deaf, dt_s, database);
+        // It is still there while a record is late.
+        self.sensed.weather.clone_from(&sensed.weather);
+        self.sensed.data_link.clone_from(&sensed.data_link);
     }
 
     /// Has servos without power let go, and gives what that still moves: a push at the trims is

@@ -26,7 +26,7 @@ fn a_glide_over_a_real_city_ends_on_a_long_runway() {
     for (what, at) in [("Dallas", DALLAS), ("Los Angeles", los_angeles)] {
         let mut sensed = flier.suite.sensed.clone();
         let fix = sensed.gps.as_mut().expect("a position");
-        (fix.at, fix.altitude_ft) = (at, 12_000.0);
+        (fix.at, fix.altitude_ft) = (at, Some(12_000.0));
         let mut suite = Suite::new(flier.suite.aircraft.clone());
         let mut step = || {
             let (before, start) = (asked.load(Ordering::Relaxed), Instant::now());
@@ -83,7 +83,7 @@ fn fields_that_are_not_surveyed_help_where_there_is_no_other() {
         }
         let mut sensed = flier.suite.sensed.clone();
         let fix = sensed.gps.as_mut().expect("a position");
-        (fix.at, fix.altitude_ft) = (at, 13_000.0);
+        (fix.at, fix.altitude_ft) = (at, Some(13_000.0));
         let mut suite = Suite::new(flier.suite.aircraft.clone());
         suite.step(sensed, 0.05, &db);
         let Some(best) = &suite.glide.best else {

@@ -5,6 +5,7 @@
 
 pub mod screen;
 pub mod servos;
+pub mod yoke;
 
 use crate::{Control, Said, Worked};
 

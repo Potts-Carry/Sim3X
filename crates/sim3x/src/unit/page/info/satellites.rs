@@ -25,6 +25,8 @@ const SQUARE: [f32; 2] = [21.0, 16.0];
 const CLOCK: [f32; 4] = [79.6, 367.0, 373.0, 19.5];
 /// The line that tells how far the receiver has come.
 const STATUS: f32 = 158.0;
+/// How far behind it the word stands that tells of a position from elsewhere, pixels.
+const BESIDE: f32 = 14.0;
 /// The bars of the strengths: where a full one begins and all of them end, and where the
 /// first place begins.
 const FULL: [f32; 2] = [174.8, 349.2];
@@ -67,8 +69,14 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, panel: Rect) {
     clock(ui, suite, pt(panel.x, down(CLOCK[0])));
     let status = pt(panel.centre().x, down(STATUS));
     let words = suite.receiver.state.text();
-    ui.canvas
-        .text(status, bold(PageCaps::LABEL, Theme::WHITE), words);
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
+    ui.canvas.text(status, style, words);
+    // The receiver tells of itself while the position is the navigator's.
+    if suite.fms.navigator.lends_position {
+        let ends = status.x + ui.canvas.width(style, words) / 2.0;
+        ui.canvas
+            .text(pt(ends + BESIDE, status.y), style.left(), "External");
+    }
     let [top, base] = FULL.map(down);
     let x = panel.x + FIRST;
     let bars = Rect::new(x, top, panel.right() - 7.5 - x, base - top);

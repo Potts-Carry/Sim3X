@@ -103,7 +103,8 @@ pub(super) fn draw(
         Some(Feature::Point(point)) => {
             let [sign, radius] = of_point(point.kind);
             let clear = disc(c, pointer, radius);
-            symbols::known(c, view.db, (pointer, sign), point, Ground::Coloured);
+            let place = ((pointer, sign), map.screen_angle(0.0));
+            symbols::known_turned(c, view.db, place, point, Ground::Coloured);
             clear
         }
         // It stands on a disc where the traffic is drawn.

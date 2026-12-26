@@ -25,7 +25,7 @@ pub struct Options {
     pub data: Vec<PathBuf>,
     /// What it remembers from one flight to the next.
     pub keeps: Keeps,
-    /// Where other devices reach the panel while its aircraft is flown.
+    /// Where displays reach the panel while its aircraft is flown.
     #[cfg(not(target_arch = "wasm32"))]
     pub link: Option<SocketAddr>,
     /// How loud its voices and tones are, from zero to one.

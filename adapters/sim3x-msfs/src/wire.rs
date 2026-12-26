@@ -28,8 +28,11 @@ const PATH: usize = 260;
 const HEADER: usize = 12;
 /// No message is longer: the simulator sends 64 KiB at most.
 const LONGEST: usize = 1 << 20;
-/// An event with this in place of its group is sent with the highest priority.
-const HIGHEST: u32 = 1;
+/// The highest priority of a group of events: it hears of them before all others.
+pub(crate) const HIGHEST: u32 = 1;
+/// A priority below that and above the simulator's own.
+pub(crate) const BELOW: u32 = 1_900_000_000;
+/// An event is sent with a priority in place of its group.
 const GROUP_IS_PRIORITY: u32 = 0x10;
 
 /// How a value is written.
@@ -120,14 +123,32 @@ impl Order {
         Self::new(0x04, name).number(event).text(name, NAME)
     }
 
-    /// Sends the event `event`, which is `name`, to the user's aircraft.
-    pub(crate) fn send_event(event: u32, name: &str, value: u32) -> Self {
+    /// Sends the event `event`, which is `name`, to the user's aircraft. The groups of this
+    /// `priority` and of those below hear of it, be they this program's own.
+    pub(crate) fn send_event(event: u32, name: &str, value: u32, priority: u32) -> Self {
         Self::new(0x05, name)
             .number(USER)
             .number(event)
             .number(value)
-            .number(HIGHEST)
+            .number(priority)
             .number(GROUP_IS_PRIORITY)
+    }
+
+    /// Asks to be told in the group `group` whenever the event `event`, which is `name`, comes
+    /// to the simulator. It goes on to all others.
+    pub(crate) fn hear_event(group: u32, event: u32, name: &str) -> Self {
+        const FOR_OTHERS_TOO: u32 = 0;
+        Self::new(0x07, name)
+            .number(group)
+            .number(event)
+            .number(FOR_OTHERS_TOO)
+    }
+
+    /// Gives the group `group` of events this `priority`.
+    pub(crate) fn rank_group(group: u32, priority: u32) -> Self {
+        Self::new(0x09, "the yoke's buttons")
+            .number(group)
+            .number(priority)
     }
 
     /// Adds the variable `name` in `unit` to the list `list`, where it has the number `datum`.
@@ -305,7 +326,7 @@ impl Message {
             }
             3 => Self::Quit,
             4 | 6 => {
-                // The group comes first, and no event here is of one.
+                // The group comes first. The events of all have numbers of their own here.
                 body.number()?;
                 Self::Event {
                     event: body.number()?,

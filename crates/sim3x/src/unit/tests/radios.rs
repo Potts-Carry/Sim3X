@@ -1,6 +1,6 @@
 //! Tuning the radios and setting the transponder.
 
-use sim_glass::Knob;
+use sim_glass::{Knob, Theme};
 
 use super::crew::Crew;
 use super::ink::Ink;
@@ -124,6 +124,32 @@ fn squelch_and_monitor_are_switched_beside_the_keys() {
     let tuned = tuner(&crew, COM);
     assert!(!tuned.squelch_open && !tuned.monitoring);
     assert_eq!(marks(&crew), [0, 0]);
+}
+
+/// 190-02472-00, section 4.3: the mark stands where those of the active frequency do in the
+/// other box, and the name of this one does not make room for it.
+#[test]
+fn the_mark_of_the_monitored_standby_is_at_the_edge_of_its_box() {
+    let mut crew = Crew::aboard();
+    let standby = Act::Enter(Entry::Frequency(COM));
+    let place = crew.unit.hits.iter().find(|hit| hit.action == standby);
+    let place = place.unwrap().rect;
+    let find = |crew: &Crew, text: &str| {
+        let ink = Ink::of(crew.frame());
+        let mut words = ink.words_in(place).filter(|word| word.text == text);
+        words.next().map(|word| (word.at, word.colour))
+    };
+    let (name, white) = find(&crew, "STBY").unwrap();
+    assert_eq!(white, Theme::WHITE);
+    assert!((name.x - place.centre().x).abs() < 0.5, "{name:?}");
+    assert_eq!(find(&crew, "M"), None);
+    crew.flier
+        .send(Command::Radio(RadioCommand::Monitor(COM, true)));
+    crew.pass(0.1);
+    assert_eq!(find(&crew, "STBY"), Some((name, Theme::WHITE)));
+    let (mark, green) = find(&crew, "M").unwrap();
+    assert_eq!((mark.y, green), (name.y, Theme::GREEN));
+    assert!((3.0..8.0).contains(&(place.right() - mark.x)), "{mark:?}");
 }
 
 #[test]

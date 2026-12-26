@@ -18,6 +18,10 @@ pub(super) enum Edge {
     Blocks,
     /// With teeth toward the inside.
     Toothed,
+    /// Separate upturned T, their stems toward the inside.
+    Tees,
+    /// Fine ticks beside one another.
+    Ticks,
 }
 
 /// How the line of a class is drawn: its pattern, its width and its colour, and on coloured
@@ -63,8 +67,10 @@ const fn on_coloured(class: AirspaceClass) -> Line {
     use AirspaceClass as Class;
     const DARK_BLUE: Rgba8 = Rgba8::rgb(40, 56, 128);
     const DARK_PURPLE: Rgba8 = Rgba8::rgb(72, 40, 80);
-    const BLUE: Rgba8 = Rgba8::rgb(104, 128, 204);
-    const SKY: Rgba8 = Rgba8::rgb(122, 184, 236);
+    // These two are those of the screens of 190-02472-00 Rev. F, section 5.4. Its tables, which
+    // the others are from, are made for print.
+    const BLUE: Rgba8 = Rgba8::rgb(120, 120, 240);
+    const SKY: Rgba8 = Rgba8::rgb(120, 176, 248);
     const PURPLE: Rgba8 = Rgba8::rgb(170, 116, 196);
     const LILAC: Rgba8 = Rgba8::rgb(214, 180, 224);
     const PLUM: Rgba8 = Rgba8::rgb(150, 98, 168);
@@ -105,13 +111,13 @@ const fn on_white(class: AirspaceClass) -> Line {
         Class::B | Class::E => (Edge::Solid, 2.4, BLUE),
         Class::A | Class::C | Class::RadarService => (Edge::Solid, 1.4, PALE_BLUE),
         Class::D => (Edge::Dashed(LONG_DASHES), 1.4, PALE_BLUE),
-        Class::Military => (Edge::Toothed, 1.2, BROWN),
-        Class::Alert => (Edge::Blocks, 3.0, BROWN),
-        Class::Restricted | Class::Prohibited | Class::Warning => (Edge::Toothed, 1.2, BLUE),
+        Class::Military => (Edge::Tees, 1.2, BROWN),
+        Class::Alert => (Edge::Ticks, 1.5, BROWN),
+        Class::Restricted | Class::Prohibited | Class::Warning => (Edge::Tees, 1.2, BLUE),
         Class::Radar => (Edge::Dashed(FINE_DASHES), 1.2, BROWN),
         Class::TrafficZone | Class::MilitaryZone => (Edge::Dashed(LONG_DASHES), 1.4, BROWN),
         Class::ModeCVeil | Class::Identification | Class::Other | Class::EuroAirway => {
-            (Edge::Blocks, 3.0, LILAC)
+            (Edge::Ticks, 1.5, LILAC)
         }
     };
     Line {

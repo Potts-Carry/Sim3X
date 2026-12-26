@@ -29,7 +29,8 @@ impl GlideFailure {
 impl Suite {
     /// The error a glide would fail by now.
     pub(super) fn glide_error(&self) -> Option<GlideFailure> {
-        let located = self.sensed.gps.is_some() && self.fms.navigator.health == Health::Working;
+        let placed = self.sensed.gps.is_some_and(|fix| fix.altitude_ft.is_some());
+        let located = placed && self.fms.navigator.health == Health::Working;
         // Without air data there is no altitude.
         if !located || self.flight.altitude_ft.is_none() {
             return Some(GlideFailure::Position);

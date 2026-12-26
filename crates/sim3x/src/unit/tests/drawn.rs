@@ -1,6 +1,6 @@
 //! What the map draws, against the ground it stands for.
 
-use sim_glass::{MapProjection, Point, Rect, Theme, pt};
+use sim_glass::{MapProjection, Point, Rect, Rgba8, Theme, pt};
 
 use super::album::{set_map, show_page};
 use super::crew::Crew;
@@ -199,7 +199,12 @@ fn vectors_to_final_draw_one_line_along_the_final_course() {
     crew.pass(0.5);
     let map = projection(&crew);
     let ink = Ink::of(crew.frame());
-    let on_map = |line: &&Line| line.points.iter().any(|p| map.rect.contains(*p));
+    // The ticks of an airport are magenta too, and short.
+    let on_map = |line: &&Line| {
+        let [from, to] = [line.points[0], line.points[line.points.len() - 1]];
+        let long = (to.x - from.x).hypot(to.y - from.y) > 40.0;
+        long && line.points.iter().any(|p| map.rect.contains(*p))
+    };
     let lines: Vec<&Line> = ink.lines_of(Theme::MAGENTA).filter(on_map).collect();
     assert_eq!(lines.len(), 1, "{lines:?}");
     let far = on_ground(&map, lines[0].points[0]);
@@ -247,11 +252,9 @@ pub(super) fn circle(nm: f64, sides: u16) -> Vec<LatLon> {
 }
 
 /// The lines of the thinner, lighter colour an airspace is drawn in.
-fn light(ink: &Ink, blue: u8) -> Vec<&Line> {
-    let lines = ink.lines.iter();
-    lines
-        .filter(|line| line.colour.b == blue && line.width < 4.5)
-        .collect()
+fn light(ink: &Ink, [r, g, b]: [u8; 3]) -> Vec<&Line> {
+    let lines = ink.lines_of(Rgba8::rgb(r, g, b));
+    lines.filter(|line| line.width < 4.5).collect()
 }
 
 /// The share of the chain of lines `along` that the ink of `lines` covers.
@@ -291,7 +294,7 @@ fn class_d_is_dashed_however_many_sides_its_outline_has() {
             .lines
             .iter()
             .find(|line| line.points.len() > 6 && line.points.first() == line.points.last());
-        let share = covered(around.unwrap(), &light(&ink, 236));
+        let share = covered(around.unwrap(), &light(&ink, [120, 176, 248]));
         assert!(
             (0.65..0.85).contains(&share),
             "{sides} sides: {share} drawn"
@@ -302,20 +305,22 @@ fn class_d_is_dashed_however_many_sides_its_outline_has() {
 #[test]
 fn restricted_and_military_areas_have_teeth_on_their_inner_side() {
     let classes = [
-        (AirspaceClass::Restricted, 204),
-        (AirspaceClass::Prohibited, 204),
-        (AirspaceClass::Warning, 204),
-        (AirspaceClass::Military, 196),
+        (AirspaceClass::Restricted, [120, 120, 240]),
+        (AirspaceClass::Prohibited, [120, 120, 240]),
+        (AirspaceClass::Warning, [120, 120, 240]),
+        (AirspaceClass::Military, [170, 116, 196]),
     ];
     let mut backward = circle(5.0, 24);
     backward.reverse();
-    for (class, blue) in classes {
+    for (class, colour) in classes {
         for outline in [circle(5.0, 24), backward.clone()] {
             let (crew, map, ink) = with_airspace(class, outline);
             let middle = on_screen(&map, Crew::aboard().flier.at);
             let edge = on_screen(&map, Crew::aboard().flier.at.moved(90.0, 5.0));
             let radius = (edge.x - middle.x).hypot(edge.y - middle.y);
-            let points = light(&ink, blue).into_iter().flat_map(|line| &line.points);
+            let points = light(&ink, colour)
+                .into_iter()
+                .flat_map(|line| &line.points);
             let off = |p: &Point| (p.x - middle.x).hypot(p.y - middle.y) - radius;
             let (mut inside, mut outside) = (0, 0);
             for point in points {

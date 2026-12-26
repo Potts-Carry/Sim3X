@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::net::TcpStream;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::line::Line;
 use super::locked;
@@ -13,6 +13,13 @@ use crate::{CockpitError, MOST_TEXTURES, Offer, Ready, Sharing};
 /// A screen says something at least twice a second; one this quiet is gone. So is one that
 /// takes nothing for as long.
 const QUIET: Duration = Duration::from_secs(5);
+
+/// A page says that it is there oftener than this. One that comes back after more was not run
+/// for a time, and may have lost what it had drawn.
+const AWAY: Duration = Duration::from_millis(1_500);
+/// The longest time for which a page is told only what has changed. Then it is sent all of the
+/// picture, which mends whatever it may have failed to draw without a word.
+const WHOLE: Duration = Duration::from_secs(10);
 
 /// What to send next.
 #[derive(Debug)]
@@ -36,6 +43,54 @@ struct Outbox {
     closed: bool,
     /// Pictures on their way that the screen has not said it drew.
     on_the_way: u8,
+    /// When the screen last said that it is there.
+    here: Option<Instant>,
+    /// The screen was away, and is to be sent all of the picture.
+    came_back: bool,
+}
+
+impl Outbox {
+    /// The screen says `now` that it is there, or that it has drawn a picture.
+    fn note_here(&mut self, now: Instant) {
+        self.on_the_way = self.on_the_way.saturating_sub(1);
+        let before = self.here.replace(now);
+        self.came_back |= before.is_some_and(|before| now.duration_since(before) > AWAY);
+    }
+}
+
+/// What a page has been sent, from which it is told only the changes.
+#[derive(Debug, Default)]
+struct Sent {
+    picture: Arc<Vec<u8>>,
+    /// When all of a picture was last sent.
+    whole: Option<Instant>,
+}
+
+impl Sent {
+    /// What to send a page in place of `next`, and from which picture it is told the changes:
+    /// from an empty one if all of it is to go.
+    fn page_next(&mut self, next: Next, came_back: bool, now: Instant) -> (Next, Arc<Vec<u8>>) {
+        let is_due = came_back
+            || self
+                .whole
+                .is_none_or(|whole| now.duration_since(whole) >= WHOLE);
+        let next = match next {
+            // The page has nothing of a picture that stands still but what it was sent.
+            Next::Same if is_due && !self.picture.is_empty() => {
+                Next::Picture(Arc::clone(&self.picture))
+            }
+            next => next,
+        };
+        let Next::Picture(rgba) = &next else {
+            return (next, Arc::default());
+        };
+        let mut before = std::mem::replace(&mut self.picture, Arc::clone(rgba));
+        if is_due {
+            self.whole = Some(now);
+            before = Arc::default();
+        }
+        (next, before)
+    }
 }
 
 /// What the cockpit has said about sharing.
@@ -54,10 +109,12 @@ pub(super) struct Viewer {
     agreed: Mutex<Agreed>,
     outbox: Mutex<Outbox>,
     waiting: Condvar,
+    /// Whether a page is sent parts without a pixel that lets the one before be seen.
+    opaque: bool,
 }
 
 impl Viewer {
-    pub(super) fn greet(stream: TcpStream) -> Result<Self, CockpitError> {
+    pub(super) fn greet(stream: TcpStream, opaque: bool) -> Result<Self, CockpitError> {
         // On some systems it is as the listener is.
         stream.set_nonblocking(false)?;
         stream.set_nodelay(true)?;
@@ -75,6 +132,7 @@ impl Viewer {
             agreed: Mutex::default(),
             outbox: Mutex::default(),
             waiting: Condvar::new(),
+            opaque,
         })
     }
 
@@ -142,6 +200,12 @@ impl Viewer {
         }
     }
 
+    /// Whether a page that was away has said something, and has not been sent anything yet.
+    #[cfg(all(test, feature = "page"))]
+    pub(super) fn has_come_back(&self) -> bool {
+        locked(&self.outbox).came_back
+    }
+
     /// Ends the connection, which ends both of its threads.
     pub(super) fn close(&self) {
         locked(&self.outbox).closed = true;
@@ -173,55 +237,72 @@ impl Viewer {
     /// The screen is there. A page says so whenever it has drawn a picture.
     fn drawn(&self) {
         let mut outbox = locked(&self.outbox);
-        outbox.on_the_way = outbox.on_the_way.saturating_sub(1);
+        outbox.note_here(Instant::now());
         drop(outbox);
         self.waiting.notify_one();
     }
 
     fn paint(&self) -> std::io::Result<()> {
-        let most = self.line.most_on_the_way();
-        let mut before: Arc<Vec<u8>> = Arc::default();
+        let is_page = self.line.most_on_the_way().is_some();
+        let mut sent = Sent::default();
         loop {
-            let mut outbox = locked(&self.outbox);
-            let (first, next) = loop {
-                if outbox.closed {
-                    return Ok(());
-                }
-                let first = outbox.first.pop_front();
-                let full = most.is_some_and(|most| outbox.on_the_way >= most);
-                let ready = |next: &mut Next| {
-                    first.is_none() && !(full && matches!(next, Next::Picture(_)))
-                };
-                let next = outbox.next.take_if(ready);
-                if most.is_some() && matches!(next, Some(Next::Picture(_))) {
-                    outbox.on_the_way = outbox.on_the_way.saturating_add(1);
-                }
-                if first.is_some() || next.is_some() {
-                    break (first, next);
-                }
-                outbox = self
-                    .waiting
-                    .wait(outbox)
-                    .unwrap_or_else(PoisonError::into_inner);
+            let Some((first, next, came_back)) = self.next_blocking() else {
+                return Ok(());
             };
-            drop(outbox);
             let to = &mut &self.line;
             match first {
                 Some(First::Offer(offer)) => wire::write_offer(to, &offer)?,
                 Some(First::Ready(ready)) => wire::write_ready(to, ready)?,
                 None => {}
             }
-            match next {
-                Some(Next::Picture(rgba)) => {
-                    self.line.show(self.wants, &before, &rgba)?;
-                    if most.is_some() {
-                        before = rgba;
-                    }
+            let Some(next) = next else { continue };
+            let (next, before) = if is_page {
+                let sending = sent.page_next(next, came_back, Instant::now());
+                if matches!(sending.0, Next::Picture(_)) {
+                    let mut outbox = locked(&self.outbox);
+                    outbox.on_the_way = outbox.on_the_way.saturating_add(1);
                 }
-                Some(Next::Same) => wire::write_same(to)?,
-                Some(Next::Dark) => wire::write_dark(to)?,
-                None => {}
+                sending
+            } else {
+                (next, Arc::default())
+            };
+            match next {
+                Next::Picture(rgba) => {
+                    self.line.show(self.wants, &before, &rgba, self.opaque)?;
+                }
+                Next::Same => wire::write_same(to)?,
+                Next::Dark => wire::write_dark(to)?,
             }
         }
     }
+
+    /// Waits for something to send, and whether the screen has come back since the last
+    /// picture. Gives nothing once the link is closed.
+    fn next_blocking(&self) -> Option<(Option<First>, Option<Next>, bool)> {
+        let most = self.line.most_on_the_way();
+        let mut outbox = locked(&self.outbox);
+        loop {
+            if outbox.closed {
+                return None;
+            }
+            let first = outbox.first.pop_front();
+            let full = most.is_some_and(|most| outbox.on_the_way >= most);
+            let ready =
+                |next: &mut Next| first.is_none() && !(full && matches!(next, Next::Picture(_)));
+            let next = outbox.next.take_if(ready);
+            if first.is_some() || next.is_some() {
+                // Word that nothing is shown leaves the page still to be sent a picture.
+                let shows = matches!(next, Some(Next::Picture(_) | Next::Same));
+                let came_back = shows && std::mem::take(&mut outbox.came_back);
+                return Some((first, next, came_back));
+            }
+            outbox = self
+                .waiting
+                .wait(outbox)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
 }
+
+#[cfg(test)]
+mod tests;
