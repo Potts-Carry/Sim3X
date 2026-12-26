@@ -5,7 +5,8 @@ use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::scroll::ScrollKeys;
-use crate::view::MESSAGES_IN_VIEW;
+use crate::system::{SystemKey, SystemPage};
+use crate::view::{CHOICES_IN_VIEW, MESSAGES_IN_VIEW};
 
 /// The colour something stands in, by what it means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,6 +39,8 @@ pub struct Left {
 pub enum LeftKey {
     /// Opens the capacities behind 'Full' and 'Tabs' (NPW-024).
     SetCapacities,
+    /// Leads to the providers of corrections (NGP-013).
+    Providers,
 }
 
 impl LeftKey {
@@ -45,6 +48,7 @@ impl LeftKey {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::SetCapacities => "Set Full/Tabs",
+            Self::Providers => "SBAS",
         }
     }
 }
@@ -98,10 +102,12 @@ pub enum Right {
 impl Navigator {
     pub(super) fn left(&self) -> Left {
         let page = self.shown();
-        let is_changed = matches!(page, Page::Fuel(_, entry) if entry.is_changed());
+        let is_changed =
+            matches!(page, Page::Fuel(_, entry) | Page::Amount(_, entry, _) if entry.is_changed());
         Left {
             key: match page {
                 Page::Fuel(FuelField::OnBoard, _) => Some(LeftKey::SetCapacities),
+                Page::Settings(SystemPage::Main(SystemKey::GpsStatus)) => Some(LeftKey::Providers),
                 _ => None,
             },
             messages: self.session.is_started.then(|| MessageKey {
@@ -117,16 +123,23 @@ impl Navigator {
 
     pub(super) fn right(&self) -> Right {
         match self.shown() {
-            Page::Copyright | Page::Capacities => Right::Empty,
+            Page::Copyright | Page::Capacities | Page::Settings(_) => Right::Empty,
             Page::Databases | Page::SelfTest => Right::Continue,
             Page::Updates { chosen } => {
                 let offered = self.updates();
                 let mut pairs = offered.iter().zip(chosen);
                 Right::Update(pairs.any(|(update, is_chosen)| is_chosen && update.is_some()))
             }
-            Page::Fuel(..) => Right::Enter,
+            Page::Fuel(..) | Page::Amount(..) => Right::Enter,
             Page::Home(scroll) => {
                 Right::Scroll(scroll.keys(HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW))
+            }
+            Page::System(scroll) => {
+                let rows = SystemKey::ALL.len().div_ceil(COLUMNS);
+                Right::Scroll(scroll.keys(rows, ROWS_IN_VIEW))
+            }
+            Page::Choice(setting, scroll) => {
+                Right::Scroll(scroll.keys(setting.words().len(), CHOICES_IN_VIEW))
             }
             Page::Messages(scroll) => {
                 Right::Scroll(scroll.keys(self.session.messages.count(), MESSAGES_IN_VIEW))

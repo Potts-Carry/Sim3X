@@ -6,13 +6,17 @@ use crate::database::Card;
 use crate::inputs::InnerCardFault;
 use crate::navigator::Navigator;
 use crate::position::{Loss, Navigation};
+use crate::units::NavAngle;
 
 impl Navigator {
     /// Whether the cause of `message` is there now.
     pub(crate) fn has_cause(&self, message: Message) -> bool {
         let (inputs, keys) = (&self.inputs, &self.session.keys);
         let (faults, navigation) = (&inputs.faults, self.session.fix.navigation);
+        let angle = self.memory.settings.units.angle;
         match message {
+            Message::AngleUser => angle == NavAngle::User,
+            Message::AngleTrue => angle == NavAngle::True,
             Message::Flag => faults.flag_output,
             Message::ComWeak => faults.com.is_hot || faults.com.is_low,
             Message::ComInoperative => faults.com.is_silent || !inputs.is_com_fed,

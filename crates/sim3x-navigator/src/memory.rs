@@ -1,7 +1,8 @@
 //! What the unit keeps while it has no power.
 
 use crate::database::{DATABASES, Databases};
-use crate::fuel::{Fuel, FuelUnit};
+use crate::fuel::Fuel;
+use crate::settings::Settings;
 
 /// All that is kept.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -10,8 +11,8 @@ pub struct Memory {
     pub databases: Databases,
     /// The fuel.
     pub fuel: Fuel,
-    /// The unit in which it is shown.
-    pub fuel_unit: FuelUnit,
+    /// What is set on the System pages.
+    pub settings: Settings,
 }
 
 impl Memory {
@@ -20,7 +21,7 @@ impl Memory {
         Self {
             databases: [None; DATABASES],
             fuel: Fuel::default(),
-            fuel_unit: FuelUnit::default(),
+            settings: Settings::default(),
         }
     }
 }

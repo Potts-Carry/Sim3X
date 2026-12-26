@@ -1,0 +1,266 @@
+//! Working the System pages.
+
+use sim3x_lines::{ComSpacing, Refused};
+
+use crate::action::Touch;
+use crate::field::{Field, FieldPage, FieldTab};
+use crate::navigator::Navigator;
+use crate::number::NumberEntry;
+use crate::pages::{Page, Pages};
+use crate::scroll::Scroll;
+use crate::settings::Keyboard;
+use crate::system::{Amount, Setting, Switch, SystemKey, SystemPage};
+use crate::units::{AltitudeUnit, NavAngle, PositionFormat};
+use crate::view::Notice;
+
+/// A touch on an arrow, percent. Assumed (NSY-043, NSY-044).
+const ARROW_STEP: i32 = 5;
+/// The offset of the light, percent (NSY-044).
+const LIGHT_OFFSET: [i32; 2] = [-10, 100];
+
+/// Metres in a foot.
+const FOOT_M: f64 = 0.3048;
+
+impl Navigator {
+    /// A touch that belongs to the System pages.
+    pub(crate) fn touch_system(&mut self, touch: Touch) -> Result<(), Refused> {
+        match touch {
+            Touch::System(key) => match self.session.pages.shown {
+                Page::System(_) => self.open_page(SystemPage::Main(key)),
+                _ => Err(Refused::KeyInhibited),
+            },
+            Touch::Sub(key) => {
+                self.stand_on(SystemPage::Main(key.stands_on()))?;
+                self.open_page(SystemPage::Sub(key))
+            }
+            Touch::Setting(setting) => self.open_choice(setting),
+            Touch::Tab(tab) => self.turn_tab(tab),
+            Touch::Choice(place) => self.take_choice(place),
+            Touch::Switch(switch) => self.switch(switch),
+            Touch::Amount(amount) => self.open_amount(amount),
+            Touch::OtherSide => match &mut self.session.pages.shown {
+                Page::Amount(amount, _, is_minus) if amount.has_sides() => {
+                    *is_minus = !*is_minus;
+                    Ok(())
+                }
+                _ => Err(Refused::KeyInhibited),
+            },
+            Touch::Arrow { is_up } => self.touch_arrow(is_up),
+            Touch::Field => self.touch_field(),
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    fn open_page(&mut self, page: SystemPage) -> Result<(), Refused> {
+        self.session.pages.open(Page::Settings(page));
+        Ok(())
+    }
+
+    /// Whether `page` is the one that is shown.
+    fn stand_on(&self, page: SystemPage) -> Result<(), Refused> {
+        if self.session.pages.shown == Page::Settings(page) {
+            Ok(())
+        } else {
+            Err(Refused::KeyInhibited)
+        }
+    }
+
+    fn open_choice(&mut self, setting: Setting) -> Result<(), Refused> {
+        self.stand_on(setting.stands_on())?;
+        let page = Page::Choice(setting, Scroll::default());
+        self.session.pages.open(page);
+        Ok(())
+    }
+
+    /// Another list for the field at the right.
+    fn turn_tab(&mut self, to: FieldTab) -> Result<(), Refused> {
+        match &mut self.session.pages.shown {
+            Page::Choice(Setting::Field(tab), scroll) => {
+                *tab = to;
+                *scroll = Scroll::default();
+                Ok(())
+            }
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// A value of the list that is shown, by its place in the whole list.
+    fn take_choice(&mut self, place: usize) -> Result<(), Refused> {
+        let Page::Choice(setting, _) = self.session.pages.shown else {
+            return Err(Refused::KeyInhibited);
+        };
+        let format = PositionFormat::ALL.get(place);
+        if setting == Setting::Position && format.is_some_and(|format| !format.is_built()) {
+            self.session.notice = Some(Notice::NotAvailable);
+            return Err(Refused::KeyInhibited);
+        }
+        if !setting.put(&mut self.memory.settings, place) {
+            return Err(Refused::KeyInhibited);
+        }
+        self.session.pages.back();
+        Ok(())
+    }
+
+    fn switch(&mut self, switch: Switch) -> Result<(), Refused> {
+        self.stand_on(switch.stands_on())?;
+        let settings = &mut self.memory.settings;
+        let place = match switch {
+            Switch::IncludeOwnAirports => Some(&mut settings.nearest.includes_own),
+            Switch::StationNames => Some(&mut settings.names_stations),
+            Switch::Arrival => Some(&mut settings.alerts.arrival),
+            Switch::Airspace(airspace) => settings.alerts.airspace.get_mut(airspace as usize),
+            Switch::Provider(provider) => settings.providers.get_mut(provider as usize),
+            Switch::Spacing => {
+                let spacing = &mut settings.spacing;
+                *spacing = match spacing {
+                    ComSpacing::Wide => ComSpacing::Narrow,
+                    ComSpacing::Narrow => ComSpacing::Wide,
+                };
+                None
+            }
+            Switch::Keyboard => {
+                settings.keyboard = match settings.keyboard {
+                    Keyboard::Abc => Keyboard::Qwerty,
+                    Keyboard::Qwerty => Keyboard::Slider,
+                    Keyboard::Slider => Keyboard::Abc,
+                };
+                None
+            }
+        };
+        if let Some(is_on) = place {
+            *is_on = !*is_on;
+        }
+        Ok(())
+    }
+
+    fn open_amount(&mut self, amount: Amount) -> Result<(), Refused> {
+        self.stand_on(amount.stands_on())?;
+        let units = &self.memory.settings.units;
+        // The variation can be edited only while it is the crew's own (NSY-039).
+        if amount == Amount::Variation && units.angle != NavAngle::User {
+            return Err(Refused::KeyInhibited);
+        }
+        let value = self.amount(amount);
+        let entry = NumberEntry::new(Some(value.abs()));
+        self.session
+            .pages
+            .open(Page::Amount(amount, entry, value < 0.0));
+        Ok(())
+    }
+
+    /// The value of a typed setting as it is shown.
+    pub(crate) fn amount(&self, amount: Amount) -> f64 {
+        let settings = &self.memory.settings;
+        match amount {
+            Amount::LocalOffset => {
+                let minutes = settings.offset_min;
+                f64::from(minutes / 60 * 100 + minutes % 60)
+            }
+            Amount::RunwayLength => f64::from(settings.nearest.length_ft) * self.foot(),
+            Amount::Proximity => f64::from(settings.alerts.proximity_tenths) / 10.0,
+            Amount::AltitudeBuffer => f64::from(settings.alerts.buffer_ft),
+            Amount::Variation => f64::from(settings.units.variation),
+        }
+    }
+
+    /// A foot in the unit for heights and lengths.
+    const fn foot(&self) -> f64 {
+        match self.memory.settings.units.altitude {
+            AltitudeUnit::Feet => 1.0,
+            AltitudeUnit::Metres => FOOT_M,
+        }
+    }
+
+    /// 'Enter' on the keypad of a typed setting.
+    pub(crate) fn enter_amount(
+        &mut self,
+        amount: Amount,
+        entry: &NumberEntry,
+        is_minus: bool,
+    ) -> Result<(), Refused> {
+        let value = entry.value().ok_or(Refused::KeyInhibited)?;
+        self.put_amount(amount, value, if is_minus { -1 } else { 1 })?;
+        self.session.pages.back();
+        Ok(())
+    }
+
+    fn put_amount(&mut self, amount: Amount, value: f64, sign: i16) -> Result<(), Refused> {
+        let foot = self.foot();
+        let settings = &mut self.memory.settings;
+        let whole = (value + 0.5) as u32;
+        match amount {
+            Amount::LocalOffset => {
+                let [hours, minutes] = [whole / 100, whole % 100];
+                // The earth has no zone further away than 14 hours.
+                if minutes > 59 || hours * 60 + minutes > 14 * 60 {
+                    return Err(Refused::ValueOutOfRange);
+                }
+                settings.offset_min = sign * (hours * 60 + minutes) as i16;
+            }
+            Amount::RunwayLength => settings.nearest.length_ft = (value / foot + 0.5) as u32,
+            Amount::Proximity => settings.alerts.proximity_tenths = (value * 10.0 + 0.5) as u32,
+            Amount::AltitudeBuffer => settings.alerts.buffer_ft = whole,
+            Amount::Variation => {
+                if whole > 179 {
+                    return Err(Refused::ValueOutOfRange);
+                }
+                settings.units.variation = sign * whole as i16;
+            }
+        }
+        Ok(())
+    }
+
+    /// The two arrows of the pages 'Audio' and 'Backlight'.
+    fn touch_arrow(&mut self, is_up: bool) -> Result<(), Refused> {
+        let step = if is_up { ARROW_STEP } else { -ARROW_STEP };
+        let has_dimmer = self.inputs.dimmer.is_some();
+        let settings = &mut self.memory.settings;
+        let (before, [least, most]) = match self.session.pages.shown {
+            Page::Settings(SystemPage::Main(SystemKey::Audio)) => {
+                (i32::from(settings.click), [0, 100])
+            }
+            // With a dimmer on the panel the crew cannot change it (NSY-045).
+            Page::Settings(SystemPage::Main(SystemKey::Backlight)) if !has_dimmer => {
+                (i32::from(settings.light_offset), LIGHT_OFFSET)
+            }
+            _ => return Err(Refused::KeyInhibited),
+        };
+        let after = (before + step).clamp(least, most);
+        if after == before {
+            return Err(Refused::KeyInhibited);
+        }
+        if self.session.pages.shown == Page::Settings(SystemPage::Main(SystemKey::Audio)) {
+            settings.click = u8::try_from(after).unwrap_or(settings.click);
+        } else {
+            settings.light_offset = i8::try_from(after).unwrap_or(settings.light_offset);
+        }
+        Ok(())
+    }
+
+    /// The field at the right: on the page 'User Fields' it opens its lists, and elsewhere the
+    /// page that it holds (NSY-033, NSY-036).
+    fn touch_field(&mut self) -> Result<(), Refused> {
+        let setting = Setting::Field(FieldTab::Data);
+        if self.stand_on(setting.stands_on()).is_ok() {
+            return self.open_choice(setting);
+        }
+        let Field::Page(page) = self.memory.settings.field else {
+            return Err(Refused::KeyInhibited);
+        };
+        if !self.session.is_started {
+            return Err(Refused::KeyInhibited);
+        }
+        let opened = match page {
+            FieldPage::Backlight => Page::Settings(SystemPage::Main(SystemKey::Backlight)),
+            FieldPage::Off => return Err(Refused::KeyInhibited),
+            _ => {
+                self.session.notice = Some(Notice::NotAvailable);
+                return Err(Refused::KeyInhibited);
+            }
+        };
+        // The way back leads Home: another touch of the field cannot make it longer.
+        self.session.pages = Pages::first(Page::Home(Scroll::default()));
+        self.session.pages.open(opened);
+        Ok(())
+    }
+}

@@ -4,6 +4,7 @@ use crate::database::DATABASES;
 use crate::fuel::FuelField;
 use crate::number::NumberEntry;
 use crate::scroll::Scroll;
+use crate::system::{Amount, Setting, SystemPage};
 
 /// How many pages the way back holds. No way down is longer.
 const DEPTH: usize = 8;
@@ -30,6 +31,14 @@ pub(crate) enum Page {
     Home(Scroll),
     /// The list of messages.
     Messages(Scroll),
+    /// The System page.
+    System(Scroll),
+    /// One of the pages behind it.
+    Settings(SystemPage),
+    /// The list of a setting.
+    Choice(Setting, Scroll),
+    /// The keypad of a setting, and whether the number is behind UTC, or west.
+    Amount(Amount, NumberEntry, bool),
 }
 
 /// The page that is shown and those before it.

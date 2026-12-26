@@ -2,12 +2,18 @@
 
 mod frame;
 mod page;
+mod system;
 
 pub use frame::{BackKey, Ink, Left, LeftKey, MessageKey, Right};
 pub use page::{
     CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessagesView, NumberView,
     PageView, SelfTestLine, SelfTestView, UpdateLine, UpdatesView,
 };
+pub use system::{
+    AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
+};
+
+pub(crate) use system::CHOICES_IN_VIEW;
 
 use crate::navigator::Navigator;
 use crate::pages::Page;
@@ -51,6 +57,8 @@ pub struct View {
     pub left: Left,
     /// The page.
     pub page: PageView,
+    /// The field under them (NUN-025). None if it is set to 'OFF'.
+    pub field: Option<FieldView>,
     /// What stands at the right under the windows of the radios.
     pub right: Right,
     /// The line along the bottom.
@@ -123,6 +131,7 @@ impl Navigator {
             Some(page) => Screen::Page(View {
                 left: self.left(),
                 page,
+                field: self.field_view(),
                 right: self.right(),
                 bar: Bar {
                     state: self.bar_state(),

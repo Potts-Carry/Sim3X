@@ -11,6 +11,7 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::text::Text;
+use crate::view::system::{AmountView, ChoiceView, GpsStatusView, SettingsView, SystemView};
 use crate::view::{Ink, MESSAGES_IN_VIEW};
 
 /// A page, with what stands on it. Something that is not known is none, and no figure stands
@@ -31,6 +32,16 @@ pub enum PageView {
     Home(HomeView),
     /// The messages.
     Messages(MessagesView),
+    /// The System page.
+    System(SystemView),
+    /// One of the pages behind it.
+    Settings(SettingsView),
+    /// The satellites.
+    GpsStatus(GpsStatusView),
+    /// The list of a setting.
+    Choice(ChoiceView),
+    /// The keypad of a setting.
+    Amount(AmountView),
 }
 
 /// The page with software and databases (NPW-007, NPW-009).
@@ -195,7 +206,7 @@ impl Navigator {
             Page::Fuel(field, entry) => PageView::Number(NumberView {
                 field,
                 entry,
-                unit: self.memory.fuel_unit,
+                unit: self.memory.settings.units.fuel,
                 has_capacities: field == FuelField::OnBoard,
                 has_point: field == FuelField::Flow,
             }),
@@ -218,6 +229,7 @@ impl Navigator {
                     lines: core::array::from_fn(|_| shown.next()),
                 })
             }
+            page => return self.system_page(page),
         })
     }
 
@@ -226,7 +238,7 @@ impl Navigator {
             .map(|place| place.map(|database| self.line(&database)))
     }
 
-    fn line(&self, database: &crate::database::Database) -> DatabaseLine {
+    pub(super) fn line(&self, database: &crate::database::Database) -> DatabaseLine {
         DatabaseLine {
             name: database.name,
             cycle: database.cycle,
@@ -261,7 +273,7 @@ impl Navigator {
         FuelKey {
             field,
             value: self.fuel(field),
-            unit: self.memory.fuel_unit,
+            unit: self.memory.settings.units.fuel,
         }
     }
 }

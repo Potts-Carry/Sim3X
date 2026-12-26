@@ -1,0 +1,200 @@
+//! What the crew sets on the System pages.
+
+use sim3x_lines::ComSpacing;
+
+use crate::choices::choices;
+use crate::clock::TimeFormat;
+use crate::field::Field;
+use crate::satellites::Provider;
+use crate::units::Units;
+
+choices!(
+    /// The scale of the course indicator (NSY-009).
+    CourseScale {
+        /// By the phase of flight.
+        Auto => "Auto",
+        /// 0.30 nautical miles.
+        Third => "0.30 NM",
+        /// One nautical mile.
+        One => "1.00 NM",
+        /// Two nautical miles.
+        Two => "2.00 NM",
+    }
+);
+
+impl CourseScale {
+    /// The widest scale that any phase of flight may use, nautical miles. None on 'Auto'. How
+    /// it goes with the phases is a matter of the plan (NSY-010 to NSY-015).
+    pub const fn widest_nm(self) -> Option<f64> {
+        match self {
+            Self::Auto => None,
+            Self::Third => Some(0.3),
+            Self::One => Some(1.0),
+            Self::Two => Some(2.0),
+        }
+    }
+}
+
+choices!(
+    /// The surface that the runways of the nearest airports have (NSY-021).
+    SurfaceLimit {
+        /// Any.
+        Any => "Any",
+        /// Only hard ones.
+        Hard => "Hard Only",
+        /// Hard or soft ones.
+        HardOrSoft => "Hard/Soft",
+        /// Water.
+        Water => "Water",
+    }
+);
+choices!(
+    /// The surface of a runway.
+    Surface {
+        /// Hard.
+        Hard => "Hard",
+        /// Soft.
+        Soft => "Soft",
+        /// Water.
+        Water => "Water",
+    }
+);
+choices!(
+    /// The keyboard for names (NSY-025). Which one a new unit has is assumed.
+    Keyboard {
+        /// In the order of the alphabet.
+        Abc => "ABC",
+        /// In the order of a typewriter.
+        Qwerty => "QWERTY",
+        /// Five keys at a time.
+        Slider => "Slider",
+    }
+);
+choices!(
+    /// Airspace whose alerts can be switched (NSY-029).
+    Airspace {
+        /// Class B, or a terminal area.
+        ClassB => "Class B / TMA",
+        /// Class C, or a control area.
+        ClassC => "Class C / TCA",
+        /// Class D.
+        ClassD => "Class D",
+        /// Restricted.
+        Restricted => "Restricted",
+        /// Military.
+        Military => "MOA (Military)",
+        /// Any other that is not prohibited.
+        Other => "Other",
+    }
+);
+
+/// Which airports are among the nearest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NearestAirports {
+    /// The surface of their runways.
+    pub surface: SurfaceLimit,
+    /// The least length of a runway, feet. Zero admits every length (NSY-022).
+    pub length_ft: u32,
+    /// Airports that the crew has made are among them (NSY-023). That they are before anybody
+    /// has chosen is assumed.
+    pub includes_own: bool,
+}
+
+impl NearestAirports {
+    /// Whether an airport with such a runway is one of them.
+    pub fn admits(&self, surface: Surface, length_ft: u32, is_own: bool) -> bool {
+        let fits = match self.surface {
+            SurfaceLimit::Any => true,
+            SurfaceLimit::Hard => surface == Surface::Hard,
+            SurfaceLimit::HardOrSoft => surface != Surface::Water,
+            SurfaceLimit::Water => surface == Surface::Water,
+        };
+        fits && length_ft >= self.length_ft && (self.includes_own || !is_own)
+    }
+}
+
+/// The alerts. What a new unit has is assumed: all off, with no distance and no buffer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Alerts {
+    /// The one before the destination is on (NSY-028).
+    pub arrival: bool,
+    /// Its distance, tenths of a nautical mile (NSY-048).
+    pub proximity_tenths: u32,
+    /// Those for each kind of airspace, in the order of [`Airspace::ALL`]. For prohibited
+    /// airspace there is no switch: its alerts are always on (NSY-030).
+    pub airspace: [bool; 6],
+    /// The buffer above and below airspace, feet (NSY-031).
+    pub buffer_ft: u32,
+}
+
+impl Alerts {
+    /// Whether airspace of this kind gives alerts.
+    pub fn has_airspace(&self, airspace: Airspace) -> bool {
+        self.airspace.get(airspace as usize) == Some(&true)
+    }
+}
+
+/// Every setting. They stay without power (NPW-033, NPW-034).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    /// The scale of the course indicator.
+    pub scale: CourseScale,
+    /// How the time is written.
+    pub time_format: TimeFormat,
+    /// Local time is so many minutes ahead of UTC.
+    pub offset_min: i16,
+    /// The nearest airports.
+    pub nearest: NearestAirports,
+    /// How far apart the channels for speech are that can be tuned (NCM-002).
+    pub spacing: ComSpacing,
+    /// The names of stations stand under the frequencies (NSY-024). That they do before
+    /// anybody has chosen is assumed.
+    pub names_stations: bool,
+    /// The keyboard.
+    pub keyboard: Keyboard,
+    /// The alerts.
+    pub alerts: Alerts,
+    /// The units.
+    pub units: Units,
+    /// The field at the right.
+    pub field: Field,
+    /// How loud the click of a key is, percent (NSY-043). What a new unit has is assumed.
+    pub click: u8,
+    /// How much lighter the picture is than the light in the cockpit asks for, percent
+    /// (NSY-044).
+    pub light_offset: i8,
+    /// The providers of corrections that are used, in the order of [`Provider::ALL`]
+    /// (NGP-013). That all are before anybody has chosen is assumed.
+    pub providers: [bool; 4],
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            scale: CourseScale::Auto,
+            time_format: TimeFormat::Utc,
+            offset_min: 0,
+            nearest: NearestAirports {
+                surface: SurfaceLimit::Any,
+                length_ft: 0,
+                includes_own: true,
+            },
+            spacing: ComSpacing::Wide,
+            names_stations: true,
+            keyboard: Keyboard::Abc,
+            alerts: Alerts::default(),
+            units: Units::default(),
+            field: Field::default(),
+            click: 50,
+            light_offset: 0,
+            providers: [true; 4],
+        }
+    }
+}
+
+impl Settings {
+    /// Whether the corrections of `provider` are used.
+    pub fn uses(&self, provider: Provider) -> bool {
+        self.providers.get(provider as usize) == Some(&true)
+    }
+}

@@ -134,6 +134,17 @@ pub(crate) fn updates(
     filled(offered)
 }
 
+/// What is on the card and not in use (NSY-004).
+pub(crate) fn waiting(kept: &Databases, card: Option<Card>) -> Databases {
+    let on_card = card.map(Card::databases).unwrap_or([None; DATABASES]);
+    filled(
+        on_card
+            .iter()
+            .flatten()
+            .filter(|d| !d.kind.is_on_card() && !is_kept(kept, d)),
+    )
+}
+
 /// Puts `new` in the place of what was there of its kind.
 pub(crate) fn install(kept: &mut Databases, new: Database) {
     let same = kept

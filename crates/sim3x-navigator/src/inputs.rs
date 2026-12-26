@@ -2,8 +2,9 @@
 
 use sim3x_lines::{Direction, PressureAltitude};
 
-use crate::database::Card;
+use crate::database::{Card, DATABASES, Databases};
 use crate::position::Satellites;
+use crate::setup::CONNECTED;
 
 /// Everything the unit is told in one step. What is absent here is missing, whatever was there
 /// a step before.
@@ -26,6 +27,16 @@ pub struct Inputs {
     pub selected_course: Option<Direction>,
     /// The talk key is held.
     pub talks: bool,
+    /// The databases that do not go together. What counts as that no document at hand tells, so
+    /// whoever has them decides.
+    pub conflicts: Databases,
+    /// Whether each of the units in the setup answers.
+    pub answers: [bool; CONNECTED],
+    /// The light in the cockpit at the sensor, as the share of the full light of the picture
+    /// that suits it.
+    pub cockpit_light: Option<f64>,
+    /// The dimmer of the panel, as such a share, while there is one and it is active.
+    pub dimmer: Option<f64>,
     /// The tables say that the variation is not to be relied on here.
     pub is_variation_unsure: bool,
     /// What is wrong with the unit.
@@ -44,6 +55,10 @@ impl Inputs {
             pressure_altitude: None,
             selected_course: None,
             talks: false,
+            conflicts: [None; DATABASES],
+            answers: [false; CONNECTED],
+            cockpit_light: None,
+            dimmer: None,
             is_variation_unsure: false,
             faults: Faults::NONE,
         }

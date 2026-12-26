@@ -174,10 +174,8 @@ fn fuel_is_shown_in_the_unit_that_is_chosen() {
         (FuelUnit::Pounds, "LB", 600.869),
     ];
     for (unit, sign, expected) in units {
-        let memory = Memory {
-            fuel_unit: unit,
-            ..bench.unit.memory()
-        };
+        let mut memory = bench.unit.memory();
+        memory.settings.units.fuel = unit;
         let mut other = Bench::starting(memory, None);
         other.touch(Touch::Anywhere).unwrap();
         other.touch(Touch::Continue).unwrap();
