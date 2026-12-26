@@ -9,7 +9,7 @@ use sim3x_avionics::sensed::Traffic;
 
 use crate::servos::{self, Moved};
 use crate::settings;
-use crate::variables::{CLOCK, List, Record, Values};
+use crate::variables::{CLOCK, List, MASTER, Record, Values};
 use crate::wire::{Data, Kind, Message, Order, Period};
 use crate::yoke::{self, Hands};
 
@@ -159,10 +159,15 @@ impl Session {
     /// off if it has the ailerons and the elevator too, as two cannot fly.
     pub fn move_controls(&mut self, moved: Moved) {
         if self.rival && moved.yoke.is_some() {
-            self.orders.extend(settings::autopilot_off());
+            self.turn_rival_off();
         }
         self.orders.extend(moved.orders());
         self.moved = Some(moved);
+    }
+
+    /// Turns the simulator's own autopilot off.
+    pub fn turn_rival_off(&mut self) {
+        self.orders.extend(settings::autopilot_off());
     }
 
     /// Lets go of the controls that the servos have, and takes a push of protection back. The trim
@@ -215,7 +220,7 @@ impl Session {
         let Some(clock_s) = flight.number(CLOCK) else {
             return News::Nothing;
         };
-        self.rival = flight.flag("AUTOPILOT MASTER");
+        self.rival = flight.flag(MASTER);
         let before_s = self.clock_s.replace(clock_s);
         self.in_menu = flight.number("CAMERA STATE").is_none_or(|at| at >= MENUS);
         if !self.running || self.in_menu {

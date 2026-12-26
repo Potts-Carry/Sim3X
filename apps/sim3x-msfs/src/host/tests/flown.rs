@@ -187,10 +187,14 @@ fn the_go_around_button_of_the_aircraft_works_without_a_panel() {
 }
 
 #[test]
-fn the_simulators_own_autopilot_does_not_fly_with_ours() {
-    let mut together = Together::with_the_autopilot();
+fn the_simulators_own_autopilot_does_not_fly_on_with_ours() {
+    let mut together = Together::new();
     let master = "AUTOPILOT MASTER".to_owned();
     together.msfs.variables.insert(master, 1.0);
+    together.fly(10.0);
+    assert_eq!(together.is("AUTOPILOT MASTER"), 1.0, "it flies alone");
+    together.press(Command::Afcs(AfcsKey::Autopilot));
+    together.until(5, |suite| suite.afcs.engaged);
     together.fly(0.2);
     assert_eq!(together.is("AUTOPILOT MASTER"), 0.0);
     assert!(together.host.suite().afcs.engaged);

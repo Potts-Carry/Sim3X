@@ -254,7 +254,11 @@ impl<S: Simulator> Host<S> {
         if let Some((heights, at)) = self.heights.as_ref().zip(S::Equipment::at(&record)) {
             heights.look_around(at);
         }
-        let Some(controls) = self.deck.hear(&record, now) else {
+        let controls = self.deck.hear(&record, now);
+        if self.deck.has_answered() {
+            self.simulator.turn_rival_off();
+        }
+        let Some(controls) = controls else {
             return Stepped::Heard;
         };
         self.simulator.send_controls(&controls);

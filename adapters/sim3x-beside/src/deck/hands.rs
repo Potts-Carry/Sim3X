@@ -1,6 +1,11 @@
 //! The hands on the yoke, at the panels and in the simulator's aircraft.
 
+use sim3x_avionics::command::Command;
 use sim3x_avionics::sensed::Yoke;
+use sim3x_avionics::suite::afcs::AfcsKey;
+
+use super::Deck;
+use crate::Equipment;
 
 /// The buttons that are held, and those that were pressed.
 #[derive(Debug, Clone, Copy, Default)]
@@ -11,6 +16,10 @@ pub(super) struct Hands {
     tapped: Yoke,
     /// A press of the aircraft's disconnect went on in the last record.
     disconnects: bool,
+    /// The simulator's own autopilot was on in the last record.
+    rival: bool,
+    /// Its key was taken for the panel's, and it is still to be turned off.
+    answered: bool,
 }
 
 /// What the hands do in one record.
@@ -46,6 +55,26 @@ impl Hands {
             pressed: both(held, std::mem::take(&mut self.tapped)),
             disconnects: disconnects && !went_on,
         }
+    }
+}
+
+impl<E: Equipment> Deck<E> {
+    /// Takes whether the simulator's own autopilot, the `rival`, is on in a record. It comes on
+    /// by a key of the aircraft. A panel in the cockpit that is shown keeps that key from the
+    /// simulator, so nobody else has answered it, whatever devices there are elsewhere: while
+    /// ours flies, it is one of the panel's.
+    pub(super) fn take_key(&mut self, rival: bool) {
+        let was_on = std::mem::replace(&mut self.hands.rival, rival);
+        if rival && !was_on && self.suite.afcs.engaged {
+            self.command(Command::Afcs(AfcsKey::Autopilot));
+            self.hands.answered = true;
+        }
+    }
+
+    /// Whether the key of the simulator's autopilot was taken for the panel's since this was last
+    /// asked: that press is answered, and what it turned on is to be turned off.
+    pub(crate) const fn has_answered(&mut self) -> bool {
+        std::mem::replace(&mut self.hands.answered, false)
     }
 }
 

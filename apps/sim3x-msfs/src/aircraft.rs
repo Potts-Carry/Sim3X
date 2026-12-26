@@ -36,6 +36,10 @@ impl Equipment for Aircraft {
         record.goes_around()
     }
 
+    fn has_rival(record: &Box<Record>) -> bool {
+        record.has_rival()
+    }
+
     fn sense(&mut self, record: &Box<Record>, yoke: Yoke, uptime_s: f64, _: f64) -> Sensed {
         sense(record, self.servos.report(yoke), uptime_s)
     }

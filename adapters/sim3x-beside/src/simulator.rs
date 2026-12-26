@@ -49,6 +49,13 @@ pub trait Equipment: Default {
         false
     }
 
+    /// The simulator's own autopilot is on. One that does not tell of it has none. It must not
+    /// come on by a key that a panel in the cockpit has taken, or one press would count twice.
+    fn has_rival(record: &Self::Record) -> bool {
+        let _ = record;
+        false
+    }
+
     /// What the sensors read, and the servos report, in the moment `record` tells of, `dt_s`
     /// after the one before. `yoke` has the hands at the panels on it too; `uptime_s` is how
     /// long the avionics have been on. The volts of the engine's gauges are those of the bus
@@ -134,6 +141,10 @@ pub trait Simulator {
     /// and before the program ends. A simulator that takes a control only for the moment it is
     /// sent has nothing to do.
     fn release_controls(&mut self) {}
+
+    /// Turns the simulator's own autopilot off once, after its key was pressed to disconnect
+    /// that of the avionics. One without [such a key](Equipment::has_rival) has nothing to do.
+    fn turn_rival_off(&mut self) {}
 
     /// What is set in `suite` for the equipment of the simulator.
     fn settings(suite: &Suite) -> Self::Settings;

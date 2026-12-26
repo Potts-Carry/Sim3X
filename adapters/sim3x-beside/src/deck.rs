@@ -405,6 +405,7 @@ impl<E: Equipment> Deck<E> {
             // press that does so does not silence the alert of it.
             self.command(Command::Afcs(AfcsKey::Disconnect));
         }
+        self.take_key(E::has_rival(record));
         if goes_around {
             self.command(Command::Afcs(AfcsKey::TakeoffGoAround));
         }

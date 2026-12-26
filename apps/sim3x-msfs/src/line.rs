@@ -171,6 +171,12 @@ impl Line {
         self.session.moved()
     }
 
+    /// Turns the simulator's own autopilot off.
+    pub(crate) fn turn_rival_off_blocking(&mut self) -> Sent {
+        self.session.turn_rival_off();
+        self.flush_blocking()
+    }
+
     /// Gives the pilot the controls back.
     pub(crate) fn release_controls_blocking(&mut self) -> Sent {
         self.session.release_controls();

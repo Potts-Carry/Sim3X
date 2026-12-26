@@ -2,8 +2,10 @@
 //! again, and settings only as long as it has others.
 
 mod ground;
+mod light;
 mod pictures;
 mod pressed;
+mod rival;
 mod unpowered;
 mod weather;
 
@@ -46,6 +48,8 @@ struct Moment {
     clock_s: f64,
     sensed: Sensed,
     disconnect: bool,
+    /// Its own autopilot is on.
+    rival: bool,
 }
 
 /// Servos that move the controls whenever the autopilot asks for anything.
@@ -69,6 +73,10 @@ impl Equipment for Level {
             disconnect: record.disconnect,
             trim: 0,
         }
+    }
+
+    fn has_rival(record: &Moment) -> bool {
+        record.rival
     }
 
     fn sense(&mut self, record: &Moment, yoke: Yoke, uptime_s: f64, _: f64) -> Sensed {
@@ -99,6 +107,8 @@ struct Said {
     is_gone: bool,
     /// Whether the controls were sent, once for every time they were taken or given back.
     controls: Vec<bool>,
+    /// How often its own autopilot was turned off.
+    turned_off: u32,
     /// The altimeter settings sent, and that which the simulator tells it has.
     baro_inhg: Vec<f64>,
     has_baro_inhg: Option<f64>,
@@ -135,6 +145,10 @@ impl Simulator for Fake {
         self.0.borrow_mut().controls.push(false);
     }
 
+    fn turn_rival_off(&mut self) {
+        self.0.borrow_mut().turned_off += 1;
+    }
+
     fn settings(suite: &Suite) -> f64 {
         suite.selections.baro_inhg
     }
@@ -164,6 +178,8 @@ struct Bench {
     fake: Fake,
     sensed: Sensed,
     clock_s: f64,
+    /// The simulator's own autopilot is on.
+    rival: bool,
     now: Instant,
     folder: TempDir,
 }
@@ -223,6 +239,7 @@ impl Bench {
             fake,
             sensed: Flier::at(270.0, 20.0, 90.0).suite.sensed.clone(),
             clock_s: 10.0,
+            rival: false,
             now: Instant::now(),
             folder,
         }
@@ -270,6 +287,7 @@ impl Bench {
             clock_s: self.clock_s,
             sensed: self.sensed.clone(),
             disconnect,
+            rival: self.rival,
         })
     }
 
@@ -453,38 +471,4 @@ fn a_receiver_with_a_position_hears_the_satellites_that_give_it() {
     bench.sensed.gps = None;
     bench.fly(1.0);
     assert_eq!(used(&bench), 0);
-}
-
-#[test]
-fn the_photocell_feels_the_day_and_the_night_and_not_that_the_simulator_is_silent() {
-    let mut bench = Bench::new();
-    let lux = |bench: &Bench| bench.host.suite().sensed.cockpit_lux.unwrap();
-    // Noon and midnight of the 21st of June 2026 where it flies.
-    bench.sensed.utc_s = Some(1_782_061_200.0);
-    bench.fly(1.0);
-    assert!(lux(&bench) > 5_000.0, "{}", lux(&bench));
-    bench.sensed.utc_s = Some(1_782_018_000.0);
-    bench.fly(1.0);
-    let dark = lux(&bench);
-    assert!(dark < 0.01, "{dark}");
-    for _ in 0..200 {
-        bench.hear(Heard::Nothing);
-    }
-    let suite = bench.host.suite();
-    assert!(suite.sensed.attitude.is_none(), "nothing came for long");
-    assert_eq!(suite.sensed.cockpit_lux, Some(dark));
-}
-
-#[test]
-fn the_dimmer_stays_where_it_was_while_the_simulator_is_silent() {
-    let mut bench = Bench::new();
-    bench.sensed.light_bus = Some(0.3);
-    bench.fly(1.0);
-    assert_eq!(bench.host.suite().sensed.light_bus, Some(0.3));
-    for _ in 0..200 {
-        bench.hear(Heard::Nothing);
-    }
-    let sensed = &bench.host.suite().sensed;
-    assert!(sensed.attitude.is_none(), "nothing came for long");
-    assert_eq!(sensed.light_bus, Some(0.3));
 }
