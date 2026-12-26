@@ -45,6 +45,11 @@ impl Hands {
         self.tapped = Yoke::default();
     }
 
+    /// Keeps what was `pressed` in a record that brought no step of the avionics.
+    pub(super) fn keep(&mut self, pressed: Yoke) {
+        self.tapped = both(self.tapped, pressed);
+    }
+
     /// Takes what is done in a record that has the `aircraft`'s own buttons, and tells whether
     /// a press of its disconnect goes on.
     pub(super) fn take(&mut self, aircraft: Yoke, disconnects: bool) -> Grip {

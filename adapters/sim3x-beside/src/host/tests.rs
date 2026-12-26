@@ -3,6 +3,7 @@
 
 mod ground;
 mod light;
+mod paced;
 mod pictures;
 mod pressed;
 mod rival;

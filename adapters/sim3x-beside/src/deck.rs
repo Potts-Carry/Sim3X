@@ -13,6 +13,7 @@ mod aged;
 mod alignment;
 mod course;
 mod hands;
+mod pace;
 mod power;
 mod satellites;
 
@@ -37,6 +38,7 @@ use aged::aged;
 use alignment::Alignment;
 use course::{Course, Moment};
 use hands::Hands;
+use pace::Pace;
 use power::{Power, Supply};
 
 const REGISTRATION: &str = "N642SP";
@@ -63,6 +65,8 @@ pub struct Deck<E> {
     /// How far the attitude reference is, once the avionics have had power in this flight.
     alignment: Option<Alignment>,
     course: Course,
+    /// When the avionics step.
+    pace: Pace,
     uptime_s: f64,
     /// They have been told the time since their power came on, and go by it.
     knows_time: bool,
@@ -126,6 +130,7 @@ impl<E: Equipment> Deck<E> {
             power: Power::default(),
             alignment: None,
             course: Course::default(),
+            pace: Pace::default(),
             uptime_s: 0.0,
             knows_time: false,
             heard: None,
@@ -298,7 +303,7 @@ impl<E: Equipment> Deck<E> {
             ..sensed
         };
         self.failures.apply(&mut sensed);
-        self.suite.step(sensed, dt_s, self.database.as_ref());
+        self.go_through(sensed, dt_s);
     }
 
     /// Tells whether any device shows the panel now. Protection pushes at nobody who cannot see
@@ -353,6 +358,7 @@ impl<E: Equipment> Deck<E> {
     /// know what they do after any night in the hangar.
     fn restart(&mut self) {
         self.suite = self.suite.restarted();
+        self.pace.restart();
         self.equipment.rest();
         self.receiver = Receiver::default();
         self.has_controls = false;
@@ -409,7 +415,9 @@ impl<E: Equipment> Deck<E> {
         if goes_around {
             self.command(Command::Afcs(AfcsKey::TakeoffGoAround));
         }
-        self.suite.step(sensed, dt_s, self.database.as_ref());
+        if !self.go_through(sensed, dt_s) {
+            self.hands.keep(grip.pressed);
+        }
         if dt_s == 0.0 {
             return None;
         }

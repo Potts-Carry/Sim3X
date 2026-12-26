@@ -17,6 +17,8 @@ mod vertical;
 
 use crate::navdata::NavDb;
 use crate::sensed::Sensed;
+use crate::step::Tick;
+use crate::time::STEP;
 
 use super::Suite;
 use super::beside::{Beside, BuiltIn};
@@ -29,6 +31,25 @@ impl Suite {
     /// Takes new sensor data `dt_s` after the last and works everything out again.
     pub fn step(&mut self, sensed: Sensed, dt_s: f64, db: &dyn NavDb) {
         self.step_with(sensed, dt_s, db, &mut BuiltIn);
+    }
+
+    /// [Steps](Self::step) by the host's one clock. The first tick goes on by one [`STEP`]:
+    /// nobody knows what was before it.
+    pub fn tick(&mut self, sensed: Sensed, tick: &Tick, db: &dyn NavDb) {
+        self.tick_with(sensed, tick, db, &mut BuiltIn);
+    }
+
+    /// [Steps](Self::tick) by the host's one clock with the units [beside](Self::step_with) the
+    /// display.
+    pub fn tick_with(
+        &mut self,
+        sensed: Sensed,
+        tick: &Tick,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) {
+        let gone_by = tick.since_last().unwrap_or(STEP);
+        self.step_with(sensed, gone_by.as_secs_f64(), db, beside);
     }
 
     /// [Steps](Self::step) with units that are not the suite's own: `beside` is asked for what
