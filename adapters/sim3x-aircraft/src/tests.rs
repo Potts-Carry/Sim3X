@@ -85,6 +85,8 @@ struct Broken {
     pitot_m_s: f64,
     /// The attitude reference repeats what it measured when it fell silent.
     reference_silent: bool,
+    /// The air data computer does.
+    air_silent: bool,
     /// The satellite receiver does.
     receiver_silent: bool,
     /// The satellite receiver has no fix.
@@ -285,7 +287,7 @@ impl Flown {
                 };
                 valid(stamped(broken.reference_silent), attitude)
             }),
-            air: primary.map(|air| valid(self.now(), air)),
+            air: primary.map(|air| valid(stamped(broken.air_silent), air)),
             standby: Some(valid(
                 self.now(),
                 StandbyReadings {

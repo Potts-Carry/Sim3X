@@ -88,6 +88,23 @@ fn heading_deg(said: &Said, now: Time) -> Option<f64> {
     heading.magnetic.valid().map(|Bearing(degrees)| degrees)
 }
 
+/// Whether the air data and attitude unit gives anything at all. A unit that lacks a sensor or a
+/// pressure still does.
+pub(crate) fn speaks(said: &Said, now: Time) -> bool {
+    let readings = said.readings();
+    let turns = readings.attitude.first().is_some_and(|message| {
+        let lie = message.read_at(now);
+        lie.pitch.valid().is_some()
+    });
+    let feels = readings.air.first().is_some_and(|message| {
+        let air = message.read_at(now);
+        air.airspeed.valid().is_some()
+            || air.pressure_altitude.valid().is_some()
+            || air.outside_temperature.valid().is_some()
+    });
+    turns || heading_deg(said, now).is_some() || feels
+}
+
 /// The load factor that the wing feels.
 fn load_factor(said: &Said, now: Time) -> Option<f64> {
     let lie = said.readings().attitude.first()?.read_at(now);

@@ -12,10 +12,10 @@ use sim3x_avionics::command::Command;
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::Failures;
-use sim3x_avionics::sensed::units::RadioUnits;
+use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
 use sim3x_avionics::sensed::{
-    Ages, AirData, Attitude, Fault, FaultKind, GpsFix, Navigator, Sensed, Servos, Traffic, Unit,
-    Weather, Yoke,
+    Ages, AirData, Attitude, Fault, FaultKind, GpsFix, Navigator, Sensed, Servos, Standby, Traffic,
+    Unit, Weather, Yoke,
 };
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
@@ -200,6 +200,7 @@ impl Installation {
         Primary {
             attitude: measured::attitude(said, now).filter(|_| works),
             air: measured::air(said, now, stall_kt),
+            speaks: measured::speaks(said, now),
             fix: measured::fix(said, now, |at| db.variation_deg(at)),
             utc_s: measured::utc_s(said, now),
             ages: Ages {
@@ -209,6 +210,17 @@ impl Installation {
                 ..ages(sensors)
             },
         }
+    }
+
+    /// What the standby instrument shows, if it gives anything.
+    fn stand_by(
+        &mut self,
+        sensors: &sim_avionics_bay::Readings<'_>,
+        db: &dyn NavDb,
+    ) -> Option<Standby> {
+        let level = self.uptime_s >= ALIGN_S;
+        let given = sensors.standby.first().and_then(Option::as_ref)?;
+        self.standby.step(given, level, db)
     }
 
     fn sense(
@@ -222,6 +234,7 @@ impl Installation {
         let Primary {
             attitude: reference,
             air,
+            speaks,
             fix,
             utc_s,
             ages,
@@ -244,11 +257,11 @@ impl Installation {
             .voice
             .step(&readings.cockpit, &self.suite, &outside, dt_s);
         let (attitude, aligning) = self.alignment.step(reference, dt_s);
-        let standby_level = self.uptime_s >= ALIGN_S;
-        let standby = sensors.standby.first().and_then(Option::as_ref);
-        let standby = standby.and_then(|given| self.standby.step(given, standby_level, db));
+        let standby = self.stand_by(sensors, db);
         let units = RadioUnits {
             com: voices.faults,
+            // The transponder is wired to the air data and attitude unit, which speaks for it.
+            transponder: (!speaks).then_some(TransponderFault::Silent),
             replying: self.replying(&readings, on_ground),
             ..RadioUnits::default()
         };
@@ -297,6 +310,8 @@ impl Installation {
 struct Primary {
     attitude: Option<Attitude>,
     air: Option<AirData>,
+    /// The air data and attitude unit gives anything at all.
+    speaks: bool,
     fix: Option<GpsFix>,
     utc_s: Option<f64>,
     ages: Ages,
