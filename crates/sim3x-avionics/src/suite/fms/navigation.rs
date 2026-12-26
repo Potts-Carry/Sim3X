@@ -225,8 +225,8 @@ impl Navigation {
 
     /// The missed approach is being flown.
     pub(in crate::suite) fn on_missed(&self) -> bool {
-        let to = self.leg.as_ref().map(|leg| leg.to.role());
-        to == Some(FixRole::Missed)
+        let leg = self.leg.as_ref();
+        leg.is_some_and(|leg| leg.to.role().is_missed())
     }
 
     /// The approach in the plan.

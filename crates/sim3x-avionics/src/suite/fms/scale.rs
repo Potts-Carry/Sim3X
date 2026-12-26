@@ -88,7 +88,7 @@ impl Climb {
     fn has(self, leg: &PlanLeg) -> bool {
         match self {
             Self::Departure => is_of(leg, ProcedureKind::Departure),
-            Self::Missed => leg.role() == FixRole::Missed,
+            Self::Missed => leg.role().is_missed(),
         }
     }
 }

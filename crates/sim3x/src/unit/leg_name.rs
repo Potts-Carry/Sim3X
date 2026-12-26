@@ -31,8 +31,9 @@ pub(crate) fn leg_part(leg: &Leg, next: Option<&Leg>) -> String {
         FixRole::Initial => "IA",
         FixRole::Final => "FA",
         FixRole::MissedApproachPoint => "MA",
-        // The missed approach leads to a hold, at the fix of its last leg.
-        FixRole::Missed if next.is_none_or(|next| next.role != FixRole::Missed) => "MH",
+        FixRole::MissedHold => "MH",
+        // Data that do not tell the hold: the missed approach leads to it with its last leg.
+        FixRole::Missed if next.is_none_or(|next| !next.role.is_missed()) => "MH",
         FixRole::Missed | FixRole::Enroute => "",
     };
     let flown = match leg.path() {
@@ -47,4 +48,28 @@ pub(crate) fn leg_part(leg: &Leg, next: Option<&Leg>) -> String {
 /// Whether a leg is flown on a heading, along no line over the ground.
 pub(crate) const fn is_heading(leg: &Leg) -> bool {
     matches!(leg.path(), Path::Heading { .. })
+}
+
+#[cfg(test)]
+mod tests {
+    use sim3x_avionics::demo::point;
+    use sim3x_avionics::navdata::{PointKind, ProcedureLeg};
+
+    use super::*;
+
+    #[test]
+    fn one_leg_of_a_missed_approach_is_named_as_its_hold() {
+        let parts = |roles: &[FixRole]| {
+            let place = || point("MISSD", PointKind::Fix, 90.0, 8.0);
+            let legs = roles.iter().map(|role| ProcedureLeg::to(place(), *role));
+            let legs: Vec<_> = legs.map(|to| to.leg).collect();
+            let part = |(index, leg)| leg_part(leg, legs.get(index + 1));
+            legs.iter().enumerate().map(part).collect::<Vec<_>>()
+        };
+        let (point, missed) = (FixRole::MissedApproachPoint, FixRole::Missed);
+        let hold = FixRole::MissedHold;
+        assert_eq!(parts(&[point, missed, missed]), ["MA", "", "MH"]);
+        assert_eq!(parts(&[point, missed, hold]), ["MA", "", "MH"]);
+        assert_eq!(parts(&[point, hold]), ["MA", "MH"]);
+    }
 }

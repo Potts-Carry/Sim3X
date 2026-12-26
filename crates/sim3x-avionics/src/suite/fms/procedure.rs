@@ -144,7 +144,7 @@ impl Navigation {
     pub(super) fn fly_missed(&mut self, here: Option<LatLon>) -> Result<(), Refusal> {
         self.takes_procedures()?;
         let index = self
-            .first_with(|leg| leg.role() == FixRole::Missed)
+            .first_with(|leg| leg.role().is_missed())
             .ok_or(Refusal::NoMissedApproach)?;
         self.fly_leg(index, here);
         Ok(())

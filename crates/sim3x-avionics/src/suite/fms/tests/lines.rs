@@ -155,6 +155,28 @@ fn the_missed_approach_point_is_flown_over_and_the_line_goes_straight_on() {
 }
 
 #[test]
+fn a_missed_approach_that_is_its_hold_alone_can_be_flown() {
+    for role in [FixRole::Missed, FixRole::MissedHold] {
+        let mut flier = before_turn(false);
+        let points = &mut flier.suite.fms.navigator.flown.plan.legs;
+        for (index, role) in [(1, FixRole::MissedApproachPoint), (2, role)] {
+            let point = points[index].point().unwrap().clone();
+            let to = ProcedureLeg::to(point, role);
+            points[index] = PlanLeg::published(to, ProcedureKind::Approach);
+        }
+        let to_point = at_navigator(PlanCommand::ActivateLeg(1));
+        flier.ask(to_point).unwrap();
+        flier.fly(STEP_S);
+        assert!(!flier.suite.fms.on_missed(), "{role:?}");
+        flier
+            .ask(at_navigator(PlanCommand::MissedApproach))
+            .unwrap();
+        flier.fly(STEP_S);
+        assert!(flier.suite.fms.on_missed(), "{role:?}");
+    }
+}
+
+#[test]
 fn the_plan_of_the_display_is_straight_from_point_to_point() {
     // Half a mile beside the first leg the aircraft passes the point farther off than it
     // was to turn before it.

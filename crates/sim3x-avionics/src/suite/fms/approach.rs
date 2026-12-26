@@ -262,7 +262,7 @@ impl Navigation {
     pub(in crate::suite) fn vertical_ahead(&self, fix: &GpsFix) -> Option<GlidepathSignal> {
         let to = &self.leg.as_ref()?.to;
         let before = !self.on_final()
-            && to.role() != FixRole::Missed
+            && !to.role().is_missed()
             && to.origin == PointOrigin::Procedure(ProcedureKind::Approach);
         if !self.has_glidepath() || !before || self.is_suspended() || self.downgraded {
             return None;
