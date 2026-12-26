@@ -81,12 +81,19 @@ fn the_avionics_start_when_the_power_is_back() {
     assert!(!bench.is_dark());
     let suite = bench.host.suite();
     assert!(suite.sensed.uptime_s < 1.1, "{}", suite.sensed.uptime_s);
-    assert!(suite.sensed.attitude.is_some());
+    assert!(suite.sensed.attitude.is_none() && suite.status.aligning);
+    assert!(suite.sensed.air.is_some());
     assert!(!suite.afcs.engaged);
+    bench.fly(15.0);
     bench.command(Command::Afcs(AfcsKey::Autopilot));
     bench.fly(1.0);
-    assert!(!bench.host.suite().afcs.engaged, "it tests itself first");
-    bench.fly(10.0);
+    assert!(
+        !bench.host.suite().afcs.engaged,
+        "the reference finds its level first"
+    );
+    bench.fly(15.0);
+    let suite = bench.host.suite();
+    assert!(suite.sensed.attitude.is_some() && !suite.status.aligning);
     assert_eq!(bench.controls(), [true, false]);
     bench.command(Command::Afcs(AfcsKey::Autopilot));
     bench.fly(1.0);
@@ -115,4 +122,25 @@ fn an_aircraft_that_tells_of_no_voltage_keeps_its_avionics() {
     bench.sensed.engine.volts = None;
     bench.fly(2.0);
     assert!(bench.host.suite().afcs.engaged && !bench.is_dark());
+}
+
+#[test]
+fn a_flight_that_begins_on_the_ground_begins_with_the_alignment() {
+    let mut bench = Bench::new();
+    bench.sensed.on_ground = true;
+    bench.fly(20.0);
+    assert!(bench.host.suite().status.aligning);
+    // A silence while it aligns brings no attitude.
+    for _ in 0..40 {
+        bench.hear(Heard::Nothing);
+        assert!(bench.host.suite().sensed.attitude.is_none());
+    }
+    bench.fly(12.0);
+    assert!(bench.host.suite().sensed.attitude.is_some());
+    // The next flight begins in the air, where the power has long been on.
+    bench.clock_s = 1.0;
+    bench.sensed.on_ground = false;
+    bench.fly(0.2);
+    let suite = bench.host.suite();
+    assert!(suite.sensed.attitude.is_some() && !suite.status.aligning);
 }

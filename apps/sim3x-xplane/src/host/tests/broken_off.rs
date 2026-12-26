@@ -172,6 +172,7 @@ fn the_servos_are_off_in_the_frame_in_which_the_power_goes() {
     together.fly(1.0);
     assert!(together.suite().status.display.is_on());
     assert!(!together.suite().afcs.engaged);
+    assert!(together.suite().status.aligning);
     assert_eq!(together.servos(), [0.0; 3]);
 }
 
