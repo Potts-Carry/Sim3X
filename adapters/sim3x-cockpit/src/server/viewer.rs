@@ -41,6 +41,8 @@ struct Outbox {
     first: VecDeque<First>,
     next: Option<Next>,
     closed: bool,
+    /// Since when another screen has the place of this one.
+    replaced: Option<Instant>,
     /// Pictures on their way that the screen has not said it drew.
     on_the_way: u8,
     /// When the screen last said that it is there.
@@ -213,6 +215,19 @@ impl Viewer {
         self.waiting.notify_all();
     }
 
+    /// Has the screen be told that another has its place, and then ends the connection. The
+    /// thread that sends does it: a screen that takes nothing holds up nobody else.
+    pub(super) fn replace(&self) {
+        locked(&self.outbox).replaced = Some(Instant::now());
+        self.waiting.notify_all();
+    }
+
+    /// Whether another has had its place for so long that it is no longer waited for.
+    fn is_over(&self) -> bool {
+        let replaced = locked(&self.outbox).replaced;
+        replaced.is_some_and(|since| since.elapsed() >= QUIET)
+    }
+
     /// Shows the pictures and has `hear` take what the cockpit tells, until the link ends.
     pub(super) fn serve(&self, hear: impl Fn(Told)) {
         std::thread::scope(|scope| {
@@ -220,7 +235,12 @@ impl Viewer {
                 .name("sim3x cockpit pictures".to_owned())
                 .spawn_scoped(scope, || {
                     self.paint().ok();
-                    self.close();
+                    let is_replaced = locked(&self.outbox).replaced.is_some();
+                    // A screen that is told ends the link itself. If we did, the word could be
+                    // lost on the way.
+                    if !(is_replaced && self.line.say_replaced()) {
+                        self.close();
+                    }
                 });
             if sending.is_ok() {
                 while let Ok(told) = wire::read_told(&mut &self.line) {
@@ -228,6 +248,9 @@ impl Viewer {
                         self.drawn();
                     }
                     hear(told);
+                    if self.is_over() {
+                        break;
+                    }
                 }
             }
             self.close();
@@ -277,12 +300,13 @@ impl Viewer {
     }
 
     /// Waits for something to send, and whether the screen has come back since the last
-    /// picture. Gives nothing once the link is closed.
+    /// picture. Gives nothing once the link is closed
+    /// or another screen has the place.
     fn next_blocking(&self) -> Option<(Option<First>, Option<Next>, bool)> {
         let most = self.line.most_on_the_way();
         let mut outbox = locked(&self.outbox);
         loop {
-            if outbox.closed {
+            if outbox.closed || outbox.replaced.is_some() {
                 return None;
             }
             let first = outbox.first.pop_front();

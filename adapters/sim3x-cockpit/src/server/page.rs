@@ -33,6 +33,9 @@ const FIN: u8 = 0x80;
 const MASKED: u8 = 0x80;
 const BINARY: u8 = 2;
 const CLOSE: u8 = 8;
+/// The last word to a page whose place another has: one of the numbers that programs may
+/// choose, the higher byte first, and the reason, by which cockpit.js knows it.
+const REPLACED: &[u8] = b"\x0F\xA0replaced";
 const PING: u8 = 9;
 const PONG: u8 = 10;
 
@@ -116,6 +119,11 @@ impl Page {
         (&self.stream).write_all(&head)?;
         // Several writes, but one message: its head has told the length.
         Pieces(&self.stream).write_all(body)
+    }
+
+    /// Ends the talk, since another has the page's place.
+    pub(super) fn say_replaced(&self) -> std::io::Result<()> {
+        self.send(CLOSE, REPLACED)
     }
 
     pub(super) fn read(&self, into: &mut [u8]) -> std::io::Result<usize> {

@@ -61,6 +61,16 @@ impl Line {
         }
     }
 
+    /// Tells the screen that another has its place. Only a page has a word for that; tells
+    /// `false` when it cannot be told.
+    pub(super) fn say_replaced(&self) -> bool {
+        match self {
+            Self::Plain(_) => false,
+            #[cfg(feature = "page")]
+            Self::Page(page) => page.say_replaced().is_ok(),
+        }
+    }
+
     /// Ends it for both ends.
     pub(super) fn shutdown(&self) {
         let stream = match self {

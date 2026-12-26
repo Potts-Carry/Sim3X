@@ -14,6 +14,11 @@
   const STALE = 1500;
   const LOOK_AGAIN = 2000;
   const HERE_EVERY = 500;
+  // The panel shows to the screen that called last. Two screens that take the place from each other
+  // with every call have it for less than this, in milliseconds.
+  const SHORT = 30000;
+  // As in adapters/sim3x-cockpit/src/server/page.rs.
+  const REPLACED = "replaced";
   const PRESS = 80;
   // Longer than the 700 milliseconds after which the panel takes a key for held.
   const HELD = 900;
@@ -104,6 +109,9 @@
       this.vouched = 0;
       this.called = -LOOK_AGAIN;
       this.said = 0;
+      // How often in a row another screen has taken the place, and whether it is left to that one.
+      this.taken = 0;
+      this.gaveWay = false;
       this.isDown = false;
       // What is to be done when the first picture is shown.
       this.begins = null;
@@ -118,7 +126,7 @@
         this.show(false);
       }
       if (this.socket === null) {
-        if (now - this.called >= LOOK_AGAIN) {
+        if (!this.gaveWay && now - this.called >= LOOK_AGAIN) {
           this.called = now;
           this.call();
         }
@@ -143,15 +151,28 @@
           socket.close();
         }
       };
-      socket.onclose = () => {
+      socket.onclose = ({ reason }) => {
         if (this.socket === socket) {
           this.socket = null;
           this.dark = true;
           this.drawn = false;
           this.show(false);
+          this.lost(reason);
         }
       };
       socket.onerror = () => {};
+    }
+
+    // The link has ended. A screen that is alone may hear once that another has its place: of a call
+    // that it no longer knew of. Only the panel's own word counts, so that nothing stays dark because
+    // a link broke.
+    lost(reason) {
+      const isShort = Date.now() - this.called < SHORT;
+      this.taken = reason !== REPLACED ? 0 : isShort ? this.taken + 1 : 1;
+      if (this.taken >= 2) {
+        this.gaveWay = true;
+        console.warn("Sim3X: another screen has the panel; this one leaves it to that");
+      }
     }
 
     // Takes one message, and tells whether it means anything.
