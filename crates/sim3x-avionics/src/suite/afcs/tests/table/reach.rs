@@ -80,8 +80,8 @@ fn a_glide_slope_is_taken_only_after_its_localizer() {
     assert_eq!(below.suite.afcs.vertical, Vertical::Glideslope);
 }
 
-/// The guide lets a descent begin with a selected altitude that is valid and at least 75
-/// feet below the aircraft.
+/// The profile takes over only when the crew has left it room: a selected altitude well under
+/// the aircraft. With none selected the descent stays armed past its start.
 #[test]
 fn a_descent_begins_with_a_selected_altitude_75_feet_below() {
     let mut enough = descent(4_920.0);
