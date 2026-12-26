@@ -100,7 +100,12 @@ fn around(at: LatLon, zoom: u8, reach_nm: f64) -> Vec<TileId> {
             (nm <= reach_nm).then_some((nm, tile))
         })
         .collect();
-    found.sort_by(|one, other| one.0.total_cmp(&other.0));
+    // On a border two tiles are as near. That one comes first which answers for the place.
+    let is_other = |tile: TileId| tile != middle.tile;
+    found.sort_by(|one, other| {
+        let by_distance = one.0.total_cmp(&other.0);
+        is_other(one.1).cmp(&is_other(other.1)).then(by_distance)
+    });
     found.into_iter().map(|(_, tile)| tile).collect()
 }
 
