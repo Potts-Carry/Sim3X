@@ -36,6 +36,12 @@ pub trait Equipment: Default {
     /// The buttons on the yoke in the aircraft.
     fn yoke(record: &Self::Record) -> Yoke;
 
+    /// A press of the disconnect in the aircraft goes on, and the next begins after it. That
+    /// is while the button is held, unless the simulator tells of a hold in pieces.
+    fn disconnects(record: &Self::Record) -> bool {
+        Self::yoke(record).disconnect
+    }
+
     /// What the sensors read, and the servos report, in the moment `record` tells of, `dt_s`
     /// after the one before. `yoke` has the hands at the panels on it too; `uptime_s` is how
     /// long the avionics have been on. The volts of the engine's gauges are those of the bus

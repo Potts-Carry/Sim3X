@@ -119,6 +119,41 @@ fn the_disconnect_on_the_yoke_works_without_a_panel() {
     together.until(5, |suite| suite.afcs.engaged);
 }
 
+/// The simulator sends the event of a button again and again while it is held.
+#[test]
+fn a_disconnect_that_is_held_is_one_press_and_the_next_silences_the_alert() {
+    let mut together = Together::with_the_autopilot();
+    for _ in 0..30 {
+        together.msfs.press("AUTOPILOT_OFF");
+        together.frame();
+    }
+    let afcs = &together.host.suite().afcs;
+    assert!(!afcs.engaged && afcs.disconnect.is_some(), "one press");
+    together.fly(1.2);
+    let suite = together.host.suite();
+    assert!(!suite.sensed.servos.disconnect_held && suite.afcs.disconnect.is_some());
+    together.msfs.press("AUTOPILOT_OFF");
+    together.fly(0.2);
+    assert_eq!(together.host.suite().afcs.disconnect, None);
+}
+
+/// A keyboard may take most of a second until it repeats a key for the first time.
+#[test]
+fn a_late_repeat_of_the_disconnect_silences_nothing_and_a_second_press_does() {
+    let mut together = Together::with_the_autopilot();
+    for (after_s, alerts) in [(0.8, true), (1.2, false)] {
+        together.msfs.press("AUTOPILOT_OFF");
+        together.fly(after_s);
+        let suite = together.host.suite();
+        assert!(!suite.afcs.engaged && suite.afcs.disconnect.is_some());
+        assert!(!suite.sensed.servos.disconnect_held, "the servos are free");
+        together.msfs.press("AUTOPILOT_OFF");
+        together.fly(0.2);
+        let alert = together.host.suite().afcs.disconnect;
+        assert_eq!(alert.is_some(), alerts, "{after_s} s later: {alert:?}");
+    }
+}
+
 #[test]
 fn the_trim_switch_on_the_yoke_disconnects_and_moves_the_trim_once() {
     let mut together = Together::with_the_autopilot();

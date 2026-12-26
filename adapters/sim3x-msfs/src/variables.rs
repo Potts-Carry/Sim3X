@@ -224,6 +224,7 @@ pub struct Record {
     pub(crate) names: Values,
     pub(crate) traffic: Vec<Traffic>,
     pub(crate) yoke: Yoke,
+    pub(crate) disconnects: bool,
 }
 
 impl Record {
@@ -237,6 +238,13 @@ impl Record {
     #[must_use]
     pub const fn yoke(&self) -> Yoke {
         self.yoke
+    }
+
+    /// A press of the disconnect goes on. That lasts longer than the button counts as held,
+    /// so that an event which the simulator repeats late is no second press.
+    #[must_use]
+    pub const fn disconnects(&self) -> bool {
+        self.disconnects
     }
 
     /// Where the aircraft is.

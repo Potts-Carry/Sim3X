@@ -322,6 +322,22 @@ fn the_disconnect_on_the_yoke_works_without_a_panel() {
 }
 
 #[test]
+fn the_next_press_of_the_disconnect_on_the_yoke_silences_the_alert() {
+    for (clock_s, gaps_s) in cases() {
+        let mut flight = Flight::at(clock_s, gaps_s, |_| {});
+        flight.press(&[Command::Afcs(AfcsKey::Autopilot)]);
+        flight.fly(2.0);
+        for (number, alerts) in [(1.0, true), (0.0, true), (1.0, false)] {
+            flight.xplane.set(BUTTONS, number);
+            flight.fly(1.0);
+            let afcs = &flight.deck.suite().afcs;
+            assert!(!afcs.engaged, "{clock_s} {gaps_s:?}");
+            assert_eq!(afcs.disconnect.is_some(), alerts, "{clock_s} {gaps_s:?}");
+        }
+    }
+}
+
+#[test]
 fn the_trim_switch_on_the_yoke_disconnects_and_x_plane_alone_moves_the_trim() {
     for (number, trim) in [(2.0, 1), (4.0, -1)] {
         let mut flight = Flight::at(40.0, GAPS_S[0], |_| {});

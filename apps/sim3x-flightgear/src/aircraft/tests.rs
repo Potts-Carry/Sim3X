@@ -301,6 +301,18 @@ fn the_buttons_of_both_yokes_work() {
 }
 
 #[test]
+fn the_next_press_of_the_disconnect_on_the_joystick_silences_the_alert() {
+    let mut bench = Bench::cruising();
+    for (held, alerts) in [(1, true), (0, true), (1, false)] {
+        bench.tree.set("/sim3x/yoke/disconnect", held);
+        bench.fly(1.0);
+        let afcs = &bench.suite().afcs;
+        assert!(!afcs.engaged);
+        assert_eq!(afcs.disconnect.is_some(), alerts, "held: {held}");
+    }
+}
+
+#[test]
 fn a_new_fuel_computer_is_told_what_is_in_the_tanks() {
     let mut bench = Bench::new();
     bench.fly(1.0);
