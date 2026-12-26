@@ -54,6 +54,7 @@ fn every_airport_far_below_the_sea_stays_where_it_is() {
     for (name, lat, lon, feet) in LOW_AIRPORTS {
         let at = LatLon::new(lat, lon);
         let (lowest, _) = lowest_m(&within([at, at]), at);
+        let m = feet / FEET_PER_METRE;
         assert!(m >= lowest - 0.1, "{name}: {m} m, lowest land {lowest} m");
     }
 }
