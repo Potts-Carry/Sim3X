@@ -221,7 +221,7 @@ pub struct EngineLimits {
     pub fuel: Gauge,
     /// Bus voltage.
     pub volts: Gauge,
-    /// Alternator load.
+    /// What flows into the battery.
     pub amps: Gauge,
 }
 

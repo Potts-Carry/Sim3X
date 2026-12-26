@@ -134,7 +134,7 @@ pub struct EngineSensors {
     pub fuel_right_gal: Option<f64>,
     /// Main bus voltage.
     pub volts: Option<f64>,
-    /// Alternator load, amperes.
+    /// What flows into the battery, amperes; less than none while it is discharged.
     pub amps: Option<f64>,
     /// Trailing-edge flap angle, degrees.
     pub flaps_deg: Option<f64>,
