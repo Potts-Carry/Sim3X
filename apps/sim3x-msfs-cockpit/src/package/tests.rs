@@ -39,6 +39,9 @@ fn the_plugin_names_the_script_of_the_package() {
     let (_, xml) = FILES[0];
     assert!(xml.contains("coui://html_ui/Sim3X/cockpit.js"));
     assert!(xml.contains("target=\"AS1000v2_PFD\""));
+    // The simulator tells each key to one of its two displays alone.
+    assert!(xml.contains("coui://html_ui/Sim3X/keys.js"));
+    assert!(xml.contains("target=\"AS1000v2_MFD\""));
 }
 
 #[test]
@@ -75,4 +78,13 @@ fn the_simulator_is_asked_to_keep_no_key() {
     // So the ones it needs too are sent to it, past the interception.
     assert!(SCRIPT.contains("if (PASSED_ON.test(key) || "));
     assert!(SCRIPT.contains("triggerKey(key, true, value0, value1, value2)"));
+}
+
+#[test]
+fn the_two_scripts_call_what_they_tell_each_other_by_one_name() {
+    let name = "const HEARD = \"sim3x_key\";";
+    for path in ["html_ui/Sim3X/cockpit.js", "html_ui/Sim3X/keys.js"] {
+        let (_, text) = FILES.into_iter().find(|(name, _)| *name == path).unwrap();
+        assert!(text.contains(name), "{path}");
+    }
 }
