@@ -50,3 +50,17 @@ fn the_cockpit_is_where_the_plugin_looks() {
     assert!(!other.opaque && found("--cockpit --opaque").unwrap().opaque);
     assert!(found("--opaque").is_err());
 }
+
+#[test]
+fn a_simulator_is_named_with_or_without_its_port() {
+    assert_eq!(found("").unwrap().simulator, None);
+    let named = |words| found(words).unwrap().simulator.unwrap().to_string();
+    let port = sim_glass_link::DEFAULT_PORT;
+    let own = named("--simulator 127.0.0.1");
+    assert_eq!(own, format!("127.0.0.1:{port}"));
+    assert_eq!(named("--simulator 127.0.0.1:46421"), "127.0.0.1:46421");
+    assert_eq!(named("--simulator [::1]:46421"), "[::1]:46421");
+    assert!(found("--simulator here").is_err() && found("--simulator").is_err());
+    assert!(found("--simulator 127.0.0.1 --fault gps").is_err());
+    assert!(found("--simulator 127.0.0.1 --cockpit").is_ok());
+}
