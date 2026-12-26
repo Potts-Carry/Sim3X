@@ -28,3 +28,20 @@ fn the_help_says_how_to_let_a_tablet_in_and_what_that_costs() {
         assert!(help.contains(said), "{help}");
     }
 }
+
+#[test]
+fn terrain_is_fetched_unless_a_person_says_otherwise() {
+    let read = |words: &[&str]| {
+        let command = Command::new("host").args([options::terrain(), options::offline()]);
+        let words = std::iter::once(&"host").chain(words);
+        Terrain::of(&command.try_get_matches_from(words).unwrap())
+    };
+    assert_eq!(read(&[]), Terrain::default());
+    assert!(!read(&[]).offline);
+    let told = read(&["--offline", "--terrain", "hills"]);
+    assert!(told.offline && told.folder == Some("hills".into()));
+    let help = options::offline().get_help().unwrap().to_string();
+    for said in ["s3.amazonaws.com", "TAWS N/A"] {
+        assert!(help.contains(said), "{help}");
+    }
+}

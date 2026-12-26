@@ -1,6 +1,7 @@
 //! What a simulator that needs to be told so is told: that the controls are the pilot's
 //! again, and settings only as long as it has others.
 
+mod ground;
 mod pictures;
 mod unpowered;
 mod weather;
@@ -10,6 +11,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 
+use sim_glass_heights::{Fetch, Heights};
 use sim_glass_link::{LinkError, Station, search};
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::demo::Flier;
@@ -22,7 +24,7 @@ use sim3x_panel::{CrewAction, PROTOCOL, Received, StorageError};
 use tempfile::TempDir;
 
 use super::*;
-use crate::{Answer, Equipment, Place};
+use crate::{Answer, Equipment, Place, Terrain};
 
 const FRAME: Duration = Duration::from_millis(40);
 /// How long a busy computer may take.
@@ -171,21 +173,46 @@ impl Bench {
 
     /// With the panel shown to those who can reach it `at` an address.
     fn at(panel: SocketAddr) -> Self {
-        Self::with(panel, Vec::new())
+        Self::open(panel, None, Vec::new())
     }
 
-    /// The same, with something that fails.
+    /// Over ground that `fetch` gets.
+    fn over(fetch: Option<Box<dyn Fetch>>) -> Self {
+        Self::open("127.0.0.1:0".parse().unwrap(), fetch, Vec::new())
+    }
+
+    /// At an address, with something that fails.
     fn with(panel: SocketAddr, failures: Vec<PlannedFailure>) -> Self {
+        Self::open(panel, None, failures)
+    }
+
+    fn open(
+        panel: SocketAddr,
+        fetch: Option<Box<dyn Fetch>>,
+        failures: Vec<PlannedFailure>,
+    ) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let fake = Fake::default();
         let setup = Setup {
             panel,
             folder: folder.path().join("unit"),
             navdata: vec![folder.path().join("no data")],
+            terrain: Terrain {
+                offline: true,
+                ..Terrain::default()
+            },
             failures,
         };
+        let host = match fetch {
+            Some(_) => {
+                let heights = Heights::open(folder.path().join("tiles"), fetch).unwrap();
+                let heights = Some(Arc::new(heights));
+                Host::with_heights_blocking(fake.clone(), setup, heights)
+            }
+            None => Host::open_blocking(fake.clone(), setup),
+        };
         Self {
-            host: Host::open_blocking(fake.clone(), setup).unwrap(),
+            host: host.unwrap(),
             fake,
             sensed: Flier::at(270.0, 20.0, 90.0).suite.sensed.clone(),
             clock_s: 10.0,

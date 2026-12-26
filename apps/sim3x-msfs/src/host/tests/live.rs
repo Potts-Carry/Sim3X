@@ -41,6 +41,10 @@ impl Flight {
             panel: "127.0.0.1:0".parse().unwrap(),
             folder: Some(folder.join("unit")),
             navdata: vec![folder.join("no data")],
+            terrain: Terrain {
+                offline: true,
+                ..Terrain::default()
+            },
             ..Arguments::default()
         };
         if let Ok(address) = std::env::var("SIMCONNECT") {

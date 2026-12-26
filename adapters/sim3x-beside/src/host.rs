@@ -5,16 +5,18 @@ mod tests;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Instant, SystemTime};
 
+use sim_glass_heights::Heights;
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_navdata::{Parts, Sim3xNavDb};
 use sim3x_panel::{PanelLink, Storage, navigation_data};
 use tracing::info;
 
-use crate::{Deck, Heard, RecordOf, Setup, Simulator};
+use crate::{Deck, Equipment, Heard, RecordOf, Setup, Simulator, terrain};
 
 /// What a step did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +42,8 @@ pub struct Host<S: Simulator> {
     navdata: Vec<PathBuf>,
     /// Where the navigation data in use is, that installed from the card first.
     directories: Vec<PathBuf>,
+    /// The heights of the ground, which outlive every start of the unit.
+    heights: Option<Arc<Heights>>,
     /// The settings sent last, and when.
     set: Option<(S::Settings, Instant)>,
 }
@@ -55,12 +59,22 @@ impl<S: Simulator> std::fmt::Debug for Host<S> {
 
 impl<S: Simulator> Host<S> {
     /// Loads the navigation data and the unit's memory, and begins to listen for the
-    /// devices that show the panel. The `simulator` is connected already.
+    /// devices that show the panel. The `simulator` is connected already. The heights of the
+    /// ground are fetched around the aircraft once it has said where it is.
     ///
     /// # Errors
     ///
     /// When the address for the devices cannot be listened on, or the unit's folder cannot be used.
     pub fn open_blocking(simulator: S, setup: Setup) -> Result<Self, S::Error> {
+        let heights = terrain::heights(&setup.folder, setup.terrain.clone());
+        Self::with_heights_blocking(simulator, setup, heights)
+    }
+
+    fn with_heights_blocking(
+        simulator: S,
+        setup: Setup,
+        heights: Option<Arc<Heights>>,
+    ) -> Result<Self, S::Error> {
         let mut storage = Storage::open_blocking(&setup.folder)?;
         info!(folder = %setup.folder.display(), "the panel keeps its memory and its card");
         let navdata = if setup.navdata.is_empty() {
@@ -69,7 +83,7 @@ impl<S: Simulator> Host<S> {
             setup.navdata
         };
         let directories = storage.databases_blocking(navdata.clone());
-        let database = Sim3xNavDb::from_parts_that_read(Parts::find(&directories));
+        let database = terrain::database(&directories, None, heights.as_ref());
         let offered = files(&directories, &database);
         let link = PanelLink::listen(setup.panel, S::NAME, &offered)?;
         info!(address = %link.address(), "the panel can be shown with sim3x-display");
@@ -89,6 +103,7 @@ impl<S: Simulator> Host<S> {
             storage,
             navdata,
             directories,
+            heights,
             set: None,
         })
     }
@@ -197,6 +212,10 @@ impl<S: Simulator> Host<S> {
                 return Stepped::Alone;
             }
         };
+        // Before the avionics judge the ground there.
+        if let Some((heights, at)) = self.heights.as_ref().zip(S::Equipment::at(&record)) {
+            heights.look_around(at);
+        }
         let Some(controls) = self.deck.hear(&record, now) else {
             return Stepped::Heard;
         };
@@ -219,11 +238,8 @@ impl<S: Simulator> Host<S> {
     /// Starts the unit again with the databases that are on the disk now and in force.
     fn restart_blocking(&mut self) {
         self.directories = self.storage.databases_blocking(self.navdata.clone());
-        let parts = self.deck.utc_s().map_or_else(
-            || Parts::find(&self.directories),
-            |utc_s| Parts::find_on(&self.directories, utc_s),
-        );
-        let database = Sim3xNavDb::from_parts_that_read(parts);
+        let utc_s = self.deck.utc_s();
+        let database = terrain::database(&self.directories, utc_s, self.heights.as_ref());
         let offered = files(&self.directories, &database);
         self.deck.restart_with(Box::new(database));
         self.link.restart(&offered);
