@@ -143,8 +143,8 @@ fn the_keys_of_a_small_map_stand_in_its_lower_left() {
     assert!(quarters.iter().all(|mark| within(mark.over)));
 }
 
-/// Pages 10 and 14: what is received of the traffic is told in the upper right corner of the
-/// map, as on the page of the map.
+/// Pages 10 and 14: a small map has the mark for the state of the traffic at the same place as
+/// the large one, by its top edge on the right.
 #[test]
 fn a_small_map_tells_in_its_corner_what_is_received_of_the_traffic() {
     let crew = beside_the_compass([Inset::Map, Inset::Off]);

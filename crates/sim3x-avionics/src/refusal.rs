@@ -133,7 +133,8 @@ pub enum DirectorRefusal {
     SourceNotGps,
     /// A descent is not flown while the crew holds a course to a waypoint.
     CourseHeld,
-    /// A descent is not flown from the final approach fix to the missed approach point.
+    /// The final fix is behind and the end of the approach still ahead. What leads down there is
+    /// the approach itself, not a descent of the plan.
     PastFinalFix,
     /// The autopilot does not take the controls from so steep an attitude.
     TooSteep,
