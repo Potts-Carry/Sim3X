@@ -2,6 +2,7 @@
 
 mod broken_off;
 mod flown;
+mod held_up;
 mod pushed;
 
 use std::net::SocketAddr;
@@ -18,7 +19,7 @@ use sim3x_panel::{CrewAction, PROTOCOL, Received};
 use tempfile::TempDir;
 
 use super::*;
-use crate::stand_in::{OVERRIDE, PITCH, ROLL, SETTING_2, StandIn, TRIM};
+use crate::stand_in::{BUTTONS, OVERRIDE, PITCH, ROLL, SETTING_2, StandIn, TRIM};
 
 /// The time between two frames of X-Plane.
 const FRAME_S: f64 = 0.04;
