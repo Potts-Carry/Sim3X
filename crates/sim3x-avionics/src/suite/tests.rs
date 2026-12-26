@@ -1,4 +1,4 @@
-mod beside;
+pub(super) mod beside;
 mod dark;
 mod engine;
 mod health;

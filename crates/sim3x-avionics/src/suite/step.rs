@@ -32,7 +32,7 @@ impl Suite {
     }
 
     /// [Steps](Self::step) with units that are not the suite's own: `beside` is asked for what
-    /// the display hears from them.
+    /// the display hears from them, and to tune the radio where a glide loses its airport.
     pub fn step_with(
         &mut self,
         sensed: Sensed,
@@ -58,7 +58,7 @@ impl Suite {
         self.nav.range(&self.sensed, db);
         self.navigate_with(Some(db));
         self.nav.measure(&self.sensed, db);
-        self.go_on_gliding(dt_s, db);
+        self.go_on_gliding(dt_s, db, beside);
         self.fly(dt_s);
         let burnt_gal = self.run_engine(dt_s);
         self.keep_time(dt_s);

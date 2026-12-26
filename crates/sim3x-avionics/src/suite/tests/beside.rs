@@ -1,18 +1,36 @@
 //! The units beside the display, spoken for by somebody else than the suite itself.
 
+mod tune;
+
+use sim3x_lines::{RadioRequest, Refused};
+
 use super::*;
 use crate::sensed::units::ComFault;
 use crate::suite::beside::{Beside, BuiltIn};
-use crate::suite::radios::Transponder;
+use crate::suite::radios::{RadioView, Transponder};
 
 const DIALLED: u16 = 0o4271;
 
 /// Speaks for the units, and keeps what it was asked with.
 #[derive(Default)]
-struct StandIn {
+pub(in crate::suite) struct StandIn {
     asked: Vec<(Sensed, f64)>,
     /// The code it says is dialled; nothing when it is not heard.
     code: Option<u16>,
+    /// What was asked of the radios and the transponder.
+    pub requests: Vec<RadioRequest>,
+    /// Why it does none of it; otherwise it is done as in the suite itself.
+    refuses: Option<Refused>,
+}
+
+impl StandIn {
+    /// One that does nothing it is asked to, and says `why`.
+    pub fn refusing(why: Refused) -> Self {
+        Self {
+            refuses: Some(why),
+            ..Self::default()
+        }
+    }
 }
 
 impl Beside for StandIn {
@@ -21,6 +39,12 @@ impl Beside for StandIn {
         if let Some(code) = self.code {
             heard.code = code;
         }
+    }
+
+    fn tune(&mut self, heard: &mut RadioView<'_>, request: RadioRequest) -> Result<(), Refused> {
+        self.requests.push(request);
+        self.refuses
+            .map_or_else(|| BuiltIn.tune(heard, request), Err)
     }
 }
 

@@ -11,6 +11,7 @@ impl Refusal {
             | Self::NoReference
             | Self::NothingMeasured
             | Self::UnitSilent
+            | Self::UnitFailed
             | Self::NoSuchItem
             | Self::NotArmed => return None,
             Self::AttitudeOrAirDataInvalid => "Attitude or air data invalid",

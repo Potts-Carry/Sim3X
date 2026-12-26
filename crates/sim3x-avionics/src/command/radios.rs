@@ -77,6 +77,14 @@ impl RadioCommand {
             _ => None,
         }
     }
+
+    /// The radio that is on another active frequency once this is done.
+    pub(crate) const fn tunes(&self) -> Option<TunerId> {
+        match self {
+            Self::Swap(id) | Self::Active(id, _) => Some(*id),
+            _ => None,
+        }
+    }
 }
 
 /// A switch of the audio panel.

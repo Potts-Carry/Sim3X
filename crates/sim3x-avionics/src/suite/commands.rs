@@ -19,6 +19,7 @@ use crate::navdata::NavDb;
 use crate::refusal::Refusal;
 
 use super::Suite;
+use super::beside::{Beside, BuiltIn};
 use super::messages::Notice;
 
 /// `value`, if it is a number at all: a command may come over a network.
@@ -36,6 +37,21 @@ impl Suite {
     ///
     /// Returns why it was refused. The crew is told too, and nothing else has changed.
     pub fn command(&mut self, command: Command, db: &dyn NavDb) -> Result<(), Refusal> {
+        self.command_with(command, db, &mut BuiltIn)
+    }
+
+    /// Does [`command`](Self::command) with units that are not the suite's own: `beside` is asked
+    /// to do what a radio or the transponder has to.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it was refused, by the display or by the unit.
+    pub fn command_with(
+        &mut self,
+        command: Command,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
         let steers = matches!(
             command,
             Command::Select(Select::Course(_) | Select::TurnCourse(_) | Select::CentreCourse)
@@ -45,7 +61,7 @@ impl Suite {
                 | Command::Vnav(_)
         );
         let asked = command.clone();
-        let done = self.act(command, db);
+        let done = self.act(command, db, beside);
         match done {
             Ok(()) if steers => self.navigate(),
             Ok(()) => {}
@@ -60,18 +76,23 @@ impl Suite {
         done
     }
 
-    fn act(&mut self, command: Command, db: &dyn NavDb) -> Result<(), Refusal> {
+    fn act(
+        &mut self,
+        command: Command,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
         if !self.reaches(&command) {
             return Err(Refusal::UnitSilent);
         }
         match command {
             Command::Select(select) => return self.select(select),
             Command::Nav(nav) => return self.command_nav(nav, db),
-            Command::Radio(radio) => return self.command_radio(radio),
+            Command::Radio(radio) => return self.command_radio(radio, beside),
             Command::Plan(plan) => return self.command_plan(plan, db),
-            Command::Navigator(navigator) => return self.command_navigator(navigator, db),
+            Command::Navigator(navigator) => return self.command_navigator(navigator, db, beside),
             Command::Afcs(key) => return self.press(key),
-            Command::EmergencyGlide(glide) => return self.command_glide(glide, db),
+            Command::EmergencyGlide(glide) => return self.command_glide(glide, db, beside),
             Command::Check(check) => return self.check(check),
             Command::Load(load) => return self.load.command(load),
             Command::Databases(databases) => return self.updates.command(databases),

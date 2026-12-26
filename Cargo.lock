@@ -6878,6 +6878,7 @@ dependencies = [
  "libm",
  "postcard",
  "serde",
+ "sim3x-lines",
 ]
 
 [[package]]

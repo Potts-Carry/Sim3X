@@ -2,6 +2,7 @@
 
 use crate::navdata::{NavDb, NavPoint, PointKind};
 use crate::suite::Suite;
+use crate::suite::beside::Beside;
 use crate::suite::glide::{Glide, Known, Performance, Start};
 use crate::sun::is_down;
 
@@ -11,7 +12,12 @@ impl Suite {
     /// Leads the glide that is being flown to `point` from now on, if that is an airport within
     /// its reach, and says whether it was. The external navigator lets its crew choose no course
     /// there: any but the straight way costs height.
-    pub(in crate::suite) fn glides_on_to(&mut self, point: &NavPoint, db: &dyn NavDb) -> bool {
+    pub(in crate::suite) fn glides_on_to(
+        &mut self,
+        point: &NavPoint,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> bool {
         let active = self.emergency_glide.active.as_ref();
         let glides = active.filter(|glide| glide.failure.is_none());
         let is_airport = point.kind == PointKind::Airport;
@@ -39,7 +45,7 @@ impl Suite {
             return false;
         };
         let airport = point.clone();
-        self.glide_to(Some(Destination { airport, runway }), db);
+        self.glide_to(Some(Destination { airport, runway }), db, beside);
         true
     }
 }
