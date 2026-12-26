@@ -192,6 +192,12 @@ first is told. Its altimeter keeps one setting with the panel's, whichever of th
 `RX`, `TX` and the light for the transponder's replies go by X-Plane's own radios and transponder. What is said on a
 radio does not come to this program, so it has nothing to play back.
 
+With `Light Bus` as the backlight control, the display is as bright as X-Plane's first knob for the brightness of the
+instruments is turned up, `sim/cockpit2/switches/instrument_brightness_ratio[0]`. It is never darker than 5 percent.
+With the knob turned off, as by day, the light in the cockpit decides instead. Which knob in the cockpit that is, and
+whether there is one, is up to the aircraft. The other simulators tell of no such knob yet, and there the choice is not
+offered.
+
 The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
 those of the higher one. Without both they lose their power, as beside FlightGear.
 

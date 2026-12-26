@@ -271,6 +271,7 @@ impl<E: Equipment> Deck<E> {
             Some(silence) if silence <= STALE => aged(&self.sensed, silence.as_secs_f64()),
             _ => Sensed {
                 on_ground: self.sensed.on_ground,
+                light_bus: self.sensed.light_bus,
                 cockpit_lux: self.sensed.cockpit_lux,
                 ..Sensed::default()
             },

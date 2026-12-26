@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 
 /// Light in the cockpit from which on the photocell asks for all of the backlight, lux.
 const BRIGHT_LUX: f32 = 3_000.0;
+/// Below this the dimmer of the cockpit is turned off, as a part of its travel.
+const DIMMER_OFF: f32 = 0.02;
 
 /// Which side of a display something is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -121,15 +123,23 @@ impl DisplaySetup {
     /// The backlight to give now, zero to one, with `light_bus` the cockpit's dimmer and
     /// `cockpit_lux` the light on the bezel. What is not there leaves it to the pilot's
     /// own setting.
+    ///
+    /// A dimmer that is turned off tells that the lights of the cockpit are not in use, as by
+    /// day, and not that the display is to be dark: the light on the bezel decides then.
     #[must_use]
     pub fn brightness(&self, light_bus: Option<f32>, cockpit_lux: Option<f32>) -> f32 {
+        // The eye judges light by its ratio.
+        let by_the_light = cockpit_lux.map(|lux| log10f(lux.max(1.0)) / log10f(BRIGHT_LUX));
         let followed = match self.backlight_control {
             BacklightControl::Manual => None,
-            BacklightControl::LightBus => light_bus,
-            // The eye judges light by its ratio.
-            BacklightControl::PhotoCell => {
-                cockpit_lux.map(|lux| log10f(lux.max(1.0)) / log10f(BRIGHT_LUX))
-            }
+            BacklightControl::LightBus => light_bus.and_then(|dimmer| {
+                if dimmer >= DIMMER_OFF {
+                    Some(dimmer)
+                } else {
+                    by_the_light
+                }
+            }),
+            BacklightControl::PhotoCell => by_the_light,
         };
         followed.unwrap_or(self.backlight).clamp(Self::DIMMEST, 1.0)
     }

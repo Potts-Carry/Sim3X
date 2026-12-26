@@ -117,6 +117,39 @@ fn the_backlight_follows_the_finger_or_the_light_in_the_cockpit() {
 }
 
 #[test]
+fn a_dimmer_that_is_turned_off_leaves_the_display_bright_by_day() {
+    let mut crew = Crew::aboard();
+    crew.flier.fault = |sensed| sensed.light_bus = Some(0.6);
+    crew.open(Popup::Setup(Setup::Display));
+    choose(&mut crew, "Backlight Control", "Light Bus");
+    let shown = |crew: &mut Crew| {
+        crew.pass(0.2);
+        crew.frame().brightness
+    };
+    assert!((shown(&mut crew) - 0.6).abs() < 1e-6);
+    // Nearly off, the least that can be read in the dark is left.
+    crew.flier.fault = |sensed| sensed.light_bus = Some(0.03);
+    assert!((shown(&mut crew) - DisplaySetup::DIMMEST).abs() < 1e-6);
+    crew.flier.fault = |sensed| {
+        sensed.light_bus = Some(0.0);
+        sensed.cockpit_lux = Some(20_000.0);
+    };
+    assert!((shown(&mut crew) - 1.0).abs() < 1e-6, "off, by day");
+    crew.flier.fault = |sensed| {
+        sensed.light_bus = Some(0.0);
+        sensed.cockpit_lux = Some(5.0);
+    };
+    let night = shown(&mut crew);
+    assert!((0.05..0.4).contains(&night), "off, by night: {night}");
+    crew.flier.fault = |sensed| {
+        sensed.light_bus = Some(0.0);
+        sensed.cockpit_lux = None;
+    };
+    let own = display(&crew).backlight;
+    assert!((shown(&mut crew) - own).abs() < 1e-6, "with no photo cell");
+}
+
+#[test]
 fn the_volume_of_messages_is_set_with_a_finger() {
     let mut crew = Crew::aboard();
     crew.open(Popup::Setup(Setup::Sound));
