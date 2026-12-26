@@ -1,6 +1,7 @@
 //! The setup pages: every row changes what it names.
 
 mod sounds;
+mod zooming;
 
 use sim_glass::{MapContent, Point, pt};
 use sim3x_avionics::command::{Command, RadioCommand, Setting, TunerId};
@@ -16,9 +17,7 @@ use super::choosing::opens_list;
 use super::crew::Crew;
 use super::ink::Ink;
 use crate::unit::Key;
-use crate::unit::act::{
-    Act, Entry, HazardAct, MapAct, NumberFor, Page, PointFor, Popup, Setup, Slider, Tool,
-};
+use crate::unit::act::{Act, Entry, NumberFor, Page, PointFor, Popup, Setup, Slider, Tool};
 use crate::unit::position::written;
 
 /// Drags the list on top up to its end.
@@ -151,27 +150,6 @@ fn a_picture_of_the_screen_is_asked_for_only_when_it_is_enabled() {
     crew.tap(&act);
     crew.hold(Key::Menu);
     assert!(!crew.unit.take_screenshot_request());
-}
-
-#[test]
-fn zoom_buttons_are_hidden_from_every_map() {
-    let mut crew = Crew::aboard();
-    crew.flier.suite.settings.pfd.insets = [Inset::Map, Inset::Traffic];
-    let zooms = |act: &Act| {
-        let traffic = matches!(act, Act::Hazard(HazardAct::ZoomTraffic(_)));
-        traffic || matches!(act, Act::Map(MapAct::Zoom(_)) | Act::ZoomInset(..))
-    };
-    for shown in [true, false] {
-        set_display(&mut crew, |display| display.zoom_buttons = shown);
-        for page in [Page::Map, Page::Traffic] {
-            crew.unit.state.show(page);
-            crew.look();
-            assert_eq!(crew.offers(zooms), shown, "{page:?}");
-        }
-        crew.unit.state.split = false;
-        crew.look();
-        assert_eq!(crew.offers(zooms), shown, "beside the compass");
-    }
 }
 
 #[test]
