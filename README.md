@@ -245,10 +245,10 @@ is changed; it may be started, closed and started again while the program runs.
 
 The simulator's own autopilot is turned off while the one of the deck has the controls. When that lets go, or
 the program ends in any way, the ailerons and the elevator go to neutral. The trim stays where the autopilot
-last had it, as in an aircraft: be ready to fly and to trim. While no display shows the panel,
-the key of the simulator's autopilot disconnects that of the deck with one press, and engages the simulator's with
-the next. What is bound to `AUTOPILOT_OFF`,
-`AUTOPILOT_DISENGAGE_SET` or `AUTOPILOT_DISENGAGE_TOGGLE` is the disconnect on the yoke, and `ELEV_TRIM_UP` and
+last had it, as in an aircraft: be ready to fly and to trim. While the panel is not on the screen of the
+cockpit, the key of the simulator's autopilot disconnects that of the deck with one press, and engages the
+simulator's with the next. What is bound to `AUTOPILOT_OFF`, `AUTOPILOT_DISENGAGE_SET` or
+`AUTOPILOT_DISENGAGE_TOGGLE` is the disconnect on the yoke, and `ELEV_TRIM_UP` and
 `ELEV_TRIM_DN` are its trim switch, by which the simulator moves the trim itself. The simulator repeats
 the event of a button that is held, so the press that silences an alert has to come more than a second
 after the last. `AUTO_THROTTLE_TO_GA` is the button for a takeoff or a go-around. The radios, the transponder

@@ -17,7 +17,7 @@ impl Bench {
 }
 
 #[test]
-fn without_a_panel_the_key_disconnects_ours_and_the_next_press_is_the_simulators() {
+fn the_key_disconnects_ours_and_its_next_press_is_the_simulators() {
     let mut bench = Bench::engaged();
     assert_eq!(bench.after(true), (false, true, 1));
     assert_eq!(bench.controls(), [true, false], "the pilot has them");
@@ -47,17 +47,17 @@ fn a_simulators_autopilot_that_was_on_before_ours_is_no_press() {
     assert_eq!(bench.after(true), (true, false, 0));
 }
 
-/// The panel has a key of its own, and takes the one of the cockpit too.
+/// It cannot take the key of the cockpit, which would else do nothing.
 #[test]
-fn with_a_panel_the_key_disconnects_nothing() {
+fn a_tablet_alone_changes_nothing_of_that() {
     let mut bench = Bench::engaged();
     let address = bench.host.panel_address();
     let station = Station::<Received, CrewAction>::connect_blocking(address, PROTOCOL, AT_LAST);
     let began = Instant::now();
     while !bench.host.link.has_stations() {
-        assert!(began.elapsed() < AT_LAST, "the panel never came");
+        assert!(began.elapsed() < AT_LAST, "the tablet never came");
         bench.host.step_blocking(bench.now).unwrap();
     }
-    assert_eq!(bench.after(true), (true, false, 0));
+    assert_eq!(bench.after(true), (false, true, 1));
     drop(station.unwrap());
 }

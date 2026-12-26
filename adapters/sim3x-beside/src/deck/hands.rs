@@ -60,11 +60,12 @@ impl Hands {
 
 impl<E: Equipment> Deck<E> {
     /// Takes whether the simulator's own autopilot, the `rival`, is on in a record. It comes on
-    /// by a key of the aircraft. While no device shows the panel, that key is the only one the
-    /// crew has, and a press of it while ours flies is one of the panel's.
+    /// by a key of the aircraft. A panel in the cockpit that is shown keeps that key from the
+    /// simulator, so nobody else has answered it, whatever devices there are elsewhere: while
+    /// ours flies, it is one of the panel's.
     pub(super) fn take_key(&mut self, rival: bool) {
         let was_on = std::mem::replace(&mut self.hands.rival, rival);
-        if rival && !was_on && !self.attended && self.suite.afcs.engaged {
+        if rival && !was_on && self.suite.afcs.engaged {
             self.command(Command::Afcs(AfcsKey::Autopilot));
             self.hands.answered = true;
         }

@@ -49,7 +49,8 @@ pub trait Equipment: Default {
         false
     }
 
-    /// The simulator's own autopilot is on. One that does not tell of it has none.
+    /// The simulator's own autopilot is on. One that does not tell of it has none. It must not
+    /// come on by a key that a panel in the cockpit has taken, or one press would count twice.
     fn has_rival(record: &Self::Record) -> bool {
         let _ = record;
         false
