@@ -193,12 +193,19 @@ The airports' weather reports come by data link. **The ground stations are simul
 simulator's**: what X-Plane says its air is like at each airport, put in the code of a report, whatever the weather
 outside is. This program fetches none from the internet. A report says how it is now; there are no forecasts.
 
+The winds and temperatures aloft and the tops of the clouds come the same way. They too are what X-Plane says its air
+is like now, also where the panel calls them a forecast. Winds and temperatures are those at nine places up to about
+fifty nautical miles away, at the surface and every 3,000 feet up to 42,000. The tops cover the square of two degrees
+around the aircraft. Where X-Plane knows nothing, and at the surface where the height of the ground is not known,
+nothing is shown. The other products do not come.
+
 X-Plane tells only a plugin of the weather away from the aircraft, so this needs the
 [plugin for X-Plane's cockpit](#inside-x-planes-cockpit), on Windows and on the same computer. The panel need not be
 in the cockpit. Without the plugin, and where X-Plane knows nothing, the panel says that it has no weather. What falls
 from the clouds is not in the reports yet.
 
-The program asks for one airport after the other, every five minutes, and X-Plane is asked at most ten times a second.
+The program asks for one place after the other: the airports every five minutes, the air aloft every ten, the clouds
+every fifteen. X-Plane is asked at most ten times a second.
 Its log says how long that took. They talk on port 46431 of this computer; `--air IP:PORT` and the variable
 `SIM3X_AIR_PORT` of X-Plane choose another.
 

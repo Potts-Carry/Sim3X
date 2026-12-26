@@ -168,3 +168,10 @@ fn what_no_radar_sees_has_the_colour_of_the_legend() {
     }
     assert_eq!(legend, Rgba8::rgb(80, 32, 96));
 }
+
+#[test]
+fn no_cloud_is_drawn_where_nothing_is_known_of_the_clouds() {
+    assert_eq!(layers::top_ft(WeatherGrid::NOT_COVERED), None);
+    // The highest value that is known still has the highest top.
+    assert_eq!(layers::top_ft(WeatherGrid::NOT_COVERED - 1), Some(24_000.0));
+}

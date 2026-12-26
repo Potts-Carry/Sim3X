@@ -24,6 +24,7 @@ fn windy(place: Place) -> Answer {
     Answer {
         place,
         reading: Some(reading),
+        cloud_top_ft: Some(9_000.0),
     }
 }
 

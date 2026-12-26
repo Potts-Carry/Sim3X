@@ -11,6 +11,11 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// A thousand metres.
 const ELEVATION_FT: f64 = 1_000.0 * FEET_PER_METRE;
 
+/// The mast of an airport.
+fn there() -> Place {
+    Place::on_mast(LatLon::new(47.0, 11.0), ELEVATION_FT)
+}
+
 fn some_air() -> Air {
     let mut air = Air {
         temperature_c: 4.0,
@@ -53,7 +58,7 @@ fn a_station_reads_the_wind_at_its_mast_and_the_clouds_above_itself() {
         // It ends below the airport.
         cloud(1.0, 200.0, 900.0),
     ];
-    let read = reading(&air, ELEVATION_FT);
+    let read = reading(&air, &there());
     assert_eq!(read.wind_from_deg, 270.0);
     assert!((read.wind_kt - 19.44).abs() < 0.01);
     assert!((read.gust_kt - 31.1).abs() < 0.01, "{}", read.gust_kt);
@@ -68,11 +73,28 @@ fn a_station_reads_the_wind_at_its_mast_and_the_clouds_above_itself() {
     assert_eq!(read.falling, None);
     // Fog stands on the ground.
     air.clouds = [cloud(1.0, 900.0, 1_100.0), None, None];
-    assert_eq!(reading(&air, ELEVATION_FT).clouds[0].base_ft, 0.0);
+    assert_eq!(reading(&air, &there()).clouds[0].base_ft, 0.0);
     // The gusts of a wind far above are not those of the airport.
     air.winds[1] = None;
-    let calm = reading(&air, ELEVATION_FT);
+    let calm = reading(&air, &there());
     assert_eq!(calm.gust_kt, calm.wind_kt);
+}
+
+#[test]
+fn the_top_is_that_of_the_highest_cloud_there_is() {
+    let mut air = some_air();
+    assert_eq!(cloud_top_ft(&air, &there()), None);
+    air.clouds = [
+        cloud(1.0, 2_000.0, 3_000.0),
+        // Hardly a cloud.
+        cloud(0.01, 8_000.0, 9_000.0),
+        cloud(0.3, 1_300.0, 1_500.0),
+    ];
+    let top_ft = cloud_top_ft(&air, &there()).unwrap();
+    assert!((top_ft - 9_842.5).abs() < 0.1, "{top_ft}");
+    // All of them end below the airport.
+    let high = Place::on_mast(there().at, 12_000.0);
+    assert_eq!(cloud_top_ft(&air, &high), None);
 }
 
 #[test]
@@ -108,10 +130,7 @@ fn the_plugin_is_asked_at_the_mast_and_a_late_answer_is_not_taken() {
     let xplane = "127.0.0.1:49000".parse().unwrap();
     let mut teller = Teller::open(0).unwrap();
     let mut link = AirLink::open(teller.address().unwrap(), xplane).unwrap();
-    let place = |lat| Place {
-        at: LatLon::new(lat, 11.0),
-        elevation_ft: ELEVATION_FT,
-    };
+    let place = |lat| Place::on_mast(LatLon::new(lat, 11.0), ELEVATION_FT);
     link.ask(place(47.0));
     let late = at_last(|| teller.question(Instant::now()));
     assert_eq!(
@@ -133,17 +152,22 @@ fn the_link_with_x_plane_brings_the_air_too() {
     // Nobody is there but the plugin.
     let xplane = "127.0.0.1:9".parse().unwrap();
     let mut link = Link::open(xplane, teller.address().unwrap()).unwrap();
-    let place = Place {
-        at: LatLon::new(47.0, 11.0),
-        elevation_ft: ELEVATION_FT,
-    };
+    let place = there();
     assert_eq!(link.air(), None);
     link.ask_air(place);
     let question = at_last(|| teller.question(Instant::now()));
-    teller.answer(&question, Some(&some_air()));
+    let mut air = some_air();
+    air.clouds[0] = cloud(1.0, 2_000.0, 3_000.0);
+    teller.answer(&question, Some(&air));
     let answer = at_last(|| link.air());
-    let expected = reading(&some_air(), ELEVATION_FT);
+    let expected = reading(&air, &place);
     assert_eq!((answer.place, answer.reading), (place, Some(expected)));
+    assert_eq!(answer.cloud_top_ft, cloud_top_ft(&air, &place));
+    assert!(answer.cloud_top_ft.is_some());
+    // In the free air it is asked at the altitude itself.
+    link.ask_air(Place::in_free_air(place.at, 9_000.0));
+    let question = at_last(|| teller.question(Instant::now()));
+    assert!((question.point.altitude_m - 2_743.2).abs() < 1e-6);
 }
 
 #[test]
