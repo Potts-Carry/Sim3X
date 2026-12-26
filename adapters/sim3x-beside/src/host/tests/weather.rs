@@ -51,7 +51,11 @@ fn the_avionics_get_the_air_that_the_simulator_tells_of() {
     let mut bench = over_land(Vec::new());
     bench.fly(2.0);
     assert_eq!(bench.reports(), 0, "it told nothing yet");
-    assert!(!bench.host.suite().sensed.data_link.uplink);
+    let link = &bench.host.suite().sensed.data_link;
+    assert!(
+        link.uplink && !link.stations.is_empty(),
+        "they send no weather"
+    );
     bench.fake.0.borrow_mut().tells = Some(windy);
     bench.fly(5.0);
     let there = bench.reports();

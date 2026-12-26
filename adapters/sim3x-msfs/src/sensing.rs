@@ -41,7 +41,7 @@ pub fn sense(record: &Record, servos: Servos, uptime_s: f64) -> Sensed {
             ..Navigator::default()
         },
         nav: [0, 1].map(|index| nav(record, index)),
-        // It hears the aircraft the simulator knows of; there is no ground station.
+        // It hears the aircraft the simulator knows of. The ground stations are added to them.
         data_link: DataLink {
             state: ReceiverState::Operating,
             ..DataLink::default()

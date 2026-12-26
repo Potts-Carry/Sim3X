@@ -2,8 +2,9 @@
 //! tops of the clouds that simulated ground stations send, made of the air that the simulator
 //! tells of.
 //!
-//! The stations are made up, as in [`sim3x_stations`]; the weather is the simulator's own. While
-//! that tells nothing of its air there are neither, and the panel says that it has no weather.
+//! The stations are made up, as in [`sim3x_stations`], and are heard beside every simulator; the
+//! weather is the simulator's own. While that tells nothing of its air the stations send none,
+//! and the panel says that it has no weather.
 
 mod round;
 #[cfg(test)]
@@ -142,14 +143,14 @@ impl Receiver {
         self.grow_older(utc_s);
         self.ground.look(here.0, self.on_s, db);
         let stations = self.ground.heard(here);
-        // Where no station is known to stand, one is taken to be in reach.
+        // Where no station is known to stand, one is taken to be in reach once weather comes.
         let is_heard = !is_deaf && stations.as_ref().is_none_or(|heard| !heard.is_empty());
         if is_heard {
             self.go_on(here.0, utc_s, db);
         } else {
             self.lose();
         }
-        if self.is_told && is_heard {
+        if is_heard && (self.is_told || stations.is_some()) {
             sensed.data_link.uplink = true;
             sensed.data_link.stations = stations.unwrap_or_default();
         }

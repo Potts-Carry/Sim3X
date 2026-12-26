@@ -122,7 +122,7 @@ fn the_airports_report_the_air_that_the_simulator_tells_of() {
 }
 
 #[test]
-fn without_the_simulators_air_there_is_neither_weather_nor_a_station() {
+fn without_the_simulators_air_the_stations_are_heard_and_send_no_weather() {
     type Tells = fn(Place) -> Option<Answer>;
     // One that knows nothing is asked once for each place.
     let simulators: [(Tells, usize); 2] = [(silent, 12), (unknown, usize::MAX)];
@@ -130,7 +130,7 @@ fn without_the_simulators_air_there_is_neither_weather_nor_a_station() {
         let mut bench = Bench::new(tells);
         let sensed = bench.on(60.0);
         assert_eq!(sensed.weather, None);
-        assert_eq!(sensed.data_link, Sensed::default().data_link);
+        assert!(sensed.data_link.uplink && !sensed.data_link.stations.is_empty());
         // A simulator that says nothing is not asked again and again.
         assert!((1..=most).contains(&bench.asked.len()), "{:?}", bench.asked);
         let times = |place: &Place| bench.asked.iter().filter(|other| *other == place).count();
@@ -154,7 +154,17 @@ fn what_was_received_grows_old_when_nobody_tells_any_more() {
     bench.tells = silent;
     let sensed = bench.on(400.0);
     assert!(age_min(&sensed) > 6.0);
-    assert!(!sensed.data_link.uplink && sensed.data_link.stations.is_empty());
+    assert!(sensed.data_link.uplink, "the station is still there");
+}
+
+#[test]
+fn no_station_is_claimed_where_none_is_known_to_stand_or_the_receiver_is_deaf() {
+    let mut bench = Bench::new(silent);
+    bench.is_deaf = true;
+    assert_eq!(bench.on(10.0).data_link, Sensed::default().data_link);
+    let mut bench = Bench::new(silent);
+    bench.world = World::default();
+    assert_eq!(bench.on(10.0).data_link, Sensed::default().data_link);
 }
 
 #[test]
