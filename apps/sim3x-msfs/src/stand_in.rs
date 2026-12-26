@@ -96,6 +96,11 @@ impl StandIn {
         *self = Self::on(listener);
     }
 
+    /// Ends the connection, and flies on.
+    pub(crate) fn cut_off(&mut self) {
+        self.client = None;
+    }
+
     /// Whether a program is connected that has asked for the frames.
     pub(crate) fn is_asked(&self) -> bool {
         let asked = |client: &Client| client.requests.iter().any(|request| request.2 == 3);
@@ -238,7 +243,7 @@ impl StandIn {
         for (datum, value) in list.iter().zip(order[36..].chunks(8)) {
             let value = f64::from_le_bytes(value.try_into().unwrap());
             self.variables.insert(datum.name.clone(), value);
-            if datum.name == "AILERON POSITION" {
+            if datum.name == "ELEVATOR TRIM POSITION" {
                 self.set = self.set.wrapping_add(1);
             }
         }

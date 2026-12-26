@@ -59,6 +59,8 @@ pub(crate) struct StandIn {
     pub(crate) volts: [f64; 2],
     /// Rates of roll, pitch and turn, degrees per second.
     rates: [f64; 3],
+    /// Where the pilot holds the ailerons.
+    pub(crate) hand: f64,
 }
 
 impl StandIn {
@@ -83,6 +85,7 @@ impl StandIn {
             iced_kt: 0.0,
             volts: [28.0; 2],
             rates: [0.0; 3],
+            hand: 0.0,
         };
         // A fifth of the elevator's travel in trim holds it level.
         stand_in.set(TRIM, 0.2 / 1.5);
@@ -178,7 +181,7 @@ impl StandIn {
     /// 60 degrees a second.
     pub(crate) fn fly(&mut self, dt_s: f64) {
         let nose_up = self.servo(PITCH) + 1.5 * f64::from(self.get(TRIM)) - 0.2;
-        let roll = 60.0 * self.servo(ROLL);
+        let roll = 60.0 * (self.hand + self.servo(ROLL)).clamp(-1.0, 1.0);
         let pitch = 30.0 * nose_up - 0.4 * (self.pitch_deg - LEVEL_DEG);
         for (rate, (to, lag_s)) in self.rates.iter_mut().zip([(roll, 0.15), (pitch, 0.3)]) {
             *rate += (to - *rate) * (dt_s / lag_s).min(1.0);

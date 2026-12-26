@@ -6,7 +6,7 @@ use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
 use sim3x_beside::PATIENCE;
-use sim3x_msfs::{Inbox, Message, News, Order, Record, Session, WireError};
+use sim3x_msfs::{Inbox, Message, Moved, News, Order, Record, Session, WireError};
 use tracing::{debug, info, warn};
 
 /// A simulator that does not take an order for so long is gone.
@@ -148,9 +148,14 @@ impl Line {
     }
 
     /// Puts the controls where the servos have them.
-    pub(crate) fn move_controls_blocking(&mut self, controls: sim3x_msfs::Controls) -> Sent {
+    pub(crate) fn move_controls_blocking(&mut self, controls: Moved) -> Sent {
         self.session.move_controls(controls);
         self.flush_blocking()
+    }
+
+    /// Where the controls were sent last, unless they were let go of.
+    pub(crate) const fn moved(&self) -> Option<Moved> {
+        self.session.moved()
     }
 
     /// Gives the pilot the controls back.

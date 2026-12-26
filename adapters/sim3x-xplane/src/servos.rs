@@ -1,8 +1,9 @@
-//! The autopilot's servos at the controls of X-Plane's aircraft.
+//! The autopilot's servos at the controls of X-Plane's aircraft, and the push of envelope
+//! protection.
 
 use sim3x_avionics::sensed::{Sensed, Servos as Report, Yoke};
 use sim3x_avionics::suite::afcs::ServoCommands;
-use sim3x_servos::{Controls as Moved, Gains, Servos as Law};
+use sim3x_servos::{Controls as Moved, Gains, Protection, Servos as Law};
 
 use crate::datarefs::{OVERRIDE, SERVO_PITCH, SERVO_ROLL, TRIM};
 use crate::record::Record;
@@ -23,7 +24,7 @@ pub struct Controls {
     /// Where the trim is to go. Nothing while its motor stands still, so that the pilot can
     /// turn the wheel.
     pub trim: Option<f64>,
-    /// The servos are engaged, and not the trim motor alone.
+    /// The servos are engaged or push, and not the trim motor alone.
     pub engaged: bool,
 }
 
@@ -60,6 +61,7 @@ impl Controls {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Servos {
     law: Law,
+    protection: Protection,
     /// Where the trim was sent last.
     trim: Option<f64>,
 }
@@ -68,6 +70,7 @@ impl Default for Servos {
     fn default() -> Self {
         Self {
             law: Law::new(Gains::LIGHT_AIRCRAFT),
+            protection: Protection::new(Gains::LIGHT_AIRCRAFT),
             trim: None,
         }
     }
@@ -76,7 +79,8 @@ impl Default for Servos {
 impl Servos {
     /// Moves the controls of `record` for `dt_s` as the avionics that read `sensed` ask, or as
     /// the yoke's trim switch does. While neither moves any there is nothing to send, and the
-    /// pilot has them alone.
+    /// pilot has them alone. Envelope protection adds its push to the hand of the pilot, who
+    /// keeps the rest of the travel; the yoke's disconnect button ends that too.
     pub fn drive(
         &mut self,
         asked: &ServoCommands,
@@ -99,11 +103,27 @@ impl Servos {
         self.trim = moved
             .map(|moved| moved.trim)
             .filter(|trim| *trim != stand.trim);
-        moved.map(|moved| Controls {
-            roll: moved.roll,
-            pitch: moved.pitch,
+        let follows = asked.follow.is_some() && sensed.attitude.is_some();
+        if let Some(moved) = moved.filter(|_| follows) {
+            self.protection = Protection::new(Gains::LIGHT_AIRCRAFT);
+            return Some(Controls {
+                roll: moved.roll,
+                pitch: moved.pitch,
+                trim: self.trim,
+                engaged: true,
+            });
+        }
+        let push = if yoke.disconnect {
+            None
+        } else {
+            self.protection.push(&asked.push, sensed, dt_s)
+        };
+        let [roll, pitch] = push.unwrap_or_default();
+        (moved.is_some() || push.is_some()).then_some(Controls {
+            roll,
+            pitch,
             trim: self.trim,
-            engaged: asked.follow.is_some() && sensed.attitude.is_some(),
+            engaged: push.is_some(),
         })
     }
 

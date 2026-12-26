@@ -71,7 +71,7 @@ impl Aircraft {
                 TRIM_DEG[0]
             };
         let nose_up = of("ELEVATOR POSITION") + 1.5 * trim - 0.2;
-        let roll = 60.0 * (of("AILERON POSITION") - 0.05);
+        let roll = 60.0 * (of("AILERON POSITION") + of("AILERON TRIM PCT") - 0.05);
         let pitch = 30.0 * nose_up - 0.4 * (self.pitch_deg - LEVEL_DEG);
         for (rate, (to, lag_s)) in self.rates.iter_mut().zip([(roll, 0.15), (pitch, 0.3)]) {
             *rate += (to - *rate) * (dt_s / lag_s).min(1.0);
@@ -153,6 +153,7 @@ impl Aircraft {
         for (name, at_first) in [
             ("AILERON POSITION", 0.05),
             ("ELEVATOR POSITION", 0.2),
+            ("AILERON TRIM PCT", 0.0),
             ("ELEVATOR TRIM POSITION", 0.0),
             ("AUTOPILOT MASTER", 0.0),
             ("ELECTRICAL BUS VOLTAGE:1", 28.0),

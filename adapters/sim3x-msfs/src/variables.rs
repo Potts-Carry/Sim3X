@@ -15,12 +15,14 @@ use crate::wire::{Kind, Reader};
 pub(crate) const CLOCK: &str = "SIMULATION TIME";
 const LATITUDE: &str = "GPS POSITION LAT";
 const LONGITUDE: &str = "GPS POSITION LON";
+/// Where the trim of the ailerons stands, zero in an aircraft that has none.
+pub(crate) const AILERON_TRIM: &str = "AILERON TRIM PCT";
 
 /// A variable and the unit it is asked for in.
 pub(crate) type Variable = (&'static str, &'static str);
 
 /// What is asked of the user's aircraft with every frame.
-pub(crate) const FLIGHT: [Variable; 50] = [
+pub(crate) const FLIGHT: [Variable; 51] = [
     (CLOCK, "seconds"),
     ("ABSOLUTE TIME", "seconds"),
     ("PLANE PITCH DEGREES", "degrees"),
@@ -65,6 +67,7 @@ pub(crate) const FLIGHT: [Variable; 50] = [
     ("ELECTRICAL BATTERY LOAD", "amperes"),
     ("AILERON POSITION", "position"),
     ("ELEVATOR POSITION", "position"),
+    (AILERON_TRIM, "percent over 100"),
     ("ELEVATOR TRIM POSITION", "degrees"),
     ("ELEVATOR TRIM UP LIMIT", "degrees"),
     ("ELEVATOR TRIM DOWN LIMIT", "degrees"),

@@ -6,6 +6,8 @@ use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
 use super::Datarefs;
 use crate::{Controls, Sensing, Servos};
 
+mod pushed;
+
 const DT_S: f64 = 0.04;
 const ROLL: &str = "sim/joystick/servo_roll_ratio";
 const PITCH: &str = "sim/joystick/servo_pitch_ratio";
