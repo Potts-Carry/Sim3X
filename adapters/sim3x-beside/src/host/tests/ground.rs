@@ -133,7 +133,7 @@ fn the_avionics_know_the_ground_and_warn_of_a_hill() {
     bench.fly_until_watched();
     let suite = bench.host.suite();
     let above_ft = suite.flight.above_ground_ft.unwrap();
-    let altitude_ft = bench.sensed.gps.as_ref().unwrap().altitude_ft;
+    let altitude_ft = bench.sensed.gps.as_ref().unwrap().altitude_ft.unwrap();
     let expected_ft = altitude_ft - COUNTRY_M * FEET_PER_METRE;
     assert!((above_ft - expected_ft).abs() < 1.0, "{above_ft} ft");
     let alert = suite.hazards.terrain.expect("there is a hill ahead");
