@@ -142,8 +142,8 @@ impl PanelLink {
     /// Shows the devices the avionics as they are, and the ground around the aircraft as
     /// `database` knows it. This may be called as often as the host likes: while nobody does
     /// anything they are sent no more than a display can show. A display on this computer, such
-    /// as that of a simulator's cockpit, is shown every frame of the simulator up to about 80 a
-    /// second, and one across the network, such as a tablet, 30 or 40 a second.
+    /// as that of a simulator's cockpit, is shown every frame of the simulator up to about 120
+    /// a second, and one across the network, such as a tablet, 30 or 40 a second.
     pub fn show(&mut self, suite: &Suite, database: &dyn NavDb) {
         let now = Instant::now();
         let reach = match (self.near.is_due(now), is_due(self.shown, now)) {
