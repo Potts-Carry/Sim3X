@@ -173,6 +173,11 @@ impl Bench {
         Self::at("127.0.0.1:0".parse().unwrap())
     }
 
+    /// With `failures` that begin at their moment.
+    fn failing(failures: Vec<PlannedFailure>) -> Self {
+        Self::with("127.0.0.1:0".parse().unwrap(), failures)
+    }
+
     /// With the panel shown to those who can reach it `at` an address.
     fn at(panel: SocketAddr) -> Self {
         Self::open(panel, None, Vec::new())
@@ -225,7 +230,11 @@ impl Bench {
 
     /// With the autopilot flying.
     fn engaged() -> Self {
-        let mut bench = Self::new();
+        Self::new().engage()
+    }
+
+    fn engage(self) -> Self {
+        let mut bench = self;
         // The servos test themselves first.
         bench.fly(11.0);
         assert!(bench.controls().is_empty());
@@ -284,6 +293,29 @@ fn the_pilot_has_the_controls_back_when_the_servos_let_go() {
     bench.fly(1.0);
     assert!(!bench.host.suite().afcs.engaged);
     assert_eq!(bench.controls(), [true, false], "and is told so once");
+}
+
+/// The servos are wired to the switch past the avionics.
+#[test]
+fn a_dead_disconnect_switch_leaves_the_servos_at_work() {
+    let mut bench = Bench::failing(vec!["disconnect-dead".parse().unwrap()]).engage();
+    for _ in 0..5 {
+        bench.clock_s += FRAME.as_secs_f64();
+        bench.hear(bench.record(true));
+    }
+    assert!(bench.host.suite().afcs.engaged);
+    assert_eq!(bench.controls(), [true], "nobody lets go");
+}
+
+#[test]
+fn a_shorted_disconnect_switch_gives_the_pilot_the_controls() {
+    let mut bench = Bench::failing(vec!["disconnect-shorted@14".parse().unwrap()]).engage();
+    bench.fly(4.0);
+    assert_eq!(bench.controls(), [true, false]);
+    bench.command(Command::Afcs(AfcsKey::Autopilot));
+    bench.fly(1.0);
+    assert!(!bench.host.suite().afcs.engaged, "and it stays off");
+    assert_eq!(bench.controls(), [true, false]);
 }
 
 #[test]

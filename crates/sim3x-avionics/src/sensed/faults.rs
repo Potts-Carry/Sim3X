@@ -22,6 +22,8 @@ pub enum Unit {
     RollServo,
     /// The pitch servo of the autopilot.
     PitchServo,
+    /// The servo of the pitch trim.
+    TrimServo,
     /// The transponder.
     Transponder,
     /// The audio panel.
@@ -41,6 +43,7 @@ impl Unit {
             Self::EngineInterface => "EIS",
             Self::RollServo => "Roll servo",
             Self::PitchServo => "Pitch servo",
+            Self::TrimServo => "Trim servo",
             Self::Transponder => "XPDR",
             Self::AudioPanel => "Audio panel",
             Self::NavCom(number) => return format!("COM{number}"),
@@ -94,6 +97,10 @@ pub enum FaultKind {
     Silent,
     /// It answers with another course than the one it was given.
     CourseMismatch,
+    /// The clutch of a servo is stuck.
+    Clutch,
+    /// What the trim system is given makes no sense.
+    TrimInput,
 }
 
 impl Sensed {
@@ -149,6 +156,9 @@ impl Fault {
                 _ => format!("Not receiving {unit} RS-232 data"),
             },
             FaultKind::CourseMismatch => "VHF nav/comm communication error".to_owned(),
+            // 02291-02r11#tab-messages: neither names the servo.
+            FaultKind::Clutch => "Servo Clutch Fault".to_owned(),
+            FaultKind::TrimInput => "Servo Trim Input Fault".to_owned(),
         }
     }
 }

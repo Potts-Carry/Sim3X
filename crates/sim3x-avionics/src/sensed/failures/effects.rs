@@ -8,7 +8,8 @@ use crate::sensed::{
 
 use super::{
     AirDataFailure, AttitudeFailure, CabinFailure, DataLinkFailure, DisplayFailure, Failure,
-    HeadingFailure, NavigatorFailure, NetworkFailure, Probe, SatelliteFailure, StandbyFailure,
+    HeadingFailure, NavigatorFailure, NetworkFailure, Probe, SatelliteFailure, Servo, ServoFault,
+    StandbyFailure,
 };
 
 /// How far a wrong attitude is off, degrees of pitch and bank.
@@ -59,12 +60,11 @@ impl Failure {
             Self::RollServo => servo(sensed, Unit::RollServo),
             Self::PitchServo => servo(sensed, Unit::PitchServo),
             Self::PitchTrim => sensed.servos.trim_failed = true,
-            Self::Cabin(CabinFailure::Detector) => sensed.cabin = None,
-            Self::Cabin(CabinFailure::Exhaust) => {
-                if let Some(cabin) = &mut sensed.cabin {
-                    cabin.co_ppm += LEAK_PPM;
-                }
-            }
+            Self::ServoFault(servo, fault) => report(sensed, servo.unit(), fault.kind()),
+            Self::TrimInput => report(sensed, Unit::TrimServo, FaultKind::TrimInput),
+            // What comes through the switch is for all its failures together to say.
+            Self::DisconnectSwitch(_) => {}
+            Self::Cabin(failure) => failure.apply(sensed),
             Self::LightsController => sensed.lights_controller = false,
             Self::Terrain => {
                 sensed.terrain_failed = true;
@@ -132,6 +132,39 @@ fn radio<T>(of_each: &mut [T; 2], number: u8) -> Option<&mut T> {
 fn servo(sensed: &mut Sensed, unit: Unit) {
     sensed.servos.available = false;
     report(sensed, unit, FaultKind::Hardware);
+}
+
+impl Servo {
+    const fn unit(self) -> Unit {
+        match self {
+            Self::Roll => Unit::RollServo,
+            Self::Pitch => Unit::PitchServo,
+            Self::Trim => Unit::TrimServo,
+        }
+    }
+}
+
+impl ServoFault {
+    const fn kind(self) -> FaultKind {
+        match self {
+            Self::Temperature => FaultKind::Temperature,
+            Self::Supply => FaultKind::PowerSupply,
+            Self::Clutch => FaultKind::Clutch,
+        }
+    }
+}
+
+impl CabinFailure {
+    fn apply(self, sensed: &mut Sensed) {
+        match self {
+            Self::Detector => sensed.cabin = None,
+            Self::Exhaust => {
+                if let Some(cabin) = &mut sensed.cabin {
+                    cabin.co_ppm += LEAK_PPM;
+                }
+            }
+        }
+    }
 }
 
 impl AttitudeFailure {

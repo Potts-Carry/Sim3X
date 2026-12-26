@@ -1,7 +1,9 @@
 //! Units that fail in flight and are repaired, as an instructor has them do.
 
 use sim3x_avionics::aircraft::{CoDetector, Fitted};
-use sim3x_avionics::sensed::failures::{AttitudeFailure, DataLinkFailure, Failure};
+use sim3x_avionics::sensed::failures::{
+    AttitudeFailure, DataLinkFailure, DisconnectFailure, Failure,
+};
 use sim3x_avionics::sensed::units::RadioUnits;
 use sim3x_avionics::sensed::{ReceiverState, Sensed, WeatherProduct};
 
@@ -56,6 +58,7 @@ fn every_failure_comes_in_flight_and_leaves_nothing_behind() {
             [
                 sensed.servos.available,
                 sensed.servos.trim_failed,
+                sensed.servos.disconnect_held,
                 sensed.terrain_failed,
                 sensed.databases_expired,
                 status.display.is_on(),
@@ -81,8 +84,12 @@ fn every_failure_comes_in_flight_and_leaves_nothing_behind() {
     };
     let (well, all_probes, sure) = (health(&flown), probes(&flown), doubts(&flown));
     for listed in Failure::all() {
-        // Both are the same to an installation that hears no weather.
-        let unseen = listed.failure == Failure::DataLink(DataLinkFailure::NoStation);
+        // The first shows only where weather is heard, the other only under a hand.
+        let unseen = [
+            Failure::DataLink(DataLinkFailure::NoStation),
+            Failure::DisconnectSwitch(DisconnectFailure::Dead),
+        ]
+        .contains(&listed.failure);
         flown.deck.failures.fail(listed.failure);
         flown.fly(0.3);
         let shows = health(&flown) != well

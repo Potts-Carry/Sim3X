@@ -16,6 +16,7 @@ use sim3x_avionics::sensed::failures::Failures;
 use sim3x_avionics::sensed::units::RadioUnits;
 use sim3x_avionics::sensed::{
     Ages, Attitude, Fault, FaultKind, GpsFix, Navigator, Sensed, Servos, Traffic, Unit, Weather,
+    Yoke,
 };
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
@@ -130,6 +131,18 @@ impl Installation {
             self.standby.set_baro(inhg);
         }
         self.suite.afcs.servo_commands()
+    }
+
+    /// What comes through to the servos of the buttons the `hands` hold on the yoke.
+    #[must_use]
+    pub fn yoke(&self, hands: Yoke) -> Yoke {
+        self.failures.yoke(hands, self.uptime_s)
+    }
+
+    /// Whether a `command` of the crew reaches the avionics.
+    #[must_use]
+    pub fn lets_through(&self, command: &Command) -> bool {
+        self.failures.lets_through(command, self.uptime_s)
     }
 
     /// Turns the altimeter setting of the standby instrument to `inhg` inches of mercury, as

@@ -1,6 +1,7 @@
 //! Every failure, on a flight with everything aboard working but the one unit.
 
 mod reference;
+mod servos;
 mod silent;
 
 use alloc::borrow::ToOwned;
@@ -107,6 +108,7 @@ fn missing(flier: &Flier) -> Vec<&'static str> {
         ("no NAV 2", second.is_none()),
         ("no autopilot", !sensed.servos.available),
         ("no trim", sensed.servos.trim_failed),
+        ("disconnect held", sensed.servos.disconnect_held),
         ("nothing watches the ground", sensed.terrain_failed),
         ("old databases", sensed.databases_expired),
         ("no audio panel", !sensed.audio_panel_works()),
@@ -180,7 +182,7 @@ fn healthy() -> Flier {
 
 /// What each failure shows that was not there, in the words of the guide where it has any.
 #[rustfmt::skip]
-const SHOWS: [(&str, &[&str]); 104] = [
+const SHOWS: [(&str, &[&str]); 116] = [
     ("adahrs", &["'ADAHRS1 hardware fault'", "ADC FAIL", "ADC REVERT", "AHRS FAIL", "AHRS REVERT", "ALT NO COMP", "ATT NO COMP", "HDG NO COMP", "IAS NO COMP", "XPDR"]),
     ("attitude", &["'ADAHRS1 hardware fault'", "AHRS FAIL", "AHRS REVERT", "ATT NO COMP", "HDG NO COMP"]),
     ("attitude-aligning", &["AHRS REVERT", "ATT NO COMP", "HDG NO COMP", "aligning"]),
@@ -244,6 +246,18 @@ const SHOWS: [(&str, &[&str]); 104] = [
     ("roll-servo", &["'Roll servo hardware fault'", "no autopilot"]),
     ("pitch-servo", &["'Pitch servo hardware fault'", "no autopilot"]),
     ("pitch-trim", &["no trim"]),
+    ("roll-servo-hot", &["'Roll servo temperature out of spec'"]),
+    ("roll-servo-supply", &["'Roll servo power supply fault'"]),
+    ("roll-servo-clutch", &["'Servo Clutch Fault'"]),
+    ("pitch-servo-hot", &["'Pitch servo temperature out of spec'"]),
+    ("pitch-servo-supply", &["'Pitch servo power supply fault'"]),
+    ("pitch-servo-clutch", &["'Servo Clutch Fault'"]),
+    ("trim-servo-hot", &["'Trim servo temperature out of spec'"]),
+    ("trim-servo-supply", &["'Trim servo power supply fault'"]),
+    ("trim-servo-clutch", &["'Servo Clutch Fault'"]),
+    ("trim-input", &["'Servo Trim Input Fault'"]),
+    ("disconnect-shorted", &["disconnect held"]),
+    ("disconnect-dead", &[]),
     ("co-detector", &["CO FAIL"]),
     ("exhaust-leak", &["CO LEVEL"]),
     ("lights-controller", &["ECS FAIL"]),
