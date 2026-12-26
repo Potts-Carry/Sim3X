@@ -1,4 +1,5 @@
-//! How well a position is known by the satellites that it is worked out from.
+//! How well a position is known by the satellites that it is worked out from, for hosts whose
+//! simulator does not tell it.
 
 #[cfg(test)]
 mod tests;
@@ -10,7 +11,7 @@ use super::{Satellite, Sensed};
 /// Satellites a position with a height is worked out from.
 const FOR_HEIGHT: usize = 4;
 /// The error of a position, feet, where the satellites stand so that its dilution is one. It
-/// is chosen and not measured: no simulator tells how well it knows where the aircraft is.
+/// is chosen and not measured, since nothing told it.
 const CORRECTED_FT: f64 = 12.0;
 /// The same without the wide-area corrections.
 const UNCORRECTED_FT: f64 = 32.0;
