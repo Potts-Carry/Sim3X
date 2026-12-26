@@ -126,6 +126,12 @@ fn the_vertical_speed_begins_with_that_of_the_satellites() {
     tree.set(satellites, "nan");
     tree.set(altitude, 3_000);
     assert_eq!(climb(&tree), 0.0);
+    let mut told = 0.0;
+    for frame in 1_u8..=11 {
+        tree.set(altitude, 3_000.0 + 0.5 * f64::from(frame));
+        told = climb(&tree);
+    }
+    assert!((told - 600.0).abs() < 1e-6, "{told}");
 }
 
 #[test]

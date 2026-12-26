@@ -132,23 +132,29 @@ fn the_vertical_speed_begins_with_that_of_the_satellites() {
             datarefs.set(&format!("{gauges}/{name}"), feet);
         }
     };
-    for fpm in climb(&datarefs) {
-        near(fpm, 300.0);
-    }
+    let both_near = |told: [f64; 2], expected: [f64; 2]| {
+        for (told, expected) in told.into_iter().zip(expected) {
+            near(told, expected);
+        }
+    };
+    // The standby instrument hears no satellites.
+    both_near(climb(&datarefs), [300.0, 0.0]);
     // From then on it goes by the pressure alone.
     datarefs.set("sim/flightmodel/position/local_vy", -50.0);
-    for fpm in climb(&datarefs) {
-        near(fpm, 275.0);
-    }
+    both_near(climb(&datarefs), [275.0, 0.0]);
     datarefs.set("sim/flightmodel/position/local_vy", 1.524);
     put(&mut datarefs, 9_000.0);
-    for fpm in climb(&datarefs) {
-        near(fpm, 300.0);
-    }
-    // Without a fix there is nothing to begin with.
+    both_near(climb(&datarefs), [300.0, 0.0]);
+    // Without a fix there is nothing to begin with, and both measure for half a second.
     datarefs.set("sim/operation/failures/rel_gps", 6.0);
     put(&mut datarefs, 3_000.0);
-    assert_eq!(climb(&datarefs), [0.0; 2]);
+    both_near(climb(&datarefs), [0.0; 2]);
+    let mut told = [0.0; 2];
+    for frame in 1_u8..=11 {
+        put(&mut datarefs, 3_000.0 + 0.5 * f32::from(frame));
+        told = climb(&datarefs);
+    }
+    both_near(told, [600.0; 2]);
 }
 
 #[test]
@@ -245,7 +251,6 @@ fn a_receiver_that_fails_in_x_plane_has_no_position_or_a_worse_one() {
 fn a_new_setting_of_the_standby_altimeter_is_no_other_altitude() {
     let mut sensing = Sensing::default();
     let mut datarefs = both();
-    datarefs.set("sim/flightmodel/position/local_vy", 0.0);
     let mut altitude = |setting: f32, indicated: f32| {
         let gauges = "sim/cockpit2/gauges";
         datarefs.set(

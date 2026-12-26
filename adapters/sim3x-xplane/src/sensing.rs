@@ -1,6 +1,5 @@
 //! From X-Plane's datarefs to the readings of the avionics' own sensors.
 
-mod climb;
 mod nav;
 mod standby;
 mod time;
@@ -8,8 +7,8 @@ mod time;
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::sensed::units::RadioUnits;
 use sim3x_avionics::sensed::{
-    AirData, Attitude, DataLink, EngineSensors, GpsFix, Navigator, ReceiverState, Sensed, Servos,
-    Traffic,
+    AirData, Attitude, Climb, DataLink, EngineSensors, GpsFix, Navigator, ReceiverState, Sensed,
+    Servos, Traffic,
 };
 use sim3x_avionics::suite::flight as marks;
 
@@ -22,7 +21,6 @@ use crate::datarefs::{
     TRANSMITTING, TRIM, VANE_FAILED, YAW_RATE, target,
 };
 use crate::record::Record;
-use climb::Climb;
 use nav::Receiver;
 
 const FEET_PER_M: f64 = 1.0 / 0.3048;
@@ -98,14 +96,15 @@ impl Sensing {
             self.climb = Climb::default();
             return None;
         };
-        let rate = self.climb.follow(pressure_alt_ft, dt_s, climb_ft_s(record));
+        let satellites = gps(record).and_then(|fix| fix.vertical_fpm);
+        let vs_fpm = self.climb.follow(pressure_alt_ft, dt_s, satellites);
         if has_failed(record, ADC_FAILED) {
             return None;
         }
         Some(AirData {
             ias_kt: ias_kt.max(0.0),
             pressure_alt_ft,
-            vs_fpm: rate * 60.0,
+            vs_fpm,
             oat_c: record.number(OUTSIDE_AIR),
             aoa: incidence(record, ias_kt),
         })
@@ -178,11 +177,6 @@ fn attitude(record: &Record, paths: [&str; 3]) -> Option<Attitude> {
         lateral_g: number(SIDE_G).unwrap_or_default(),
         normal_g: number(NORMAL_G).unwrap_or(1.0),
     })
-}
-
-/// The vertical speed that the satellite receiver has, feet per second.
-fn climb_ft_s(record: &Record) -> Option<f64> {
-    Some(gps(record)?.vertical_fpm? / 60.0)
 }
 
 fn gps(record: &Record) -> Option<GpsFix> {

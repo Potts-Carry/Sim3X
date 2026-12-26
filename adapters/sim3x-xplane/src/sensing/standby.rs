@@ -5,15 +5,14 @@
 //! first is a real one. In its Cessna with a glass cockpit the second altimeter is the standby
 //! one on the panel.
 
-use sim3x_avionics::sensed::{AirData, Attitude, Standby};
+use sim3x_avionics::sensed::{AirData, Attitude, Climb, Standby};
 
-use super::{attitude, climb_ft_s, has_failed, standard_ft};
+use super::{attitude, has_failed, standard_ft};
 use crate::datarefs::{
     ADC_2_FAILED, AHRS_2_FAILED, AIRSPEED_2, ALTITUDE_2, ALTITUDE_2_SETTING, HEADING_2, PITCH_2,
     ROLL_2,
 };
 use crate::record::Record;
-use crate::sensing::climb::Climb;
 
 /// The altimeter follows a new setting with a lag. For so long after one the altitude is
 /// reckoned on, or it would seem to be another, seconds.
@@ -57,13 +56,13 @@ impl Instrument {
         let follows = self.follows_s > 0.0;
         self.follows_s = (self.follows_s - dt_s).max(0.0);
         let reckoned = follows.then(|| self.climb.reckon(dt_s)).flatten();
-        let start = climb_ft_s(record);
-        let [pressure_alt_ft, rate] =
-            reckoned.unwrap_or_else(|| [read_ft, self.climb.follow(read_ft, dt_s, start)]);
+        // It hears no satellites, so it measures for half a second first.
+        let [pressure_alt_ft, vs_fpm] =
+            reckoned.unwrap_or_else(|| [read_ft, self.climb.follow(read_ft, dt_s, None)]);
         (!has_failed(record, ADC_2_FAILED)).then_some(AirData {
             ias_kt,
             pressure_alt_ft,
-            vs_fpm: rate * 60.0,
+            vs_fpm,
             oat_c: None,
             aoa: None,
         })
