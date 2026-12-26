@@ -4,6 +4,7 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+mod apart;
 mod approach;
 mod card;
 mod command;
@@ -30,12 +31,13 @@ mod strokes;
 pub(in crate::suite) mod tests;
 mod user;
 
+pub use apart::{NavigatorView, Told};
 pub use approach::{CourseWidth, FinalDescent, FinalPath, GlidepathSignal};
 pub use card::{Card, CardCommand, CardFile, CardJob, CardOutcome};
 pub(super) use command::Here;
 pub use command::{Answer, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand};
 pub use file::FileFault;
-pub(super) use flying::Aboard;
+pub use flying::Aboard;
 pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition};
 pub use leg::{LegFigures, PlanLeg, PointOrigin};
 pub use lines::{LegLine, OnLine};
@@ -59,6 +61,7 @@ use crate::aircraft::Navigators;
 use crate::earth::LatLon;
 use crate::navdata::NavPoint;
 use crate::sensed::Sensed;
+use crate::suite::beside::Beside;
 
 use guidance::Habits;
 use scale::Scaling;
@@ -186,9 +189,10 @@ impl Fms {
         }
     }
 
-    /// Follows the aircraft along both plans, and lets the one steer that can.
-    pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>) {
-        self.navigator.step(sensed, aboard);
+    /// Follows the aircraft along both plans, and lets the one steer that can. The external
+    /// navigator follows it by itself, and is heard from `beside`.
+    pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>, beside: &mut dyn Beside) {
+        self.navigator.step(sensed, aboard, beside);
         let here = Here {
             at: sensed.gps.map(|fix| fix.at),
             variation_deg: aboard.flight.variation_deg,

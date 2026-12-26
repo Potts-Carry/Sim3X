@@ -182,7 +182,7 @@ impl Suite {
             | (GlideCommand::Switch, GlideControl::Keys)
             | (GlideCommand::NavigatorKey, GlideControl::Switch) => Err(Refusal::NotInstalled),
             (GlideCommand::Switch | GlideCommand::Cancel, _) if flown => {
-                self.end_glide(Ending::Cancelled, db);
+                self.end_glide(Ending::Cancelled, db, beside);
                 Ok(())
             }
             (GlideCommand::Cancel, _) => Err(Refusal::NoSuchItem),
@@ -256,7 +256,7 @@ impl Suite {
 
     /// Sends the aircraft to `landing`, or straight on with level wings where there is none.
     fn glide_to(&mut self, landing: Option<Destination>, db: &dyn NavDb, beside: &mut dyn Beside) {
-        let to = landing.filter(|to| self.route_to(&to.airport, db).is_ok());
+        let to = landing.filter(|to| self.route_to(&to.airport, db, beside).is_ok());
         // A dark display has no flight director.
         if self.status.display.is_on() {
             let mut afcs = self.afcs.clone();
@@ -288,7 +288,12 @@ impl Suite {
     }
 
     /// Has the external navigator steer straight to `airport`. Its plan is gone then.
-    fn route_to(&mut self, airport: &NavPoint, db: &dyn NavDb) -> Result<(), Refusal> {
+    fn route_to(
+        &mut self,
+        airport: &NavPoint,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
         let before = self.fms.flown_now();
         let mut fms = self.fms.clone();
         for plan in [
@@ -300,14 +305,14 @@ impl Suite {
             fms.command_navigator(command, self.flight.variation_deg, db)?;
         }
         fms.hold_scale(FULL_SCALE_NM);
-        self.go_on_along(fms);
+        self.go_on_along(fms, beside);
         // Led on from one airport to another, the plan of the crew is the one before the first.
         if let Some(active) = &mut self.emergency_glide.active {
             active.replaced.get_or_insert_with(|| Box::new(before));
         }
         self.nav
             .choose(NavSource::Gps, &self.sensed, &self.fms, Some(db));
-        self.navigate();
+        self.navigate(beside);
         Ok(())
     }
 
@@ -357,7 +362,7 @@ impl Suite {
             .arm(self.flight.above_ground_ft, on_ground);
         // Whoever flies on, the external navigator no longer leads the glide.
         if on_ground || self.fms.navigator.link != NavigatorLink::Working {
-            self.end_glide(Ending::Over, db);
+            self.end_glide(Ending::Over, db, beside);
         }
         if self.glide_fails() {
             return;
@@ -386,6 +391,6 @@ impl Suite {
         if let Some(sound) = active.calls.step(&progress, dt_s) {
             self.alerts.play(sound);
         }
-        self.lay_course_anew();
+        self.lay_course_anew(beside);
     }
 }

@@ -63,7 +63,7 @@ impl Suite {
         let asked = command.clone();
         let done = self.act(command, db, beside);
         match done {
-            Ok(()) if steers => self.navigate(),
+            Ok(()) if steers => self.navigate(beside),
             Ok(()) => {}
             Err(refusal) => {
                 let notice = Notice::of(refusal, &asked).map(Notice::text);
@@ -87,11 +87,11 @@ impl Suite {
         }
         match command {
             Command::Select(select) => return self.select(select),
-            Command::Nav(nav) => return self.command_nav(nav, db),
+            Command::Nav(nav) => return self.command_nav(nav, db, beside),
             Command::Radio(radio) => return self.command_radio(radio, beside),
-            Command::Plan(plan) => return self.command_plan(plan, db),
+            Command::Plan(plan) => return self.command_plan(plan, db, beside),
             Command::Navigator(navigator) => return self.command_navigator(navigator, db, beside),
-            Command::Afcs(key) => return self.press(key),
+            Command::Afcs(key) => return self.press(key, beside),
             Command::EmergencyGlide(glide) => return self.command_glide(glide, db, beside),
             Command::Check(check) => return self.check(check),
             Command::Load(load) => return self.load.command(load),

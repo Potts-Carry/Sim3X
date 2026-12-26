@@ -56,7 +56,7 @@ impl Suite {
             .step(&self.sensed, self.selections.baro_inhg, dt_s);
         self.radios.step(&mut self.sensed, dt_s, beside);
         self.nav.range(&self.sensed, db);
-        self.navigate_with(Some(db));
+        self.navigate_with(Some(db), beside);
         self.nav.measure(&self.sensed, db);
         self.go_on_gliding(dt_s, db, beside);
         self.fly(dt_s);
@@ -71,12 +71,12 @@ impl Suite {
     }
 
     /// Works what a command has changed into the guidance.
-    pub(in crate::suite) fn navigate(&mut self) {
-        self.navigate_with(None);
+    pub(in crate::suite) fn navigate(&mut self, beside: &mut dyn Beside) {
+        self.navigate_with(None, beside);
     }
 
-    fn navigate_with(&mut self, db: Option<&dyn NavDb>) {
-        self.follow_plan();
+    fn navigate_with(&mut self, db: Option<&dyn NavDb>, beside: &mut dyn Beside) {
+        self.follow_plan(beside);
         self.follow_descent();
         self.follow_source(db);
     }

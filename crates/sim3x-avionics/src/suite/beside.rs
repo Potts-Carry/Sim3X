@@ -6,8 +6,9 @@
 
 pub use sim3x_lines::{RadioRequest, Refused};
 
-use crate::sensed::Sensed;
+use crate::sensed::{Navigator, Sensed};
 
+use super::fms::{NavigatorView, Told};
 use super::radios::{RadioView, Transponder};
 
 /// Speaks for the units beside the display.
@@ -29,6 +30,14 @@ pub trait Beside {
     /// Returns why the unit has not done it. `heard` is then to be as it was. A command that is
     /// refused so is refused whole; a glide goes on without its frequency.
     fn tune(&mut self, heard: &mut RadioView<'_>, request: RadioRequest) -> Result<(), Refused>;
+
+    /// Brings `heard` to the plan and the guidance that the display hears from the external
+    /// navigator, for an aircraft that flies as it is `told`. `sensed` is what reaches the
+    /// display of it now.
+    ///
+    /// It is asked in each step, and again without time in between when a command or the step
+    /// itself has changed what is flown.
+    fn guide(&mut self, heard: &mut NavigatorView<'_>, sensed: &Navigator, told: Told<'_>);
 }
 
 /// The units as the suite has them within itself. Their whole state is what the display hears.
@@ -42,5 +51,9 @@ impl Beside for BuiltIn {
 
     fn tune(&mut self, heard: &mut RadioView<'_>, request: RadioRequest) -> Result<(), Refused> {
         heard.work(request)
+    }
+
+    fn guide(&mut self, heard: &mut NavigatorView<'_>, sensed: &Navigator, told: Told<'_>) {
+        heard.step(sensed, told);
     }
 }
