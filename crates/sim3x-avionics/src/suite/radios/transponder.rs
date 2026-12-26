@@ -201,16 +201,26 @@ impl Transponder {
         }
     }
 
+    /// What a transponder that works is set to, to answer as this one does: one that cannot
+    /// send is as silent as one in standby.
+    #[must_use]
+    pub const fn answers_as(&self, sensed: &Sensed) -> Operation {
+        if sensed.units.transponder_mute {
+            Operation::Standby
+        } else {
+            self.operation(sensed.on_ground)
+        }
+    }
+
     /// What it answers to radar; nothing in standby, and nothing while it cannot send.
     #[must_use]
     pub fn reply(&self, sensed: &Sensed) -> Option<Reply> {
-        let operation = self.operation(sensed.on_ground);
+        let operation = self.answers_as(sensed);
         // The altitude comes to it from the unit that speaks for it to the display.
         let spoken_for = sensed.units.transponder != Some(TransponderFault::Silent);
         let air = sensed.air.filter(|_| spoken_for);
         let altitude = air.map(|air| air.pressure_alt_ft);
-        let sends = operation != Operation::Standby && !sensed.units.transponder_mute;
-        sends.then(|| Reply {
+        (operation != Operation::Standby).then(|| Reply {
             code: self.code,
             altitude_ft: altitude.filter(|_| operation != Operation::On),
             ident: self.ident_s > 0.0,

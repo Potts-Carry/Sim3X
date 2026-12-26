@@ -3,7 +3,7 @@
 use super::*;
 use crate::sensed::ReceiverState;
 use crate::sensed::units::TransponderFault;
-use crate::suite::radios::{Broadcast, Reply, TransponderMode};
+use crate::suite::radios::{Broadcast, Operation, Reply, TransponderMode};
 
 /// Everything the display can ask of it.
 fn commands() -> [RadioCommand; 6] {
@@ -119,6 +119,32 @@ fn one_that_cannot_send_answers_nothing_whatever_else_has_failed() {
                 assert!(sent.0.is_some() && sent.1.is_some(), "{other}");
             }
         }
+    }
+}
+
+/// Another transponder that stands in for it is silent when it is, and only then.
+#[test]
+fn it_answers_as_one_in_standby_while_it_cannot_send() {
+    for (failure, silent) in [
+        ("transponder", true),
+        ("transponder-power", true),
+        ("transponder-link", false),
+        ("transponder-configuration", false),
+        ("adahrs", false),
+    ] {
+        let mut flier = Flier::touring();
+        let answers = |flier: &Flier| {
+            let suite = &flier.suite;
+            suite.radios.transponder.answers_as(&suite.sensed)
+        };
+        assert_eq!(answers(&flier), Operation::Altitude);
+        switch(&mut flier, failure, true);
+        assert_eq!(answers(&flier) == Operation::Standby, silent, "{failure}");
+        // It is set as before, and shows it.
+        let set = flier.suite.radios.transponder.operation(false);
+        assert_eq!(set, Operation::Altitude, "{failure}");
+        switch(&mut flier, failure, false);
+        assert_eq!(answers(&flier), Operation::Altitude, "{failure}");
     }
 }
 

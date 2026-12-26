@@ -138,3 +138,25 @@ fn the_transponder_answers_as_the_panel_says() {
     suite.radios.transponder.ident_s = 16.9;
     assert!(names(&suite, &aircraft).is_empty(), "it times the pulse");
 }
+
+#[test]
+fn a_transponder_that_cannot_send_silences_that_of_the_simulator() {
+    let (mut suite, mut aircraft) = in_step();
+    suite.radios.transponder.ident_s = 18.0;
+    suite.sensed.units.transponder_mute = true;
+    let names = |suite: &Suite, aircraft: &Aircraft| -> Vec<String> {
+        let told = told(suite, aircraft).into_iter();
+        told.map(|(name, _)| name).collect()
+    };
+    for on_ground in [false, true] {
+        suite.sensed.on_ground = on_ground;
+        assert_eq!(Settings::of(&suite).mode, 1.0, "standby");
+    }
+    suite.sensed.on_ground = false;
+    assert_eq!(names(&suite, &aircraft), ["TRANSPONDER STATE:1"]);
+    aircraft.set("TRANSPONDER STATE:1", 1.0);
+    assert!(names(&suite, &aircraft).is_empty(), "no pulse either");
+    suite.sensed.units.transponder_mute = false;
+    let again = ["TRANSPONDER STATE:1", "XPNDR_IDENT_ON"];
+    assert_eq!(names(&suite, &aircraft), again);
+}

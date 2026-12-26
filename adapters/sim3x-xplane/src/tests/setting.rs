@@ -110,3 +110,23 @@ fn a_radio_that_gives_way_to_the_other_is_silent_meanwhile() {
     suite.sensed.com_receiving = [true, false];
     assert_eq!(second(&suite), [1.0, 0.0]);
 }
+
+#[test]
+fn a_transponder_that_cannot_send_silences_that_of_x_plane() {
+    let mut suite = suite();
+    suite.radios.transponder.ident_s = 18.0;
+    let mode = |suite: &Suite| {
+        let (datarefs, commands) = set(suite);
+        let mode = datarefs.get("sim/cockpit2/radios/actuators/transponder_mode");
+        (mode, commands.len())
+    };
+    assert_eq!(mode(&suite), (3.0, 1));
+    suite.sensed.units.transponder_mute = true;
+    for on_ground in [false, true] {
+        suite.sensed.on_ground = on_ground;
+        assert_eq!(mode(&suite), (1.0, 0), "standby, and no pulse");
+    }
+    suite.sensed.on_ground = false;
+    suite.sensed.units.transponder_mute = false;
+    assert_eq!(mode(&suite), (3.0, 1));
+}

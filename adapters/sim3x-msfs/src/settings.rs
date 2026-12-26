@@ -88,7 +88,7 @@ impl Settings {
     /// The settings of `suite`.
     #[must_use]
     pub fn of(suite: &Suite) -> Self {
-        let radios = &suite.radios;
+        let (radios, sensed) = (&suite.radios, &suite.sensed);
         let ([com1, com2], [nav1, nav2]) = (&radios.com, &radios.nav);
         let transponder = &radios.transponder;
         let [pilot, ..] = suite.audio_mix().headsets;
@@ -110,8 +110,8 @@ impl Settings {
             talks_on: pilot.talks_on,
             listens: [listens(0), listens(1)],
             code: transponder.code,
-            mode: mode(transponder.operation(suite.sensed.on_ground)),
-            ident: transponder.ident_s > IDENT_FROM_S,
+            mode: mode(transponder.answers_as(sensed)),
+            ident: transponder.ident_s > IDENT_FROM_S && !sensed.units.transponder_mute,
             baro_inhg: suite.selections.baro_inhg,
         }
     }

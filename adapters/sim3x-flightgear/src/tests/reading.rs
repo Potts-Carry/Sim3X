@@ -153,14 +153,31 @@ fn the_radios_and_the_code_go_back_as_flightgear_writes_them() {
     assert_eq!(words[11], suite.selections.baro_inhg);
 }
 
+/// The mode knob of FlightGear's transponder, and its button for the identification.
+fn knob_and_button(suite: &Suite) -> [f64; 2] {
+    let line = settings(suite);
+    let words: Vec<&str> = line.trim_end().split('\t').collect();
+    [9, 10].map(|place: usize| words[place].parse().unwrap())
+}
+
+#[test]
+fn a_transponder_that_cannot_send_silences_that_of_flightgear() {
+    let mut suite = Suite::new(sim3x_avionics::aircraft::c172s("N642SP"));
+    suite.radios.transponder.ident_s = 18.0;
+    assert_eq!(knob_and_button(&suite), [5.0, 1.0]);
+    suite.sensed.units.transponder_mute = true;
+    for on_ground in [false, true] {
+        suite.sensed.on_ground = on_ground;
+        assert_eq!(knob_and_button(&suite), [1.0, 0.0], "standby, and no pulse");
+    }
+    suite.sensed.on_ground = false;
+    suite.sensed.units.transponder_mute = false;
+    assert_eq!(knob_and_button(&suite), [5.0, 1.0]);
+}
+
 #[test]
 fn the_transponder_answers_as_the_panel_says() {
     let mut suite = Suite::new(sim3x_avionics::aircraft::c172s("N642SP"));
-    let knob_and_button = |suite: &Suite| -> [f64; 2] {
-        let line = settings(suite);
-        let words: Vec<&str> = line.trim_end().split('\t').collect();
-        [9, 10].map(|place: usize| words[place].parse().unwrap())
-    };
     assert_eq!(knob_and_button(&suite), [5.0, 0.0], "with altitude");
     suite.sensed.on_ground = true;
     assert_eq!(knob_and_button(&suite), [3.0, 0.0], "on the ground");

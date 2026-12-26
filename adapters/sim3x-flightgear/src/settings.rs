@@ -14,7 +14,7 @@ const IDENT_FROM_S: f64 = 17.0;
 /// answer as the panel's does, and gives its altimeter the setting.
 #[must_use]
 pub fn settings(suite: &Suite) -> String {
-    let radios = &suite.radios;
+    let (radios, sensed) = (&suite.radios, &suite.sensed);
     let mhz = |khz: u32| f64::from(khz) / 1_000.0;
     let mut values: Vec<f64> = radios
         .com
@@ -24,8 +24,9 @@ pub fn settings(suite: &Suite) -> String {
         .collect();
     let transponder = &radios.transponder;
     values.push(decimal(transponder.code));
-    values.push(knob(transponder.operation(suite.sensed.on_ground)));
-    values.push(f64::from(u8::from(transponder.ident_s > IDENT_FROM_S)));
+    values.push(knob(transponder.answers_as(sensed)));
+    let ident = transponder.ident_s > IDENT_FROM_S && !sensed.units.transponder_mute;
+    values.push(f64::from(u8::from(ident)));
     values.push(suite.selections.baro_inhg);
     line(&values)
 }
