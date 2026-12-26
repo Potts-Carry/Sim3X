@@ -6008,6 +6008,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
 
 [[package]]
+name = "sim-air-link"
+version = "0.1.0"
+
+[[package]]
 name = "sim-aircraft-systems"
 version = "0.1.0"
 source = "git+https://github.com/SokolySystems/Simulate?rev=a38ce99222acab006361bc58e291fd4b23c2a9bf#a38ce99222acab006361bc58e291fd4b23c2a9bf"
@@ -7150,10 +7154,12 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "signal-hook",
+ "sim-air-link",
  "sim-glass-link",
  "sim3x-avionics",
  "sim3x-beside",
  "sim3x-panel",
+ "sim3x-stations",
  "sim3x-xplane",
  "tempfile",
  "thiserror 2.0.21",
@@ -7166,6 +7172,7 @@ name = "sim3x-xplane-plugin"
 version = "0.1.0"
 dependencies = [
  "libloading",
+ "sim-air-link",
  "sim3x-cockpit",
  "tempfile",
 ]

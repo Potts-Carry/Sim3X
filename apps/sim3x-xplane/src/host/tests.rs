@@ -44,6 +44,8 @@ impl Together {
         let any = "127.0.0.1:0".parse().unwrap();
         let arguments = Arguments {
             xplane: xplane.address(),
+            // Nobody is there, and a plugin that runs on this computer is not asked.
+            air: "127.0.0.1:9".parse().unwrap(),
             panel: any,
             folder: Some(folder.path().join("unit")),
             navdata: vec![folder.path().join("no data")],

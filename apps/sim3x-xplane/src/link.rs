@@ -6,11 +6,12 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sim3x_avionics::Suite;
-use sim3x_beside::{Heard, PATIENCE, Simulator};
+use sim3x_beside::{Answer, Heard, PATIENCE, Place, Simulator};
 use sim3x_xplane::{Controls, Record, RecordError, Settings, requests, silences};
 use tracing::{debug, info, warn};
 
 use crate::HostError;
+use crate::air::AirLink;
 use crate::aircraft::Aircraft;
 use crate::standstill::Standstill;
 
@@ -59,10 +60,13 @@ pub(crate) struct Link {
     hold: Hold,
     /// The user has been told that X-Plane does not take what is sent.
     told: bool,
+    /// The way to X-Plane's plugin, which tells of the weather.
+    air: Option<AirLink>,
 }
 
 impl Link {
-    pub(crate) fn open(xplane: SocketAddr) -> Result<Self, HostError> {
+    /// Asks the X-Plane at `xplane`, and its plugin at `air`.
+    pub(crate) fn open(xplane: SocketAddr, air: SocketAddr) -> Result<Self, HostError> {
         let failed = |source| HostError::Connect {
             address: xplane,
             source,
@@ -86,6 +90,7 @@ impl Link {
             heard: None,
             hold: Hold::Unknown,
             told: false,
+            air: AirLink::open(air, xplane),
         })
     }
 
@@ -225,6 +230,16 @@ impl Simulator for Link {
 
     fn send_settings(&mut self, settings: &Settings) {
         self.send(&settings.datagrams());
+    }
+
+    fn ask_air(&mut self, place: Place) {
+        if let Some(air) = &mut self.air {
+            air.ask(place);
+        }
+    }
+
+    fn air(&mut self) -> Option<Answer> {
+        self.air.as_mut()?.answer()
     }
 }
 

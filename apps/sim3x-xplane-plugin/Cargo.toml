@@ -17,6 +17,7 @@ crate-type = ["cdylib", "rlib"]
 plugin = []
 
 [dependencies]
+sim-air-link = { workspace = true }
 sim3x-cockpit = { workspace = true }
 
 [target.'cfg(windows)'.dev-dependencies]
