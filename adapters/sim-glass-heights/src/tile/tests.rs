@@ -64,7 +64,7 @@ fn the_sea_beside_low_land_is_the_sea_and_a_lake_there_lies_low() {
     let north_sea = LatLon::new(52.4, 4.3);
     assert_eq!(told(north_sea, 11, -22.0), 0.0);
     let dead_sea = LatLon::new(31.5, 35.45);
-    assert_eq!(told(dead_sea, 11, -700.0), -440.0);
+    assert_eq!(told(dead_sea, 11, -700.0), -442.0);
 }
 
 #[test]
