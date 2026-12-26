@@ -134,7 +134,7 @@ fn a_page_sees_the_picture_and_works_the_panel() {
     let mut heard = Vec::new();
     while heard.len() < 2 {
         assert!(Instant::now() < end, "only {heard:?}");
-        heard.extend(server.heard());
+        heard.extend(server.heard().into_iter().map(|(_, heard)| heard));
     }
     assert_eq!(heard, [Heard::Said(touch), Heard::Left]);
 }

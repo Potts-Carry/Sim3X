@@ -42,7 +42,8 @@ struct Shared {
     bell: Box<dyn Fn() + Send + Sync>,
     /// The cockpit shown to, and how many there have been.
     viewer: Mutex<(Option<Arc<Viewer>>, u32)>,
-    heard: Mutex<Vec<Heard>>,
+    /// Each with when it came.
+    heard: Mutex<Vec<(Instant, Heard)>>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -53,7 +54,7 @@ impl Shared {
     fn hear(&self, heard: Heard) {
         let mut all = locked(&self.heard);
         if all.len() < MOST_HEARD {
-            all.push(heard);
+            all.push((Instant::now(), heard));
         }
         drop(all);
         (self.bell)();
@@ -141,9 +142,10 @@ impl Server {
         viewer.0.as_ref().map(|viewer| viewer.wants())
     }
 
-    /// What was heard since this was last called.
+    /// What was heard since this was last called, each with when it came: a panel that is late
+    /// cannot know otherwise how long a key was held.
     #[must_use]
-    pub fn heard(&self) -> Vec<Heard> {
+    pub fn heard(&self) -> Vec<(Instant, Heard)> {
         std::mem::take(&mut locked(&self.shared.heard))
     }
 

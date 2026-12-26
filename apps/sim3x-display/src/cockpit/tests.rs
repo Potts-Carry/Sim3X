@@ -166,3 +166,29 @@ fn it_is_heard_for_as_long_as_a_cockpit_shows_it() {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
+
+/// Has MENU pressed and let go while the panel does nothing, and goes on for two seconds.
+/// Whether there is a picture of the screen then, which is what holding that key asks for.
+fn is_photographed(held: Duration) -> bool {
+    let folder = tempfile::tempdir().unwrap();
+    let mut unit = unit(folder.path());
+    let screen = Screen::open(unit.server.address(), SIZE).unwrap();
+    picture(&mut unit, &screen);
+    screen.say(Said::Control(Control::Menu, Worked::Pressed));
+    std::thread::sleep(held);
+    screen.say(Said::Control(Control::Menu, Worked::Released));
+    // Long enough for either to count as held, if it is measured from here.
+    std::thread::sleep(Duration::from_secs(1));
+    let end = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < end {
+        unit.step_blocking().unwrap();
+    }
+    let pictures = folder.path().join("card/screenshots");
+    std::fs::read_dir(pictures).is_ok_and(|mut files| files.next().is_some())
+}
+
+#[test]
+fn a_key_was_held_as_long_as_it_was_however_late_the_panel_is() {
+    assert!(is_photographed(Duration::from_secs(1)), "held");
+    assert!(!is_photographed(Duration::ZERO), "only pressed");
+}

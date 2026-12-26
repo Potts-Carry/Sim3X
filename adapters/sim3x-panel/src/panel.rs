@@ -322,7 +322,24 @@ impl Panel {
         let at = self.placement.on_face(at_px);
         let now = self.now();
         let worked = self.face.finger(id, phase, at, now);
-        self.work(worked, shown)
+        self.work(worked, now, shown)
+    }
+
+    /// Takes a [finger](Self::finger) of which it is known `when` it did what it did, however
+    /// late this is called. A key that was held long enough until then counts as held.
+    pub fn finger_when(
+        &mut self,
+        id: u32,
+        (phase, when): (TouchPhase, Instant),
+        at_px: [f64; 2],
+        shown: Shown<'_>,
+    ) -> Vec<CrewAction> {
+        let now = when.saturating_duration_since(self.clock);
+        let mut asked = self.held_until(now, shown);
+        let at = self.placement.on_face(at_px);
+        let worked = self.face.finger(id, phase, at, now);
+        asked.extend(self.work(worked, now, shown));
+        asked
     }
 
     /// Turns the knob or the wheel under a pixel of the window by `rows` of the mouse
@@ -337,20 +354,28 @@ impl Panel {
         let worked = self
             .face
             .scroll(self.placement.on_face(at_px), whole as i32);
-        self.work(worked, shown)
+        self.work(worked, self.now(), shown)
     }
 
     /// What a key asks for that has just been held long enough to count as held.
     pub fn held(&mut self, shown: Shown<'_>) -> Vec<CrewAction> {
-        let now = self.now();
+        self.held_until(self.now(), shown)
+    }
+
+    fn held_until(&mut self, now: Duration, shown: Shown<'_>) -> Vec<CrewAction> {
         let worked = self.face.held(now);
-        let mut asked = self.work(worked, shown);
+        let mut asked = self.work(worked, now, shown);
         let on_screen = self.display.held(now);
         asked.extend(on_screen.map(CrewAction::Command));
         asked
     }
 
-    fn work(&mut self, worked: Option<Worked>, (suite, database): Shown<'_>) -> Vec<CrewAction> {
+    fn work(
+        &mut self,
+        worked: Option<Worked>,
+        now: Duration,
+        (suite, database): Shown<'_>,
+    ) -> Vec<CrewAction> {
         let commands = match worked {
             None => return Vec::new(),
             Some(Worked::Autopilot(key)) => vec![Command::Afcs(key)],
@@ -367,10 +392,7 @@ impl Panel {
                 self.yoke.trim = trim;
                 return vec![CrewAction::Hold(self.yoke)];
             }
-            Some(Worked::Display(input)) => {
-                let now = self.now();
-                self.display.handle(&input, suite, database, now)
-            }
+            Some(Worked::Display(input)) => self.display.handle(&input, suite, database, now),
         };
         commands.into_iter().map(CrewAction::Command).collect()
     }

@@ -43,7 +43,7 @@ fn linked() -> (Server, Screen) {
 /// What the crew has done since this was last asked. On a busy computer a screen may give a
 /// call up before it is answered, and call again: the server then hears that the first has left.
 fn done(server: &Server) -> Vec<Said> {
-    let said = |heard| match heard {
+    let said = |(_, heard)| match heard {
         Heard::Said(said) => Some(said),
         Heard::Left => None,
     };
@@ -117,7 +117,8 @@ fn what_the_crew_does_arrives_in_its_order() {
     assert_eq!(heard, hands);
     drop(screen);
     until("the farewell", || {
-        server.heard().contains(&Heard::Left).then_some(())
+        let mut heard = server.heard().into_iter();
+        heard.any(|(_, heard)| heard == Heard::Left).then_some(())
     });
     until("the empty cockpit", || {
         server.wanted().is_none().then_some(())
