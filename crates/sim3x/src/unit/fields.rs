@@ -107,6 +107,13 @@ pub(crate) fn enroute(seconds: f64) -> String {
     }
 }
 
+/// Hours and minutes, also below an hour: a time that counts up for the whole flight never
+/// changes what its figures mean.
+fn hours(seconds: f64) -> String {
+    let total = seconds.max(0.0) as u64 / 60;
+    format!("{:02}:{:02}", total / 60, total % 60)
+}
+
 /// Minutes and seconds, however many.
 fn minutes(seconds: f64) -> String {
     let total = seconds.max(0.0) as u64;
@@ -365,7 +372,7 @@ fn fuel(suite: &Suite, field: FuelField) -> Shown {
                 tenth,
             )
         }
-        FuelField::FlightTime => known(Some(suite.timers.flight_s), "", enroute),
+        FuelField::FlightTime => known(Some(suite.timers.flight_s), "", hours),
         FuelField::Flow => known(flow, "GPH", tenth),
         FuelField::Remaining => known(engine.fuel_remaining(), "GAL", tenth),
         FuelField::Used => known(engine.fuel_used(), "GAL", tenth),

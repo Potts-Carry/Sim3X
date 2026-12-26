@@ -381,6 +381,22 @@ fn a_field_of_the_page_has_the_names_of_the_page_and_not_those_of_the_bar() {
 }
 
 #[test]
+fn the_flight_time_is_in_hours_and_minutes_from_the_start() {
+    let mut crew = Crew::aboard();
+    for (seconds, wanted) in [
+        (0.0, "00:00"),
+        (307.0, "00:05"),
+        (3_599.0, "00:59"),
+        (3_600.0, "01:00"),
+        (18_420.0, "05:07"),
+    ] {
+        crew.flier.suite.timers.flight_s = seconds;
+        let field = DataField::Fuel(FuelField::FlightTime);
+        assert_eq!(fields::value(&crew.flier.suite, field).text, wanted);
+    }
+}
+
+#[test]
 fn the_course_to_steer_is_a_field_of_the_page_in_magnetic_degrees() {
     let mut crew = on_the_page();
     // Two miles off the course, which leads back to it.
