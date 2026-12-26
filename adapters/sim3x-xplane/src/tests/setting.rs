@@ -1,7 +1,7 @@
 //! What goes back to the radios, the transponder and the altimeter.
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::suite::radios::TransponderMode;
+use sim3x_avionics::suite::radios::{Isolation, TransponderMode};
 
 use super::{Datarefs, text};
 use crate::Settings;
@@ -64,9 +64,14 @@ fn the_transponder_answers_as_the_panel_says() {
 }
 
 /// The radio that is talked on, and whether each is listened to and how loud, as X-Plane has
-/// it when it began with everything selected.
+/// it for the pilot when it began with everything selected.
 fn audio(suite: &Suite) -> (f32, [[f32; 2]; 2]) {
-    let path = |name: &str| format!("sim/cockpit2/radios/actuators/audio_{name}");
+    audio_of(suite, "com_selection", "")
+}
+
+/// The same for the pilot whose datarefs end in `whose`; `talk` is that of the radio talked on.
+fn audio_of(suite: &Suite, talk: &str, whose: &str) -> (f32, [[f32; 2]; 2]) {
+    let path = |name: &str| format!("sim/cockpit2/radios/actuators/audio_{name}{whose}");
     let mut datarefs = Datarefs::default();
     for name in ["selection_com_auto", "selection_com1", "selection_com2"] {
         datarefs.set(&path(name), 1.0);
@@ -82,7 +87,7 @@ fn audio(suite: &Suite) -> (f32, [[f32; 2]; 2]) {
         [is("selection_com1"), is("volume_com1")],
         [is("selection_com2"), is("volume_com2")],
     ];
-    (is("com_selection"), com)
+    (is(talk), com)
 }
 
 #[test]
@@ -97,6 +102,23 @@ fn x_plane_has_the_radios_in_the_pilots_headset() {
     // The first radio is then the pilot's alone, and the second the copilot's.
     suite.radios.audio.split = true;
     assert_eq!(audio(&suite), (6.0, [[1.0, 0.25], [0.0, 0.0]]));
+}
+
+#[test]
+fn a_copilot_who_is_kept_apart_hears_no_radio() {
+    let mut suite = suite();
+    suite.radios.com[0].volume = 0.25;
+    suite.radios.com[1].volume = 0.75;
+    let copilots = |suite: &Suite| audio_of(suite, "com_selection_man", "_copilot");
+    assert_eq!(copilots(&suite), (6.0, [[1.0, 0.25], [0.0, 0.0]]));
+    suite.radios.audio.isolation = Isolation::Pilot;
+    assert_eq!(copilots(&suite).1, [[0.0; 2]; 2]);
+    assert_eq!(audio(&suite), (6.0, [[1.0, 0.25], [0.0, 0.0]]));
+    // The crew together, apart from the passengers.
+    suite.radios.audio.isolation = Isolation::Crew;
+    assert_eq!(copilots(&suite), (6.0, [[1.0, 0.25], [0.0, 0.0]]));
+    suite.radios.audio.split = true;
+    assert_eq!(copilots(&suite), (7.0, [[0.0, 0.0], [1.0, 0.75]]));
 }
 
 #[test]
