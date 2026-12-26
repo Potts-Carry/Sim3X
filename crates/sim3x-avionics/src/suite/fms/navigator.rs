@@ -6,13 +6,17 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
-use crate::sensed::{NavigatorLink, Sensed};
+use crate::sensed::{Navigator, NavigatorLink, Sensed};
+use crate::suite::beside::Beside;
 use crate::suite::vnav::VnavLimit;
 
 use super::guidance::Habits;
 use super::scale::Scaling;
 use super::steering::Health;
-use super::{Aboard, FlightPlan, Fms, Here, Navigation, Steering, Transition, WidestScale};
+use super::{
+    Aboard, FlightPlan, Fms, Here, Navigation, NavigatorView, Steering, Told, Transition,
+    WidestScale,
+};
 
 /// Something the navigator tells its crew.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,7 +76,7 @@ pub struct NavigatorUnit {
     pub widest: WidestScale,
     /// What keeps it from giving a vertical path.
     pub(in crate::suite) no_descent: Option<VnavLimit>,
-    at: Option<LatLon>,
+    pub(super) at: Option<LatLon>,
 }
 
 impl NavigatorUnit {
@@ -115,16 +119,14 @@ impl NavigatorUnit {
         sensed.gps = sensed.gps.or(lent);
     }
 
-    /// A plan comes in from outside.
-    pub(super) fn receive(&mut self, plan: Box<FlightPlan>) {
-        self.received = Some(plan);
-        self.unread = true;
-    }
-
-    /// Goes on with what its receiver gives, and with what reaches the display of it.
-    pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>) {
+    /// Hears from `beside` how it has gone on, and judges what reaches the display of it.
+    pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>, beside: &mut dyn Beside) {
         let heard = &sensed.navigator;
-        let was_on = self.is_on();
+        let told = Told {
+            aboard,
+            no_descent: self.no_descent,
+        };
+        beside.guide(&mut self.view(), heard, told);
         self.link = heard.link;
         self.unreadable = heard.unreadable;
         // It must know where it is, unless nobody does.
@@ -132,22 +134,29 @@ impl NavigatorUnit {
         let guides = self.link == NavigatorLink::Working && !self.unreadable;
         let followed = guides && located;
         self.health = self.health.next(followed, sensed.uptime_s);
-        let fix = heard.fix.filter(|_| self.is_on());
-        self.at = fix.map(|fix| fix.at);
-        if !self.is_on() {
-            self.received = None;
-        } else if !was_on {
-            self.flown.resume(self.at);
+    }
+}
+
+impl NavigatorView<'_> {
+    /// Goes on with what its receiver gives.
+    pub(in crate::suite) fn step(&mut self, heard: &Navigator, told: Told<'_>) {
+        let is_on = heard.link != NavigatorLink::Silent;
+        let fix = heard.fix.filter(|_| is_on);
+        *self.at = fix.map(|fix| fix.at);
+        if !is_on {
+            *self.received = None;
+        } else if !self.was_on {
+            self.flown.resume(*self.at);
         }
         let habits = Habits {
-            scaling: Scaling::Even(self.widest),
+            scaling: Scaling::Even(*self.widest),
             transition: Transition::Auto,
         };
-        self.flown.step(fix.as_ref(), aboard, habits);
-        self.tell(heard.message);
+        self.flown.step(fix.as_ref(), told.aboard, habits);
+        self.tell(is_on, told.no_descent, heard.message);
     }
 
-    fn tell(&mut self, elsewhere: bool) {
+    fn tell(&mut self, is_on: bool, no_descent: Option<VnavLimit>, elsewhere: bool) {
         let holds = [
             (NavigatorMessage::PlanReceived, self.received.is_some()),
             (NavigatorMessage::NoPosition, self.at.is_none()),
@@ -156,12 +165,12 @@ impl NavigatorUnit {
         let told: Vec<_> = holds
             .into_iter()
             .filter_map(|(message, holds)| holds.then_some(message))
-            .chain(self.no_descent.map(NavigatorMessage::NoDescent))
-            .filter(|_| self.is_on())
+            .chain(no_descent.map(NavigatorMessage::NoDescent))
+            .filter(|_| is_on)
             .collect();
         let new = told.iter().any(|message| !self.messages.contains(message));
-        self.unread = self.is_on() && (self.unread && !told.is_empty() || new || elsewhere);
-        self.messages = told;
+        *self.unread = is_on && (*self.unread && !told.is_empty() || new || elsewhere);
+        *self.messages = told;
     }
 }
 

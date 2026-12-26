@@ -112,6 +112,35 @@ fn nothing_farther_than_two_hundred_miles_is_near() {
     );
 }
 
+/// Of beacons alone the page has a row where there is none, with dashes for all it tells.
+#[test]
+fn without_a_beacon_near_its_fields_are_there_with_dashes() {
+    let mut crew = Crew::aboard();
+    let dashes = |crew: &mut Crew, kind| {
+        crew.unit.state.show(Page::Nearest(kind));
+        crew.pass(1.0);
+        let ink = Ink::of(crew.frame());
+        let [bearing, miles] = ["°M", "NM"].map(|unit| ink.measured("___", unit));
+        let [names, figures] = ["_____", "___"].map(|text| crew.words(text).len());
+        [bearing, miles, names, figures]
+    };
+    let none = |crew: &Crew| crew.lettered("None Within 200 NM");
+    dashes(&mut crew, Nearest::Ndb);
+    assert!(none(&crew) == 0 && crew.lettered("FORDHAM") > 0);
+    crew.flier.at = FIELD.moved(90.0, 2_000.0);
+    // Of the other stations it says only that there is none.
+    let elsewhere = dashes(&mut crew, Nearest::Vor);
+    assert_eq!(none(&crew), 1);
+    let there = dashes(&mut crew, Nearest::Ndb);
+    assert_eq!(none(&crew), 1);
+    let more = there.into_iter().zip(elsewhere);
+    let more: Vec<_> = more
+        .map(|(there, before)| there.saturating_sub(before))
+        .collect();
+    // A bearing and a distance; an identifier and a name; both figures and a frequency.
+    assert_eq!(more, [1, 1, 2, 3]);
+}
+
 /// A square of ten miles whose near side is `nm` east of the field.
 fn square(name: &str, nm: f64, floor_ft: f64) -> Airspace {
     let corner = |course: f64| FIELD.moved(90.0, nm + 5.0).moved(course, 7.07);
@@ -142,7 +171,7 @@ fn an_airspace_is_listed_by_how_it_stands_to_the_aircraft() {
     // The one far above is not of interest.
     let shown = [
         "ENTERED",
-        "Inside",
+        "Inside Airspace",
         "AHEAD",
         "Ahead",
         "ABOVE",

@@ -73,8 +73,19 @@ fn missing(flier: &Flier) -> Vec<&'static str> {
         ("no air temperature", air.is_some_and(|a| a.oat_c.is_none())),
         ("no angle of attack", air.is_some_and(|a| a.aoa.is_none())),
         ("no position", gps.is_none()),
+        (
+            "position without altitude",
+            gps.is_some_and(|fix| fix.altitude_ft.is_none()),
+        ),
         ("integrity lost", gps.is_some_and(|fix| fix.integrity_lost)),
         ("navigator without position", sensed.navigator.fix.is_none()),
+        (
+            "navigator without altitude",
+            sensed
+                .navigator
+                .fix
+                .is_some_and(|fix| fix.altitude_ft.is_none()),
+        ),
         (
             "navigator without integrity",
             sensed.navigator.fix.is_some_and(|fix| fix.integrity_lost),
@@ -183,7 +194,7 @@ const SHOWS: [(&str, &[&str]); 103] = [
     ("field-model", &["'AHRS magnetic field model invalid'", "'AHRS not receiving magnetometer data'", "HDG NO COMP", "no heading"]),
     ("field-model-old", &["'AHRS IGRF data out of date'"]),
     ("gps", &["'AHRS not receiving GPS data'", "'Lost Satellite Reception'", "Lost Satellite Reception", "NO ADSB", "navigator without position", "no plan guidance", "no position", "no traffic", "receiver Unavailable", "traffic None"]),
-    ("gps-three-satellites", &["2D Differential", "integrity lost", "navigator without integrity"]),
+    ("gps-three-satellites", &["2D Differential", "integrity lost", "navigator without altitude", "navigator without integrity", "position without altitude"]),
     ("gps-integrity", &["integrity lost", "navigator without integrity"]),
     ("gps-corrections", &["3D GPS Location", "navigator without corrections"]),
     ("gps-antenna-open", &["'Lost Satellite Reception'", "'PFD1 GPS antenna not connected'", "'Using external GPS position data'", "Lost Satellite Reception"]),

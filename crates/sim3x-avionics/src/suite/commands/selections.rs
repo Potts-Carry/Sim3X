@@ -4,16 +4,23 @@ use libm::round;
 
 use crate::command::Select;
 use crate::earth::wrap_360;
+use crate::navdata::NavDb;
 use crate::refusal::Refusal;
 use crate::sensed::NavGuidance;
 use crate::suite::Suite;
+use crate::suite::beside::Beside;
 use crate::suite::flight::altimeter_for;
 use crate::suite::nav::NavSource;
 
 use super::number;
 
 impl Suite {
-    pub(in crate::suite) fn select(&mut self, select: Select) -> Result<(), Refusal> {
+    pub(in crate::suite) fn select(
+        &mut self,
+        select: Select,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
         let measured = Refusal::NothingMeasured;
         let selections = &mut self.selections;
         match select {
@@ -47,10 +54,11 @@ impl Suite {
                 // the pilot asks for by itself.
                 NavSource::Gps => {
                     let deg = number(deg)?;
-                    return self.fms.turn_held_course(|_| deg);
+                    let here = self.here();
+                    return self.fms.turn_held_course(|_| deg, here, db, beside);
                 }
             },
-            Select::TurnCourse(clicks) => return self.turn_course(clicks),
+            Select::TurnCourse(clicks) => return self.turn_course(clicks, db, beside),
             Select::CentreCourse => return self.centre_course(),
             Select::Minimums(ft) => {
                 selections.minimums_ft = ft.map(number).transpose()?;
@@ -64,7 +72,12 @@ impl Suite {
         Ok(())
     }
 
-    fn turn_course(&mut self, clicks: i32) -> Result<(), Refusal> {
+    fn turn_course(
+        &mut self,
+        clicks: i32,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
         let turned = |deg: f64| round(deg) + f64::from(clicks);
         match self.nav.source {
             NavSource::Vloc(receiver) => {
@@ -75,7 +88,8 @@ impl Suite {
             }
             // The course of a leg is the plan's until the pilot holds one through its end.
             NavSource::Gps => {
-                return self.fms.turn_held_course(turned);
+                let here = self.here();
+                return self.fms.turn_held_course(turned, here, db, beside);
             }
         }
         Ok(())

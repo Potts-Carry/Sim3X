@@ -1,28 +1,31 @@
 //! What a simulator that needs to be told so is told: that the controls are the pilot's
 //! again, and settings only as long as it has others.
 
+mod pictures;
 mod unpowered;
+mod weather;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 
-use sim_glass_link::LinkError;
+use sim_glass_link::{LinkError, Station, search};
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::sensed::failures::PlannedFailure;
 use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::{AfcsKey, ServoCommands};
 use sim3x_avionics::suite::updates::DatabaseSlot;
-use sim3x_panel::{CrewAction, StorageError};
+use sim3x_panel::{CrewAction, PROTOCOL, Received, StorageError};
 use tempfile::TempDir;
 
 use super::*;
-use crate::Equipment;
+use crate::{Answer, Equipment, Place};
 
 const FRAME: Duration = Duration::from_millis(40);
-/// How long the disk of a busy computer may take.
+/// How long a busy computer may take.
 const AT_LAST: Duration = Duration::from_secs(20);
 
 #[derive(Debug, thiserror::Error)]
@@ -95,6 +98,9 @@ struct Said {
     /// The altimeter settings sent, and that which the simulator tells it has.
     baro_inhg: Vec<f64>,
     has_baro_inhg: Option<f64>,
+    /// Where it was asked for its air, and what it answers.
+    asked: VecDeque<Place>,
+    tells: Option<fn(Place) -> Answer>,
 }
 
 #[derive(Clone, Default)]
@@ -137,6 +143,16 @@ impl Simulator for Fake {
     fn send_settings(&mut self, settings: &f64) {
         self.0.borrow_mut().baro_inhg.push(*settings);
     }
+
+    fn ask_air(&mut self, place: Place) {
+        self.0.borrow_mut().asked.push_back(place);
+    }
+
+    fn air(&mut self) -> Option<Answer> {
+        let mut said = self.0.borrow_mut();
+        let tells = said.tells?;
+        said.asked.pop_front().map(tells)
+    }
 }
 
 struct Bench {
@@ -145,18 +161,28 @@ struct Bench {
     sensed: Sensed,
     clock_s: f64,
     now: Instant,
-    _folder: TempDir,
+    folder: TempDir,
 }
 
 impl Bench {
     fn new() -> Self {
+        Self::at("127.0.0.1:0".parse().unwrap())
+    }
+
+    /// With the panel shown to those who can reach it `at` an address.
+    fn at(panel: SocketAddr) -> Self {
+        Self::with(panel, Vec::new())
+    }
+
+    /// The same, with something that fails.
+    fn with(panel: SocketAddr, failures: Vec<PlannedFailure>) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let fake = Fake::default();
         let setup = Setup {
-            panel: "127.0.0.1:0".parse().unwrap(),
+            panel,
             folder: folder.path().join("unit"),
             navdata: vec![folder.path().join("no data")],
-            failures: Vec::new(),
+            failures,
         };
         Self {
             host: Host::open_blocking(fake.clone(), setup).unwrap(),
@@ -164,7 +190,7 @@ impl Bench {
             sensed: Flier::at(270.0, 20.0, 90.0).suite.sensed.clone(),
             clock_s: 10.0,
             now: Instant::now(),
-            _folder: folder,
+            folder,
         }
     }
 
@@ -338,4 +364,32 @@ fn only_records_tell_how_fast_the_simulators_frames_come() {
         after(&mut bench, 16, record);
     }
     assert!(!bench.host.link.has_slow_frames());
+}
+
+#[test]
+fn a_display_on_this_computer_finds_the_panel_and_joins() {
+    let own = SocketAddr::new(Setup::this_computer().ip(), 0);
+    let bench = Bench::at(own);
+    let address = bench.host.panel_address();
+    // This computer is asked first, whatever else the network has.
+    let found = search(address.port()).recv_timeout(AT_LAST).unwrap();
+    assert_eq!((found.address, found.name.as_str()), (address, Fake::NAME));
+    assert!(found.speaks(PROTOCOL));
+    Station::<Received, CrewAction>::connect_blocking(found.address, PROTOCOL, AT_LAST).unwrap();
+}
+
+#[test]
+fn a_receiver_with_a_position_hears_the_satellites_that_give_it() {
+    let mut bench = Bench::new();
+    bench.sensed.satellites.clear();
+    bench.sensed.utc_s = Some(1_798_113_600.0);
+    bench.fly(1.0);
+    let used = |bench: &Bench| {
+        let heard = &bench.host.suite().sensed.satellites;
+        heard.iter().filter(|heard| heard.used).count()
+    };
+    assert!(used(&bench) >= 5, "{}", used(&bench));
+    bench.sensed.gps = None;
+    bench.fly(1.0);
+    assert_eq!(used(&bench), 0);
 }

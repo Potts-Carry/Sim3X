@@ -16,6 +16,8 @@ use super::View;
 use super::act::{Act, Page};
 use super::style::{BAR, bold, flash};
 
+/// This display carries the strip, as every one built here does.
+pub(crate) const ABOARD: bool = true;
 /// Width of the strip.
 pub(crate) const WIDTH: f32 = 158.0;
 /// Radius of a dial, and where the middles of the two are in the strip.
@@ -30,9 +32,10 @@ const ROWS: [f32; 7] = [328.5, 380.5, 432.5, 484.5, 536.5, 588.5, 645.5];
 /// What lean assist draws in.
 pub(crate) const PEAK: Rgba8 = Theme::CYAN;
 
-/// How far a temperature is from a peak: above it with a sign, as below it.
-pub(crate) fn deviation(above_f: f64) -> String {
-    let whole = above_f.round() as i64;
+/// A difference with its sign, a plus as well as a minus: that of a temperature from its peak,
+/// or the current into the battery or out of it.
+pub(crate) fn deviation(from_zero: f64) -> String {
+    let whole = from_zero.round() as i64;
     if whole == 0 {
         "0".to_owned()
     } else {
@@ -143,7 +146,14 @@ fn bar(
     for (index, (value, letter)) in values.iter().enumerate() {
         let Some(value) = *value else { continue };
         let (colour, hidden) = judged(gauge, value, now_s);
-        let body = if hidden { Theme::RED } else { Theme::WHITE };
+        let body = if hidden {
+            Theme::RED
+        } else if both && colour == Theme::YELLOW {
+            // No figure tells of the caution where two share a gauge.
+            colour
+        } else {
+            Theme::WHITE
+        };
         scale.point(c, (gauge, value), index > 0, (body, letter));
         if !both && !hidden {
             let (text, colour) = look.above.map_or_else(

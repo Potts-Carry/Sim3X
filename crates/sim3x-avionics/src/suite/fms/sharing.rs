@@ -7,11 +7,13 @@ use serde::{Deserialize, Serialize};
 use crate::navdata::NavDb;
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::NavigatorLink;
+use crate::suite::beside::Beside;
 
 use super::plan::is_at;
 use super::steering::{Health, Steering};
 use super::{
-    ActiveLeg, Answer, FlightPlan, Fms, Here, LegKind, Navigation, PlanLeg, PlanSource, PointOrigin,
+    ActiveLeg, Answer, FlightPlan, Fms, Here, LegKind, Navigation, PlanLeg, PlanRequest,
+    PlanSource, PointOrigin,
 };
 
 /// How far the navigator is behind the display's own plan.
@@ -104,7 +106,7 @@ impl Navigation {
 
     /// Goes on with the plan of `other`: along the same leg if that is in it,
     /// else along the leg `other` flies.
-    fn take(&mut self, other: &Self, here: Here) {
+    pub(super) fn take(&mut self, other: &Self, here: Here) {
         let was_flying = self.active_index();
         let flown = was_flying.and_then(|index| self.plan.legs.get(index).cloned());
         self.plan = other.plan.clone();
@@ -121,6 +123,16 @@ impl Navigation {
         self.final_path = other.final_path;
     }
 
+    /// Makes `plan` the active one, with its procedures as the present database has them. An
+    /// approach in it is loaded, not flown to.
+    pub(super) fn fly_plan(&mut self, plan: FlightPlan, here: Here, db: &dyn NavDb) {
+        let mut fresh = self.emptied();
+        fresh.plan = plan;
+        fresh.plan.look_up_again(fresh.final_course_only, db);
+        fresh.settle(None, None, here, db);
+        *self = fresh;
+    }
+
     /// There is nothing to fly.
     fn is_idle(&self) -> bool {
         self.leg.is_none() && self.plan.legs.is_empty()
@@ -129,24 +141,33 @@ impl Navigation {
 
 impl Fms {
     /// Lets the navigator steer that can, after the external one has been heard.
-    pub(super) fn follow(&mut self, here: Here) {
+    pub(super) fn follow(&mut self, here: Here, beside: &mut dyn Beside) {
         if self.navigator.health == Health::Working {
-            self.catch_up(here);
+            self.catch_up(here, beside);
         }
         let went_on = self.apart != Apart::InStep;
-        self.steer(self.steering.follow(self.navigator.health, went_on), here);
+        self.steer(
+            self.steering.follow(self.navigator.health, went_on),
+            here,
+            beside,
+        );
     }
 
     /// Lets the navigator steer that the pilot chooses.
-    pub(super) fn choose(&mut self, source: PlanSource, here: Here) -> Result<(), Refusal> {
+    pub(super) fn choose(
+        &mut self,
+        source: PlanSource,
+        here: Here,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
         let next = self
             .steering
             .choose(source, self.navigator.health, self.fitted)?;
-        self.steer(next, here);
+        self.steer(next, here, beside);
         Ok(())
     }
 
-    fn steer(&mut self, next: Steering, here: Here) {
+    pub(super) fn steer(&mut self, next: Steering, here: Here, beside: &mut dyn Beside) {
         match (core::mem::replace(&mut self.steering, next), next) {
             (Steering::External, Steering::Internal | Steering::Reverted) => {
                 if !self.navigator.flown.is_idle() {
@@ -162,8 +183,11 @@ impl Fms {
             (Steering::Internal | Steering::Reverted, Steering::External) => {
                 self.apart = Apart::InStep;
                 // What waits for an answer goes to the unit that will fly it.
-                if let Some(plan) = self.received.take() {
-                    self.navigator.receive(plan);
+                if let Some(plan) = &self.received {
+                    let request = PlanRequest::Receive(plan);
+                    if self.navigator.ask(request, here, beside).is_ok() {
+                        self.received = None;
+                    }
                 }
             }
             _ => {}
@@ -171,16 +195,16 @@ impl Fms {
     }
 
     /// The navigator hears the display.
-    fn reaches_navigator(&self) -> bool {
+    pub(super) fn reaches_navigator(&self) -> bool {
         self.navigator.link == NavigatorLink::Working
     }
 
     /// After the pilot has changed the display's own plan, or how it is flown, from what it
     /// `was`: only plans of more than one leg are shared, and never a leg by itself.
-    pub(super) fn changed_from(&mut self, was: &Navigation, here: Here) {
+    pub(super) fn changed_from(&mut self, was: &Navigation, here: Here, beside: &mut dyn Beside) {
         if self.own.plan != was.plan {
             self.apart = Apart::Plan;
-            self.catch_up(here);
+            self.catch_up(here, beside);
         } else if self.own.leg != was.leg || self.own.obs_deg() != was.obs_deg() {
             self.leg_changed();
         }
@@ -192,23 +216,27 @@ impl Fms {
     }
 
     /// Sends the navigator the plan it has not, when plans are shared.
-    pub(super) fn catch_up(&mut self, here: Here) {
+    pub(super) fn catch_up(&mut self, here: Here, beside: &mut dyn Beside) {
         let shares = self.crossfill && self.own.plan.legs.len() > 1;
-        if self.apart == Apart::Plan && shares && self.reaches_navigator() {
-            self.navigator.flown.take(&self.own, here);
+        if self.apart != Apart::Plan || !shares || !self.reaches_navigator() {
+            return;
+        }
+        let request = PlanRequest::Take(&self.own);
+        if self.navigator.ask(request, here, beside).is_ok() {
             self.apart = Apart::InStep;
         }
     }
 
     /// Sends the navigator the display's own plan because the pilot says so.
-    pub(super) fn send(&mut self, here: Here) -> Result<(), Refusal> {
+    pub(super) fn send(&mut self, here: Here, beside: &mut dyn Beside) -> Result<(), Refusal> {
         if self.own.plan.legs.is_empty() {
             return Err(Refusal::NoSuchPlan);
         }
         if !self.reaches_navigator() {
             return Err(PlanRefusal::NavigatorLost.into());
         }
-        self.navigator.flown.take(&self.own, here);
+        let request = PlanRequest::Take(&self.own);
+        self.navigator.ask(request, here, beside)?;
         if self.apart == Apart::Plan {
             self.apart = Apart::InStep;
         }
@@ -217,48 +245,73 @@ impl Fms {
 
     /// A plan comes in from outside, for the unit that steers, with as many legs as there
     /// is room for.
-    pub(super) fn receive(&mut self, mut plan: alloc::boxed::Box<FlightPlan>) {
+    pub(super) fn receive(
+        &mut self,
+        mut plan: alloc::boxed::Box<FlightPlan>,
+        here: Here,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
         plan.cut_to_length();
         match self.steering.source() {
-            PlanSource::Navigator => self.navigator.receive(plan),
+            PlanSource::Navigator => {
+                let request = PlanRequest::Receive(&plan);
+                self.navigator.ask(request, here, beside)?;
+            }
             PlanSource::Internal => self.received = Some(plan),
         }
+        Ok(())
     }
 
-    /// The pilot's answer to a plan that has come in to `unit`.
+    /// The pilot's answer to a plan that has come in to `unit`. What the display can refuse it
+    /// refuses before the navigator is asked.
     pub(super) fn answer(
         &mut self,
         unit: PlanSource,
         answer: Answer,
         here: Here,
         db: &dyn NavDb,
+        beside: &mut dyn Beside,
     ) -> Result<(), Refusal> {
         let waiting = match unit {
-            PlanSource::Navigator => &mut self.navigator.received,
-            PlanSource::Internal => &mut self.received,
+            PlanSource::Navigator => &self.navigator.received,
+            PlanSource::Internal => &self.received,
         };
-        let plan = waiting.take().ok_or(Refusal::NoSuchPlan)?;
-        match answer {
-            Answer::Ignore => {}
-            Answer::Store => self.keep(*plan)?,
-            Answer::Activate => self.activate(unit, *plan, here, db),
+        let plan = waiting.clone().ok_or(Refusal::NoSuchPlan)?;
+        if answer == Answer::Store {
+            self.keep((*plan).clone())?;
         }
+        match (unit, answer) {
+            (PlanSource::Navigator, Answer::Activate) => {
+                return self
+                    .navigator
+                    .ask(PlanRequest::FlyReceived(db), here, beside);
+            }
+            (PlanSource::Navigator, Answer::Ignore | Answer::Store) => {
+                return self.navigator.ask(PlanRequest::DropReceived, here, beside);
+            }
+            (PlanSource::Internal, Answer::Activate) => self.own.fly_plan(*plan, here, db),
+            (PlanSource::Internal, Answer::Ignore | Answer::Store) => {}
+        }
+        self.received = None;
         Ok(())
     }
 
-    /// Makes `plan` the active one of `unit`, with its procedures as the present database
-    /// has them. An approach in it is loaded, not flown to.
+    /// Makes `plan` the active one of `unit`.
     pub(super) fn activate(
         &mut self,
         unit: PlanSource,
         plan: FlightPlan,
         here: Here,
         db: &dyn NavDb,
-    ) {
-        let mut fresh = self.unit(unit).emptied();
-        fresh.plan = plan;
-        fresh.plan.look_up_again(fresh.final_course_only, db);
-        fresh.settle(None, None, here, db);
-        *self.unit_mut(unit) = fresh;
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
+        match unit {
+            PlanSource::Navigator => {
+                let request = PlanRequest::Fly(&plan, db);
+                self.navigator.ask(request, here, beside)?;
+            }
+            PlanSource::Internal => self.own.fly_plan(plan, here, db),
+        }
+        Ok(())
     }
 }

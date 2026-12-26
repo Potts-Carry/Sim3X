@@ -11,6 +11,7 @@ use crate::servos::{self, Controls};
 use crate::settings;
 use crate::variables::{CLOCK, List, Record, Values};
 use crate::wire::{Data, Kind, Message, Order, Period};
+use crate::yoke::{self, Hands};
 
 /// The name the simulator is given for this program.
 const PROGRAM: &str = "Sim3X";
@@ -50,6 +51,7 @@ pub struct Session {
     in_menu: bool,
     /// Its own autopilot has the controls.
     rival: bool,
+    hands: Hands,
     /// Where the servos have put the controls, while they have them.
     moved: Option<Controls>,
     /// The simulator's clock in the last frame.
@@ -73,6 +75,7 @@ impl Default for Session {
             paused: false,
             in_menu: false,
             rival: false,
+            hands: Hands::default(),
             moved: None,
             clock_s: None,
             flown_s: 0.0,
@@ -105,6 +108,7 @@ impl Session {
         let events = settings::events();
         self.orders
             .extend(events.map(|(event, name)| Order::name_event(event, name)));
+        self.orders.extend(yoke::orders());
         self.orders.extend([
             Order::subscribe(RUNNING, "Sim"),
             Order::subscribe(PAUSED, "Pause_EX1"),
@@ -160,7 +164,7 @@ impl Session {
                 match event {
                     RUNNING => self.running = value != 0,
                     PAUSED => self.paused = value != 0,
-                    _ => {}
+                    _ => self.hands.take(event, value),
                 }
                 News::Nothing
             }
@@ -201,11 +205,13 @@ impl Session {
         let after_s = before_s.map_or(0.0, |before_s| clock_s - before_s);
         if after_s < 0.0 {
             self.flown_s = 0.0;
+            self.hands = Hands::default();
         } else {
             self.flown_s += after_s;
         }
         News::Record(Box::new(Record {
             clock_s: Some(self.flown_s),
+            yoke: self.hands.yoke(self.flown_s),
             flight,
             names: self.named.clone(),
             traffic: self.traffic[0].clone(),

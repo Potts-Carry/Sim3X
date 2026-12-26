@@ -184,7 +184,7 @@ impl FinalPath {
         -at.about(self.end, self.course_deg).along_nm
     }
 
-    /// Where the aircraft at `fix` is about the path.
+    /// Where the aircraft at `fix` is about the path; nowhere while its altitude is not known.
     #[must_use]
     pub fn deviation(&self, fix: &GpsFix) -> Option<GlidepathSignal> {
         let descent = self.descent?;
@@ -196,7 +196,7 @@ impl FinalPath {
         if off > SECTOR_DEG && out_nm > 0.5 {
             return None;
         }
-        let up_ft = descent.height_ft(out_nm) - fix.altitude_ft;
+        let up_ft = descent.height_ft(out_nm) - fix.altitude_ft?;
         let full = (out_nm * descent.slope() * FULL_SCALE_RATIO).max(MIN_FULL_SCALE_FT);
         Some(GlidepathSignal {
             up_ft,

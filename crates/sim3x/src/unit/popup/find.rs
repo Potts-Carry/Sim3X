@@ -103,6 +103,24 @@ pub(crate) fn named(point: &NavPoint) -> String {
     words.join("  ")
 }
 
+/// The row of a waypoint that is not there, with dashes for all it would tell.
+pub(crate) fn unknown(ui: &mut Ui<'_, '_, Act>, cell: Rect) {
+    ui.button_body(cell, ButtonLook::default());
+    let y = cell.centre().y;
+    for (down, size, colour) in [
+        (-11.0, PageCaps::VALUE, Theme::CYAN),
+        (12.5, PageCaps::ROW, Theme::WHITE),
+    ] {
+        let at = pt(cell.x + 42.0, y + down);
+        ui.canvas.text(at, bold(size, colour).left(), "_____");
+    }
+    let style = bold(PageCaps::TITLE, Theme::WHITE);
+    for (from_right, unit) in [(74.0, "°M"), (10.0, "NM")] {
+        let right = pt(cell.right() - from_right, y);
+        forms::measured(ui, right, style, ("___", unit));
+    }
+}
+
 /// A waypoint's symbol, identifier, name, bearing and distance.
 pub(crate) fn row(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, point: &NavPoint) {
     ui.button_body(cell, ButtonLook::default());

@@ -215,7 +215,7 @@ pub(crate) fn draw_flight_map(
             Act::Instead(Popup::Tool(Tool::FlightMap(index, steps)))
         };
         cross_failed(ui, view, chart);
-        zoom_buttons(ui, chart, [zoom(1), zoom(-1)]);
+        zoom_buttons(ui, view.suite, chart, [zoom(1), zoom(-1)]);
         scale(ui, &map, Shows::on(view, &map).ground(), 0.0);
     })?;
     p.scene(|ui| ui.clip(chart, |ui| flown::flight(ui.canvas, &map, &flight.path)))

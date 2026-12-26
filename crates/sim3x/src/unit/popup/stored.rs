@@ -148,7 +148,8 @@ pub(super) fn plan_menu(view: &View<'_>, index: usize) -> Vec<Row> {
         rows.push(Row::sure("Invert", "Invert this flight plan?", act));
     }
     let airport = plan.destination().or(view.suite.nearest_airport.as_ref());
-    if let Some(airport) = airport {
+    let takes = view.state.worked_on().takes_approaches(view.suite);
+    if let Some(airport) = airport.filter(|_| takes) {
         let approaches = Popup::Procedures {
             airport: airport.ident.clone(),
             kind: ProcedureKind::Approach,

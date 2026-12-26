@@ -484,7 +484,12 @@ pub(crate) const fn page_names(page: Page) -> [&'static str; 2] {
     }
 }
 
-/// Which side the flight instruments are on when the screen is split.
+/// Whether the flight instruments are on the left when the screen is split.
 pub(crate) fn instruments_left(suite: &Suite) -> bool {
-    suite.settings.display.split_side == Side::Left
+    instruments_side(&suite.settings.display, super::eis::ABOARD) == Side::Left
+}
+
+/// Their side as it is set up: a choice only of a display without the engine `strip`.
+pub(crate) const fn instruments_side(setup: &DisplaySetup, strip: bool) -> Side {
+    if strip { Side::Left } else { setup.split_side }
 }

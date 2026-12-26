@@ -16,7 +16,7 @@ use sim3x_panel::{CrewAction, PROTOCOL, Received};
 use tempfile::TempDir;
 
 use super::*;
-use crate::stand_in::{OVERRIDE, PITCH, ROLL, StandIn, TRIM};
+use crate::stand_in::{OVERRIDE, PITCH, ROLL, SETTING_2, StandIn, TRIM};
 
 /// The time between two frames of X-Plane.
 const FRAME_S: f64 = 0.04;
@@ -44,6 +44,8 @@ impl Together {
         let any = "127.0.0.1:0".parse().unwrap();
         let arguments = Arguments {
             xplane: xplane.address(),
+            // Nobody is there, and a plugin that runs on this computer is not asked.
+            air: "127.0.0.1:9".parse().unwrap(),
             panel: any,
             folder: Some(folder.path().join("unit")),
             navdata: vec![folder.path().join("no data")],

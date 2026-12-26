@@ -26,13 +26,14 @@ fn parts(ident: &str) -> (Vec<(f32, f32)>, f32) {
     (parts, (x - LETTER_GAP).max(0.0))
 }
 
-/// Draws the code of `ident` so that it ends at `right`.
-pub(super) fn draw(canvas: &mut Canvas<'_>, right: Point, ident: &str) {
+/// Draws the code of `ident` so that it ends at `right`. Returns how long it is.
+pub(super) fn draw(canvas: &mut Canvas<'_>, right: Point, ident: &str) -> f32 {
     let (parts, whole) = parts(ident);
     for (x, long) in parts {
         let part = Rect::new(right.x - whole + x, right.y - 1.5, long, DOT);
         canvas.fill(part, Theme::WHITE);
     }
+    whole
 }
 
 #[cfg(test)]

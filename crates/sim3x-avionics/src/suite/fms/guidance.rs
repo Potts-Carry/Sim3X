@@ -142,7 +142,8 @@ impl Navigation {
                 break;
             }
         }
-        self.downgraded = self.has_glidepath() && (!fix.augmented || fix.integrity_lost);
+        let is_vouched_for = fix.augmented && !fix.integrity_lost && fix.altitude_ft.is_some();
+        self.downgraded = self.has_glidepath() && !is_vouched_for;
         self.glidepath = self.vertical(fix);
     }
 

@@ -3,6 +3,7 @@
 use super::table::cruise;
 use super::*;
 use crate::sensed::Sensed;
+use crate::sensed::failures::Failures;
 use crate::suite::afcs::Push;
 
 /// Steeply banked by hand at `height_ft` over the ground.
@@ -25,6 +26,14 @@ fn pushes(flier: &Flier) -> bool {
 
 fn without_height(sensed: &mut Sensed) {
     sensed.gps = None;
+}
+
+/// Three satellites are left: a place without an altitude.
+fn flat(sensed: &mut Sensed) {
+    let mut failures = Failures::default();
+    assert!(failures.switch("gps-three-satellites", true));
+    failures.apply(sensed);
+    assert!(sensed.gps.is_some());
 }
 
 #[test]
@@ -103,6 +112,15 @@ fn a_low_and_a_high_speed_are_pushed_back() {
     // Near the ground a low speed may be a landing.
     assert_eq!(at_speed(50.0, without_height), None, "p. 284");
     assert!(at_speed(175.0, without_height).is_some());
+}
+
+#[test]
+fn a_position_without_an_altitude_leaves_the_protection_what_no_position_leaves_it() {
+    assert!(at_speed(50.0, |_| {}).is_some());
+    assert_eq!(at_speed(50.0, flat), None);
+    assert!(at_speed(175.0, flat).is_some());
+    assert!(levels(3_000.0, 3_000.0, |_| {}));
+    assert!(!levels(3_000.0, 3_000.0, flat));
 }
 
 #[test]

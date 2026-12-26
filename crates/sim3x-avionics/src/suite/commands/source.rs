@@ -4,6 +4,7 @@ use crate::command::NavCommand;
 use crate::navdata::NavDb;
 use crate::refusal::Refusal;
 use crate::suite::Suite;
+use crate::suite::beside::Beside;
 use crate::suite::nav::NavSource;
 
 impl Suite {
@@ -11,6 +12,7 @@ impl Suite {
         &mut self,
         nav: NavCommand,
         db: &dyn NavDb,
+        beside: &mut dyn Beside,
     ) -> Result<(), Refusal> {
         let fitted = self.aircraft.nav_receivers;
         match nav {
@@ -19,12 +21,12 @@ impl Suite {
                 while matches!(source, NavSource::Vloc(n) if n >= fitted) {
                     source = source.next();
                 }
-                self.show(source, Some(db));
+                self.show(source, Some(db), beside);
             }
             NavCommand::Source(NavSource::Vloc(n)) if n >= fitted => {
                 return Err(Refusal::NoSuchRadio);
             }
-            NavCommand::Source(source) => self.show(source, Some(db)),
+            NavCommand::Source(source) => self.show(source, Some(db), beside),
             NavCommand::Bearing(pointer, source) => {
                 let chosen = self.nav.bearing_sources.get_mut(usize::from(pointer));
                 *chosen.ok_or(Refusal::NoSuchItem)? = source;
@@ -35,11 +37,16 @@ impl Suite {
 
     /// Shows `source` on the needle. The director must not go on along a course that is no
     /// longer the one shown.
-    pub(in crate::suite) fn show(&mut self, source: NavSource, db: Option<&dyn NavDb>) {
+    pub(in crate::suite) fn show(
+        &mut self,
+        source: NavSource,
+        db: Option<&dyn NavDb>,
+        beside: &mut dyn Beside,
+    ) {
         let before = self.nav.source;
         self.nav.choose(source, &self.sensed, &self.fms, db);
         if self.nav.source != before {
-            self.navigate();
+            self.navigate(beside);
             let mut afcs = self.afcs.clone();
             afcs.source_chosen(before, &self.situation());
             self.afcs = afcs;

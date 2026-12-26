@@ -80,11 +80,11 @@ impl Worked {
         }
     }
 
-    /// An approach may be loaded into it here. The display's own receiver takes one only
-    /// where the installation has it fly them.
+    /// An approach may be loaded into it here. The display's own plans, the active one and
+    /// those in memory, take one only where the installation has its receiver fly them.
     pub(crate) fn takes_approaches(self, suite: &Suite) -> bool {
         let own = suite.aircraft.navigators.own_procedures != OwnProcedures::None;
-        self != Self::Active || own && self.is_open(suite)
+        self == Self::Navigator || own && self.is_open(suite)
     }
 
     /// Of an approach it takes the final course and nothing else.

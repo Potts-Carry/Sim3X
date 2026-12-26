@@ -2,6 +2,7 @@
 
 use crate::earth::wrap_180;
 use crate::suite::Suite;
+use crate::suite::beside::Beside;
 
 /// Part of the needle's full scale beyond which the course is laid anew.
 const LEFT_BEYOND: f64 = 0.5;
@@ -15,7 +16,7 @@ impl Suite {
     /// has left the one it was given: the way back to a line costs height and gains nothing.
     /// The needle is centered by it, so the limit has to be passed again before it happens
     /// again. The airport, the source of the needle and the modes stay, and nothing is said.
-    pub(super) fn lay_course_anew(&mut self) {
+    pub(super) fn lay_course_anew(&mut self, beside: &mut dyn Beside) {
         let active = self.emergency_glide.active.as_ref();
         let leads = active.is_some_and(|glide| glide.to.is_some());
         let left = self.fms.guidance.is_some_and(|guidance| {
@@ -25,8 +26,8 @@ impl Suite {
         if !leads || !left || self.turns_to_airport() {
             return;
         }
-        self.fms.fly_straight_on();
-        self.navigate();
+        self.fms.fly_straight_on(self.flight.variation_deg, beside);
+        self.navigate(beside);
     }
 
     /// The aircraft is coming round to the airport. A course laid in the turn is left again

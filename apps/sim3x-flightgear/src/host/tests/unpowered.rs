@@ -55,5 +55,6 @@ fn servos_without_power_do_not_follow_an_attitude_that_stands_still() {
 
     together.flightgear.tree.set(VOLTS, 24.0);
     let back = together.until(5, |suite| suite.status.display.is_on());
-    assert!(!back.afcs.engaged && back.sensed.attitude.is_some());
+    assert!(!back.afcs.engaged && back.sensed.attitude.is_none());
+    assert!(back.status.aligning, "the reference finds its level anew");
 }

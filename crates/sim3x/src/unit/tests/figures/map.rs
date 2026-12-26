@@ -55,7 +55,8 @@ fn what_is_lit_has_the_disc_and_the_box_of_the_figures() {
         .filter(|word| word.colour == Theme::BLACK)
         .collect();
     assert!(lines.len() > 1);
-    let tall = lines.len() as f32 * 20.0 + 2.0;
+    // The field sells fuel, whose sign has a line of its own.
+    let tall = (lines.len() + 1) as f32 * 20.0 + 2.0;
     let place = [plate.centre().x - at.x, at.y - plate.bottom(), plate.h, 0.0];
     assert_near("box", place, [0.0, 23.9, tall, 0.0]);
     let spacing = lines[1].at.y - lines[0].at.y;

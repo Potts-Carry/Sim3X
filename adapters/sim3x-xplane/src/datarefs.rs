@@ -26,6 +26,30 @@ pub(crate) const AIRSPEED: &str = "sim/cockpit2/gauges/indicators/airspeed_kts_p
 pub(crate) const ALTITUDE: &str = "sim/cockpit2/gauges/indicators/altitude_ft_stby";
 pub(crate) const ALTITUDE_SETTING: &str =
     "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_stby";
+/// What the vane shows, degrees, and where this aircraft's stall warning comes on.
+pub(crate) const INCIDENCE: &str = "sim/cockpit2/gauges/indicators/AoA_pilot";
+pub(crate) const STALL_WARNING: &str = "sim/aircraft/overflow/acf_stall_warn_alpha";
+pub(crate) const VANE_FAILED: &str = "sim/operation/failures/rel_AOA";
+/// The second system, which has its own reference, tubes and ports.
+pub(crate) const PITCH_2: &str = "sim/cockpit2/gauges/indicators/pitch_AHARS_deg_copilot";
+pub(crate) const ROLL_2: &str = "sim/cockpit2/gauges/indicators/roll_AHARS_deg_copilot";
+pub(crate) const HEADING_2: &str = "sim/cockpit2/gauges/indicators/heading_AHARS_deg_mag_copilot";
+pub(crate) const AIRSPEED_2: &str = "sim/cockpit2/gauges/indicators/airspeed_kts_copilot";
+pub(crate) const ALTITUDE_2: &str = "sim/cockpit2/gauges/indicators/altitude_ft_copilot";
+pub(crate) const ALTITUDE_2_SETTING: &str =
+    "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot";
+/// What has failed: the attitude references, the air data computers and the magnetometer.
+pub(crate) const AHRS_FAILED: &str = "sim/operation/failures/rel_g_arthorz";
+pub(crate) const AHRS_2_FAILED: &str = "sim/operation/failures/rel_g_arthorz_2";
+pub(crate) const ADC_FAILED: &str = "sim/operation/failures/rel_adc_comp";
+pub(crate) const ADC_2_FAILED: &str = "sim/operation/failures/rel_adc_comp_2";
+pub(crate) const MAGNETOMETER_FAILED: &str = "sim/operation/failures/rel_g_magmtr";
+/// The satellite receiver, and its use of the corrections for a wide area.
+pub(crate) const RECEIVER_FAILED: &str = "sim/operation/failures/rel_gps";
+pub(crate) const CORRECTIONS_FAILED: &str = "sim/operation/failures/rel_gp";
+/// A thing has failed while its dataref is this. The smaller numbers are of failures that are
+/// yet to come.
+pub(crate) const INOPERATIVE: f64 = 6.0;
 pub(crate) const OUTSIDE_AIR: &str = "sim/cockpit2/temperature/outside_air_temp_degc";
 
 pub(crate) const LATITUDE: &str = "sim/flightmodel/position/latitude";
@@ -83,12 +107,33 @@ pub(crate) const SERVO_ROLL: &str = "sim/joystick/servo_roll_ratio";
 pub(crate) const SERVO_PITCH: &str = "sim/joystick/servo_pitch_ratio";
 pub(crate) const OVERRIDE: &str = "sim/operation/override/override_autopilot";
 
+/// The buttons on the yoke, as the plugin tells of them. X-Plane itself has none.
+pub(crate) const BUTTONS: &str = sim3x_cockpit::xplane::yoke::BUTTONS;
+
 /// Aircraft in the world, that of the pilot with them.
 pub(crate) const AIRCRAFT: &str = "sim/cockpit2/tcas/indicators/tcas_num_acf";
 /// Aircraft around whose reports are read.
 pub(crate) const TRAFFIC: usize = 8;
 
-const SINGLE: [&str; 41] = [
+const VANE: [&str; 3] = [INCIDENCE, STALL_WARNING, VANE_FAILED];
+const SECOND: [&str; 6] = [
+    PITCH_2,
+    ROLL_2,
+    HEADING_2,
+    AIRSPEED_2,
+    ALTITUDE_2,
+    ALTITUDE_2_SETTING,
+];
+const FAILED: [&str; 7] = [
+    RECEIVER_FAILED,
+    CORRECTIONS_FAILED,
+    AHRS_FAILED,
+    AHRS_2_FAILED,
+    ADC_FAILED,
+    ADC_2_FAILED,
+    MAGNETOMETER_FAILED,
+];
+const SINGLE: [&str; 42] = [
     CLOCK,
     PAUSED,
     REPLAY,
@@ -127,6 +172,7 @@ const SINGLE: [&str; 41] = [
     SERVO_ROLL,
     SERVO_PITCH,
     OVERRIDE,
+    BUTTONS,
     AIRCRAFT,
     TANKS[0],
     TANKS[1],
@@ -210,6 +256,7 @@ pub(crate) fn target(index: usize, name: &str) -> String {
 /// All that are read, in the order of their numbers.
 pub(crate) fn all() -> Vec<String> {
     let single = SINGLE.iter().chain(&MARKERS).chain(&HEADS).chain(&EXHAUSTS);
+    let single = single.chain(&VANE).chain(&SECOND).chain(&FAILED);
     let mut paths: Vec<String> = single.map(ToString::to_string).collect();
     paths.extend((0..2).flat_map(|n| Receiver::ALL.map(|what| what.of(n))));
     paths.extend((1..=TRAFFIC).flat_map(|n| TARGET.map(|name| target(n, name))));

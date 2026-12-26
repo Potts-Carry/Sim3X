@@ -291,8 +291,13 @@ fn failure(flier: &Flier) -> Option<GlideFailure> {
 fn it_fails_with_what_it_is_worked_out_from_and_says_so_once() {
     let position = Some(GlideFailure::Position);
     let [no_position, no_air_data, no_attitude] = LOSSES;
-    let errors: [(Fault, Option<GlideFailure>); 5] = [
+    let errors: [(Fault, Option<GlideFailure>); 6] = [
         (no_position, position),
+        // A place without an altitude is not enough.
+        (
+            |sensed| sensed.gps.as_mut().unwrap().altitude_ft = None,
+            position,
+        ),
         // The display has a position still, but the navigator leads.
         (|sensed| sensed.navigator.fix = None, position),
         (no_air_data, position),

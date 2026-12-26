@@ -12,6 +12,7 @@ use super::{
 use crate::aircraft::Navigators;
 use crate::earth::LatLon;
 use crate::navdata::{NavDb, NavPoint};
+use crate::suite::beside::Beside;
 
 /// Nearer to its last waypoint than this a flight plan has been flown, nautical miles.
 const ARRIVED_NM: f64 = 2.0;
@@ -154,7 +155,7 @@ impl Navigation {
 
     /// Takes the procedures of its plan as the present database has them. Tells whether one
     /// is no longer in it.
-    fn look_up_again(&mut self, db: &dyn NavDb) -> bool {
+    pub(in crate::suite) fn look_up_again(&mut self, db: &dyn NavDb) -> bool {
         let was_flying = self.active_index();
         let end = was_flying.and_then(|index| self.plan.legs.get(index).cloned());
         let legs = self.plan.legs.clone();
@@ -229,9 +230,13 @@ impl Fms {
 
     /// Takes the procedures of all plans as the present database has them. Tells whether one
     /// is no longer in it: it is no longer in the plans either.
-    pub(in crate::suite) fn look_up_again(&mut self, db: &dyn NavDb) -> bool {
+    pub(in crate::suite) fn look_up_again(
+        &mut self,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> bool {
         let mut lost = self.own.look_up_again(db);
-        lost |= self.navigator.flown.look_up_again(db);
+        lost |= beside.look_up(&mut self.navigator.view(), db);
         for plan in &mut self.stored {
             lost |= plan.look_up_again(self.own.final_course_only, db);
         }

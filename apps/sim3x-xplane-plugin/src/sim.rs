@@ -7,9 +7,10 @@ use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::ptr::NonNull;
 
-use sim3x_cockpit::xplane::COMMANDS;
-
-use crate::raw::{CommandHandler, CreateWindow, CustomizeAvionics, FlightLoop};
+use crate::raw::{
+    CommandHandler, CreateWindow, CustomizeAvionics, FlightLoop, NotGiven, ReadNumber, ReadReal,
+    TYPE_INT_AND_FLOAT,
+};
 
 /// The room X-Plane's SDK asks for the name of an aircraft's file, bytes.
 const NAME: usize = 256;
@@ -56,6 +57,26 @@ unsafe extern "C" {
         refcon: *mut c_void,
     );
     fn XPLMFindDataRef(name: *const std::ffi::c_char) -> *mut c_void;
+    fn XPLMRegisterDataAccessor(
+        name: *const std::ffi::c_char,
+        kind: c_int,
+        writable: c_int,
+        read_number: ReadNumber,
+        write_number: NotGiven,
+        read_real: ReadReal,
+        write_real: NotGiven,
+        read_double: NotGiven,
+        write_double: NotGiven,
+        read_numbers: NotGiven,
+        write_numbers: NotGiven,
+        read_reals: NotGiven,
+        write_reals: NotGiven,
+        read_bytes: NotGiven,
+        write_bytes: NotGiven,
+        read_refcon: *mut c_void,
+        write_refcon: *mut c_void,
+    ) -> *mut c_void;
+    fn XPLMUnregisterDataAccessor(dataref: *mut c_void);
     fn XPLMGetDatai(dataref: *mut c_void) -> c_int;
     fn XPLMSetDatai(dataref: *mut c_void, value: c_int);
     fn XPLMGetDataf(dataref: *mut c_void) -> f32;
@@ -138,12 +159,16 @@ impl Sim {
         }
     }
 
-    /// Has `handler` called before X-Plane for every one of [`COMMANDS`] it knows, with the
-    /// command's place there for a reference.
-    pub(crate) fn take_commands(self, handler: CommandHandler) -> TakenCommands {
-        let mut taken = Vec::with_capacity(COMMANDS.len());
-        for (index, command) in COMMANDS.iter().enumerate() {
-            let Ok(name) = CString::new(command.name) else {
+    /// Has `handler` called before X-Plane for every one of the commands `names` it knows, with
+    /// the command's place there for a reference.
+    pub(crate) fn take_commands<const N: usize>(
+        self,
+        names: [&str; N],
+        handler: CommandHandler,
+    ) -> TakenCommands {
+        let mut taken = Vec::with_capacity(N);
+        for (index, name) in names.into_iter().enumerate() {
+            let Ok(name) = CString::new(name) else {
                 continue;
             };
             // SAFETY: X-Plane's thread, and a string that ends and that it only reads.
@@ -162,6 +187,42 @@ impl Sim {
             handler,
             _sim: self,
         }
+    }
+
+    /// Offers a dataref `name` to all others, who can read it as a whole number or a real one.
+    pub(crate) fn publish(
+        self,
+        name: &str,
+        number: ReadNumber,
+        real: ReadReal,
+    ) -> Option<Published> {
+        let name = CString::new(name).ok()?;
+        let nothing = std::ptr::null_mut();
+        // SAFETY: X-Plane's thread, a string that ends and that it only reads, and the two
+        // functions for the two types that are named; the dataref is taken back before the
+        // plugin is unloaded, when `Published` is dropped.
+        let handle = unsafe {
+            XPLMRegisterDataAccessor(
+                name.as_ptr(),
+                TYPE_INT_AND_FLOAT,
+                0,
+                number,
+                None,
+                real,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                nothing,
+                nothing,
+            )
+        };
+        NonNull::new(handle).map(|handle| Published { handle, _sim: self })
     }
 
     /// The dataref `name`, if X-Plane has it.
@@ -259,6 +320,20 @@ impl DataRef {
     pub(crate) fn number(self) -> f32 {
         // SAFETY: as in `whole_number`.
         unsafe { XPLMGetDataf(self.handle.as_ptr()) }
+    }
+}
+
+/// A dataref of this plugin, until it is dropped.
+#[derive(Debug)]
+pub(crate) struct Published {
+    handle: NonNull<c_void>,
+    _sim: Sim,
+}
+
+impl Drop for Published {
+    fn drop(&mut self) {
+        // SAFETY: X-Plane's thread, and a handle it gave; this gives it back, once.
+        unsafe { XPLMUnregisterDataAccessor(self.handle.as_ptr()) }
     }
 }
 

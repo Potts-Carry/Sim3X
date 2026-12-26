@@ -144,10 +144,10 @@ fn gps(record: &Record) -> Option<GpsFix> {
     let number = |path| record.number(path);
     Some(GpsFix {
         at: record.at()?,
-        altitude_ft: number("/position/altitude-ft")?,
+        altitude_ft: Some(number("/position/altitude-ft")?),
         ground_speed_kt: number("/velocities/groundspeed-kt")?.max(0.0),
         track_deg: wrap_360(number("/orientation/track-deg")?),
-        vertical_fpm: number("/velocities/vertical-speed-fps")? * 60.0,
+        vertical_fpm: Some(number("/velocities/vertical-speed-fps")? * 60.0),
         accuracy_ft: GPS_ERROR_FT,
         augmented: true,
         integrity_lost: false,

@@ -1,19 +1,22 @@
 //! What stands over the map: what is known of the waypoint.
 
-use sim_glass::{Rect, Ui, pt};
+use sim_glass::{PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::navdata::{Airport, NavPoint, PointKind, Site, StationFacts, TimeZone, Usage};
+use sim3x_avionics::regions;
 
 use super::super::super::View;
 use super::super::super::act::Act;
 use super::super::super::fields;
 use super::super::super::forms;
-use super::super::super::style::{compass, signed};
+use super::super::super::style::{bold, compass, signed};
 use super::morse;
 
 /// What is written where the database has nothing.
 const NOTHING: &str = "____";
+/// Between the region and the code of a station, pixels.
+const BESIDE_CODE: f32 = 16.0;
 
 /// What a waypoint is, with who may land there when that is known.
 pub(super) fn kind(point: &NavPoint, airport: Option<&Airport>) -> String {
@@ -47,7 +50,7 @@ fn landing_place(airport: Option<&Airport>) -> String {
     }
 }
 
-/// The city and the region, as far as they are known.
+/// The city and the state or country, as far as they are known.
 pub(super) fn whereabouts(view: &View<'_>, point: &NavPoint, airport: Option<&Airport>) -> String {
     let station = station(view, point);
     let of_station = || station.as_ref().map(|station| station.city.as_str());
@@ -102,7 +105,7 @@ fn clocks(view: &View<'_>, airport: Option<&Airport>) -> String {
     format!("{written} ({} DST)", summer.trim_start_matches("UTC"))
 }
 
-/// The two lines, each with a left and a right end.
+/// The two lines, each with a left and a right end. The right end of the first is for the region.
 fn lines(view: &View<'_>, point: &NavPoint, airport: Option<&Airport>) -> [[String; 2]; 2] {
     let height = point.elevation_ft.map_or_else(
         || format!("{NOTHING}ft MSL"),
@@ -169,8 +172,12 @@ pub(super) fn draw(
     for (cell, [left, right]) in [upper, lower].into_iter().zip(lines(view, point, airport)) {
         forms::facing(ui, cell, &left, &right);
     }
+    let mut right = pt(upper.right(), upper.centre().y);
     if matches!(point.kind, PointKind::Vor | PointKind::Ndb) {
-        let right = pt(upper.right(), upper.centre().y);
-        morse::draw(ui.canvas, right, &point.ident);
+        right.x -= morse::draw(ui.canvas, right, &point.ident) + BESIDE_CODE;
+    }
+    if let Some(region) = regions::region(&point.region, point.at) {
+        let style = bold(PageCaps::LABEL, Theme::WHITE).right();
+        ui.canvas.text(right, style, region);
     }
 }

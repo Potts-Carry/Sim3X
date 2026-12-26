@@ -109,6 +109,25 @@ fn an_xplane_that_is_gone_is_told_from_one_that_stutters() {
     assert!(!together.suite().afcs.engaged);
 }
 
+/// As the README has it.
+#[test]
+fn the_servos_let_go_first_then_the_sensors_fail_and_at_last_the_position_is_gone() {
+    let mut together = Together::engaged();
+    let mut silent = |tenths: u32| {
+        for _ in 0..tenths {
+            together.stand_still();
+        }
+        let sensed = &together.suite().sensed;
+        let (attitude, gps) = (sensed.attitude.is_some(), sensed.gps.is_some());
+        (together.servos()[0] == 1.0, attitude, gps)
+    };
+    assert_eq!(silent(6), (true, true, true), "0.6 s");
+    assert_eq!(silent(3), (false, true, true), "0.9 s");
+    assert_eq!(silent(48), (false, true, true), "5.7 s");
+    assert_eq!(silent(6), (false, false, true), "6.3 s");
+    assert_eq!(silent(10), (false, false, false), "7.3 s");
+}
+
 #[test]
 fn an_xplane_that_is_started_again_is_asked_again() {
     let mut together = Together::engaged();
@@ -153,6 +172,7 @@ fn the_servos_are_off_in_the_frame_in_which_the_power_goes() {
     together.fly(1.0);
     assert!(together.suite().status.display.is_on());
     assert!(!together.suite().afcs.engaged);
+    assert!(together.suite().status.aligning);
     assert_eq!(together.servos(), [0.0; 3]);
 }
 

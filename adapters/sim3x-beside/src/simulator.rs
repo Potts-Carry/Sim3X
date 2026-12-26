@@ -9,6 +9,8 @@ use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_panel::StorageError;
 
+use crate::{Answer, Place};
+
 /// The longest wait for a record. The crew at the panel waits as long for an answer while
 /// the simulator says nothing.
 pub const PATIENCE: Duration = Duration::from_millis(20);
@@ -130,4 +132,16 @@ pub trait Simulator {
 
     /// Sets the equipment of the simulator.
     fn send_settings(&mut self, settings: &Self::Settings);
+
+    /// Asks the simulator for its air at `place`, for a weather report. One that does not tell of
+    /// it need not do anything: the panel then has no weather. What the simulator tells must be
+    /// of the world it flies in, and never of the real one beside it.
+    fn ask_air(&mut self, place: Place) {
+        let _ = place;
+    }
+
+    /// The next answer that has come, without waiting for one.
+    fn air(&mut self) -> Option<Answer> {
+        None
+    }
 }

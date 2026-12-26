@@ -1,5 +1,7 @@
 //! A page as a browser would have it, on a socket of this computer.
 
+mod whole;
+
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};

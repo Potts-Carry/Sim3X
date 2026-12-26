@@ -10,7 +10,7 @@ use crate::Settings;
 /// A panel, and an aircraft whose equipment is set the same.
 fn in_step() -> (Suite, Aircraft) {
     let mut suite = Suite::new(c172s("N642SP"));
-    suite.radios.transponder.set_code(0o4_271).unwrap();
+    suite.radios.transponder.code = 0o4_271;
     let mut aircraft = Aircraft::flying();
     let radios = &suite.radios;
     for (name, radio) in [
