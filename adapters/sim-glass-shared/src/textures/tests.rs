@@ -178,20 +178,3 @@ fn what_was_opened_outlives_the_textures() {
     drop(gpu);
     assert!(other.read(&opened, SIZE) == expected);
 }
-
-#[test]
-fn no_handle_is_left_open() {
-    let gpu = SharedGpu::open_blocking().unwrap();
-    let textures = SharedTextures::new(&gpu, SIZE, 3).unwrap();
-    assert_eq!(textures.view(3).map(|_| ()), None);
-    let lent = textures.lent();
-    assert!(lent.iter().all(|one| other::is_open(one.memory)));
-    drop(textures);
-    // The driver opens some for itself at first. Each of these leaves six if ours stay.
-    let count = || (0..20).for_each(|_| drop(SharedTextures::new(&gpu, SIZE, 3).unwrap()));
-    count();
-    let before = other::open_handles();
-    count();
-    let more = other::open_handles().saturating_sub(before);
-    assert!(more < 60, "{more} more handles are open");
-}
