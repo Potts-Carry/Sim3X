@@ -233,7 +233,8 @@ last had it, as in an aircraft: be ready to fly and to trim. What is bound to `A
 the event of a button that is held, so the press that silences an alert has to come more than a second
 after the last. `AUTO_THROTTLE_TO_GA` is the button for a takeoff or a go-around. The radios, the transponder
 and the altimeter follow the panel. The pilot also talks on the radio that is chosen there and listens to the same
-ones, but how loud a radio is stays with the simulator.
+ones, as loud as the panel says, to one percent. The simulator does not tell when somebody is received, so a radio
+does not fall silent for another that receives.
 
 The standby instrument has the simulator's gyro horizon and directional gyro, and reckons airspeed and altitude from
 the air outside. A difference from the primary sensors is told, as with ice in the pitot tube or with a directional
