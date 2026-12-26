@@ -1,6 +1,8 @@
 //! Textures that the panel's program lends to a cockpit. The screen here is told of them and
 //! opens none; that another program finds the picture in them is shown where they are made.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use super::*;
 
 /// Works until `find` finds something.
@@ -84,9 +86,13 @@ fn all_drawn(unit: &mut Unit) -> Option<Screen> {
     Some(screen)
 }
 
+/// What wakes the panel is counted, and no time measured: a busy computer only takes longer.
 #[test]
 fn textures_that_come_back_do_not_make_the_panel_draw() {
     const NEWS: u32 = 10;
+    const PICTURES: u32 = 60;
+    /// Far longer than a texture takes to come back.
+    const REST: Duration = Duration::from_millis(100);
     let folder = tempfile::tempdir().unwrap();
     let mut unit = unit(folder.path());
     let Some(screen) = all_drawn(&mut unit) else {
@@ -95,36 +101,39 @@ fn textures_that_come_back_do_not_make_the_panel_draw() {
     for texture in [0, 1, 2] {
         screen.free(texture);
     }
-    let (began, lasts) = (Instant::now(), Duration::from_secs(2));
-    let bell = unit.bell.clone();
-    let drawn = std::thread::scope(|scope| {
+    let began = Instant::now();
+    let is_over = || began.elapsed() > Duration::from_secs(120);
+    let (bell, drawn) = (unit.bell.clone(), AtomicU32::new(0));
+    let enough = || drawn.load(Ordering::SeqCst) >= PICTURES;
+    let woken = std::thread::scope(|scope| {
         // The simulator draws at once whatever there is, and gives each texture back.
-        let simulator = scope.spawn(|| {
-            let mut drawn = 0;
-            while began.elapsed() < lasts {
+        scope.spawn(|| {
+            while !enough() && !is_over() {
                 for ready in screen.came().ready {
-                    drawn += 1;
+                    drawn.fetch_add(1, Ordering::SeqCst);
                     screen.free(ready.texture);
                 }
                 std::thread::sleep(Duration::from_millis(1));
             }
-            drawn
         });
         scope.spawn(|| {
             for _ in 0..NEWS {
                 bell.ring();
-                std::thread::sleep(lasts / (NEWS + 1));
+                std::thread::sleep(REST);
             }
         });
-        while began.elapsed() < lasts {
-            unit.go_on_blocking().unwrap();
+        let mut woken = 0;
+        while !enough() && !is_over() {
+            unit.step_blocking().unwrap();
+            let end = Instant::now() + REST;
+            unit.bell.wait_until_blocking(end);
+            woken += u32::from(Instant::now() < end);
         }
-        simulator.join().unwrap()
+        woken
     });
-    // One for each piece of news, and those that are drawn from time to time without any.
-    let without_news = (began.elapsed().as_millis() / FRAME.as_millis()) as u32;
-    let most = NEWS + without_news + 2;
-    assert!((NEWS..=most).contains(&drawn), "{drawn} drawn, not {most}");
+    assert!(enough(), "{drawn:?} drawn");
+    // Each piece of news wakes it, and a texture only when all of them were away.
+    assert!(woken <= 2 * NEWS, "woken {woken} times");
 }
 
 #[test]
