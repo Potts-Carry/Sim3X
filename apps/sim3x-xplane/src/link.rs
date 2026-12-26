@@ -6,9 +6,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::sensed::Yoke;
 use sim3x_beside::{Answer, Heard, PATIENCE, Place, Simulator};
-use sim3x_xplane::{Controls, Record, RecordError, Settings, requests, silences};
+use sim3x_xplane::{Controls, Pressed, Record, RecordError, Settings, requests, silences};
 use tracing::{debug, info, warn};
 
 use crate::HostError;
@@ -56,8 +55,8 @@ pub(crate) struct Link {
     /// When X-Plane was asked last.
     asked: Option<Instant>,
     standstill: Standstill,
-    /// What was held on the yoke in flight since the last record that the avionics had.
-    pressed: Yoke,
+    /// The buttons that were held in flight since the last record that the avionics had.
+    pressed: Pressed,
     /// When the last record came.
     heard: Option<Instant>,
     hold: Hold,
@@ -90,7 +89,7 @@ impl Link {
             asking: VecDeque::new(),
             asked: None,
             standstill: Standstill::default(),
-            pressed: Yoke::default(),
+            pressed: Pressed::default(),
             heard: None,
             hold: Hold::Unknown,
             told: false,
@@ -158,7 +157,7 @@ impl Link {
             Ok(record) => {
                 let record = record.after_passing_over(self.pressed);
                 if !record.is_paused() && !record.is_replay() {
-                    self.pressed = record.yoke();
+                    self.pressed = record.pressed();
                 }
                 Ok(Some(record))
             }
@@ -224,7 +223,7 @@ impl Simulator for Link {
         self.see_off(&record);
         let heard = self.standstill.hear(record, deaf);
         if matches!(heard, Heard::Record(_)) {
-            self.pressed = Yoke::default();
+            self.pressed = Pressed::default();
         }
         Ok(heard)
     }

@@ -363,6 +363,30 @@ fn the_trim_switch_on_the_yoke_disconnects_and_x_plane_alone_moves_the_trim() {
 }
 
 #[test]
+fn the_go_around_button_of_the_aircraft_works_without_a_panel_and_once_a_press() {
+    for (clock_s, gaps_s) in cases() {
+        let mut flight = Flight::at(clock_s, gaps_s, |_| {});
+        flight.press(&[Command::Afcs(AfcsKey::Autopilot)]);
+        flight.fly(2.0);
+        flight.xplane.set(BUTTONS, 8.0);
+        flight.fly(0.5);
+        let goes_around = (Lateral::GoAround, Vertical::GoAround);
+        let told = flight.told();
+        assert_eq!((told.0, told.1), goes_around, "{clock_s} {gaps_s:?}");
+        assert!(flight.deck.has_controls(), "{clock_s} {gaps_s:?}");
+        // The button is still held as the pilot goes on to something else.
+        flight.press(&[Command::Afcs(AfcsKey::Heading)]);
+        flight.fly(1.0);
+        assert_eq!(flight.told().0, Lateral::Heading, "{clock_s} {gaps_s:?}");
+        flight.xplane.set(BUTTONS, 0.0);
+        flight.fly(0.5);
+        flight.xplane.set(BUTTONS, 8.0);
+        flight.fly(0.5);
+        assert_eq!(flight.told().0, Lateral::GoAround, "{clock_s} {gaps_s:?}");
+    }
+}
+
+#[test]
 fn the_second_system_stands_in_for_what_fails_in_x_plane() {
     let mut flight = Flight::at(40.0, GAPS_S[0], |_| {});
     let status = &flight.deck.suite().status;

@@ -32,6 +32,10 @@ impl Equipment for Aircraft {
         record.disconnects()
     }
 
+    fn goes_around(record: &Box<Record>) -> bool {
+        record.goes_around()
+    }
+
     fn sense(&mut self, record: &Box<Record>, yoke: Yoke, uptime_s: f64, _: f64) -> Sensed {
         sense(record, self.servos.report(yoke), uptime_s)
     }

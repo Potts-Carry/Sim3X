@@ -172,6 +172,21 @@ fn the_trim_switch_on_the_yoke_disconnects_and_moves_the_trim_once() {
 }
 
 #[test]
+fn the_go_around_button_of_the_aircraft_works_without_a_panel() {
+    let mut together = Together::with_the_autopilot();
+    together.msfs.press("AUTO_THROTTLE_TO_GA");
+    together.fly(0.2);
+    let afcs = &together.host.suite().afcs;
+    let modes = (afcs.lateral, afcs.vertical);
+    assert_eq!(modes, (Lateral::GoAround, Vertical::GoAround));
+    assert!(afcs.engaged, "this aircraft's autopilot flies it");
+    // One press is one, however long it counts as held.
+    together.press(Command::Afcs(AfcsKey::Heading));
+    together.fly(1.0);
+    assert_eq!(together.host.suite().afcs.lateral, Lateral::Heading);
+}
+
+#[test]
 fn the_simulators_own_autopilot_does_not_fly_with_ours() {
     let mut together = Together::with_the_autopilot();
     let master = "AUTOPILOT MASTER".to_owned();

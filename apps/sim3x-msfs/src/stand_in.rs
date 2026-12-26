@@ -225,6 +225,10 @@ impl StandIn {
     /// The user presses what is bound to the key event `name`.
     pub(crate) fn press(&mut self, name: &str) {
         self.tell_groups(name, 1, 0);
+        // An aircraft without an autothrottle does nothing by it.
+        if name == "AUTO_THROTTLE_TO_GA" {
+            return;
+        }
         let trim_deg = self.variables["ELEVATOR TRIM POSITION"];
         let (variable, value) = match name {
             "AUTOPILOT_OFF" => ("AUTOPILOT MASTER", 0.0),

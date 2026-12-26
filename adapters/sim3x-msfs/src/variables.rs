@@ -225,6 +225,7 @@ pub struct Record {
     pub(crate) traffic: Vec<Traffic>,
     pub(crate) yoke: Yoke,
     pub(crate) disconnects: bool,
+    pub(crate) goes_around: bool,
 }
 
 impl Record {
@@ -245,6 +246,12 @@ impl Record {
     #[must_use]
     pub const fn disconnects(&self) -> bool {
         self.disconnects
+    }
+
+    /// The button for a takeoff or a go-around is held in the simulator's aircraft.
+    #[must_use]
+    pub const fn goes_around(&self) -> bool {
+        self.goes_around
     }
 
     /// Where the aircraft is.

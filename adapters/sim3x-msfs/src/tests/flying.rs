@@ -244,6 +244,28 @@ fn a_press_on_the_yoke_is_held_for_a_moment_of_the_flight() {
 }
 
 #[test]
+fn the_button_for_a_go_around_is_held_for_a_moment_and_is_none_of_the_servos() {
+    let mut session = begun();
+    let told = sent(&mut session);
+    let named = told.iter().filter(|one| *one == "AUTO_THROTTLE_TO_GA");
+    assert_eq!(named.count(), 2, "named and listened to");
+    let mut aircraft = Aircraft::flying();
+    let mut at = |session: &mut Session, clock_s: f64| {
+        aircraft.set("SIMULATION TIME", clock_s);
+        match session.take(aircraft.frame()) {
+            News::Record(record) => (record.goes_around(), record.yoke()),
+            news => panic!("{news:?}"),
+        }
+    };
+    let nothing = Yoke::default();
+    assert_eq!(at(&mut session, 100.0), (false, nothing));
+    session.take(event(206, 0));
+    assert_eq!(at(&mut session, 101.0), (true, nothing));
+    assert_eq!(at(&mut session, 101.2), (true, nothing));
+    assert_eq!(at(&mut session, 102.0), (false, nothing));
+}
+
+#[test]
 fn the_servos_move_with_the_simulators_signs_and_its_travel_of_the_trim() {
     let mut aircraft = Aircraft::flying();
     for name in ["PLANE PITCH DEGREES", "PLANE BANK DEGREES"] {

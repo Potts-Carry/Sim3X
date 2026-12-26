@@ -23,11 +23,18 @@ pub enum Button {
     NoseUp,
     /// The trim switch, held for nose down.
     NoseDown,
+    /// The button for a takeoff or a go-around.
+    GoAround,
 }
 
 impl Button {
     /// All of them.
-    pub const ALL: [Self; 3] = [Self::Disconnect, Self::NoseUp, Self::NoseDown];
+    pub const ALL: [Self; 4] = [
+        Self::Disconnect,
+        Self::NoseUp,
+        Self::NoseDown,
+        Self::GoAround,
+    ];
 
     /// Its part of the number in [`BUTTONS`].
     #[must_use]
@@ -36,6 +43,7 @@ impl Button {
             Self::Disconnect => 1,
             Self::NoseUp => 2,
             Self::NoseDown => 4,
+            Self::GoAround => 8,
         }
     }
 }
@@ -43,7 +51,7 @@ impl Button {
 /// X-Plane's commands for them. Whatever takes its own autopilot's servos off is the
 /// disconnect here. The trim wheel is no switch, and its commands, which end in `_mech`, are
 /// not here.
-pub const COMMANDS: [(&str, Button); 11] = [
+pub const COMMANDS: [(&str, Button); 12] = [
     ("sim/autopilot/servos_off_any", Button::Disconnect),
     ("sim/autopilot/servos_yawd_off_any", Button::Disconnect),
     ("sim/autopilot/servos_yawd_trim_off_any", Button::Disconnect),
@@ -58,6 +66,7 @@ pub const COMMANDS: [(&str, Button); 11] = [
     ("sim/flight_controls/pitch_trim_up_elec", Button::NoseUp),
     ("sim/flight_controls/pitch_trim_down", Button::NoseDown),
     ("sim/flight_controls/pitch_trim_down_elec", Button::NoseDown),
+    ("sim/autopilot/take_off_go_around", Button::GoAround),
 ];
 
 /// Which of [`COMMANDS`] go on, and when each began last.
@@ -145,7 +154,7 @@ mod tests {
             assert_eq!(sum & button.number(), 0);
             sum | button.number()
         });
-        assert_eq!(sum, 7);
+        assert_eq!(sum, 15);
         for (place, (name, _)) in COMMANDS.iter().enumerate() {
             assert_eq!(index(name), place);
         }

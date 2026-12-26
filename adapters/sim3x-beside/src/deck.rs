@@ -75,6 +75,8 @@ pub struct Deck<E> {
     alone_s: f64,
     /// The hands on the yoke.
     hands: Hands,
+    /// The aircraft's button for a go-around was held in the last record.
+    goes_around: bool,
     /// What has failed aboard, or will once the avionics have been on for so long.
     failures: Failures,
     /// A crew sees the panel, and has its buttons.
@@ -128,6 +130,7 @@ impl<E: Equipment> Deck<E> {
             alone_until: now,
             alone_s: 0.0,
             hands: Hands::default(),
+            goes_around: false,
             failures,
             attended: true,
             receiver: Receiver::default(),
@@ -340,6 +343,8 @@ impl<E: Equipment> Deck<E> {
     fn fly(&mut self, record: &E::Record, dt_s: f64) -> Option<E::Controls> {
         self.uptime_s += dt_s;
         let grip = self.hands.take(E::yoke(record), E::disconnects(record));
+        let held = std::mem::replace(&mut self.goes_around, E::goes_around(record));
+        let goes_around = self.goes_around && !held;
         let mut sensed = self.sense(record, grip.pressed, dt_s);
         self.sensed.clone_from(&sensed);
         // By what the bus has, whatever becomes of the voltmeter.
@@ -376,6 +381,9 @@ impl<E: Equipment> Deck<E> {
             // Before the step, in which a button that is held takes the autopilot off: the
             // press that does so does not silence the alert of it.
             self.command(Command::Afcs(AfcsKey::Disconnect));
+        }
+        if goes_around {
+            self.command(Command::Afcs(AfcsKey::TakeoffGoAround));
         }
         self.suite.step(sensed, dt_s, self.database.as_ref());
         if dt_s == 0.0 {
