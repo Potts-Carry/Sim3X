@@ -6,7 +6,7 @@ use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::scroll::ScrollKeys;
 use crate::system::{SystemKey, SystemPage};
-use crate::view::{CHOICES_IN_VIEW, MESSAGES_IN_VIEW};
+use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW};
 
 /// The colour something stands in, by what it means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,6 +41,10 @@ pub enum LeftKey {
     SetCapacities,
     /// Leads to the providers of corrections (NGP-013).
     Providers,
+    /// Leads to the ways to find a frequency (NUN-006).
+    Find,
+    /// Takes an own frequency out of the list (NTN-040).
+    Delete,
 }
 
 impl LeftKey {
@@ -49,6 +53,8 @@ impl LeftKey {
         match self {
             Self::SetCapacities => "Set Full/Tabs",
             Self::Providers => "SBAS",
+            Self::Find => "Find",
+            Self::Delete => "Delete",
         }
     }
 }
@@ -102,12 +108,20 @@ pub enum Right {
 impl Navigator {
     pub(super) fn left(&self) -> Left {
         let page = self.shown();
-        let is_changed =
-            matches!(page, Page::Fuel(_, entry) | Page::Amount(_, entry, _) if entry.is_changed());
+        let is_changed = match page {
+            Page::Fuel(_, entry) => entry.is_changed(),
+            Page::Amount(_, entry, _) => entry.is_changed(),
+            Page::Dial(dial) => dial.entry.is_changed(),
+            Page::OwnName(_, entry) => entry.is_changed(),
+            Page::Own(_, draft) => draft.is_changed,
+            _ => false,
+        };
         Left {
             key: match page {
                 Page::Fuel(FuelField::OnBoard, _) => Some(LeftKey::SetCapacities),
                 Page::Settings(SystemPage::Main(SystemKey::GpsStatus)) => Some(LeftKey::Providers),
+                Page::Dial(dial) if self.can_find(&dial) => Some(LeftKey::Find),
+                Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
                 _ => None,
             },
             messages: self.session.is_started.then(|| MessageKey {
@@ -123,23 +137,37 @@ impl Navigator {
 
     pub(super) fn right(&self) -> Right {
         match self.shown() {
-            Page::Copyright | Page::Capacities | Page::Settings(_) => Right::Empty,
-            Page::Databases | Page::SelfTest => Right::Continue,
-            Page::Updates { chosen } => {
-                let offered = self.updates();
-                let mut pairs = offered.iter().zip(chosen);
-                Right::Update(pairs.any(|(update, is_chosen)| is_chosen && update.is_some()))
-            }
-            Page::Fuel(..) | Page::Amount(..) => Right::Enter,
-            Page::Home(scroll) => {
-                Right::Scroll(scroll.keys(HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW))
-            }
+            Page::Copyright
+            | Page::Capacities
+            | Page::Find(_)
+            | Page::Details(..)
+            | Page::PlanFrequencies(_)
+            | Page::Settings(_) => Right::Empty,
             Page::System(scroll) => {
                 let rows = SystemKey::ALL.len().div_ceil(COLUMNS);
                 Right::Scroll(scroll.keys(rows, ROWS_IN_VIEW))
             }
             Page::Choice(setting, scroll) => {
                 Right::Scroll(scroll.keys(setting.words().len(), CHOICES_IN_VIEW))
+            }
+            Page::Databases | Page::SelfTest => Right::Continue,
+            Page::Updates { chosen } => {
+                let offered = self.updates();
+                let mut pairs = offered.iter().zip(chosen);
+                Right::Update(pairs.any(|(update, is_chosen)| is_chosen && update.is_some()))
+            }
+            Page::Fuel(..)
+            | Page::Amount(..)
+            | Page::Dial(_)
+            | Page::Own(..)
+            | Page::OwnName(..) => Right::Enter,
+            Page::Recent(..) | Page::Nearest(..) | Page::Station(..) | Page::OwnList(..) => {
+                self.list().map_or(Right::Empty, |(scroll, rows)| {
+                    Right::Scroll(scroll.keys(rows, LINES_IN_VIEW))
+                })
+            }
+            Page::Home(scroll) => {
+                Right::Scroll(scroll.keys(HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW))
             }
             Page::Messages(scroll) => {
                 Right::Scroll(scroll.keys(self.session.messages.count(), MESSAGES_IN_VIEW))

@@ -4,6 +4,7 @@ use sim3x_lines::{ComSpacing, Refused};
 
 use crate::action::Touch;
 use crate::field::{Field, FieldPage, FieldTab};
+use crate::frequency::Side;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
@@ -47,7 +48,7 @@ impl Navigator {
             },
             Touch::Arrow { is_up } => self.touch_arrow(is_up),
             Touch::Field => self.touch_field(),
-            _ => Err(Refused::KeyInhibited),
+            _ => self.touch_radio(touch),
         }
     }
 
@@ -252,6 +253,7 @@ impl Navigator {
         }
         let opened = match page {
             FieldPage::Backlight => Page::Settings(SystemPage::Main(SystemKey::Backlight)),
+            FieldPage::OwnFrequencies => Page::OwnList(Side::Com, Scroll::default()),
             FieldPage::Off => return Err(Refused::KeyInhibited),
             _ => {
                 self.session.notice = Some(Notice::NotAvailable);

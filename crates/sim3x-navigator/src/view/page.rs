@@ -11,6 +11,10 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::text::Text;
+use crate::view::find::{
+    DetailsView, DialView, FindView, NameView, NearestView, OwnView, OwnsView, PlanView,
+    RecentView, StationView,
+};
 use crate::view::system::{AmountView, ChoiceView, GpsStatusView, SettingsView, SystemView};
 use crate::view::{Ink, MESSAGES_IN_VIEW};
 
@@ -32,6 +36,26 @@ pub enum PageView {
     Home(HomeView),
     /// The messages.
     Messages(MessagesView),
+    /// The keypad for a frequency.
+    Dial(DialView),
+    /// The ways to find a frequency.
+    Find(FindView),
+    /// The frequencies that were tuned lately.
+    Recent(RecentView),
+    /// The nearest stations.
+    Nearest(NearestView),
+    /// The frequencies of a station.
+    Station(StationView),
+    /// All that is known of a frequency.
+    Details(DetailsView),
+    /// The frequencies of the flight plan.
+    Plan(PlanView),
+    /// The frequencies of the crew.
+    Owns(OwnsView),
+    /// One of them.
+    Own(OwnView),
+    /// The keyboard for its name.
+    OwnName(NameView),
     /// The System page.
     System(SystemView),
     /// One of the pages behind it.
@@ -229,7 +253,7 @@ impl Navigator {
                     lines: core::array::from_fn(|_| shown.next()),
                 })
             }
-            page => return self.system_page(page),
+            page => return self.radio_page(page).or_else(|| self.system_page(page)),
         })
     }
 

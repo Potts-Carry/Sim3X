@@ -1,12 +1,20 @@
 //! The pages, and the way back from each.
 
+use sim3x_lines::StationIdent;
+
 use crate::database::DATABASES;
+use crate::dial::FrequencyEntry;
+use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
+use crate::name::{NAME_PLACES, NameEntry};
 use crate::number::NumberEntry;
 use crate::scroll::Scroll;
+use crate::stations::Filter;
 use crate::system::{Amount, Setting, SystemPage};
+use crate::text::Text;
 
-/// How many pages the way back holds. No way down is longer.
+/// How many pages the way back holds. No way down is longer, for a
+/// list and a message lead back to the page before.
 const DEPTH: usize = 8;
 
 /// A page, with what was done on it.
@@ -31,6 +39,26 @@ pub(crate) enum Page {
     Home(Scroll),
     /// The list of messages.
     Messages(Scroll),
+    /// The keypad for a frequency.
+    Dial(Dial),
+    /// The four ways to find a frequency.
+    Find(Side),
+    /// Those that were tuned lately.
+    Recent(Side, Scroll),
+    /// Those of the nearest stations.
+    Nearest(Filter, Scroll),
+    /// Those of one station.
+    Station(Side, StationIdent, Scroll),
+    /// All that is known of one of them.
+    Details(Side, StationIdent, Frequency),
+    /// Those of the flight plan.
+    PlanFrequencies(Side),
+    /// Those of the crew.
+    OwnList(Side, Scroll),
+    /// One of them, or a new one.
+    Own(Side, Draft),
+    /// The keyboard for its name.
+    OwnName(Side, NameEntry),
     /// The System page.
     System(Scroll),
     /// One of the pages behind it.
@@ -39,6 +67,73 @@ pub(crate) enum Page {
     Choice(Setting, Scroll),
     /// The keypad of a setting, and whether the number is behind UTC, or west.
     Amount(Amount, NumberEntry, bool),
+}
+
+impl Page {
+    /// The radio it belongs to.
+    pub(crate) const fn side(self) -> Option<Side> {
+        match self {
+            Self::Dial(dial) => Some(dial.entry.side()),
+            Self::Find(side)
+            | Self::Recent(side, _)
+            | Self::Station(side, ..)
+            | Self::Details(side, ..)
+            | Self::PlanFrequencies(side)
+            | Self::OwnList(side, _)
+            | Self::Own(side, _)
+            | Self::OwnName(side, _) => Some(side),
+            Self::Nearest(filter, _) => Some(filter.side()),
+            Self::Copyright
+            | Self::Databases
+            | Self::Updates { .. }
+            | Self::SelfTest
+            | Self::Fuel(..)
+            | Self::Capacities
+            | Self::Home(_)
+            | Self::Messages(_)
+            | Self::System(_)
+            | Self::Settings(_)
+            | Self::Choice(..)
+            | Self::Amount(..) => None,
+        }
+    }
+}
+
+/// The keypad for a frequency.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Dial {
+    pub(crate) entry: FrequencyEntry,
+    pub(crate) purpose: Purpose,
+    /// What waits for the answer of the crew.
+    pub(crate) asks: Option<Pending>,
+}
+
+/// What a frequency is entered for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// The radio.
+    Standby,
+    /// The list of the crew.
+    Own,
+}
+
+/// The key that leaves the keypad.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pending {
+    /// 'Enter'.
+    Enter,
+    /// 'XFER'.
+    Transfer,
+}
+
+/// An own frequency that is being entered or changed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Draft {
+    /// Its place in the list, if it is in it.
+    pub(crate) place: Option<usize>,
+    pub(crate) name: Text<NAME_PLACES>,
+    pub(crate) frequency: Option<Frequency>,
+    pub(crate) is_changed: bool,
 }
 
 /// The page that is shown and those before it.

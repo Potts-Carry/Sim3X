@@ -3,16 +3,22 @@
 extern crate std;
 
 mod databases;
+mod emergency;
+mod finding;
 mod fuel;
 mod home;
 mod keys;
 mod light;
 mod messages;
+mod own;
 mod position;
 mod power;
+mod receiving;
 mod settings;
+mod speaking;
 mod start;
 mod system;
+mod tuning;
 
 use std::borrow::ToOwned;
 use std::format;
@@ -21,7 +27,8 @@ use std::vec;
 use std::vec::Vec;
 
 use sim3x_lines::{
-    Direction, Latitude, Longitude, PositionReport, PressureAltitude, Refused, Seconds,
+    ComChannel, ComSpacing, Direction, Latitude, Longitude, NavChannel, PositionReport,
+    PressureAltitude, Refused, Seconds, StationIdent, Volume,
 };
 
 use super::*;
@@ -41,6 +48,31 @@ const PRODUCT: Product = Product {
     system: "ABCDE",
     parts: &[("COM", "2.1"), ("NAV", "6.0")],
 };
+
+fn com(khz: u32) -> ComChannel {
+    ComChannel::new(khz).unwrap()
+}
+
+fn nav(khz: u32) -> NavChannel {
+    NavChannel::new(khz).unwrap()
+}
+
+/// Radios on 118.000 with 124.850, and on 110.30 with 113.00.
+fn memory() -> Memory {
+    let half = Volume::new(0.5).unwrap();
+    Memory::new(Radios::new(
+        Pair {
+            active: com(118_000),
+            standby: com(124_850),
+        },
+        Pair {
+            active: nav(110_300),
+            standby: nav(113_000),
+        },
+        half,
+        half,
+    ))
+}
 
 fn setup() -> Setup {
     Setup {
@@ -96,7 +128,7 @@ impl Bench {
 
     /// A unit that has been working all along.
     fn new() -> Self {
-        Self::of(Memory::new(), setup())
+        Self::of(memory(), setup())
     }
 
     /// One whose supply has just come.
@@ -109,7 +141,7 @@ impl Bench {
 
     /// One on the page of the self-test.
     fn testing() -> Self {
-        let mut bench = Self::starting(Memory::new(), None);
+        let mut bench = Self::starting(memory(), None);
         bench.touch(Touch::Anywhere).unwrap();
         bench.touch(Touch::Continue).unwrap();
         bench
@@ -147,6 +179,20 @@ impl Bench {
     fn press(&mut self, key: Key) -> Result<(), Refused> {
         self.down(key);
         self.up(key)
+    }
+
+    fn turn(&mut self, knob: Knob, clicks: i32) -> Result<(), Refused> {
+        self.unit.act(Action::Turn(knob, clicks))
+    }
+
+    /// The active and the standby channel of `side`, kilohertz.
+    fn khz(&self, side: Side) -> [u32; 2] {
+        let channels = self.unit.memory().radios.channels(side);
+        [channels.active.khz(), channels.standby.khz()]
+    }
+
+    fn window(&self) -> RadioWindow {
+        self.view().radio
     }
 
     fn digits(&mut self, digits: &[u8]) {

@@ -8,3 +8,27 @@ pub(crate) fn counted(step_s: f64) -> f64 {
         0.0
     }
 }
+
+/// A time that is counted while something lasts, and is over at its limit.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct Lasting(Option<f64>);
+
+impl Lasting {
+    /// It begins, or begins again.
+    pub(crate) const fn begin(&mut self) {
+        self.0 = Some(0.0);
+    }
+
+    /// Whether it lasts.
+    pub(crate) const fn is_on(self) -> bool {
+        self.0.is_some()
+    }
+
+    /// `step_s` go by; it is over after `limit_s`.
+    pub(crate) fn pass(&mut self, step_s: f64, limit_s: f64) {
+        self.0 = self
+            .0
+            .map(|for_s| for_s + step_s)
+            .filter(|for_s| *for_s < limit_s);
+    }
+}

@@ -2,51 +2,58 @@
 //!
 //! [`Navigator`] is the whole unit in one value: a copy goes on as the original does. Its owner
 //! tells it with [`Navigator::step`] what reaches it and how much time has gone by, and works
-//! its keys and the places on its picture with [`Navigator::act`]. It has no other source: it
-//! reads no clock, and what nobody tells it is missing and never zero.
+//! its keys and its picture with [`Navigator::act`]. It has no other source: it reads no clock,
+//! and what nobody tells it is missing and never zero.
 //!
-//! What stands on its screen is [`Navigator::screen`], as fields with their words and colours
-//! and not as a picture. To the lines it gives [`Navigator::position`],
-//! [`Navigator::course_output`] and [`Navigator::has_unread_message`].
+//! What stands on its screen is [`Navigator::screen`], as fields and not as a picture. Its other
+//! methods are what it gives to the lines, and what it asks its databases.
 //!
-//! Identifiers such as `NPW-001` name the requirements this follows, which were made from
-//! 190-01004-03 Rev. P. Where a comment says "assumed", no document that was searched settles
-//! the point. The names of the product and what stands in its start picture come from its
-//! [`Setup`].
-//!
-//! Not in it yet: the radios, the grids for a position, and all that needs a plan or a map, dead
-//! reckoning among it.
+//! Identifiers such as `NPW-001` name the requirements this follows, made from 190-01004-03
+//! Rev. P. "Assumed" marks what no document that was searched settles. Product names and what
+//! stands in the start picture come from its [`Setup`].
+//! Not in it yet: the grids for a position, and all that needs a plan or a map.
 #![no_std]
 
 mod action;
 mod adjust;
+mod channels;
 mod choices;
 mod clock;
 mod database;
 mod day;
+mod dial;
 mod elapsed;
 mod field;
+mod find;
+mod frequency;
 mod front;
 mod fuel;
 mod home;
 mod inputs;
+mod keyboard;
 mod keys;
 mod light;
 mod memory;
 mod message;
+mod name;
 mod navigator;
 mod number;
 mod output;
 mod pages;
 mod place;
 mod position;
+mod radios;
+mod receiver;
 mod satellites;
 mod scroll;
 mod settings;
 mod setup;
+mod speech;
+mod stations;
 mod system;
 mod text;
 mod times;
+mod tuner;
 mod units;
 mod view;
 mod work;
@@ -54,28 +61,37 @@ mod work;
 #[cfg(test)]
 mod tests;
 
-pub use action::{Action, Key, Touch};
+pub use action::{Action, FindKey, Key, Knob, Touch};
 pub use clock::{Clock, TimeFormat};
 pub use database::{Card, DATABASES, Database, DatabaseKind, Databases};
 pub use day::Day;
+pub use dial::FrequencyEntry;
 pub use field::{Field, FieldData, FieldFunction, FieldPage, FieldTab, FieldValue};
+pub use frequency::{Frequency, Side, Written};
 pub use front::{Edge, Part, SCREEN};
 pub use fuel::{Fuel, FuelDensity, FuelField, FuelUnit};
 pub use home::HomeKey;
 pub use inputs::{ComFaults, Faults, InnerCardFault, Inputs, ReceiverFaults};
+pub use keyboard::KeySet;
 pub use memory::Memory;
 pub use message::{Message, Named};
+pub use name::{NAME_PLACES, NameEntry};
 pub use navigator::Navigator;
 pub use number::NumberEntry;
 pub use output::{CourseOutput, ToFrom};
 pub use place::WrittenAngle;
 pub use position::{Loss, Navigation, Satellites};
+pub use radios::{Kept, Lists, OWN, OwnFrequency, RECENT, Radios};
+pub use receiver::NavSound;
 pub use satellites::{BarInk, Provider, Quality, SATELLITES, Satellite, Solution, Tracking};
 pub use scroll::ScrollKeys;
 pub use settings::{
     Airspace, Alerts, CourseScale, Keyboard, NearestAirports, Settings, Surface, SurfaceLimit,
 };
 pub use setup::{CONNECTED, Product, Setup};
+pub use sim3x_tuning::Pair;
+pub use speech::{ComSound, Heard, Transmission};
+pub use stations::{Answer, ENTRIES, Entry, Filter, Found, Offer, Query};
 pub use system::{Amount, Setting, SubKey, Switch, SystemKey, SystemPage};
 pub use text::Text;
 pub use units::{

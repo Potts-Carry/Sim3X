@@ -1,0 +1,51 @@
+//! The words beside the knobs.
+
+use crate::action::Key;
+use crate::frequency::Side;
+use crate::navigator::Navigator;
+use crate::pages::Page;
+
+/// What the knobs do at the moment (NUN-010): what turning does, and what a press does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnobWords {
+    /// Beside the volume knob.
+    pub volume: [&'static str; 2],
+    /// Beside the double knob.
+    pub double: [&'static str; 2],
+}
+
+impl Navigator {
+    pub(super) fn knob_words(&self) -> KnobWords {
+        let (keys, side) = (&self.session.keys, self.session.tuner.side);
+        KnobWords {
+            volume: match side {
+                // While it is held it leads to the emergency frequency (NCM-015).
+                _ if keys.is_down(Key::VolumeKnob) => ["Hold for 121.50", ""],
+                Side::Com => ["Com Vol", "Psh Sq"],
+                Side::Nav => ["Nav Vol", "Psh ID"],
+            },
+            double: if keys.is_down(Key::SmallKnob) {
+                ["Hold for Flip-Flop", ""]
+            } else {
+                self.double_words(side)
+            },
+        }
+    }
+
+    const fn double_words(&self, side: Side) -> [&'static str; 2] {
+        let turning = match side {
+            Side::Com => "Com Freq",
+            Side::Nav => "Nav Freq",
+        };
+        match self.shown() {
+            Page::Dial(_) => [turning, "Psh Enter"],
+            Page::Fuel(..) | Page::Amount(..) => ["Num Entry", "Psh Enter"],
+            Page::OwnName(..) => ["Text Entry", "Psh Enter"],
+            Page::Own(..) => [turning, "Psh Enter"],
+            _ => match side {
+                Side::Com => [turning, "Psh Nav"],
+                Side::Nav => [turning, "Psh Com"],
+            },
+        }
+    }
+}

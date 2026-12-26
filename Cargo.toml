@@ -66,6 +66,7 @@ sim3x-simulate = { path = "adapters/sim3x-simulate" }
 sim3x-sound = { path = "crates/sim3x-sound" }
 sim3x-speaker = { path = "adapters/sim3x-speaker" }
 sim3x-stations = { path = "adapters/sim3x-stations" }
+sim3x-tuning = { path = "crates/sim3x-tuning" }
 sim3x-xplane = { path = "adapters/sim3x-xplane" }
 
 # Every crate of the simulator at one `rev`, and its siblings at the revisions it pins, so

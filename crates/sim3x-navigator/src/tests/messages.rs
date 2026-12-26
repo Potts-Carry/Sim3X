@@ -89,7 +89,7 @@ fn a_missing_heading_or_altitude_is_told_only_where_it_is_wired() {
         has_pressure_altitude: false,
         ..setup()
     };
-    let mut other = Bench::of(Memory::new(), without);
+    let mut other = Bench::of(memory(), without);
     other.inputs = bench.inputs;
     other.wait(STEP_S);
     assert_eq!(other.messages(), []);

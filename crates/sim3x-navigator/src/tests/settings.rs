@@ -183,30 +183,75 @@ fn a_length_in_metres_is_kept_in_feet_and_not_rounded_by_a_look() {
 #[test]
 fn the_page_for_the_radios_switches_spacing_and_names() {
     let mut bench = on(SETUP, Some(SubKey::Radios));
-    let next = |value| Line::Next(Switch::Spacing, "COM Channel Spacing", value);
-    let names = |is_on| Line::Switch(Switch::StationNames, "Reverse Frequency Lookup", is_on);
-    assert_eq!(lines(&bench), [next("25.0 kHz"), names(true)]);
+    assert!(bench.unit.looks_up().is_some());
     bench.touch(Touch::Switch(Switch::StationNames)).unwrap();
+    assert_eq!(bench.unit.looks_up(), None);
+    let next = |value| Line::Next(Switch::Spacing, "COM Channel Spacing", value);
+    assert_eq!(lines(&bench)[0], next("25.0 kHz"));
     bench.touch(Touch::Switch(Switch::Spacing)).unwrap();
-    assert_eq!(lines(&bench), [next("8.33 kHz"), names(false)]);
-    assert_eq!(settings(&bench).spacing, ComSpacing::Narrow);
+    assert_eq!(lines(&bench)[0], next("8.33 kHz"));
+    assert_eq!(bench.unit.state().unwrap().com.spacing, ComSpacing::Narrow);
+    bench.turn(Knob::Small, 1).unwrap();
+    assert_eq!(bench.khz(Side::Com)[1], 124_855);
     bench.touch(Touch::Switch(Switch::Spacing)).unwrap();
-    assert_eq!(settings(&bench).spacing, ComSpacing::Wide);
+    assert_eq!(bench.unit.state().unwrap().com.spacing, ComSpacing::Wide);
+    assert_eq!(bench.khz(Side::Com)[1], 124_855);
 }
 
-// NSY-025
+// NSY-025, NSY-046, NSY-047
 #[test]
-fn the_keyboard_goes_through_three_kinds() {
+fn the_keyboard_goes_through_three_kinds_and_a_sweep_changes_its_keys() {
     let mut bench = on(SETUP, None);
-    for keyboard in [
-        Keyboard::Abc,
-        Keyboard::Qwerty,
-        Keyboard::Slider,
-        Keyboard::Abc,
-    ] {
+    let sets = [
+        (
+            Keyboard::Abc,
+            vec![("A-M", 13), ("N-Z", 13), ("123", 10), ("123", 10)],
+        ),
+        (
+            Keyboard::Qwerty,
+            vec![("ABC", 26), ("123", 10), ("123", 10)],
+        ),
+    ];
+    let names = |bench: &Bench| {
+        let mut copy = *bench;
+        copy.press(Key::Home).unwrap();
+        for touch in [
+            Touch::StandbyWindow,
+            Touch::Find,
+            Touch::FindBy(FindKey::User),
+            Touch::AddOwn,
+            Touch::OwnName,
+        ] {
+            copy.touch(touch).unwrap();
+        }
+        copy
+    };
+    let keys = |bench: &Bench| match bench.page() {
+        PageView::OwnName(view) => view.keys,
+        other => panic!("{other:?}"),
+    };
+    for (keyboard, expected) in sets {
         assert_eq!(settings(&bench).keyboard, keyboard);
+        let mut copy = names(&bench);
+        for (name, count) in expected {
+            let shown = keys(&copy);
+            assert_eq!((shown.name, shown.keys.len()), (name, count));
+            copy.touch(Touch::Sweep(1)).unwrap();
+        }
+        copy.touch(Touch::Sweep(i32::MIN)).unwrap();
+        assert!(!keys(&copy).keys.contains('1'));
         bench.touch(Touch::Switch(Switch::Keyboard)).unwrap();
     }
+    let mut copy = names(&bench);
+    assert_eq!(keys(&copy).keys, "ABCDE");
+    copy.touch(Touch::Sweep(3)).unwrap();
+    assert_eq!(keys(&copy).keys, "DEFGH");
+    copy.touch(Touch::Sweep(i32::MAX)).unwrap();
+    assert_eq!(keys(&copy).keys, "56789");
+    copy.touch(Touch::Sweep(-1)).unwrap();
+    assert_eq!(keys(&copy).keys, "45678");
+    bench.touch(Touch::Switch(Switch::Keyboard)).unwrap();
+    assert_eq!(settings(&bench).keyboard, Keyboard::Abc);
 }
 
 // NSY-028 to NSY-032, NSY-048, NUN-020
@@ -306,7 +351,7 @@ fn settings_outlast_the_supply() {
     let mut bench = on(SystemKey::Backlight, None);
     bench.touch(Touch::Arrow { is_up: true }).unwrap();
     let before = bench.unit.memory();
-    assert_ne!(before, Memory::new());
+    assert_ne!(before, memory());
     bench.lose_supply();
     assert_eq!(bench.unit.memory(), before);
 }
@@ -323,8 +368,9 @@ fn a_key_does_nothing_on_a_page_where_it_does_not_stand() {
         Touch::Switch(Switch::Arrival),
         Touch::Amount(Amount::Proximity),
         Touch::OtherSide,
+        Touch::Sweep(1),
     ] {
         assert_eq!(bench.touch(touch), Err(Refused::KeyInhibited), "{touch:?}");
     }
-    assert_eq!(bench.unit.memory(), Memory::new());
+    assert_eq!(bench.unit.memory(), memory());
 }

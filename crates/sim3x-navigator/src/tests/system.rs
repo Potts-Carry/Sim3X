@@ -72,7 +72,7 @@ fn list(databases: &[Database]) -> Databases {
 // NSY-004
 #[test]
 fn databases_are_listed_as_active_standby_and_conflicts() {
-    let mut memory = Memory::new();
+    let mut memory = memory();
     let kept = database(DatabaseKind::Navigation, "2612");
     memory.databases = list(&[kept]);
     let mut bench = Bench::of(memory, setup());
@@ -106,7 +106,7 @@ fn each_connected_unit_has_its_mark() {
     let mut setup = setup();
     setup.connected[0] = Some("Display");
     setup.connected[2] = Some("Second radio");
-    let mut bench = Bench::of(Memory::new(), setup);
+    let mut bench = Bench::of(memory(), setup);
     bench.inputs.answers[0] = true;
     bench.inputs.answers[1] = true;
     bench.wait(STEP_S);
@@ -219,7 +219,7 @@ fn a_position_is_written_in_the_form_that_is_chosen_and_never_with_sixty() {
         PositionFormat::Seconds,
     ] {
         for degrees in [-39.999_86, -39.999_99] {
-            let mut memory = Memory::new();
+            let mut memory = memory();
             memory.settings.units.position = format;
             let mut bench = Bench::of(memory, setup());
             bench.inputs.satellites.report = Some(PositionReport {
@@ -338,6 +338,10 @@ fn the_field_can_hold_a_function_or_the_way_to_a_page() {
     assert!(matches!(lit.page(), PageView::Settings(_)));
     lit.touch(Touch::Back).unwrap();
     assert!(lit.is_home());
+    let mut own = put(FieldTab::Page, "User FREQ");
+    own.press(Key::Home).unwrap();
+    own.touch(Touch::Field).unwrap();
+    assert!(matches!(own.page(), PageView::Owns(_)));
     let mut map = put(FieldTab::Page, "Map");
     map.press(Key::Home).unwrap();
     assert_eq!(map.touch(Touch::Field), Err(Refused::KeyInhibited));

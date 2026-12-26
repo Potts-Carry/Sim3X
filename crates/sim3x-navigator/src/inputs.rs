@@ -1,10 +1,11 @@
 //! What reaches the unit.
 
-use sim3x_lines::{Direction, PressureAltitude};
+use sim3x_lines::{ComChannel, Direction, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
 use crate::position::Satellites;
 use crate::setup::CONNECTED;
+use crate::stations::{Answer, Found};
 
 /// Everything the unit is told in one step. What is absent here is missing, whatever was there
 /// a step before.
@@ -27,6 +28,14 @@ pub struct Inputs {
     pub selected_course: Option<Direction>,
     /// The talk key is held.
     pub talks: bool,
+    /// The channels for speech on which somebody is received.
+    pub com_heard: [Option<ComChannel>; 2],
+    /// What the receiver for navigation gets.
+    pub nav_received: Option<NavSignal>,
+    /// What the databases answer to what the unit asks.
+    pub answer: Option<Answer>,
+    /// The nearest stations with the frequencies that it looks up.
+    pub found: [Option<Found>; 4],
     /// The databases that do not go together. What counts as that no document at hand tells, so
     /// whoever has them decides.
     pub conflicts: Databases,
@@ -55,6 +64,10 @@ impl Inputs {
             pressure_altitude: None,
             selected_course: None,
             talks: false,
+            com_heard: [None; 2],
+            nav_received: None,
+            answer: None,
+            found: [None; 4],
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],
             cockpit_light: None,

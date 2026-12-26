@@ -17,7 +17,7 @@ fn list(databases: &[Database]) -> Databases {
 fn with(databases: &[Database]) -> Memory {
     Memory {
         databases: list(databases),
-        ..Memory::new()
+        ..memory()
     }
 }
 
@@ -127,7 +127,7 @@ fn only_what_is_chosen_is_taken_and_nothing_chosen_is_refused() {
         database(DatabaseKind::Navigation, "2612", Some(NOW)),
         database(DatabaseKind::Obstacles, "26B8", Some(NOW)),
     ];
-    let mut bench = after_the_picture(Memory::new(), card(&new));
+    let mut bench = after_the_picture(memory(), card(&new));
     let refused = Err(Refused::KeyInhibited);
     assert_eq!(bench.touch(Touch::Choose(2)), refused);
     assert_eq!(bench.touch(Touch::Choose(usize::MAX)), refused);
