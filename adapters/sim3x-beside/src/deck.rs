@@ -415,7 +415,7 @@ impl<E: Equipment> Deck<E> {
         // The sun shines on the panel wherever it is, with a receiver that works or without.
         let lit = E::at(record).zip(sensed.utc_s);
         sensed.cockpit_lux = lit.map(|(at, utc_s)| on_the_panel_lux(at, utc_s));
-        sensed
+        sensed.with_estimated_accuracy()
     }
 
     /// Adds what the data link receives to what is `sensed`.
