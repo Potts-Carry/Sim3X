@@ -15,6 +15,7 @@ use crate::raw::{COMMAND_BEGIN, COMMAND_END, MOUSE_DOWN, MOUSE_DRAG, MOUSE_UP};
 use crate::shared::Shared;
 use crate::sim::{DataRef, Device, EveryFrame, Sim, TakenCommands, Window};
 use crate::weather::Weather;
+use crate::yoke;
 
 /// The size of the pilot's screen, texels.
 const SIZE: [u32; 2] = [1_024, 768];
@@ -414,6 +415,10 @@ impl Plugin {
                 let shown = self.is_shown();
                 let said = self.keys.begin(index, shown);
                 self.say(said);
+                let flies = self.servos.as_ref().is_some_and(Servos::are_engaged);
+                if !shown && self.keys.disconnects(index, flies) {
+                    yoke::disconnect();
+                }
                 !self.keys.holds(index)
             }
             COMMAND_END => {
@@ -451,6 +456,11 @@ impl Servos {
             deflections: [roll?, pitch?],
             watch: Watch::default(),
         })
+    }
+
+    /// Whether they have the controls.
+    fn are_engaged(&self) -> bool {
+        self.engaged.is_on()
     }
 
     /// Lets go of servos that were left behind, and says whether it did.

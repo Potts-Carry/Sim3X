@@ -192,7 +192,9 @@ the first press takes the autopilot off, and the next silences the alert. Howeve
 
 With [the plugin](#inside-x-planes-cockpit) in X-Plane, the buttons on the yoke work too, whether or not a display
 runs: any command that takes the servos of X-Plane's autopilot off is the disconnect, and the commands of the pitch
-trim, but not of its wheel, are the trim switch. X-Plane moves the trim by them itself.
+trim, but not of its wheel, are the trim switch. X-Plane moves the trim by them itself. While the panel
+is not on the screen of the cockpit, the key of X-Plane's autopilot beside that screen, `sim/GPS/g1000n3_ap`,
+disconnects ours with one press, and engages X-Plane's with the next.
 `sim/autopilot/take_off_go_around` is the button for a takeoff or a go-around. Without the plugin
 X-Plane does not tell of them, and only those of the display work.
 
