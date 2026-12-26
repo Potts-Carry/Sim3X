@@ -103,6 +103,54 @@ impl FlightPlan {
         Ok(())
     }
 
+    /// How many legs at the beginning and at the end are those of `old` still.
+    fn unchanged(&self, old: &[PlanLeg]) -> (usize, usize) {
+        let is_same = |(a, b): &(&PlanLeg, &PlanLeg)| a.is_same(b);
+        let pairs = old.iter().zip(&self.legs);
+        let first = pairs.take_while(is_same).count();
+        let pairs = old.iter().skip(first).rev();
+        let pairs = pairs.zip(self.legs.iter().skip(first).rev());
+        (first, pairs.take_while(is_same).count())
+    }
+
+    /// Where the leg at `was` of `old`, the legs before a change, stands now. A point can stand
+    /// in a plan more than once, so what has not changed around it counts first.
+    pub(super) fn place_now(&self, old: &[PlanLeg], was: usize) -> Option<usize> {
+        let leg = old.get(was)?;
+        let (first, last) = self.unchanged(old);
+        if was < first {
+            return Some(was);
+        }
+        let from_end = old.len() - was;
+        if from_end <= last {
+            return self.legs.len().checked_sub(from_end);
+        }
+        let changed = first..self.legs.len() - last;
+        let legs = self.legs.iter().enumerate();
+        legs.filter(|(place, now)| changed.contains(place) && now.is_same(leg))
+            .map(|(place, _)| place)
+            .min_by_key(|place| place.abs_diff(was))
+    }
+
+    /// The place of the first leg behind those that were flown already, when the leg at `was` of
+    /// `old` was flown and is gone, or all of them were and `was` is behind the last. None where nothing follows.
+    pub(super) fn place_after(&self, old: &[PlanLeg], was: usize) -> Option<usize> {
+        let (first, last) = self.unchanged(old);
+        if was + last > old.len() {
+            // What is left at the end was flown as well.
+            return None;
+        }
+        let flown = old.get(first..was).unwrap_or_default();
+        let is_flown = |leg: &&PlanLeg| flown.iter().any(|old| old.is_same(leg));
+        let changed = self.legs.get(first..self.legs.len() - last);
+        let still_there = changed.unwrap_or_default().iter().take_while(is_flown);
+        let next = first + still_there.count();
+        // A plan that begins anew begins at its first point, and the leg behind that is flown.
+        let begins = |leg: &PlanLeg| !matches!(leg.origin, PointOrigin::Procedure(_));
+        let is_start = next == 0 && was > 0 && self.legs.first().is_some_and(begins);
+        Some(next + usize::from(is_start)).filter(|next| *next < self.legs.len())
+    }
+
     /// The leg at `index` is of the final segment of an approach, whose legs cannot be taken
     /// out one by one.
     #[must_use]
@@ -153,49 +201,38 @@ impl Navigation {
         change: impl FnOnce(&mut FlightPlan) -> Result<(), Refusal>,
     ) -> Result<(), Refusal> {
         let was_flying = self.active_index();
-        let flown = was_flying.and_then(|index| self.plan.legs.get(index).cloned());
+        let old = self.plan.legs.clone();
         change(&mut self.plan)?;
-        self.settle(flown.as_ref(), was_flying, here, db);
+        self.settle(&old, was_flying, here, db);
         Ok(())
     }
 
     /// After an edit: finds the active leg again, and the final path of the approach.
     pub(super) fn settle(
         &mut self,
-        flown: Option<&PlanLeg>,
+        old: &[PlanLeg],
         was_flying: Option<usize>,
         here: Here,
         db: &dyn NavDb,
     ) {
-        self.rejoin(flown, was_flying, here);
+        self.rejoin(old, was_flying, here);
         self.final_path = self.final_path_from(db);
     }
 
-    /// Finds the active leg in a plan that has changed, and starts a plan that can be
-    /// flown and was not being flown.
-    pub(super) fn rejoin(
-        &mut self,
-        flown: Option<&PlanLeg>,
-        was_flying: Option<usize>,
-        here: Here,
-    ) {
-        let found = flown.and_then(|flown| {
-            self.plan
-                .legs
-                .iter()
-                .enumerate()
-                .filter(|(_, leg)| leg.is_same(flown))
-                .map(|(index, _)| index)
-                .min_by_key(|index| index.abs_diff(was_flying.unwrap_or(0)))
-        });
-        match (found, was_flying) {
-            (Some(index), _) => self.follow_edit(index),
-            // The leg that was flown is gone: the plan goes on with what took its place.
-            (None, Some(next)) if next < self.plan.legs.len() => self.fly_leg(next, here.at),
-            (None, Some(_)) => self.stop(),
-            (None, None) => {}
-        }
-        if self.leg.is_none() && self.plan.legs.len() > 1 {
+    /// Finds the active leg, which was at `was_flying` among the legs `old`, in a plan that has
+    /// changed. If it is gone, the plan goes on with the first leg behind those that were flown
+    /// already, or nothing is flown until there is one. Starts a plan that can be flown and was
+    /// not being flown.
+    pub(super) fn rejoin(&mut self, old: &[PlanLeg], was_flying: Option<usize>, here: Here) {
+        let ended = self.has_ended.then_some(old.len());
+        if let Some(index) = was_flying.and_then(|was| self.plan.place_now(old, was)) {
+            self.follow_edit(index);
+        } else if let Some(was) = was_flying.or(ended) {
+            match self.plan.place_after(old, was) {
+                Some(next) => self.fly_leg(next, here.at),
+                None => self.end(),
+            }
+        } else if self.leg.is_none() && self.plan.legs.len() > 1 {
             self.fly_leg(1, here.at);
         }
     }

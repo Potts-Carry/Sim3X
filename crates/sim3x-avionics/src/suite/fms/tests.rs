@@ -15,6 +15,7 @@ mod legs;
 mod lines;
 mod memory;
 mod procedures;
+mod rejoining;
 mod scale;
 mod sequencing;
 mod sharing;

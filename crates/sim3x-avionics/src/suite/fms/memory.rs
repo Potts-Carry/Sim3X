@@ -157,7 +157,6 @@ impl Navigation {
     /// is no longer in it.
     pub(in crate::suite) fn look_up_again(&mut self, db: &dyn NavDb) -> bool {
         let was_flying = self.active_index();
-        let end = was_flying.and_then(|index| self.plan.legs.get(index).cloned());
         let legs = self.plan.legs.clone();
         let lost = self.plan.look_up_again(self.final_course_only, db);
         let nowhere = Here {
@@ -168,7 +167,7 @@ impl Navigation {
             // The leg stands as it was flown, from where it was begun.
             self.final_path = self.final_path_from(db);
         } else {
-            self.settle(end.as_ref(), was_flying, nowhere, db);
+            self.settle(&legs, was_flying, nowhere, db);
         }
         lost
     }

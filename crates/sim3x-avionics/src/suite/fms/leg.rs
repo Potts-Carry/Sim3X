@@ -175,9 +175,15 @@ impl PlanLeg {
             && place(self) == place(other)
     }
 
-    /// `other` is this leg in another plan, or in this one behind a change.
+    /// `other` is this leg in another plan, or in this one behind a change: it leads to the same
+    /// point, and both belong to a procedure of the same kind or to none.
     pub(super) fn is_same(&self, other: &Self) -> bool {
-        self.ident() == other.ident()
+        let procedure = |leg: &Self| match leg.origin {
+            PointOrigin::Procedure(kind) => Some(kind),
+            _ => None,
+        };
+        procedure(self) == procedure(other)
+            && self.ident() == other.ident()
             && self.role() == other.role()
             && self.is_hold() == other.is_hold()
             && self.ends_at().is_some() == other.ends_at().is_some()
