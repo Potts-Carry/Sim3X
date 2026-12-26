@@ -48,6 +48,19 @@ fn what_the_aircraft_lacks_is_missing_and_not_zero() {
 }
 
 #[test]
+fn a_battery_that_is_drained_has_amperes_below_zero() {
+    let mut aircraft = Aircraft::flying();
+    assert_eq!(sensed(&aircraft).engine.amps, None);
+    // As recorded of a Cessna: its engine stopped, and running. A charge was never seen.
+    for (load, amps) in [(26.6, -26.6), (0.0, 0.0), (-7.0, 7.0)] {
+        aircraft.set("ELECTRICAL BATTERY LOAD", load);
+        let shown = sensed(&aircraft).engine.amps.unwrap();
+        assert_eq!(shown, amps, "a load of {load}");
+        assert!(shown != 0.0 || shown.is_sign_positive());
+    }
+}
+
+#[test]
 fn the_trim_is_a_share_of_its_travel_to_either_side() {
     let mut aircraft = Aircraft::flying();
     assert_eq!(sensed(&aircraft).engine.pitch_trim, Some(0.15));
