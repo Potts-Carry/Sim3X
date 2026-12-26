@@ -106,3 +106,35 @@ fn a_finger_is_lifted_when_the_cockpit_goes() {
         unit.step_blocking().unwrap();
     }
 }
+
+/// A page is told with a pixel without colour that it is as before, so none may be the
+/// panel's own.
+#[test]
+fn every_pixel_of_the_panel_is_opaque() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut unit = unit(folder.path());
+    let screen = Screen::open(unit.server.address(), SIZE).unwrap();
+    let is_opaque = |picture: &Picture| {
+        let pixels = picture.rgba().as_chunks::<4>().0;
+        pixels.iter().all(|pixel| pixel[3] == u8::MAX)
+    };
+    let mut before = picture(&mut unit, &screen);
+    assert!(is_opaque(&before));
+    // The key that goes on from there, and one for a list over the map.
+    for at in [[512.0, 597.0], [200.0, 707.0]] {
+        for phase in [Phase::Down, Phase::Up] {
+            screen.say(Said::Touch { phase, at });
+            let end = Instant::now() + Duration::from_millis(150);
+            while Instant::now() < end {
+                unit.step_blocking().unwrap();
+            }
+        }
+        let mut after = picture(&mut unit, &screen);
+        for _ in 0..10 {
+            assert!(is_opaque(&after));
+            after = picture(&mut unit, &screen);
+        }
+        assert!(before.rgba() != after.rgba(), "{at:?} does nothing");
+        before = after;
+    }
+}

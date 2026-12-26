@@ -47,4 +47,6 @@ fn the_cockpit_is_where_the_plugin_looks() {
     assert_eq!(other.cockpit.unwrap().port(), 5_000);
     assert!(other.demonstrate());
     assert!(found("--cockpit here").is_err());
+    assert!(!other.opaque && found("--cockpit --opaque").unwrap().opaque);
+    assert!(found("--opaque").is_err());
 }
