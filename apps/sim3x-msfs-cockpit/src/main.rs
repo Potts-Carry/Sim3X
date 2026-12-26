@@ -15,9 +15,18 @@ fn main() -> ExitCode {
         .ok();
         return ExitCode::from(2);
     };
-    match sim3x_msfs_cockpit::write_into(&PathBuf::from(folder)) {
+    let folder = PathBuf::from(folder);
+    match sim3x_msfs_cockpit::write_into(&folder) {
         Ok(package) => {
             writeln!(std::io::stdout(), "written: {}", package.display()).ok();
+            for other in sim3x_msfs_cockpit::naming(&folder) {
+                writeln!(
+                    std::io::stdout(),
+                    "warning: the package {other} has to do with the same display. If the panel \
+                     does not come or looks wrong, try it without that one"
+                )
+                .ok();
+            }
             ExitCode::SUCCESS
         }
         Err(error) => {
