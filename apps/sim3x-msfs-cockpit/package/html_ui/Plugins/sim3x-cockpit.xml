@@ -2,4 +2,7 @@
   <Plugin target="AS1000v2_PFD">
     coui://html_ui/Sim3X/cockpit.js
   </Plugin>
+  <Plugin target="AS1000v2_MFD">
+    coui://html_ui/Sim3X/keys.js
+  </Plugin>
 </Plugins>

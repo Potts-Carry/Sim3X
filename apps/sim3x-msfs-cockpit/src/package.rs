@@ -10,7 +10,7 @@ use serde_json::json;
 pub const NAME: &str = "sim3x-cockpit";
 
 /// Every file, and its path in the package.
-const FILES: [(&str, &str); 2] = [
+const FILES: [(&str, &str); 3] = [
     (
         "html_ui/Plugins/sim3x-cockpit.xml",
         include_str!("../package/html_ui/Plugins/sim3x-cockpit.xml"),
@@ -18,6 +18,10 @@ const FILES: [(&str, &str); 2] = [
     (
         "html_ui/Sim3X/cockpit.js",
         include_str!("../package/html_ui/Sim3X/cockpit.js"),
+    ),
+    (
+        "html_ui/Sim3X/keys.js",
+        include_str!("../package/html_ui/Sim3X/keys.js"),
     ),
 ];
 

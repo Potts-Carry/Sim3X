@@ -73,6 +73,8 @@
   // each twice. The others, but for AP_MASTER, it has long given up to its second display, which
   // goes on taking them.
   const PASSED_ON = /^(HEADING_BUG|AP_HDG_CURRENT|AP_VS_VAR|AP_SPD_VAR)_/;
+  // How keys.js, on the second display, tells of those that it hears.
+  const HEARD = "sim3x_key";
   // The big ring of the altitude's knob turns by so many feet, the small one by a hundred.
   const THOUSAND = 1000;
 
@@ -315,12 +317,22 @@
   function hearEvents(screen, bus) {
     const wait = sdk.KeyEventManager.getManager(bus);
     return wait.then((manager) => {
-      const events = bus.getSubscriber().on("key_intercept");
-      events.handle(({ key, value0 = 0, value1 = 0, value2 = 0 }) => {
+      const works = (key, value0) => {
         const times = key.startsWith("AP_ALT_VAR_") && value0 >= THOUSAND ? 10 : 1;
-        const taken = screen.takes(EVENTS, key, times);
+        return screen.takes(EVENTS, key, times);
+      };
+      const events = bus.getSubscriber();
+      events.on("key_intercept").handle(({ key, value0 = 0, value1 = 0, value2 = 0 }) => {
+        const taken = works(key, value0);
         if (PASSED_ON.test(key) || (!taken && key === "AP_MASTER")) {
           manager.triggerKey(key, true, value0, value1, value2);
+        }
+      });
+      // What the simulator told its second display alone. The knobs whose keys it needs too are
+      // left out: it gets them past us then, and would tell them here as well.
+      events.on(HEARD).handle(({ key, value0 }) => {
+        if (!PASSED_ON.test(key)) {
+          works(key, value0);
         }
       });
       for (const key of Object.keys(EVENTS)) {
