@@ -108,8 +108,11 @@ fn beyond(map: &MapProjection, grid: &WeatherGrid) -> Shading {
 }
 
 /// The top a cloud's value stands for, feet: steps of 1,500 up to 15,000, then of 3,000 up
-/// to 24,000. None below the lowest.
+/// to 24,000. None below the lowest, and where nothing is known.
 pub(crate) fn top_ft(value: u8) -> Option<f64> {
+    if value == WeatherGrid::NOT_COVERED {
+        return None;
+    }
     let ft = f64::from(value) * Weather::TOPS_STEP_FT;
     let step = if ft < 15_000.0 { 1_500.0 } else { 3_000.0 };
     let top = ((ft / step).floor() * step).min(24_000.0);
