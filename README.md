@@ -57,6 +57,22 @@ It takes every option of Simulate, and these:
 | `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the cycle in force under `~/Flightbag`; of the files of one cycle of one authority the last correction that is not damaged is taken |
 | `--fault` | `NAME[@SECONDS]` | Something aboard that fails, at once or so many seconds after the deck comes on in a flight; may be given again for more. `--fault` alone lists the names |
 
+## A walk through the menus
+
+`cargo run --release -p sim3x-display --bin sim3x-walk -- --out walk` goes through every page, window, tab and
+list of the display in its demonstration, presses each button and turns each knob a step both ways. It writes
+`walk/presses.tsv`, what each did, and `walk/places.tsv`, how each page is reached and which values have no
+data there; `--pictures` adds a picture of each, its maps left black.
+
+With `--host 127.0.0.1 --disturb` it does the same in a simulator that shows the panel, as one more display on
+its link. The aircraft must be parked. Settings, the heading and altitude bugs and the altimeter are put back
+after each press; the autopilot, radios, flight plans, logs, databases and everything else are only written
+down as held back. If it breaks off, `--put-back walk/settings.before --host 127.0.0.1 --disturb` restores the
+settings. It fetches the simulator's navigation data and charts into the folder of `--out`.
+
+`--compare OLD NEW` tells how two walks differ, or a walk and a list of what is asked for, which needs only the
+columns `place`, `gesture` and `name`.
+
 ## Sound of `sim3x-display`
 
 `SIM3X_DISPLAY_SOUND` says when it is heard: `on` or a percentage for always, `off` for never. Without it

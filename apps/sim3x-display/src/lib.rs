@@ -22,9 +22,13 @@ mod sound;
 mod stage;
 #[cfg(test)]
 mod tests;
+#[cfg(not(target_os = "ios"))]
+mod walk;
 
 pub use app::run;
 pub use arguments::Arguments;
 #[cfg(not(target_os = "ios"))]
 pub use arguments::command;
 pub use error::DisplayError;
+#[cfg(not(target_os = "ios"))]
+pub use walk::{WalkArguments, WalkError, walk_blocking, walk_command};
