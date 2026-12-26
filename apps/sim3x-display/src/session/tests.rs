@@ -9,7 +9,7 @@ use sim3x_avionics::demo::Flier;
 use sim3x_navdata::{Parts, demo};
 use sim3x_panel::{CrewAction, PROTOCOL, Published, Survey};
 
-use super::{Doing, Otherwise, Session, Status, Whose};
+use super::{ADDRESS, Doing, Otherwise, Session, Status, Whose};
 use crate::arguments::Arguments;
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -131,6 +131,38 @@ fn it_calls_again_when_the_simulator_is_back() {
     let mut session = begin(folder.path(), 1);
     assert_eq!(session.status(), Status::Calling(address));
     until(&mut session, || simulator.step(), is_linked);
+}
+
+/// Two simulators run on this computer, and the last start showed the first of them.
+#[test]
+fn it_shows_the_simulator_named_at_its_start_and_does_not_remember_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut last = Simulator::on("127.0.0.1:0");
+    let used = last.host.address();
+    std::fs::write(folder.path().join(ADDRESS), used.to_string()).unwrap();
+
+    let other = Simulator::on("127.0.0.1:0");
+    let named = other.host.address();
+    drop(other);
+    let arguments = Arguments {
+        simulator: Some(named),
+        ..Arguments::default()
+    };
+    let mut session = Session::begin(folder.path().to_owned(), used.port(), arguments);
+    assert_eq!(session.status(), Status::Lost(named));
+    let waits = |session: &Session| matches!(session.doing, Doing::Waiting { .. });
+    until(&mut session, || last.step(), waits);
+    let mut other = Simulator::on(&named.to_string());
+    until(&mut session, || other.step(), is_linked);
+    let shows = |session: &Session| match &session.doing {
+        Doing::Linked(linked) => Some(linked.station.address()),
+        _ => None,
+    };
+    assert_eq!(shows(&session), Some(named));
+
+    drop(session);
+    let session = begin(folder.path(), 1);
+    assert_eq!(session.status(), Status::Calling(used));
 }
 
 #[test]

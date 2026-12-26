@@ -97,6 +97,9 @@ user you trust. The log warns of it.
 the panel by itself. In place of `0.0.0.0` the address that the computer has in one network opens the panel to
 that network only; a display on the same computer then has to be given that address.
 
+`sim3x-display --simulator IP[:PORT]` shows the panel at that address and no other, for one beside another on the
+same computer. It waits until that one answers, and the next start does not remember it.
+
 ## The ground beside another simulator
 
 FlightGear, X-Plane and Microsoft Flight Simulator do not tell the avionics how high the ground is. The program

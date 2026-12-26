@@ -125,12 +125,18 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// Calls the simulator used last, or looks for one that listens on `port`, unless the
-    /// `arguments` ask for the demonstration: in it alone it can fail anything and choose the
-    /// aircraft. What is to be kept is kept in `folder`.
+    /// Calls the simulator the `arguments` name, else the one used last, or looks for one that
+    /// listens on `port`, unless they ask for the demonstration: in it alone it can fail
+    /// anything and choose the aircraft. What is to be kept is kept in `folder`.
     pub(crate) fn begin(folder: PathBuf, port: u16, arguments: Arguments) -> Self {
         let known = std::fs::read_to_string(folder.join(ADDRESS)).ok();
         let known = known.and_then(|text| text.trim().parse().ok());
+        let doing = match (arguments.simulator, known) {
+            // It may be started after the display.
+            (Some(named), _) => call(named, Otherwise::CallAgain),
+            (None, Some(known)) => call(known, Otherwise::Look),
+            (None, None) => look(port),
+        };
         let demonstrates = arguments.demonstrate();
         let mut session = Self {
             library: Library::new(folder.join("data")),
@@ -140,7 +146,7 @@ impl Session {
             folder,
             port,
             number: 0,
-            doing: known.map_or_else(|| look(port), |address| call(address, Otherwise::Look)),
+            doing,
             arguments,
             news: Bell::default(),
         };
@@ -313,11 +319,18 @@ impl Session {
         }
     }
 
-    fn join(&mut self, station: Link) -> Doing {
-        let address = station.address().to_string();
-        if let Err(error) = std::fs::write(self.folder.join(ADDRESS), address) {
+    /// Keeps the `address` for the next start, unless it was named for this one alone.
+    fn keep_blocking(&self, address: SocketAddr) {
+        if self.arguments.simulator == Some(address) {
+            return;
+        }
+        if let Err(error) = std::fs::write(self.folder.join(ADDRESS), address.to_string()) {
             warn!(%error, "the simulator's address is not kept");
         }
+    }
+
+    fn join(&mut self, station: Link) -> Doing {
+        self.keep_blocking(station.address());
         let news = self.news();
         station.ring_with(move || news.ring());
         self.library.fetch_from(&station);

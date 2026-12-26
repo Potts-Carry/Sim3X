@@ -19,6 +19,8 @@ pub struct Arguments {
     /// Where a simulator's plugin finds the panel, which is then drawn for the screen in that
     /// cockpit and not in a window.
     pub cockpit: Option<SocketAddr>,
+    /// The simulator to call at this start, in place of the one used last.
+    pub simulator: Option<SocketAddr>,
     /// The page of an instrument in that cockpit is sent only parts that hide all under them.
     pub opaque: bool,
 }
@@ -33,11 +35,12 @@ impl Arguments {
 
 #[cfg(not(target_os = "ios"))]
 mod line {
-    use std::net::SocketAddr;
+    use std::net::{AddrParseError, IpAddr, SocketAddr};
     use std::str::FromStr;
 
     use clap::builder::ValueParser;
     use clap::{Arg, ArgAction, ArgMatches, Command};
+    use sim_glass_link::DEFAULT_PORT;
     use sim3x_avionics::sensed::failures::{Failure, PlannedFailure};
 
     use super::Arguments;
@@ -54,9 +57,18 @@ mod line {
                 failures: failures.copied().collect(),
                 emergency_glide: found.get_flag("emergency-glide"),
                 cockpit: found.get_one("cockpit").copied(),
+                simulator: found.get_one("simulator").copied(),
                 opaque: found.get_flag("opaque"),
             }
         }
+    }
+
+    /// Reads the address of a simulator, whose port may be left out.
+    fn simulator(written: &str) -> Result<SocketAddr, AddrParseError> {
+        written.parse().or_else(|_| {
+            let ip: IpAddr = written.parse()?;
+            Ok(SocketAddr::new(ip, DEFAULT_PORT))
+        })
     }
 
     /// The command line of the program.
@@ -97,9 +109,19 @@ mod line {
                 "With --cockpit, send a simulator's page larger parts of the picture that hide \
                  all under them, if it draws the smaller ones wrongly",
             );
+        let simulator = Arg::new("simulator")
+            .long("simulator")
+            .value_name("IP[:PORT]")
+            .value_parser(ValueParser::new(simulator))
+            .conflicts_with_all(["fault", "emergency-glide"])
+            .help(
+                "Show the avionics of the simulator at this address, and wait for it if it does \
+                 not answer, in place of the one used last or any on the network; the next \
+                 start does not remember it",
+            );
         Command::new("sim3x-display")
             .about(env!("CARGO_PKG_DESCRIPTION"))
-            .args([fault, glide, cockpit, opaque])
+            .args([fault, glide, simulator, cockpit, opaque])
             .after_long_help(format!("What can fail:\n{}", Failure::manual()))
     }
 }
