@@ -88,7 +88,12 @@ impl Receiver {
         db: &dyn NavDb,
     ) {
         self.on_s += dt_s;
-        let here = sensed.gps.as_ref().map(|fix| (fix.at, fix.altitude_ft));
+        // The altimeter says how far it is to the horizon when the satellites do not.
+        let pressure_ft = sensed.air.as_ref().map(|air| air.pressure_alt_ft);
+        let here = sensed.gps.as_ref().map(|fix| {
+            let altitude_ft = fix.altitude_ft.or(pressure_ft);
+            (fix.at, altitude_ft.unwrap_or_default())
+        });
         let Some((here, utc_s)) = here.zip(sensed.utc_s) else {
             self.lose();
             sensed.weather.clone_from(&self.held);

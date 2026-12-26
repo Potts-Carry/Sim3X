@@ -67,7 +67,7 @@ impl Bench {
                 utc_s: Some(self.utc_s),
                 gps: Some(GpsFix {
                     at: FIELD,
-                    altitude_ft: 8_000.0,
+                    altitude_ft: Some(8_000.0),
                     ..GpsFix::default()
                 }),
                 ..Sensed::default()
