@@ -37,6 +37,7 @@ impl Aircraft {
             ("G FORCE", 1.02),
             ("AIRSPEED INDICATED", 104.0),
             ("PRESSURE ALTITUDE", 3_450.0),
+            ("VERTICAL SPEED", 300.0),
             ("AMBIENT TEMPERATURE", 8.5),
             ("GPS POSITION LAT", 39.1295),
             ("GPS POSITION LON", -75.4660),

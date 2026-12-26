@@ -3,9 +3,9 @@
 use alloc::borrow::ToOwned;
 use alloc::string::String;
 use serde::{Deserialize, Serialize};
+use sim3x_lines::{Refused, TransponderRequest};
 
 use crate::earth::LatLon;
-use crate::refusal::Refusal;
 use crate::sensed::Sensed;
 use crate::sensed::units::TransponderFault;
 
@@ -19,6 +19,26 @@ pub enum TransponderMode {
     /// Replies with pressure altitude in the air, and to surface radar on the ground.
     #[default]
     Altitude,
+}
+
+impl From<sim3x_lines::TransponderMode> for TransponderMode {
+    fn from(mode: sim3x_lines::TransponderMode) -> Self {
+        match mode {
+            sim3x_lines::TransponderMode::Standby => Self::Standby,
+            sim3x_lines::TransponderMode::On => Self::On,
+            sim3x_lines::TransponderMode::Altitude => Self::Altitude,
+        }
+    }
+}
+
+impl From<TransponderMode> for sim3x_lines::TransponderMode {
+    fn from(mode: TransponderMode) -> Self {
+        match mode {
+            TransponderMode::Standby => Self::Standby,
+            TransponderMode::On => Self::On,
+            TransponderMode::Altitude => Self::Altitude,
+        }
+    }
 }
 
 /// What the transponder does now.
@@ -98,8 +118,6 @@ pub const VFR_CODE: u16 = 0o1200;
 const IDENT_S: f64 = 18.0;
 /// How long the sign of a reply stays lit: long enough to be seen.
 const REPLY_S: f64 = 0.5;
-/// Characters a flight identification has at most on the air.
-const FLIGHT_ID: usize = 8;
 
 impl Transponder {
     /// It as power is applied again, in `mode`: what it sent before is over.
@@ -134,21 +152,21 @@ impl Transponder {
         }
     }
 
-    /// Selects `code`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Refusal::CodeOutOfRange`] for a number that is not four octal digits.
-    pub fn set_code(&mut self, code: u16) -> Result<(), Refusal> {
-        if code > 0o7777 {
-            return Err(Refusal::CodeOutOfRange);
+    /// Does `request` whole, or refuses it and changes nothing.
+    pub(super) fn work(&mut self, request: TransponderRequest) -> Result<(), Refused> {
+        match request {
+            TransponderRequest::Code(code) => self.code = code.get(),
+            TransponderRequest::VisualCode => self.toggle_vfr(),
+            TransponderRequest::Mode(mode) => self.mode = mode.into(),
+            TransponderRequest::Ident => self.ident()?,
+            TransponderRequest::FlightId(id) => self.flight_id = id.as_str().to_owned(),
+            TransponderRequest::Broadcast(on) => self.broadcasts = on,
         }
-        self.code = code;
         Ok(())
     }
 
     /// Selects the visual-rules code, or the code it last replaced when already on it.
-    pub fn toggle_vfr(&mut self) {
+    fn toggle_vfr(&mut self) {
         if self.code == VFR_CODE {
             self.code = self.before_vfr;
         } else {
@@ -158,21 +176,11 @@ impl Transponder {
     }
 
     /// Sends the identification pulse.
-    pub(super) fn ident(&mut self) -> Result<(), Refusal> {
+    fn ident(&mut self) -> Result<(), Refused> {
         if self.mode == TransponderMode::Standby {
-            return Err(Refusal::KeyInhibited);
+            return Err(Refused::KeyInhibited);
         }
         self.ident_s = IDENT_S;
-        Ok(())
-    }
-
-    /// Sets the flight identification; an empty one takes it away.
-    pub(super) fn set_flight_id(&mut self, id: String) -> Result<(), Refusal> {
-        let sendable = |letter: char| letter.is_ascii_uppercase() || letter.is_ascii_digit();
-        if id.len() > FLIGHT_ID || !id.chars().all(sendable) {
-            return Err(Refusal::ValueOutOfRange);
-        }
-        self.flight_id = id;
         Ok(())
     }
 

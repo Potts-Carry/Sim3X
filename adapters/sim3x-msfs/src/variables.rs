@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::sensed::Traffic;
+use sim3x_avionics::sensed::{Traffic, Yoke};
 
 use crate::wire::{Kind, Reader};
 
@@ -20,18 +20,27 @@ const LONGITUDE: &str = "GPS POSITION LON";
 pub(crate) type Variable = (&'static str, &'static str);
 
 /// What is asked of the user's aircraft with every frame.
-pub(crate) const FLIGHT: [Variable; 41] = [
+pub(crate) const FLIGHT: [Variable; 50] = [
     (CLOCK, "seconds"),
     ("ABSOLUTE TIME", "seconds"),
     ("PLANE PITCH DEGREES", "degrees"),
     ("PLANE BANK DEGREES", "degrees"),
     ("PLANE HEADING DEGREES MAGNETIC", "degrees"),
+    ("ATTITUDE INDICATOR PITCH DEGREES", "degrees"),
+    ("ATTITUDE INDICATOR BANK DEGREES", "degrees"),
+    ("HEADING INDICATOR", "degrees"),
     ("TURN INDICATOR RATE", "degrees per second"),
     ("ACCELERATION BODY X", "feet per second squared"),
     ("G FORCE", "gforce"),
     ("AIRSPEED INDICATED", "knots"),
+    ("AIRSPEED TRUE", "knots"),
+    ("INCIDENCE ALPHA", "degrees"),
+    ("ZERO LIFT ALPHA", "degrees"),
+    ("STALL ALPHA", "degrees"),
     ("PRESSURE ALTITUDE", "feet"),
+    ("VERTICAL SPEED", "feet per minute"),
     ("AMBIENT TEMPERATURE", "celsius"),
+    ("AMBIENT PRESSURE", "inches of mercury"),
     ("MAGVAR", "degrees"),
     (LATITUDE, "degrees"),
     (LONGITUDE, "degrees"),
@@ -205,6 +214,7 @@ pub struct Record {
     pub(crate) flight: Values,
     pub(crate) names: Values,
     pub(crate) traffic: Vec<Traffic>,
+    pub(crate) yoke: Yoke,
 }
 
 impl Record {
@@ -212,6 +222,12 @@ impl Record {
     #[must_use]
     pub const fn clock_s(&self) -> Option<f64> {
         self.clock_s
+    }
+
+    /// The buttons held on the yoke in the simulator's aircraft.
+    #[must_use]
+    pub const fn yoke(&self) -> Yoke {
+        self.yoke
     }
 
     /// Where the aircraft is.

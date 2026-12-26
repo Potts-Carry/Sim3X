@@ -61,6 +61,7 @@ fn work(flier: &mut Flier, held: &mut Yoke, action: CrewAction) {
     match action {
         CrewAction::Command(command) => flier.suite.command(command, &flier.world).unwrap(),
         CrewAction::Hold(yoke) => *held = yoke,
+        CrewAction::Picture(_) => panic!("the link keeps those to itself"),
     }
 }
 
@@ -246,4 +247,91 @@ fn what_a_standstill_missed_is_not_made_up_for() {
         let now = shown + missed;
         assert_eq!(following(Some(shown), now, true), now);
     }
+}
+
+/// What the log has once a panel was to be shown at `address`, and whether it can be.
+fn logged(address: &str) -> (String, bool) {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(std::sync::Mutex::new(log.reopen().unwrap()))
+        .finish();
+    let address = address.parse().unwrap();
+    let link =
+        tracing::subscriber::with_default(subscriber, || PanelLink::listen(address, "Test", &[]));
+    let log = std::fs::read_to_string(log.path()).unwrap();
+    (log, link.is_ok())
+}
+
+#[test]
+fn a_panel_open_to_the_network_is_warned_of_in_one_line() {
+    // Kept for documentation, so no computer has it and the test opens nothing.
+    let (log, open) = logged("192.0.2.1:0");
+    assert!(!open);
+    assert_eq!(log.lines().count(), 1, "{log}");
+    for said in ["WARN", "192.0.2.1", "nothing guards", "autopilot"] {
+        assert!(log.contains(said), "{log}");
+    }
+    assert_eq!(logged("127.0.0.1:0"), (String::new(), true));
+}
+
+#[test]
+fn a_picture_comes_whole_and_its_device_hears_that_it_is_kept() {
+    let mut beside = Beside::new(&[]);
+    let picture: Vec<u8> = (0..300_000_u32).map(|n| (n % 251) as u8).collect();
+    let sent: Vec<CrewAction> = parts(&picture).collect();
+    assert_eq!(sent.len(), 5);
+    for part in &sent {
+        beside.station.send(part).unwrap();
+    }
+    let mut cards = [Vec::new(), Vec::new()];
+    let began = Instant::now();
+    // A card that is full takes nothing, and nobody is told that it did.
+    for (card, takes) in cards.iter_mut().zip([false, true]) {
+        while card.is_empty() {
+            assert!(began.elapsed() < PATIENCE, "the picture never came");
+            beside.link.hear(|_| ());
+            beside.link.keep_pictures(|png| {
+                card.push(png.to_vec());
+                takes
+            });
+            std::thread::yield_now();
+        }
+        if takes {
+            beside.until(|shown| shown.pictures == 1);
+        } else {
+            let shown = beside.until(|shown| shown.suite.sensed.gps.is_some());
+            assert_eq!(shown.pictures, 0);
+            for part in &sent {
+                beside.station.send(part).unwrap();
+            }
+        }
+    }
+    assert_eq!(cards, [[picture.clone()], [picture]]);
+}
+
+#[test]
+fn a_picture_without_end_is_not_gathered_for_ever() {
+    let mut pictures = pictures::Pictures::default();
+    let mut take = |goes_on| {
+        let part = crate::PicturePart {
+            goes_on,
+            png: vec![0; 256 << 10],
+        };
+        assert!(
+            pictures
+                .take(Heard::Action(1, CrewAction::Picture(part)))
+                .is_none()
+        );
+    };
+    for _ in 0..40 {
+        take(true);
+    }
+    take(false);
+    let mut length = None;
+    pictures.keep(|png| {
+        length = Some(png.len());
+        false
+    });
+    assert!(length.is_some_and(|length| length <= 8 << 20), "{length:?}");
 }

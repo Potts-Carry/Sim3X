@@ -197,6 +197,15 @@ impl<'a> Feature<'a> {
         }
     }
 
+    /// Whether it is an airport of which the database knows that it sells fuel.
+    pub(super) fn sells_fuel(&self, view: &View<'_>) -> bool {
+        let Self::Point(point) = self else {
+            return false;
+        };
+        let airport = (point.kind == PointKind::Airport).then(|| view.db.airport(&point.ident));
+        airport.flatten().and_then(|airport| airport.fuel) == Some(true)
+    }
+
     /// The lines of the box over the map.
     pub(super) fn lines(&self) -> Vec<String> {
         match self {

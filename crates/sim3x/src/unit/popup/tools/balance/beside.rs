@@ -62,16 +62,16 @@ pub(super) fn stations(
             return;
         };
         let carried = Carried::at(suite, index, station, fuel_gal);
-        let [ink, value] = if carried.lb.is_none_or(|lb| station.holds(lb)) {
-            [Theme::WHITE, Theme::CYAN]
+        let ink = if carried.lb.is_none_or(|lb| station.holds(lb)) {
+            Theme::WHITE
         } else {
-            [Theme::YELLOW; 2]
+            Theme::YELLOW
         };
         let mut lines = placed(station.arm_in, carried.lb);
         lines.push(format!("Max {}", carried.most));
         told(ui, cell, ink, &lines);
         ui.button_body(button, ButtonLook::default());
-        named(ui, button, &station.name, (&carried.held, value));
+        named(ui, button, (&station.name, ink), &carried.held);
         ui.hit(button, Act::Enter(carried.entry));
     });
 }
@@ -84,12 +84,12 @@ fn told(ui: &mut Ui<'_, '_, Act>, cell: Rect, ink: Rgba8, lines: &[String]) {
     }
 }
 
-/// A name over a value.
-fn named(ui: &mut Ui<'_, '_, Act>, area: Rect, name: &str, (value, ink): (&str, Rgba8)) {
+/// A name over a value. Only the name tells of a load that is too much.
+fn named(ui: &mut Ui<'_, '_, Act>, area: Rect, (name, ink): (&str, Rgba8), value: &str) {
     let middle = area.centre();
-    let style = bold(PageCaps::ROW, Theme::WHITE);
+    let style = bold(PageCaps::ROW, ink);
     ui.canvas
         .text_fitted(pt(middle.x, middle.y - 23.0), style, area.w - 10.0, name);
     let at = pt(middle.x, middle.y + 10.5);
-    ui.canvas.text(at, style.coloured(ink), value);
+    ui.canvas.text(at, style.coloured(Theme::CYAN), value);
 }

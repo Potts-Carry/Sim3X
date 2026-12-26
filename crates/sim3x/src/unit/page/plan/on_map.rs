@@ -41,7 +41,7 @@ pub(in super::super) fn draw(
         ui.hit(chart, Act::Draft(DraftAct::Touch));
         let zooms = [1, -1].map(|steps| Act::Map(MapAct::Zoom(steps)));
         chart_frame::cross_failed(ui, view, chart);
-        chart_frame::zoom_buttons(ui, chart, zooms);
+        chart_frame::zoom_buttons(ui, view.suite, chart, zooms);
         chart_frame::scale(ui, &map, Shows::on(view, &map).ground(), 0.0);
         ui.clip(chart, |ui| {
             route(ui, view, &map, draft);
@@ -75,7 +75,7 @@ fn route(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection, draft: 
     for planned in draft.plan.points() {
         let at = place(planned.at);
         if map.rect.inset(4.0).contains(at) {
-            layers::planned(ui.canvas, view.db, (at, planned), false, ground);
+            layers::planned(ui.canvas, view.db, (map, planned), false, ground);
         }
     }
 }

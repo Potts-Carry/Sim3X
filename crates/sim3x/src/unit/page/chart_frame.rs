@@ -22,7 +22,9 @@ use super::traffic;
 
 pub(crate) use arc::compass_arc;
 pub(crate) use keys::{INSET_KEYS_W, frame as frame_keys, inset_keys, zoom_buttons};
-pub(crate) use strokes::{Pattern, blocks, dashed, dotted, patterned, toothed, visible_length};
+pub(crate) use strokes::{
+    Across, Pattern, TEES_PX, across, dashed, dotted, patterned, tees, toothed, visible_length,
+};
 
 /// How far down the map the aircraft stands when the way ahead is up, as a part of its
 /// height.
@@ -168,8 +170,7 @@ pub(crate) fn chrome_of(
     }
     scale(ui, map, ground, 0.0);
     cross_failed(ui, view, map.rect);
-    let zooms = view.suite.settings.display.zoom_buttons.then_some(zooms);
-    keys::strip(ui, map.rect, zooms, None);
+    zoom_buttons(ui, view.suite, map.rect, zooms);
 }
 
 /// Crosses out the map in `rect` that fills the page, or the window in its place, while the
@@ -211,9 +212,8 @@ pub(crate) fn chrome(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProject
     scale(ui, map, ground, super::features::strip_h(view, rect.w));
     cross_failed(ui, view, rect);
     let zooms = [1, -1].map(|steps| Act::Map(MapAct::Zoom(steps)));
-    let zooms = view.suite.settings.display.zoom_buttons.then_some(zooms);
-    let moved = view.state.map.centre.is_some();
-    keys::strip(ui, rect, zooms, moved.then_some(Act::Map(MapAct::Recentre)));
+    let back = view.state.map.centre.map(|_| Act::Map(MapAct::Recentre));
+    keys::strip(ui, view.suite, rect, zooms, back);
 }
 
 /// Where the arrow to true north is.

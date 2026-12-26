@@ -2,9 +2,9 @@
 
 use sim_geo::Geodetic;
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
+use sim3x_stations::chance;
 
 use super::Air;
-use super::chance::chance;
 
 /// Cells in a row, and rows.
 const COLUMNS: usize = 48;

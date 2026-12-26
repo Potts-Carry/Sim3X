@@ -6,6 +6,7 @@ use crate::command::{AlertCommand, CheckCommand, Command};
 use crate::navdata::NavDb;
 use crate::suite::Suite;
 use crate::suite::afcs::AfcsKey;
+use crate::suite::beside::Beside;
 use crate::suite::emergency_glide::GlideCommand;
 use crate::suite::fms::{CardCommand, PlanCommand};
 use crate::suite::updates::DatabaseCommand;
@@ -49,13 +50,18 @@ impl DisplayPower {
 
 impl Suite {
     /// Follows the supply of the display for `dt_s`.
-    pub(in crate::suite) fn power_display(&mut self, dt_s: f64, db: &dyn NavDb) {
+    pub(in crate::suite) fn power_display(
+        &mut self,
+        dt_s: f64,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) {
         let before = self.status.display;
         let now = before.next(!self.sensed.display_unpowered, dt_s);
         if before.is_on() && !now.is_on() {
             self.darken(now);
         } else if now.is_on() && !before.is_on() {
-            self.light_up(db);
+            self.light_up(db, beside);
         } else {
             self.status.display = now;
         }
@@ -76,7 +82,7 @@ impl Suite {
     }
 
     /// The display knows what it keeps without power. The other units have kept theirs.
-    fn light_up(&mut self, db: &dyn NavDb) {
+    fn light_up(&mut self, db: &dyn NavDb, beside: &mut dyn Beside) {
         let mut suite = self.restarted();
         core::mem::swap(&mut suite.sensed, &mut self.sensed);
         core::mem::swap(&mut suite.radios, &mut self.radios);
@@ -87,7 +93,7 @@ impl Suite {
         core::mem::swap(&mut suite.glide, &mut self.glide);
         suite.updates.restart = self.updates.has_installed();
         *self = suite;
-        self.look_up_plans(db);
+        self.look_up_plans_with(db, beside);
     }
 
     /// Whether `command` reaches the unit that does it. What the display does itself waits

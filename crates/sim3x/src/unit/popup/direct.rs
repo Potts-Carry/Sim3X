@@ -153,7 +153,8 @@ pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
         .filter(|point| point.kind == PointKind::Airport)
         .map(|point| point.ident.clone())
         .or_else(|| procedures_airport(view));
-    if let Some(airport) = airport {
+    let takes = view.state.worked_on().takes_approaches(view.suite);
+    if let Some(airport) = airport.filter(|_| takes) {
         let approaches = Popup::Procedures {
             airport,
             kind: ProcedureKind::Approach,

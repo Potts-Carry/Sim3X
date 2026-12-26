@@ -130,25 +130,13 @@ impl Tuner {
     }
 
     /// Exchanges the active and the standby frequency.
-    pub fn swap(&mut self) {
+    pub(super) const fn swap(&mut self) {
         core::mem::swap(&mut self.active_khz, &mut self.standby_khz);
-        self.remember(self.active_khz);
     }
 
-    /// Puts `khz` in standby.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Refusal::FrequencyOutOfRange`] for a frequency the radio cannot tune.
-    pub fn set_standby(&mut self, khz: u32) -> Result<(), Refusal> {
-        if !self.band.tunes(khz) {
-            return Err(Refusal::FrequencyOutOfRange);
-        }
-        self.standby_khz = khz;
-        Ok(())
-    }
-
-    fn remember(&mut self, khz: u32) {
+    /// Puts the frequency in use at the head of those used lately.
+    pub(super) fn remember(&mut self) {
+        let khz = self.active_khz;
         self.recent_khz.retain(|kept| *kept != khz);
         self.recent_khz.insert(0, khz);
         self.recent_khz.truncate(RECENT);

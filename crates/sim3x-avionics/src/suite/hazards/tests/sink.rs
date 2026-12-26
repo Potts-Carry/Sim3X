@@ -142,7 +142,8 @@ fn above_the_runway(_: LatLon) -> f64 {
 fn wheels(sensed: &mut Sensed) {
     sensed.on_ground = sensed
         .gps
-        .is_some_and(|fix| fix.altitude_ft < FIELD_FT + 1.0);
+        .and_then(|fix| fix.altitude_ft)
+        .is_some_and(|ft| ft < FIELD_FT + 1.0);
 }
 
 /// Flies half seconds `on` until `done`, without a word of the ground, and gives how many of

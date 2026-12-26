@@ -3,6 +3,7 @@
 use sim3x_avionics::command::{RadioCommand, Select, TunerId};
 use sim3x_avionics::earth::wrap_180;
 use sim3x_avionics::sensed::Yoke;
+use sim3x_avionics::suite::Reversion;
 use sim3x_avionics::suite::afcs::{Lateral, Vertical};
 
 use super::*;
@@ -46,6 +47,39 @@ fn a_crew_at_a_tablet_turns_the_aircraft_and_levels_it_off() {
     assert!(aircraft.roll_deg.abs() < 5.0, "{aircraft:?}");
 }
 
+/// The simulator's pressure altitude jumps by several feet. Taken for a climb, a jump would begin
+/// the capture of the altitude far too early and have the aircraft hurry there.
+#[test]
+fn a_slow_climb_is_not_hurried_by_a_jumping_altitude() {
+    let mut together = Together::new();
+    together.msfs.aircraft.jumps = true;
+    together.until(12, |suite| suite.sensed.uptime_s > 9.0);
+    for command in [
+        Command::Select(Select::Altitude(3_250.0)),
+        Command::Afcs(AfcsKey::Autopilot),
+        Command::Afcs(AfcsKey::VerticalSpeed),
+        Command::Afcs(AfcsKey::Wheel(2)),
+    ] {
+        together.press(command);
+    }
+    let (mut left_ft, mut fastest_fpm) = (None, 0.0_f64);
+    together.until(5, |suite| suite.afcs.engaged);
+    for _ in 0..3_000 {
+        together.frame();
+        let aircraft = &together.msfs.aircraft;
+        if together.host.suite().afcs.vertical == Vertical::SelectedCapture {
+            left_ft.get_or_insert(3_250.0 - aircraft.altitude_ft);
+        }
+        if left_ft.is_some() {
+            fastest_fpm = fastest_fpm.max(aircraft.climb_ft_s() * 60.0);
+        }
+    }
+    assert!(left_ft.is_some_and(|left| left < 60.0), "{left_ft:?}");
+    assert!(fastest_fpm < 350.0, "{fastest_fpm} feet per minute");
+    let off_ft = together.msfs.aircraft.altitude_ft - 3_250.0;
+    assert!(off_ft.abs() < 30.0, "{off_ft} feet off");
+}
+
 #[test]
 fn the_controls_go_back_to_the_pilot_and_stay_there() {
     let mut together = Together::with_the_autopilot();
@@ -68,6 +102,38 @@ fn the_controls_go_back_to_the_pilot_and_stay_there() {
     together.msfs.variables.extend(pilots);
     together.fly(1.0);
     assert_eq!(together.msfs.set, set, "nothing moves them any more");
+}
+
+#[test]
+fn the_disconnect_on_the_yoke_works_without_a_panel() {
+    let mut together = Together::with_the_autopilot();
+    together.msfs.press("AUTOPILOT_OFF");
+    together.fly(0.2);
+    assert!(!together.host.suite().afcs.engaged);
+    together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
+    let set = together.msfs.set;
+    together.fly(2.0);
+    assert_eq!(together.msfs.set, set, "nothing moves them any more");
+    assert!(!together.host.suite().sensed.servos.disconnect_held);
+    together.press(Command::Afcs(AfcsKey::Autopilot));
+    together.until(5, |suite| suite.afcs.engaged);
+}
+
+#[test]
+fn the_trim_switch_on_the_yoke_disconnects_and_moves_the_trim_once() {
+    let mut together = Together::with_the_autopilot();
+    together.msfs.press("ELEV_TRIM_UP");
+    together.fly(0.2);
+    assert!(!together.host.suite().afcs.engaged);
+    together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
+    let trim_deg = together.is("ELEVATOR TRIM POSITION");
+    for _ in 0..50 {
+        together.msfs.press("ELEV_TRIM_DN");
+        together.frame();
+    }
+    assert!(together.host.suite().sensed.servos.trim_switch);
+    let moved_deg = together.is("ELEVATOR TRIM POSITION") - trim_deg;
+    assert!((moved_deg + 0.5).abs() < 1e-9, "{moved_deg} degrees");
 }
 
 #[test]
@@ -98,4 +164,25 @@ fn the_radios_and_the_altimeter_follow_the_panel() {
     together.fly(3.0);
     let more = &together.msfs.keys[keys..];
     assert!(more.is_empty(), "what is set is left alone: {more:?}");
+}
+
+#[test]
+fn ice_in_the_tube_is_told_by_the_standby_which_stands_in_without_the_other() {
+    let mut together = Together::new();
+    together.fly(12.0);
+    let status = &together.host.suite().status;
+    assert!(status.miscompares.is_empty(), "{:?}", status.miscompares);
+    assert!(status.uncompared.is_empty(), "{:?}", status.uncompared);
+    together.msfs.aircraft.iced_kt = 30.0;
+    together.fly(1.0);
+    assert_eq!(together.host.suite().status.miscompares, ["IAS"]);
+    together.msfs.lacks = Some("AIRSPEED INDICATED");
+    together.fly(1.0);
+    let suite = together.host.suite();
+    assert_eq!(suite.status.air, Reversion::Standby);
+    let ias_kt = suite.sensed.air.map(|air| air.ias_kt);
+    assert!(
+        ias_kt.is_some_and(|ias| (ias - 100.0).abs() < 2.0),
+        "{ias_kt:?}"
+    );
 }

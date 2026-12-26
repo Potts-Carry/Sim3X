@@ -12,7 +12,7 @@ use sim3x_avionics::command::{AudioSwitch, Command, RadioCommand, Setting, Tuner
 use sim3x_avionics::sensed::Sensed;
 use sim3x_avionics::sensed::units::{ComFault, NavFault, RadioUnits, TransponderFault};
 use sim3x_avionics::suite::radios::{AudioPanel, Isolation};
-use sim3x_avionics::suite::settings::{DataBarSetup, Side};
+use sim3x_avionics::suite::settings::DataBarSetup;
 use sim3x_avionics::suite::timers::TimerCommand;
 
 const COM: TunerId = TunerId::Com(0);
@@ -441,14 +441,11 @@ fn the_timer_is_reached_from_both_bars() {
 }
 
 #[test]
-fn the_mode_button_goes_with_the_page_unless_it_is_told_to_stay() {
+fn the_mode_button_stands_over_the_page_unless_it_is_told_otherwise() {
     let mut crew = Crew::aboard();
     let left = |crew: &Crew| on_bar(crew, &Act::ToggleSplit).unwrap().x < 100.0;
     assert!(!left(&crew));
-    let mut display = crew.flier.suite.settings.display;
-    display.split_side = Side::Right;
-    crew.flier.send(Command::Set(Setting::Display(display)));
-    crew.look();
+    choose(&mut crew, "Mode Button Screen Side", 1);
     assert!(left(&crew));
     choose(&mut crew, "Mode Button Screen Side", 2);
     assert!(!left(&crew));

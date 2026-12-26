@@ -30,7 +30,7 @@ use checklists::ChecklistFile;
 use data_log::DataLog;
 pub use data_log::DataLogError;
 use databases::Databases;
-pub use picture::pixels_blocking;
+pub use picture::{asked_picture_blocking, pixels_blocking};
 
 /// How often the unit's memory is written while it changes.
 const KEPT_EVERY: Duration = Duration::from_secs(30);
@@ -70,14 +70,14 @@ pub enum StorageError {
     /// A picture cannot be read from the graphics processor.
     #[error("the screen cannot be read")]
     Screen(#[from] sim_render::RenderError),
-    /// A picture cannot be written.
-    #[error("no picture of the screen at {}", path.display())]
-    Picture {
-        /// Where it was to be.
+    /// A picture cannot be made a file, or a file is no picture.
+    #[error("no picture of the screen")]
+    Picture(#[from] image::ImageError),
+    /// The card has all the pictures it can hold.
+    #[error("there are too many pictures in {}", path.display())]
+    Pictures {
+        /// Where they are.
         path: PathBuf,
-        /// Why.
-        #[source]
-        source: image::ImageError,
     },
 }
 
@@ -255,16 +255,20 @@ impl Storage {
     /// Saves the screen of `panel` as it was last drawn, if the crew asked for that, and has
     /// the display say so once the picture is on the card.
     pub fn picture_blocking(&self, panel: &mut Panel, gpu: (&wgpu::Device, &wgpu::Queue)) {
-        if !panel.take_screenshot_request() {
-            return;
+        let picture = asked_picture_blocking(panel, gpu);
+        if picture.is_some_and(|png| self.keep_picture_blocking(&png)) {
+            panel.screenshot_saved();
         }
-        let (screen, size) = panel.screen();
-        match picture::save_blocking(gpu, screen, size, &self.pictures) {
-            Ok(path) => {
-                info!(path = %path.display(), "saved a picture of the screen");
-                panel.screenshot_saved();
-            }
-            Err(error) => regret(&error, "no picture of the screen is saved"),
+    }
+
+    /// Puts a picture of the screen on the card, which a device beside this one may have sent.
+    /// Says whether it is there: what is no picture is not kept.
+    pub fn keep_picture_blocking(&self, png: &[u8]) -> bool {
+        let kept = picture::keep_blocking(png, &self.pictures);
+        match &kept {
+            Ok(path) => info!(path = %path.display(), "saved a picture of the screen"),
+            Err(error) => regret(error, "no picture of the screen is saved"),
         }
+        kept.is_ok()
     }
 }

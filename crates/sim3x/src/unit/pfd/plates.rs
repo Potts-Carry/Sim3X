@@ -5,6 +5,7 @@ use sim_glass::{FlightCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::sensed::GpsFix;
 use sim3x_avionics::suite::afcs::SpeedLimit;
 use sim3x_avionics::suite::alerts::AlertLevel;
 use sim3x_avionics::suite::hazards::HazardKind;
@@ -108,11 +109,13 @@ fn terrain(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye>) {
 }
 
 /// Why nothing watches the ground. What is aboard of it cannot be read right, or the position is
-/// lost: both are one word in 02472-02r10#tab-5-12. The other word is our own, for a position
-/// where the height of the ground beneath or ahead is not known.
+/// lost: both are one word in 02472-02r10#tab-5-12. A position without an altitude is as good as
+/// none here. The other word is our own, for a position where the height of the ground beneath or
+/// ahead is not known.
 fn unwatched(scene: &Scene<'_>) -> Option<&'static str> {
     let sensed = &scene.suite.sensed;
-    let Some(fix) = sensed.gps.filter(|_| !sensed.terrain_failed) else {
+    let watched = |fix: &GpsFix| fix.altitude_ft.is_some() && !sensed.terrain_failed;
+    let Some(fix) = sensed.gps.filter(watched) else {
         return Some("TAWS FAIL");
     };
     let unknown = scene.db.terrain_ft(fix.at).is_none() || scene.suite.hazards.uncharted_ahead;

@@ -122,7 +122,7 @@ impl Hazards {
             self.traffic.clear();
             return;
         };
-        let mut tracks = judge(fix, around.pressure_altitude_ft, received);
+        let mut tracks = judge(fix, around, received);
         if !setup.alerts || around.on_ground {
             for track in &mut tracks {
                 track.threat = track.threat.min(Threat::Near);
@@ -156,18 +156,18 @@ impl Hazards {
 /// Judges the traffic `received` from the aircraft at `fix`. Every transponder reports
 /// pressure altitude, so heights are compared with the aircraft's own pressure altitude,
 /// whatever its altimeter is set to.
-fn judge(
-    fix: &GpsFix,
-    pressure_altitude_ft: Option<f64>,
-    received: &[Traffic],
-) -> Vec<TrafficTrack> {
+fn judge(fix: &GpsFix, around: &Surroundings<'_>, received: &[Traffic]) -> Vec<TrafficTrack> {
+    // Without those of the satellites the altitude and the climb of the air data do: whoever
+    // has none of either is told of no height of another aircraft.
+    let own_ft = fix.altitude_ft.or(around.pressure_altitude_ft);
+    let climb_fpm = fix.vertical_fpm.unwrap_or(around.vs_fpm);
     received
         .iter()
         .filter(|traffic| traffic.age_s < LOST_S)
         .map(|traffic| {
             let above_ft = traffic
                 .altitude_ft
-                .zip(pressure_altitude_ft)
+                .zip(around.pressure_altitude_ft)
                 .map(|(its, own)| its - own);
             let own = velocity(fix.ground_speed_kt, fix.track_deg);
             let its = traffic
@@ -182,7 +182,7 @@ fn judge(
                 traffic: traffic.clone(),
             };
             if !traffic.on_ground && !traffic.vehicle {
-                track.threat = threat(fix, &track);
+                track.threat = threat(&track, own_ft, climb_fpm);
             }
             track
         })
@@ -194,14 +194,15 @@ fn velocity(speed_kt: f64, track_deg: f64) -> [f64; 2] {
     [speed_kt * cos(track), speed_kt * sin(track)]
 }
 
-fn threat(fix: &GpsFix, track: &TrafficTrack) -> Threat {
+/// How `track` stands to an aircraft at `own_ft` that climbs at `climb_fpm`.
+fn threat(track: &TrafficTrack, own_ft: Option<f64>, climb_fpm: f64) -> Threat {
     // Without a height there is no telling whether it comes near, so it is no alert.
-    if let Some(above) = track.above_ft {
+    if let Some((above, own_ft)) = track.above_ft.zip(own_ft) {
         let [north, east] = track.place_nm();
         // One that sends no track is taken to stay where it is seen.
         let [to_north, to_east] = track.relative_kt.unwrap_or_default();
-        let climb = track.traffic.vs_fpm - fix.vertical_fpm;
-        let protection = Protection::around(fix);
+        let climb = track.traffic.vs_fpm - climb_fpm;
+        let protection = Protection::around(own_ft);
         if protection.is_entered([north, east, above], [to_north, to_east, climb]) {
             return Threat::Alert;
         }

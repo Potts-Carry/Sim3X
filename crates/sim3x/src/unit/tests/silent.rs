@@ -9,9 +9,12 @@ use crate::unit::act::{Act, Entry, Popup};
 use crate::unit::data_bar::HEIGHT;
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
 use sim3x_avionics::demo::STEP_S;
-use sim3x_avionics::sensed::Sensed;
-use sim3x_avionics::suite::beside::Beside;
-use sim3x_avionics::suite::radios::Transponder;
+use sim3x_avionics::navdata::NavDb;
+use sim3x_avionics::refusal::Refusal;
+use sim3x_avionics::sensed::{Navigator, Sensed};
+use sim3x_avionics::suite::beside::{Beside, BuiltIn, RadioRequest, Refused};
+use sim3x_avionics::suite::fms::{Here, NavigatorView, PlanRequest, Told};
+use sim3x_avionics::suite::radios::{RadioView, Transponder};
 
 /// The box of the bar that `name` stands in, when it is crossed out: a yellow name, and two
 /// red strokes through it.
@@ -121,6 +124,27 @@ struct Dialled(u16);
 impl Beside for Dialled {
     fn listen(&mut self, heard: &mut Transponder, _: &Sensed, _: f64) {
         heard.code = self.0;
+    }
+
+    fn tune(&mut self, heard: &mut RadioView<'_>, request: RadioRequest) -> Result<(), Refused> {
+        BuiltIn.tune(heard, request)
+    }
+
+    fn guide(&mut self, heard: &mut NavigatorView<'_>, sensed: &Navigator, told: Told<'_>) {
+        BuiltIn.guide(heard, sensed, told);
+    }
+
+    fn ask(
+        &mut self,
+        heard: &mut NavigatorView<'_>,
+        request: PlanRequest<'_>,
+        here: Here,
+    ) -> Result<(), Refusal> {
+        BuiltIn.ask(heard, request, here)
+    }
+
+    fn look_up(&mut self, heard: &mut NavigatorView<'_>, db: &dyn NavDb) -> bool {
+        BuiltIn.look_up(heard, db)
     }
 }
 

@@ -414,6 +414,17 @@ fn terrain_that_cannot_be_read_right_warns_of_nothing_and_says_so() {
 }
 
 #[test]
+fn a_position_without_an_altitude_warns_of_no_terrain_and_says_so() {
+    let mut crew = ridge(1_100.0, 90.0);
+    for flat in [false, true, false] {
+        assert!(crew.flier.failures.switch("gps-three-satellites", flat));
+        crew.pass(1.5);
+        assert_eq!(crew.flier.suite.hazards.terrain.is_none(), flat);
+        assert_eq!(crew.reads("TAWS FAIL", Theme::YELLOW), flat);
+    }
+}
+
+#[test]
 fn unknown_ground_ahead_is_told_unless_known_ground_threatens() {
     let mut crew = ridge(0.0, 90.0);
     crew.flier.altitude_ft = 2_000.0;

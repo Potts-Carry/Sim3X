@@ -2,38 +2,12 @@
 
 #![allow(unsafe_code, reason = "Vulkan and Windows are C libraries")]
 
-use std::ffi::c_void;
-
 use ash::{khr, vk};
 use wgpu::hal::vulkan::Api;
 
 use crate::{Lent, SharedGpu};
 
 const LONGEST_NS: u64 = 5_000_000_000;
-
-#[link(name = "kernel32", kind = "raw-dylib")]
-unsafe extern "system" {
-    fn GetCurrentProcess() -> *mut c_void;
-    fn GetProcessHandleCount(process: *mut c_void, count: *mut u32) -> i32;
-    fn GetHandleInformation(handle: *mut c_void, flags: *mut u32) -> i32;
-}
-
-/// How many handles this process has open.
-pub(super) fn open_handles() -> u32 {
-    let mut count = 0;
-    // SAFETY: it takes nothing and always succeeds.
-    let here = unsafe { GetCurrentProcess() };
-    // SAFETY: there is room for one number.
-    assert_ne!(unsafe { GetProcessHandleCount(here, &raw mut count) }, 0);
-    count
-}
-
-pub(super) fn is_open(handle: u64) -> bool {
-    let handle = std::ptr::without_provenance_mut(handle as usize);
-    let mut flags = 0;
-    // SAFETY: there is room for one number, and Windows looks the handle up.
-    unsafe { GetHandleInformation(handle, &raw mut flags) != 0 }
-}
 
 pub(super) struct Other {
     pub(super) gpu: SharedGpu,

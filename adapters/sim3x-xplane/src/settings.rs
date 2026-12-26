@@ -3,6 +3,7 @@
 use sim3x_avionics::Suite;
 use sim3x_avionics::suite::radios::Operation;
 
+use crate::datarefs::ALTITUDE_2_SETTING;
 use crate::wire::{command, set};
 
 /// While more than this is left of the avionics' own identification pulse of eighteen seconds,
@@ -41,6 +42,8 @@ pub struct Settings {
     operation: Operation,
     ident: bool,
     baro_inhg: f64,
+    /// What the standby altimeter is to take over, while it has not.
+    standby_inhg: Option<f64>,
 }
 
 impl Settings {
@@ -62,6 +65,7 @@ impl Settings {
             operation: transponder.operation(suite.sensed.on_ground),
             ident: transponder.ident_s > IDENT_FROM_S,
             baro_inhg: suite.selections.baro_inhg,
+            standby_inhg: suite.baro_sync.asked(),
         }
     }
 
@@ -89,6 +93,8 @@ impl Settings {
             "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot",
             self.baro_inhg as f32,
         ));
+        let standby = self.standby_inhg;
+        datagrams.extend(standby.map(|inhg| set(ALTITUDE_2_SETTING, inhg as f32)));
         if self.ident {
             datagrams.push(command("sim/transponder/transponder_ident"));
         }

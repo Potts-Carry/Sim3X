@@ -3,15 +3,16 @@
 use alloc::vec::Vec;
 
 use crate::suite::Suite;
+use crate::suite::beside::Beside;
 use crate::suite::fms::{Aboard, LegLine};
 
 impl Suite {
     /// Goes on along the plan.
-    pub(in crate::suite) fn follow_plan(&mut self) {
+    pub(in crate::suite) fn follow_plan(&mut self, beside: &mut dyn Beside) {
         let steered = self.fms.source;
         let attitude = self.sensed.attitude;
         let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
-        self.fms.step(&self.sensed, aboard);
+        self.fms.step(&self.sensed, aboard, beside);
         if self.fms.source != steered {
             self.check_descent();
         }

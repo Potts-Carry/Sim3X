@@ -11,11 +11,14 @@ use crate::unit::act::MapAct;
 use crate::unit::symbols;
 use sim3x_avionics::demo::{FIELD, point};
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{AirportSize, Airspace, AirspaceClass, NavDb, PointKind};
-use sim3x_avionics::suite::settings::{MapType, Shown};
+use sim3x_avionics::navdata::{AirportSize, Airspace, AirspaceClass, NavDb, PointKind, Usage};
+use sim3x_avionics::suite::settings::{MapOrientation, MapType, Shown};
 
-const TOWERED: Rgba8 = Rgba8::rgb(72, 118, 188);
-const UNTOWERED: Rgba8 = Rgba8::rgb(158, 112, 180);
+/// The colours of the screens of 190-02472-00 Rev. F, section 5.4.
+const TOWERED: Rgba8 = Rgba8::rgb(48, 120, 240);
+const UNTOWERED: Rgba8 = Rgba8::rgb(255, 0, 255);
+/// An airport with an approach on a white map.
+const EQUIPPED: Rgba8 = Rgba8::rgb(72, 118, 188);
 /// A runway with a hard surface.
 const PAVED: Rgba8 = Rgba8::rgb(196, 200, 204);
 const VISUAL: Rgba8 = Rgba8::rgb(124, 92, 78);
@@ -79,6 +82,64 @@ fn an_airport_is_marked_by_its_tower_its_runway_and_who_may_use_it() {
     }
     let (fills, words) = mark(&mut crew, "XU1");
     assert!(fills.contains(&UNTOWERED) && words.is_empty());
+}
+
+/// On the screens of 190-02472-00 Rev. F, section 5.4, the stroke is level, upright or leans
+/// as the runway does.
+#[test]
+fn the_stroke_of_an_airport_lies_as_its_longest_runway() {
+    let mut crew = country();
+    for orientation in [MapOrientation::NorthUp, MapOrientation::TrackUp] {
+        set_map(&mut crew, |map| map.orientation = orientation);
+        // The first is in the plan. The longer one counts of the two of KCOL.
+        for (ident, course_deg) in [
+            ("KTST", 90.0),
+            ("KELM", 90.0),
+            ("KGRA", 0.0),
+            ("KABL", 45.0),
+            ("KCOL", 45.0),
+            ("KIVY", 135.0),
+        ] {
+            let at = look_at(&mut crew, ident);
+            let ink = Ink::of(crew.frame());
+            let on_it = |line: &&Line| line.points.iter().all(|end| apart(*end, at) < 12.0);
+            let strokes: Vec<&Line> = ink.lines_of(Theme::WHITE).filter(on_it).collect();
+            let [stroke] = strokes[..] else {
+                panic!("{ident}: {strokes:?}");
+            };
+            let [a, b] = [stroke.points[0], stroke.points[1]];
+            let lies = (b.x - a.x).atan2(a.y - b.y);
+            let off = lies - projection(&crew).screen_angle(course_deg);
+            // Either end can be the first.
+            assert!(off.sin().abs() < 0.02, "{ident} {orientation:?}: {off}");
+        }
+    }
+    assert!(projection(&crew).up_true_deg.abs() > 1.0);
+}
+
+/// On the screens of 190-02472-00 Rev. F, section 5.4, two military fields are blue with a
+/// runway; the R of section 11 is for a private one.
+#[test]
+fn a_military_airport_is_marked_like_a_public_one() {
+    let mut crew = country();
+    let public = crew.flier.world.airport("KELM").unwrap();
+    for (ident, usage, course_deg) in [
+        ("KMIL", Usage::Military, 200.0),
+        ("KPUB", Usage::Public, 215.0),
+        ("KPRV", Usage::Private, 185.0),
+    ] {
+        let mut field = public.clone();
+        ident.clone_into(&mut field.point.ident);
+        field.point.at = FIELD.moved(course_deg, 45.0);
+        field.usage = usage;
+        crew.flier.world.fields.push(field);
+    }
+    let military = mark(&mut crew, "KMIL");
+    assert!(military.0.contains(&TOWERED) && military.1.is_empty());
+    assert_eq!(military, mark(&mut crew, "KPUB"));
+    assert_eq!(ticks(&mut crew, "KMIL", TOWERED), 2);
+    assert_eq!(mark(&mut crew, "KPRV").1, ["R"]);
+    assert_eq!(ticks(&mut crew, "KPRV", TOWERED), 0);
 }
 
 /// The airports of the country that have a name, with their size.
@@ -155,24 +216,25 @@ fn an_airport_is_drawn_as_its_runways_only_from_very_near() {
     }
 }
 
+/// The ticks of an airport: lines of its colour through its middle.
+fn ticks(crew: &mut Crew, ident: &str, colour: Rgba8) -> usize {
+    let at = look_at(crew, ident);
+    let ink = Ink::of(crew.frame());
+    let lines = ink.lines_of(colour);
+    let lines = lines.filter(|line| line.points.len() == 2);
+    let through = lines.filter(|line| {
+        let [a, b] = [line.points[0], line.points[1]];
+        apart(pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0), at) < 1.0
+    });
+    through.count()
+}
+
 #[test]
 fn services_show_as_ticks_whatever_the_length_of_the_runway() {
     let mut crew = country();
-    // The ticks are lines of the airport's colour through its middle.
-    let ticks = |crew: &mut Crew, ident: &str| {
-        let at = look_at(crew, ident);
-        let ink = Ink::of(crew.frame());
-        let lines = ink.lines_of(UNTOWERED);
-        let lines = lines.filter(|line| line.points.len() == 2);
-        let through = lines.filter(|line| {
-            let [a, b] = [line.points[0], line.points[1]];
-            apart(pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0), at) < 1.0
-        });
-        through.count()
-    };
-    assert_eq!(ticks(&mut crew, "KDUN"), 2);
+    assert_eq!(ticks(&mut crew, "KDUN", UNTOWERED), 2);
     // No fuel is sold here.
-    assert_eq!(ticks(&mut crew, "KBRK"), 0);
+    assert_eq!(ticks(&mut crew, "KBRK", UNTOWERED), 0);
 }
 
 #[test]
@@ -191,7 +253,7 @@ fn an_ifr_map_marks_airports_by_their_approaches() {
     let (Some(equipped), Some(other)) = (equipped, other) else {
         panic!("{marks:?}");
     };
-    assert!(mark(&mut crew, &equipped.point.ident).0.contains(&TOWERED));
+    assert!(mark(&mut crew, &equipped.point.ident).0.contains(&EQUIPPED));
     let (fills, _) = mark(&mut crew, &other.point.ident);
     assert!(fills.contains(&VISUAL), "{}", other.point.ident);
 }

@@ -42,6 +42,7 @@ fn the_receiver_says_how_far_it_has_come_in_the_words_of_the_guide() {
         });
         let gps = moment.corrected.map(|augmented| GpsFix {
             at: FIELD,
+            altitude_ft: Some(3_000.0),
             accuracy_ft: 30.0,
             augmented,
             ..GpsFix::default()
@@ -53,5 +54,28 @@ fn the_receiver_says_how_far_it_has_come_in_the_words_of_the_guide() {
         };
         suite.step(sensed, STEP_S, &EmptyNavDb);
         assert_eq!(suite.receiver.state.text(), moment.words);
+    }
+}
+
+/// What a host says beside three satellites is not what a receiver could have found.
+#[test]
+fn three_satellites_give_no_altitude_whatever_the_host_says() {
+    for (used, high) in [(0, true), (3, false), (4, true)] {
+        let mut flier = Flier::at(270.0, 20.0, 90.0);
+        flier.fly(1.0);
+        let mut sensed = flier.suite.sensed.clone();
+        let seen = |prn| Satellite {
+            prn,
+            signal: 0.7,
+            used: true,
+            ..Satellite::default()
+        };
+        sensed.satellites = (1..=used).map(seen).collect();
+        flier.suite.step(sensed, STEP_S, &flier.world);
+        let fix = flier.suite.sensed.gps.unwrap();
+        let known = [fix.altitude_ft.is_some(), fix.vertical_fpm.is_some()];
+        assert_eq!(known, [high; 2], "{used} satellites");
+        let above = flier.suite.flight.above_ground_ft;
+        assert_eq!(above.is_some(), high, "{used} satellites");
     }
 }

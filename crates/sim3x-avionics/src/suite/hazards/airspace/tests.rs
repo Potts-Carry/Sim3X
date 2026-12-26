@@ -23,10 +23,10 @@ fn space() -> Airspace {
 fn seen(nm: f64, track: f64, altitude_ft: f64) -> Option<Standing> {
     let fix = GpsFix {
         at: FIELD.moved(270.0, nm),
-        altitude_ft,
+        altitude_ft: Some(altitude_ft),
         ground_speed_kt: 120.0,
         track_deg: track,
-        vertical_fpm: 0.0,
+        vertical_fpm: Some(0.0),
         accuracy_ft: 10.0,
         augmented: true,
         integrity_lost: false,

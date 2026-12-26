@@ -80,3 +80,20 @@ fn the_radios_and_the_altimeter_follow_the_panel_and_catch_up() {
     together.fly(2.0);
     assert_eq!(together.xplane.get(com), 124_350.0);
 }
+
+#[test]
+fn both_altimeters_have_one_setting_whichever_is_set() {
+    let mut together = Together::new();
+    together.listen();
+    together.fly(1.0);
+    together.press(Command::Select(Select::Baro(30.12)));
+    together.fly(1.0);
+    assert_eq!(together.xplane.get(SETTING_2), 30.12);
+    assert!(together.suite().status.miscompares.is_empty());
+    together.fly(3.0);
+    // The knob of the standby altimeter in X-Plane's cockpit.
+    together.xplane.set(SETTING_2, 29.80);
+    together.fly(1.0);
+    assert!((together.suite().selections.baro_inhg - 29.80).abs() < 1e-3);
+    assert!(together.suite().status.miscompares.is_empty());
+}

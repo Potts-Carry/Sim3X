@@ -80,9 +80,15 @@ impl Page {
     }
 
     /// Sends what is different in the picture `rgba` of `size` from `before`, which the page
-    /// has or is about to have.
-    pub(super) fn show(&self, size: [u32; 2], before: &[u8], rgba: &[u8]) -> std::io::Result<()> {
-        let parts = parts::changed(size, before, rgba)?;
+    /// has or is about to have. See [`parts::changed`] for `opaque`.
+    pub(super) fn show(
+        &self,
+        size: [u32; 2],
+        before: &[u8],
+        rgba: &[u8],
+        opaque: bool,
+    ) -> std::io::Result<()> {
+        let parts = parts::changed(size, before, rgba, opaque)?;
         let [low, high] = (parts.len() as u16).to_le_bytes();
         self.send(BINARY, &[PARTS, low, high])?;
         parts.iter().try_for_each(|part| self.send(BINARY, part))

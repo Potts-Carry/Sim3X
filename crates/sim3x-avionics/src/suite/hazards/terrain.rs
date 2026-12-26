@@ -72,6 +72,8 @@ impl Found {
 /// The way ahead of the aircraft and the clearance it wants.
 struct Way<'a> {
     fix: &'a crate::sensed::GpsFix,
+    /// The altitude of the aircraft, feet.
+    altitude_ft: f64,
     runways: Runways,
     /// The way down to the runway it is about to land on.
     descent: Option<Descent>,
@@ -117,7 +119,7 @@ impl Way<'_> {
     fn place(&self, ahead_s: f64) -> (LatLon, f64) {
         let nm = self.fix.ground_speed_kt * ahead_s / 3_600.0;
         let goes_on_s = ahead_s.min(self.seconds * WARNING_PART);
-        let height = self.fix.altitude_ft + self.fix.vertical_fpm / 60.0 * goes_on_s;
+        let height = self.altitude_ft + self.fix.vertical_fpm.unwrap_or(0.0) / 60.0 * goes_on_s;
         let height = self
             .descent
             .map_or(height, |descent| descent.height_ft(nm).max(height));
@@ -184,10 +186,12 @@ pub(super) struct Look {
     pub(super) uncharted: bool,
 }
 
-/// Looks at the way ahead.
+/// Looks at the way ahead. Nothing can be said of it while the place or the altitude of the
+/// aircraft is not known.
 pub(super) fn look(around: &Surroundings<'_>, setup: &TerrainSetup, db: &dyn NavDb) -> Look {
     let moving = |fix: &&crate::sensed::GpsFix| fix.ground_speed_kt >= SLOW_KT;
-    let Some(fix) = around.fix.filter(moving).filter(|_| !around.on_ground) else {
+    let fix = around.fix.filter(moving).filter(|_| !around.on_ground);
+    let Some((fix, altitude_ft)) = fix.and_then(|fix| Some((fix, fix.altitude_ft?))) else {
         return Look::default();
     };
     let mut found = Found(None);
@@ -205,6 +209,7 @@ pub(super) fn look(around: &Surroundings<'_>, setup: &TerrainSetup, db: &dyn Nav
     }
     let way = Way {
         fix,
+        altitude_ft,
         descent: runways.descent(fix, half_width_nm),
         runways,
         caution_ft: setup.caution.ft(),

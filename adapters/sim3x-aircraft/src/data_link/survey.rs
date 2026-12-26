@@ -5,9 +5,10 @@ use sim_atmosphere::{AtmosphereSample, IcingRegime};
 use sim_geo::{Geodetic, egm96_undulation_m};
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::sensed::{Intensity, WeatherGrid, WeatherSlice};
+use sim3x_stations::{FARTHEST_SM, KNOTS_PER_M_S, METRES_PER_MILE};
 
 use super::Air;
-use super::report::{FARTHEST_SM, MAST_M, METRES_PER_MILE, wind_of};
+use super::report::{MAST_M, wind_of};
 use super::scan::CLOUD_KG_M3;
 
 /// Cells in a row, and rows.
@@ -176,7 +177,7 @@ fn column(at: LatLon, air: Air<'_>) -> Option<Column> {
         low_ceiling: low.iter().flatten().any(is_cloudy),
         visibility_sm: reported_sm(ground.weather.visibility_m),
         wind_kt: wind_of(&ground).1,
-        shear_kt: shear.x.hypot(shear.y) * super::report::KNOTS_PER_M_S,
+        shear_kt: shear.x.hypot(shear.y) * KNOTS_PER_M_S,
         echo_dbz,
         flashes,
         levels,

@@ -15,13 +15,17 @@ use super::super::act::{Act, Entry, ListId, Nearest, NumberFor, PointFor};
 use super::super::fields::{self, to_magnetic};
 use super::super::forms::{self, Row};
 use super::super::painter::Painter;
-use super::super::popup::{find_row, offer};
+use super::super::popup::{find_row, find_unknown, offer};
 use super::super::style::{bold, compass, distance};
 use super::super::symbols::{self, Ground};
 use super::beside;
 
 /// Height of the map over a list, as a part of the page.
 const MAP: f32 = 0.34;
+/// Height of a row of the list of stations.
+const ROW: f32 = 54.0;
+/// Width of the part of a row that has the frequency.
+const TUNED: f32 = 104.0;
 
 /// The page: a map that shows the nearest over the list of them.
 pub(super) fn draw(
@@ -52,6 +56,7 @@ fn listed(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, body: Rect, nearest: Neares
             }
             list(ui, view, body, &points);
         }
+        Nearest::Ndb if view.cache.nearest.is_empty() => no_beacon(ui, body),
         _ => list(ui, view, body, &view.cache.nearest),
     }
 }
@@ -112,12 +117,24 @@ pub(super) fn menu(view: &View<'_>, nearest: Nearest) -> Vec<Row> {
     ]
 }
 
+/// The list without a radio beacon in reach: the row of one is there, with dashes for what
+/// it would tell and for its frequency.
+fn no_beacon(ui: &mut Ui<'_, '_, Act>, area: Rect) {
+    let (row, rest) = area.split_top(ROW);
+    let row = row.inset(2.0);
+    let (named, tuned) = row.split_left(row.w - TUNED);
+    find_unknown(ui, named);
+    let look = ButtonLook::default().sized(PageCaps::ROW).enabled(false);
+    ui.button(beside_name(tuned), "___", look, Act::Nothing);
+    forms::nothing(ui, rest, "None Within 200 NM");
+}
+
 fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, points: &[NavPoint]) {
     if points.is_empty() {
         forms::nothing(ui, area, "None Within 200 NM");
         return;
     }
-    let place = (ListId::Page, area, 54.0);
+    let place = (ListId::Page, area, ROW);
     forms::list(ui, view.state, place, points.len(), |ui, index, cell| {
         let Some(point) = points.get(index) else {
             return;
@@ -128,7 +145,7 @@ fn list(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, points: &[NavPoin
             ui.hit(cell, Act::Take(PointFor::Look, Box::new(point.clone())));
             return;
         };
-        let (named, tuned) = cell.split_left(cell.w - 104.0);
+        let (named, tuned) = cell.split_left(cell.w - TUNED);
         find_row(ui, view, named, point);
         if point.kind == PointKind::FlightService {
             answers(ui, view, named, point);
@@ -149,9 +166,14 @@ fn answers(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, point: &NavPoi
     ui.canvas.text_fitted(at, style, cell.w - 250.0, &text);
 }
 
+/// The button of a frequency, clear of the name on its left.
+fn beside_name(cell: Rect) -> Rect {
+    Rect::new(cell.x + 4.0, cell.y, cell.w - 4.0, cell.h)
+}
+
 /// The button that offers a frequency to a radio. A beacon's is for no radio here.
 fn tune(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, name: &str, khz: u32) {
-    let place = Rect::new(cell.x + 4.0, cell.y, cell.w - 4.0, cell.h);
+    let place = beside_name(cell);
     let beacon = khz < 108_000;
     let (text, _) = fields::frequency(khz);
     let look = ButtonLook::default()
