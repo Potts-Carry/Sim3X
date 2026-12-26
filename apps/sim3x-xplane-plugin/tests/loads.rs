@@ -196,6 +196,11 @@ mod loaded {
             call!(self.xplm, b"stand_in_servos", (c_int) -> c_int, c_int::from(engage)) == 1
         }
 
+        fn release_servos(&self) {
+            let engaged = call!(self.xplm, b"stand_in_servos", (c_int) -> c_int, -1);
+            assert_eq!(engaged, 0);
+        }
+
         /// How many things of the plugin are left, and how often it did wrong.
         fn left(&self) -> (u64, u64) {
             let left = call!(self.xplm, b"stand_in_left", () -> u64,);
@@ -399,6 +404,25 @@ mod loaded {
         }
     }
 
+    /// While the panel is not shown and the servos of the avionics have the controls, the key of
+    /// the autopilot disconnects them, and X-Plane does not hear of it. The next is X-Plane's.
+    fn own_key(xplane: &XPlane) {
+        until("the yoke let go of", || xplane.buttons() == 0);
+        assert!(xplane.servos(true));
+        for phase in 0..3 {
+            assert!(!xplane.command(Control::Autopilot, phase), "in {phase}");
+            assert_eq!(xplane.buttons(), 1, "in {phase}");
+        }
+        assert!(xplane.command(Control::Director, 0));
+        assert!(xplane.command(Control::Director, 2));
+        until("the disconnect let go of", || xplane.buttons() == 0);
+        xplane.release_servos();
+        for phase in 0..3 {
+            assert!(xplane.command(Control::Autopilot, phase), "in {phase}");
+        }
+        assert_eq!(xplane.buttons(), 0);
+    }
+
     fn aircraft(xplane: &XPlane, server: &mut Server, picture: &[u8]) {
         // One without the screen keeps its own knobs, and its mouse.
         xplane.aircraft(false, -1.0);
@@ -407,6 +431,7 @@ mod loaded {
         xplane.frame();
         assert_eq!(xplane.click(1), -1);
         assert!(xplane.command(Control::Menu, 0));
+        own_key(xplane);
         // One without power shows nothing that could be touched.
         xplane.aircraft(true, 0.0);
         server.show(Some(picture));

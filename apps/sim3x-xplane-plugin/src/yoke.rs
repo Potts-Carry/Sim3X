@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::ffi::c_int;
 use std::time::Instant;
 
-use sim3x_cockpit::xplane::yoke::{BUTTONS, Buttons, COMMANDS};
+use sim3x_cockpit::xplane::yoke::{BUTTONS, Button, Buttons, COMMANDS};
 
 use crate::entry;
 use crate::raw::{COMMAND_BEGIN, COMMAND_END};
@@ -52,6 +52,11 @@ pub(crate) fn command(index: usize, phase: c_int) {
         COMMAND_END => held.end(index),
         _ => {}
     });
+}
+
+/// The key of the autopilot was pressed for a disconnect.
+pub(crate) fn disconnect() {
+    HELD.with_borrow_mut(|held| held.tap(Button::Disconnect, Instant::now()));
 }
 
 /// What the dataref is now.

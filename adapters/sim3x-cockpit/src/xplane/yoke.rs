@@ -90,6 +90,14 @@ impl Buttons {
         }
     }
 
+    /// Something else than its commands presses `button` at `now`, and lets go of it.
+    pub fn tap(&mut self, button: Button, now: Instant) {
+        let mut all = self.0.iter_mut().zip(COMMANDS);
+        if let Some((pressed, _)) = all.find(|(_, (_, of))| *of == button) {
+            pressed.began = Some(now);
+        }
+    }
+
     /// The command at `index` ends.
     pub fn end(&mut self, index: usize) {
         if let Some(pressed) = self.0.get_mut(index) {
@@ -145,6 +153,15 @@ mod tests {
         buttons.begin(up, start);
         buttons.end(up);
         assert_eq!(buttons.number(start + TOLD / 2), 2);
+        assert_eq!(buttons.number(start + TOLD), 0);
+    }
+
+    #[test]
+    fn a_tap_is_told_as_long_as_a_short_press() {
+        let start = Instant::now();
+        let mut buttons = Buttons::default();
+        buttons.tap(Button::Disconnect, start);
+        assert_eq!(buttons.number(start + TOLD / 2), 1);
         assert_eq!(buttons.number(start + TOLD), 0);
     }
 

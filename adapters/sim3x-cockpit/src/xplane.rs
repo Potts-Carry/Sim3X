@@ -88,6 +88,8 @@ pub const COMMANDS: [Command; 34] = [
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Keys {
     held: Vec<usize>,
+    /// The key of the autopilot that was taken as a disconnect.
+    disconnects: Option<usize>,
 }
 
 impl Keys {
@@ -103,15 +105,28 @@ impl Keys {
             .map(|worked| Said::Control(command.control, worked))
     }
 
-    /// Whether the panel took the command at `index`.
+    /// The command at `index` begins, and the panel is not shown. If ours `flies`, the key of the
+    /// autopilot is its disconnect, and this says so. X-Plane's own autopilot would else come on
+    /// beside it, and only the yoke could disconnect ours.
+    pub fn disconnects(&mut self, index: usize, flies: bool) -> bool {
+        let is_key = |command: &Command| command.control == Control::Autopilot;
+        let disconnects = flies && COMMANDS.get(index).is_some_and(is_key);
+        if disconnects {
+            self.disconnects = Some(index);
+        }
+        disconnects
+    }
+
+    /// Whether the command at `index` was taken, by the panel or as a disconnect.
     #[must_use]
     pub fn holds(&self, index: usize) -> bool {
-        self.held.contains(&index)
+        self.held.contains(&index) || self.disconnects == Some(index)
     }
 
     /// The command at `index`, which the panel took, ends. A key it pressed is let go of,
     /// even if the panel is no longer shown.
     pub fn end(&mut self, index: usize) -> Option<Said> {
+        self.disconnects.take_if(|taken| *taken == index);
         let command = COMMANDS.get(index).filter(|_| self.holds(index))?;
         self.held.retain(|held| *held != index);
         command
@@ -161,5 +176,22 @@ mod tests {
         assert_eq!(keys.end(menu), said(Worked::Released));
         assert!(!keys.holds(menu));
         assert_eq!(keys.begin(usize::MAX, true), None);
+    }
+
+    #[test]
+    fn the_key_of_the_autopilot_is_a_disconnect_while_ours_flies() {
+        let of = |control| {
+            COMMANDS
+                .iter()
+                .position(|command| command.control == control)
+        };
+        let [key, other] =
+            [Control::Autopilot, Control::Director].map(|control| of(control).unwrap());
+        let mut keys = Keys::default();
+        assert!(!keys.disconnects(key, false) && !keys.holds(key));
+        assert!(!keys.disconnects(other, true) && !keys.holds(other));
+        assert!(keys.disconnects(key, true) && keys.holds(key));
+        assert_eq!(keys.end(key), None, "the panel has no part in it");
+        assert!(!keys.holds(key));
     }
 }

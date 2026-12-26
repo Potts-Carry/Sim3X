@@ -299,6 +299,8 @@ extern "C" fn stand_in_servos(engage: c_int) -> c_int {
     let mut world = world();
     if engage == 1 {
         world.engaged = 1;
+    } else if engage == -1 {
+        world.engaged = 0;
     }
     world.engaged
 }
