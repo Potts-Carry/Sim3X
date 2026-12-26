@@ -1,5 +1,8 @@
 //! What the program is told on its command line.
 
+#[cfg(test)]
+mod tests;
+
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
@@ -30,7 +33,7 @@ impl Default for Arguments {
     fn default() -> Self {
         Self {
             xplane: XPLANE,
-            panel: Setup::any_device(),
+            panel: Setup::this_computer(),
             folder: None,
             navdata: Vec::new(),
             failures: Vec::new(),

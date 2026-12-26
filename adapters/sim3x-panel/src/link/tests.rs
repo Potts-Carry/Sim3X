@@ -247,3 +247,29 @@ fn what_a_standstill_missed_is_not_made_up_for() {
         assert_eq!(following(Some(shown), now, true), now);
     }
 }
+
+/// What the log has once a panel was to be shown at `address`, and whether it can be.
+fn logged(address: &str) -> (String, bool) {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(std::sync::Mutex::new(log.reopen().unwrap()))
+        .finish();
+    let address = address.parse().unwrap();
+    let link =
+        tracing::subscriber::with_default(subscriber, || PanelLink::listen(address, "Test", &[]));
+    let log = std::fs::read_to_string(log.path()).unwrap();
+    (log, link.is_ok())
+}
+
+#[test]
+fn a_panel_open_to_the_network_is_warned_of_in_one_line() {
+    // Kept for documentation, so no computer has it and the test opens nothing.
+    let (log, open) = logged("192.0.2.1:0");
+    assert!(!open);
+    assert_eq!(log.lines().count(), 1, "{log}");
+    for said in ["WARN", "192.0.2.1", "nothing guards", "autopilot"] {
+        assert!(log.contains(said), "{log}");
+    }
+    assert_eq!(logged("127.0.0.1:0"), (String::new(), true));
+}

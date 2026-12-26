@@ -40,11 +40,20 @@ pub struct PanelLink {
 impl PanelLink {
     /// Listens on `address`, as `name`, and offers the devices the `files` they draw the
     /// panel's maps, charts and pages from.
+    /// An address that others than this computer can reach is warned of in the log.
     ///
     /// # Errors
     ///
     /// When the address cannot be listened on.
     pub fn listen(address: SocketAddr, name: &str, files: &[PathBuf]) -> Result<Self, LinkError> {
+        // Said before the first of them can come.
+        if !address.ip().to_canonical().is_loopback() {
+            warn!(
+                %address,
+                "the panel is open to the network: nothing guards the link, and anyone on the \
+                 network can work the autopilot"
+            );
+        }
         let host = Host::listen(address, name, PROTOCOL)?;
         host.offer(files);
         Ok(Self {
