@@ -12,6 +12,7 @@ members = [
     "adapters/sim3x-servos",
     "adapters/sim3x-simulate",
     "adapters/sim3x-speaker",
+    "adapters/sim3x-stations",
     "adapters/sim3x-xplane",
     "apps/sim3x-display",
     "apps/sim3x-flightgear",
@@ -57,6 +58,7 @@ sim3x-servos = { path = "adapters/sim3x-servos" }
 sim3x-simulate = { path = "adapters/sim3x-simulate" }
 sim3x-sound = { path = "crates/sim3x-sound" }
 sim3x-speaker = { path = "adapters/sim3x-speaker" }
+sim3x-stations = { path = "adapters/sim3x-stations" }
 sim3x-xplane = { path = "adapters/sim3x-xplane" }
 
 # Every crate of the simulator at one `rev`, and its siblings at the revisions it pins, so

@@ -3,10 +3,10 @@
 use sim_geo::UtcTime;
 use sim3x_avionics::navdata::{Airport, PointKind};
 use sim3x_avionics::sensed::{Bulletin, Terminal, Word};
+use sim3x_stations::{Mast, Outlook};
 
 use super::Outside;
 use crate::data_link::observed;
-use crate::horizon::{Mast, Outlook};
 
 /// Airports whose broadcasts are known.
 const AIRPORTS: usize = 40;

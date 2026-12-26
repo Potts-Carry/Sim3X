@@ -6862,6 +6862,7 @@ dependencies = [
  "sim-transponder",
  "sim3x",
  "sim3x-avionics",
+ "sim3x-stations",
  "tracing",
 ]
 
@@ -7116,6 +7117,13 @@ dependencies = [
  "sim3x-sound",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "sim3x-stations"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
 ]
 
 [[package]]
