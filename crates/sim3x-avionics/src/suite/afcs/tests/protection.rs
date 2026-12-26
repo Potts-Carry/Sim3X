@@ -384,3 +384,53 @@ fn it_engages_the_autopilot_the_way_the_level_key_does() {
     };
     assert_eq!(state(&by_itself), state(&by_key));
 }
+
+/// Weight on the wheels, no height, and these attitudes and this airspeed.
+fn on_wheels(sensed: &mut Sensed, [bank_deg, pitch_deg]: [f64; 2], ias_kt: f64) {
+    without_height(sensed);
+    sensed.on_ground = true;
+    let attitude = sensed.attitude.as_mut().unwrap();
+    [attitude.roll_deg, attitude.pitch_deg] = [bank_deg, pitch_deg];
+    sensed.air.as_mut().unwrap().ias_kt = ias_kt;
+}
+
+/// Without a height it is armed on the ground already. Nothing that happens there is beyond a
+/// limit: a low speed is none while the height is not known.
+#[test]
+fn armed_on_the_ground_it_pushes_at_nobody_who_taxis_takes_off_or_lands() {
+    type Case = fn(&mut Sensed);
+    let cases: [(&str, Case); 8] = [
+        ("parked", |sensed| on_wheels(sensed, [0.0, 2.0], 0.0)),
+        ("taxi on a slope", |sensed| {
+            on_wheels(sensed, [6.0, -3.0], 12.0);
+        }),
+        ("wind under a wing", |sensed| {
+            on_wheels(sensed, [-15.0, 4.0], 35.0);
+        }),
+        ("take-off run", |sensed| {
+            on_wheels(sensed, [0.0, 2.0], 45.0);
+        }),
+        ("rotation", |sensed| on_wheels(sensed, [3.0, 13.0], 55.0)),
+        ("landing", |sensed| on_wheels(sensed, [-8.0, 12.0], 48.0)),
+        ("hard on the nose wheel", |sensed| {
+            on_wheels(sensed, [0.0, -6.0], 60.0);
+        }),
+        ("fast", |sensed| on_wheels(sensed, [0.0, 0.0], 120.0)),
+    ];
+    let mut flier = cruise();
+    for (case, fault) in cases {
+        flier.fault = fault;
+        flier.fly(1.0);
+        assert!(flier.suite.afcs.protection.armed, "{case}");
+        assert!(!pushes(&flier), "{case}");
+    }
+    flier.fault = |sensed| {
+        on_wheels(sensed, [0.0, 2.0], 0.0);
+        sensed.air = None;
+    };
+    flier.fly(1.0);
+    assert!(!pushes(&flier), "no airspeed");
+    flier.fault = |sensed| on_wheels(sensed, [50.0, 2.0], 60.0);
+    flier.fly(1.0);
+    assert!(pushes(&flier), "armed it is");
+}

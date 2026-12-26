@@ -7,7 +7,7 @@
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::sensed::Traffic;
 
-use crate::servos::{self, Controls};
+use crate::servos::{self, Moved};
 use crate::settings;
 use crate::variables::{CLOCK, List, Record, Values};
 use crate::wire::{Data, Kind, Message, Order, Period};
@@ -53,7 +53,7 @@ pub struct Session {
     rival: bool,
     hands: Hands,
     /// Where the servos have put the controls, while they have them.
-    moved: Option<Controls>,
+    moved: Option<Moved>,
     /// The simulator's clock in the last frame.
     clock_s: Option<f64>,
     flown_s: f64,
@@ -100,9 +100,14 @@ impl Session {
             let define = |(datum, variable, kind)| Order::define(list, datum, variable, kind);
             self.orders.extend(variables.iter().map(define));
         }
-        let moved = (0..).zip(servos::MOVED);
-        let define = |(datum, variable)| Order::define(servos::LIST, datum, variable, Kind::Number);
-        self.orders.extend(moved.map(define));
+        let moved = (0..)
+            .zip(servos::MOVED)
+            .map(|(datum, variable)| Order::define(servos::LIST, datum, variable, Kind::Number));
+        self.orders.extend(moved);
+        let trims = (0..).zip(servos::TRIMMED).map(|(datum, variable)| {
+            Order::define(servos::TRIM_LIST, datum, variable, Kind::Number)
+        });
+        self.orders.extend(trims);
         let mode = Order::define(settings::MODE_LIST, 0, settings::MODE, Kind::Number);
         self.orders.push(mode);
         let events = settings::events();
@@ -136,25 +141,27 @@ impl Session {
     }
 
     /// Puts the controls where the servos have them. The simulator's own autopilot is turned
-    /// off if it has them too, as two cannot fly.
-    pub fn move_controls(&mut self, controls: Controls) {
-        if self.rival {
+    /// off if it has the ailerons and the elevator too, as two cannot fly.
+    pub fn move_controls(&mut self, moved: Moved) {
+        if self.rival && moved.yoke.is_some() {
             self.orders.extend(settings::autopilot_off());
         }
-        self.orders.push(controls.order());
-        self.moved = Some(controls);
+        self.orders.extend(moved.orders());
+        self.moved = Some(moved);
     }
 
-    /// Lets go of the controls: they stand where servos without power leave a yoke that
-    /// nobody holds. The trim stays where it is.
+    /// Lets go of the controls that the servos have, and takes a push of protection back. The trim
+    /// stays where the autopilot or the pilot had it.
     pub fn release_controls(&mut self) {
         if let Some(moved) = self.moved.take() {
-            let released = Controls {
-                trim_deg: moved.trim_deg,
-                ..Controls::default()
-            };
-            self.orders.push(released.order());
+            self.orders.extend(moved.released());
         }
+    }
+
+    /// Where the controls were sent last, unless they were let go of.
+    #[must_use]
+    pub const fn moved(&self) -> Option<Moved> {
+        self.moved
     }
 
     /// Goes by `message`.

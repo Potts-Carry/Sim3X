@@ -94,6 +94,8 @@ pub(crate) struct Listed<'a> {
     open: bool,
     lies: &'static Lies,
     legs: Vec<Leg>,
+    /// Places of the legs that are neither drawn nor flown.
+    unflown: Vec<usize>,
 }
 
 impl<'a> Listed<'a> {
@@ -122,6 +124,7 @@ impl<'a> Listed<'a> {
             (speed, flow.or(plan.fuel_gph))
         };
         let guided = flown.guidance.map(|g| (g.shown_deg, g.distance_nm));
+        let unflown = suite.unflown_legs(flown);
         Self {
             plan,
             active: flown.active_index(),
@@ -131,7 +134,8 @@ impl<'a> Listed<'a> {
             planned: grounded,
             open,
             lies: &PAGE,
-            legs: legs(plan, flown.active_index(), guided),
+            legs: legs(plan, flown.active_index(), guided, &unflown),
+            unflown,
         }
     }
 
@@ -146,7 +150,8 @@ impl<'a> Listed<'a> {
             planned: true,
             open: true,
             lies: &PAGE,
-            legs: legs(plan, None, None),
+            legs: legs(plan, None, None, &[]),
+            unflown: Vec::new(),
         }
     }
 
@@ -191,22 +196,30 @@ impl<'a> Listed<'a> {
 }
 
 /// The figures of every leg: a flown one has none, the active one counts from the
-/// aircraft, and without one all count from the start of the plan.
-fn legs(plan: &FlightPlan, active: Option<usize>, guided: Option<(f64, Option<f64>)>) -> Vec<Leg> {
-    let mut total = 0.0;
+/// aircraft, and without one all count from the start of the plan. One that is `unflown` has
+/// none, and behind it nobody knows how far it is.
+fn legs(
+    plan: &FlightPlan,
+    active: Option<usize>,
+    guided: Option<(f64, Option<f64>)>,
+    unflown: &[usize],
+) -> Vec<Leg> {
+    let mut total = Some(0.0);
     let figures = plan.figures().into_iter().enumerate();
     figures
         .map(|(index, lies)| {
-            if active.is_some_and(|active| index < active) {
+            let is_past = active.is_some_and(|active| index < active);
+            if is_past || unflown.contains(&index) {
+                total = total.filter(|_| is_past);
                 return Leg::default();
             }
             let flown = guided.filter(|_| active == Some(index));
             let nm = flown.map_or(lies.nm, |(_, nm)| nm);
-            total += nm.unwrap_or(0.0);
+            total = total.map(|total| total + nm.unwrap_or(0.0));
             Leg {
                 course_deg: flown.map(|(course, _)| course).or(lies.course_deg),
                 nm,
-                total_nm: nm.map(|_| total),
+                total_nm: nm.and(total),
             }
         })
         .collect()
@@ -410,11 +423,16 @@ fn row(
             (name.sized(PageCaps::LABEL), &part),
         ],
     );
+    let (words, colour) = if listed.unflown.contains(&index) {
+        ("Leg cannot be flown".to_owned(), Theme::YELLOW)
+    } else {
+        (named(listed.plan, planned), Theme::WHITE)
+    };
     ui.canvas.text_fitted(
         on(called),
-        bold(PageCaps::ROW, Theme::WHITE).left(),
+        bold(PageCaps::ROW, colour).left(),
         body.w - called.x - 8.0,
-        &named(listed.plan, planned),
+        &words,
     );
     if let Some(at) = planned.limit() {
         let right = pt(body.right() - 8.0, on(name_at).y);
@@ -451,7 +469,9 @@ fn totals(
     if listed.legs.is_empty() {
         return;
     }
-    let nm = listed.legs.iter().rev().find_map(|leg| leg.total_nm);
+    let is_known = listed.unflown.iter().all(|at| Some(*at) < listed.active);
+    let mut totals = listed.legs.iter().rev();
+    let nm = totals.find_map(|leg| leg.total_nm).filter(|_| is_known);
     let whole = Leg {
         course_deg: None,
         nm,

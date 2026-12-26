@@ -63,8 +63,8 @@ pub enum OwnProcedures {
     /// None: they are the external navigator's.
     #[default]
     None,
-    /// The final course of an approach, from the final approach fix to the missed approach
-    /// point, as a display flies it that stands alone.
+    /// Only the last straight part of an approach: for a display with no external navigator
+    /// beside it.
     FinalCourse,
     /// All of them.
     All,

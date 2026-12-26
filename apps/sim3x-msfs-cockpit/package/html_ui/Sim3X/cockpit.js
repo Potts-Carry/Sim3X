@@ -15,6 +15,8 @@
   const LOOK_AGAIN = 2000;
   const HERE_EVERY = 500;
   const PRESS = 80;
+  // Longer than the 700 milliseconds after which the panel takes a key for held.
+  const HELD = 900;
 
   // As in adapters/sim3x-cockpit/src/wire.rs.
   const GREETING = [0x53, 0x49, 0x4d, 0x33, 0x58, 0x43, 0x50, 0x54, 2, 0, 0];
@@ -23,17 +25,59 @@
   const PRESSED = 0, RELEASED = 1, TURNED = 2;
 
   // The keys and knobs of the display that the panel has too: the number of the control, and by
-  // how much it is turned, or 0 for a press.
+  // how much it is turned, or 0 for a press. The simulator tells of a key once, when it is
+  // pressed, and tells only of the one that clears whether it was held.
   const KEYS = {
+    AS1000_PFD_COM_Large_INC: [0, 1], // LeftOuter
+    AS1000_PFD_COM_Large_DEC: [0, -1], // LeftOuter
+    AS1000_PFD_COM_Small_INC: [1, 1], // LeftInner
+    AS1000_PFD_COM_Small_DEC: [1, -1], // LeftInner
+    AS1000_PFD_COM_Push: [1, 0], // LeftInner
     AS1000_PFD_FMS_Lower_INC: [2, 1], // RightOuter
     AS1000_PFD_FMS_Lower_DEC: [2, -1], // RightOuter
     AS1000_PFD_FMS_Upper_INC: [3, 1], // RightInner
     AS1000_PFD_FMS_Upper_DEC: [3, -1], // RightInner
     AS1000_PFD_FMS_Upper_PUSH: [3, 0], // RightInner
+    AS1000_PFD_ENT_Push: [3, 0], // RightInner
     AS1000_PFD_DIRECTTO: [4, 0], // DirectTo
     AS1000_PFD_MENU_Push: [5, 0], // Menu
     AS1000_PFD_CLR: [6, 0], // Back
+    AS1000_PFD_CLR_Long: [6, 0, HELD], // Back
+    AS1000_VNAV_TOGGLE: [16, 0], // VerticalNavMode
   };
+
+  // The same for the keys that the cockpit sends to the simulator, not to a display.
+  const EVENTS = {
+    HEADING_BUG_INC: [7, 1], // Heading
+    HEADING_BUG_DEC: [7, -1], // Heading
+    AP_HDG_CURRENT_HDG_SET: [7, 0], // Heading
+    AP_ALT_VAR_INC: [8, 1], // Altitude
+    AP_ALT_VAR_DEC: [8, -1], // Altitude
+    AP_MASTER: [9, 0], // Autopilot
+    TOGGLE_FLIGHT_DIRECTOR: [10, 0], // Director
+    AP_HDG_HOLD: [11, 0], // HeadingMode
+    AP_PANEL_HEADING_HOLD: [11, 0], // HeadingMode
+    AP_NAV1_HOLD: [12, 0], // NavMode
+    AP_APR_HOLD: [13, 0], // ApproachMode
+    AP_ALT_HOLD: [14, 0], // AltitudeMode
+    AP_PANEL_ALTITUDE_HOLD: [14, 0], // AltitudeMode
+    AP_VS_HOLD: [15, 0], // VerticalSpeedMode
+    AP_PANEL_VS_HOLD: [15, 0], // VerticalSpeedMode
+    FLIGHT_LEVEL_CHANGE: [17, 0], // AirspeedMode
+    AP_VS_VAR_INC: [18, -1], // Wheel
+    AP_VS_VAR_DEC: [18, 1], // Wheel
+    AP_SPD_VAR_INC: [18, 1], // Wheel
+    AP_SPD_VAR_DEC: [18, -1], // Wheel
+  };
+  // The simulator gets these as well. The others, but for AP_MASTER, it has long given up to its
+  // second display, which goes on taking them.
+  const PASSED_ON = /^(HEADING_BUG|AP_HDG_CURRENT|AP_VS_VAR|AP_SPD_VAR)_/;
+  // The big ring of the altitude's knob turns by so many feet, the small one by a hundred.
+  const THOUSAND = 1000;
+
+  const sdk = window.msfssdk || window;
+  const unheard = (error) =>
+    console.error("Sim3X: the autopilot's keys do not reach the panel", error);
 
   class Screen {
     constructor(parent) {
@@ -58,6 +102,8 @@
       this.called = -LOOK_AGAIN;
       this.said = 0;
       this.isDown = false;
+      // What is to be done when the first picture is shown.
+      this.begins = null;
       this.hands();
       setInterval(() => this.look(), 250);
     }
@@ -184,6 +230,10 @@
         this.shown = shown;
         this.canvas.style.display = shown ? "block" : "none";
         this.isDown = false;
+        if (shown && this.begins !== null) {
+          this.begins();
+          this.begins = null;
+        }
       }
     }
 
@@ -241,21 +291,40 @@
       });
     }
 
-    // Works the panel with a key of the simulator's display, and tells whether it did.
-    takes(name) {
-      const key = Object.prototype.hasOwnProperty.call(KEYS, name) ? KEYS[name] : null;
+    // Works the panel with a key out of `keys`, and tells whether it did.
+    takes(keys, name, times = 1) {
+      const key = Object.prototype.hasOwnProperty.call(keys, name) ? keys[name] : null;
       if (key === null || !this.shown) {
         return false;
       }
-      const [control, by] = key;
+      const [control, by, lasts = PRESS] = key;
       if (by !== 0) {
-        this.say([CONTROL, 3, control, TURNED, by & 255]);
+        this.say([CONTROL, 3, control, TURNED, (by * times) & 255]);
       } else {
         this.say([CONTROL, 3, control, PRESSED, 0]);
-        setTimeout(() => this.say([CONTROL, 3, control, RELEASED, 0]), PRESS);
+        setTimeout(() => this.say([CONTROL, 3, control, RELEASED, 0]), lasts);
       }
       return true;
     }
+  }
+
+  // Has the simulator tell of the keys it gets. While the panel is not there the autopilot's key
+  // works the simulator's autopilot as always; else only the panel's, since the two would fight
+  // for the controls.
+  function hearEvents(screen, bus) {
+    const wait = sdk.KeyEventManager.getManager(bus);
+    return wait.then((manager) => {
+      const events = bus.getSubscriber().on("key_intercept");
+      events.handle(({ key, value0 = 0, value1 = 0, value2 = 0 }) => {
+        const times = key.startsWith("AP_ALT_VAR_") && value0 >= THOUSAND ? 10 : 1;
+        if (!screen.takes(EVENTS, key, times) && key === "AP_MASTER") {
+          manager.triggerKey(key, true, value0, value1, value2);
+        }
+      });
+      for (const key of Object.keys(EVENTS)) {
+        manager.interceptKey(key, PASSED_ON.test(key));
+      }
+    });
   }
 
   class Sim3XPlugin {
@@ -277,15 +346,22 @@
         const own = instrument.onInteractionEvent;
         // A key the panel took does not work the hidden display as well.
         instrument.onInteractionEvent = function (args) {
-          if (!screen.takes(args[0])) {
+          if (!screen.takes(KEYS, args[0])) {
             own.call(this, args);
           }
         };
       }
+      // Nothing in the simulator changes for a crew that never starts the panel.
+      screen.begins = () => {
+        try {
+          hearEvents(screen, this.binder.bus).catch(unheard);
+        } catch (error) {
+          unheard(error);
+        }
+      };
     }
   }
 
-  const sdk = window.msfssdk || window;
   if (typeof sdk.registerPlugin === "function") {
     sdk.registerPlugin(Sim3XPlugin);
   } else {

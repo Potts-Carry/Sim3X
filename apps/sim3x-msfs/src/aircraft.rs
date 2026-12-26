@@ -4,7 +4,7 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_beside::Equipment;
-use sim3x_msfs::{Controls, Record, Servos, sense};
+use sim3x_msfs::{Moved, Record, Servos, sense};
 
 /// What the avionics have of it, by the simulator's frames.
 #[derive(Debug, Default)]
@@ -14,7 +14,7 @@ pub struct Aircraft {
 
 impl Equipment for Aircraft {
     type Record = Box<Record>;
-    type Controls = Controls;
+    type Controls = Moved;
 
     fn clock_s(record: &Box<Record>) -> Option<f64> {
         record.clock_s()
@@ -39,13 +39,19 @@ impl Equipment for Aircraft {
         yoke: Yoke,
         sensed: &Sensed,
         dt_s: f64,
-    ) -> Option<Controls> {
+    ) -> Option<Moved> {
         // The simulator moves the trim itself by the switch in its aircraft. The servos move it
-        // by the one at the panels alone, or it would run at twice its speed.
+        // by the one at the panels alone, or it would run at twice its speed. While protection
+        // pushes at the trims they keep them, and both switches are theirs.
         let yoke = match Self::yoke(record).trim {
             0 => yoke,
+            _ if self.servos.has_trims() => yoke,
             _ => Yoke { trim: 0, ..yoke },
         };
         self.servos.drive(record, (asked, yoke), sensed, dt_s)
+    }
+
+    fn rest(&mut self) {
+        self.servos.rest();
     }
 }

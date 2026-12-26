@@ -44,17 +44,24 @@ fn the_plugin_names_the_script_of_the_package() {
 #[test]
 fn the_script_calls_the_panel_and_its_controls_by_their_numbers() {
     assert!(SCRIPT.contains(&format!("\"ws://127.0.0.1:{DEFAULT_PORT}/\"")));
+    // A line such as `AS1000_PFD_CLR: [6, 0], // Back`.
     let keys = SCRIPT.lines().filter_map(|line| {
-        let (_, rest) = line.trim().strip_prefix("AS1000_PFD_")?.split_once(": [")?;
+        let (_, rest) = line.trim().split_once(": [")?;
         let (number, rest) = rest.split_once(',')?;
-        let (_, name) = rest.split_once("// ")?;
+        let (_, name) = rest.split_once("], // ")?;
         Some((number.parse::<u8>().unwrap(), name))
     });
-    let mut found = 0;
+    let mut worked = Vec::new();
     for (number, name) in keys {
         let control = Control::ALL.into_iter().find(|it| *it as u8 == number);
         assert_eq!(format!("{:?}", control.unwrap()), name);
-        found += 1;
+        worked.push(number);
     }
-    assert_eq!(found, 8);
+    assert_eq!(worked.len(), 36);
+    for control in Control::ALL {
+        assert!(
+            worked.contains(&(control as u8)),
+            "nothing works {control:?}"
+        );
+    }
 }

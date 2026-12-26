@@ -36,6 +36,7 @@ impl Host {
             panel: arguments.panel,
             folder,
             navdata: arguments.navdata.clone(),
+            terrain: arguments.terrain.clone(),
             failures: arguments.failures.clone(),
         };
         sim3x_beside::Host::open_blocking(link, setup).map(Self)

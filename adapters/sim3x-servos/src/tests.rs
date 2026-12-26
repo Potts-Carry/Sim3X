@@ -114,6 +114,63 @@ fn protection_takes_its_share_of_a_control_and_no_more() {
     assert_eq!(blind, None, "without an attitude there is no way back");
 }
 
+/// Where the database has the ground more than 500 feet too low, the avionics take an aircraft
+/// that is parked for one that flies too slowly, and ask for the nose to go down.
+#[test]
+fn nothing_is_pushed_on_the_ground() {
+    let asked = EnvelopePush {
+        roll: None,
+        pitch: Some(Push {
+            toward_deg: -3.0,
+            strength: 1.0,
+        }),
+    };
+    let mut sensed = level();
+    sensed.on_ground = true;
+    let mut protection = Protection::new(Gains::LIGHT_AIRCRAFT);
+    assert_eq!(protection.push(&asked, &sensed, 0.02), None);
+    sensed.on_ground = false;
+    let [aileron, elevator] = protection.push(&asked, &sensed, 0.02).unwrap();
+    assert!(aileron == 0.0 && elevator < 0.0, "{aileron} {elevator}");
+    sensed.on_ground = true;
+    assert_eq!(protection.push(&asked, &sensed, 0.02), None, "it lands");
+}
+
+/// A bank that is pushed back comes ever nearer to where the push ends, with less and less of it.
+#[test]
+fn a_push_that_nobody_feels_is_none() {
+    let push = |strength| EnvelopePush {
+        roll: Some(Push {
+            toward_deg: -40.0,
+            strength,
+        }),
+        pitch: None,
+    };
+    let mut protection = Protection::new(Gains::LIGHT_AIRCRAFT);
+    assert!(protection.push(&push(0.01), &level(), 0.02).is_some());
+    assert_eq!(protection.push(&push(0.001), &level(), 0.02), None);
+    assert!(protection.push(&push(0.01), &level(), 0.02).is_some());
+}
+
+#[test]
+fn a_limited_push_takes_no_more_than_its_limit() {
+    let asked = EnvelopePush {
+        roll: Some(Push {
+            toward_deg: -40.0,
+            strength: 1.0,
+        }),
+        pitch: None,
+    };
+    let mut protection = Protection::new(Gains::LIGHT_AIRCRAFT).limited(0.1);
+    for _ in 0..2 {
+        let adds = (0..500).map(|_| protection.push(&asked, &level(), 0.02).unwrap());
+        assert_eq!(adds.last(), Some([-0.1, 0.0]));
+        // It holds for the next push too.
+        let none = protection.push(&EnvelopePush::default(), &level(), 0.02);
+        assert_eq!(none, None);
+    }
+}
+
 /// Flies for `seconds` as `asked` from where the `controls` stand, in an aircraft whose nose
 /// does not follow, so that the elevator servo has to hold it.
 fn flown(

@@ -7,6 +7,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::str::FromStr;
 
+use clap::ArgMatches;
 use sim_glass_link::DEFAULT_PORT;
 use sim3x_avionics::sensed::failures::PlannedFailure;
 
@@ -20,8 +21,30 @@ pub struct Setup {
     /// Directories with navigation data and charts, the most trusted first; those this
     /// computer has when none is named.
     pub navdata: Vec<PathBuf>,
+    /// Where the heights of the ground come from.
+    pub terrain: Terrain,
     /// What fails aboard, and when.
     pub failures: Vec<PlannedFailure>,
+}
+
+/// Where the heights of the ground come from.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Terrain {
+    /// The folder that keeps the tiles; one in that of the unit when none is named.
+    pub folder: Option<PathBuf>,
+    /// Nothing is fetched: only the ground that is in the folder is known.
+    pub offline: bool,
+}
+
+impl Terrain {
+    /// What [`options::terrain`] and [`options::offline`] found on a command line.
+    #[must_use]
+    pub fn of(found: &ArgMatches) -> Self {
+        Self {
+            folder: found.get_one("terrain").cloned(),
+            offline: found.get_flag("offline"),
+        }
+    }
 }
 
 impl Setup {
@@ -73,6 +96,31 @@ pub mod options {
             .help(
                 "A directory with navigation data and charts, the most trusted first \
                  [default: those this computer has]",
+            )
+    }
+
+    /// `--terrain FOLDER`, a [`PathBuf`].
+    #[must_use]
+    pub fn terrain() -> Arg {
+        option("terrain", "FOLDER")
+            .value_parser(value_parser!(PathBuf))
+            .help(
+                "The folder that keeps the heights of the ground, up to 256 MiB \
+                 [default: terrain in the panel's folder]",
+            )
+    }
+
+    /// `--offline`, a flag.
+    #[must_use]
+    pub fn offline() -> Arg {
+        Arg::new("offline")
+            .long("offline")
+            .action(ArgAction::SetTrue)
+            .help(
+                "Fetch no heights of the ground. Else public elevation tiles around the aircraft \
+                 come from s3.amazonaws.com, which so learns where the simulated aircraft is. \
+                 Where the ground is not known no terrain alert is given, and the panel says \
+                 TAWS N/A",
             )
     }
 

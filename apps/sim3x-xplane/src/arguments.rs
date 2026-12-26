@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use clap::{Arg, ArgMatches, Command, value_parser};
 use sim_air_link::DEFAULT_PORT;
 use sim3x_avionics::sensed::failures::{Failure, PlannedFailure};
-use sim3x_beside::{Setup, options};
+use sim3x_beside::{Setup, Terrain, options};
 
 /// Where X-Plane listens, unless told otherwise: on this computer, at the port it always has.
 const XPLANE: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 49_000);
@@ -30,6 +30,8 @@ pub struct Arguments {
     /// Directories with navigation data and charts, the most trusted first; those this
     /// computer has when none is named.
     pub navdata: Vec<PathBuf>,
+    /// Where the heights of the ground come from.
+    pub terrain: Terrain,
     /// What fails aboard, and when.
     pub failures: Vec<PlannedFailure>,
 }
@@ -42,6 +44,7 @@ impl Default for Arguments {
             panel: Setup::this_computer(),
             folder: None,
             navdata: Vec::new(),
+            terrain: Terrain::default(),
             failures: Vec::new(),
         }
     }
@@ -61,6 +64,7 @@ impl Arguments {
             panel: address("panel", otherwise.panel),
             folder: found.get_one::<PathBuf>("folder").cloned(),
             navdata: navdata.cloned().collect(),
+            terrain: Terrain::of(found),
             failures: failures.copied().collect(),
         }
     }
@@ -90,6 +94,8 @@ pub fn command() -> Command {
         .arg(options::panel())
         .arg(options::folder())
         .arg(options::navdata())
+        .arg(options::terrain())
+        .arg(options::offline())
         .arg(options::fault())
         .after_long_help(format!("What can fail:\n{}", Failure::manual()))
 }

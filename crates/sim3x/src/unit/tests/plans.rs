@@ -3,11 +3,14 @@
 use super::crew::Crew;
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, KeyCap, Page, PlanWindow, PointFor, Popup, Tabs, TextFor};
+use crate::unit::fields::to_destination;
 use crate::unit::planning::Worked;
 use crate::unit::style::compass;
 use sim3x_avionics::command::Command;
-use sim3x_avionics::navdata::ProcedureKind;
-use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit, PlanSource};
+use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::legs::End;
+use sim3x_avionics::navdata::{NavPoint, PointKind, ProcedureKind};
+use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit, PlanLeg, PlanSource};
 use sim3x_avionics::suite::settings::{DataField, PlanField};
 
 /// Whether `act`, or one of the several it stands for, asks the plan for `wanted`.
@@ -60,6 +63,51 @@ fn every_course_of_the_plan_reads_as_the_needle_does() {
     let suite = &crew.flier.suite;
     let track = crate::unit::fields::value(suite, DataField::Plan(PlanField::DesiredTrack));
     assert_eq!((track.text, track.unit), (needle, "°M"));
+}
+
+/// The leg `ident` to the place `at`, or along the track there without an end. That one cannot
+/// be flown where it begins at the same place: a track of no length has no course.
+fn planned(ident: &str, at: LatLon, has_way: bool) -> PlanLeg {
+    const CREW: u8 = 6;
+    let point = NavPoint::new(ident.to_owned(), PointKind::Fix, at);
+    let mut leg = postcard::to_stdvec(&PlanLeg::to(point)).unwrap();
+    if !has_way {
+        // The path has the first byte, and what ends the leg the second.
+        leg[1] = CREW;
+    }
+    let leg: PlanLeg = postcard::from_bytes(&leg).unwrap();
+    assert_eq!(*leg.leg().end() == End::Fix, has_way);
+    leg
+}
+
+#[test]
+fn the_plan_says_which_leg_cannot_be_flown_and_counts_no_miles_beyond_it() {
+    const TOLD: &str = "Leg cannot be flown";
+    let mut crew = Crew::aboard();
+    crew.at_navigator();
+    let here = crew.flier.suite.sensed.gps.unwrap().at;
+    for has_way in [true, false] {
+        let second_nm = if has_way { 20.0 } else { 10.0 };
+        let legs = [
+            ("ONE", 10.0, true),
+            ("TWO", second_nm, has_way),
+            ("THREE", 30.0, true),
+        ];
+        let legs = legs.map(|(ident, nm, has_way)| planned(ident, here.moved(90.0, nm), has_way));
+        let navigator = &mut crew.flier.suite.fms.navigator.flown;
+        navigator.plan.legs = legs.into();
+        let begin = PlanCommand::ActivateLeg(0);
+        let begin = Command::Navigator(NavigatorCommand::Plan(begin));
+        crew.flier.ask(begin).unwrap();
+        // Distances of the leg and in all.
+        crew.unit.state.tabs.insert(Tabs::Plan, 1 + 8);
+        crew.pass(0.1);
+        // Two rows and the sums, with two figures each.
+        let (told, blank) = if has_way { (0, 0) } else { (2, 6) };
+        assert_eq!(crew.lettered(TOLD), told, "{has_way}");
+        assert_eq!(crew.lettered("__._"), blank, "{has_way}");
+        assert_eq!(to_destination(&crew.flier.suite).is_some(), has_way);
+    }
 }
 
 #[test]

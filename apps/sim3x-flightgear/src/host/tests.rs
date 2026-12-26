@@ -17,6 +17,7 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, RadioCommand};
 use sim3x_avionics::sensed::failures::PlannedFailure;
 use sim3x_avionics::suite::updates::DatabaseSlot;
+use sim3x_beside::Terrain;
 use sim3x_panel::{CrewAction, PROTOCOL, Received};
 use tempfile::TempDir;
 
@@ -222,6 +223,10 @@ fn arguments(folder: &TempDir, inputs: &Inputs) -> Arguments {
         panel: any,
         folder: Some(folder.path().join("unit")),
         navdata: vec![nowhere],
+        terrain: Terrain {
+            offline: true,
+            ..Terrain::default()
+        },
         install: None,
         failures: Vec::new(),
     }

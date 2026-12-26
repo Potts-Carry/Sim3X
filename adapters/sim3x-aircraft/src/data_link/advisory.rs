@@ -9,6 +9,7 @@ use sim3x_avionics::sensed::{Advisory, AdvisoryKind, AirmetKind, Intensity, Weat
 use sim3x_stations::day_of_month;
 
 use super::Air;
+use super::freezing;
 use super::report::clock;
 use super::survey::{Column, LEVEL_FT, Level, Survey};
 
@@ -28,6 +29,8 @@ const STEERING: usize = 4;
 
 /// What the advisories of one product are drawn from.
 type Test = fn(&Column) -> bool;
+/// What it says of an area.
+type Words = fn(&Area<'_>) -> String;
 
 /// A severity that is warned of: the columns with it, its levels and its words.
 type Severe = (Test, fn(&Level) -> bool, &'static str);
@@ -50,26 +53,31 @@ pub(super) fn drawn(product: WeatherProduct, survey: &Survey, air: Air<'_>) -> V
 }
 
 fn airmets(kind: AirmetKind, survey: &Survey, air: Air<'_>) -> Vec<Advisory> {
-    let test: Test = match kind {
-        AirmetKind::LowVisibility => |c| c.low_ceiling || c.visibility_sm < INSTRUMENT_SM,
-        AirmetKind::MountainObscuration => is_hidden_mountain,
-        AirmetKind::Turbulence => |c| c.levels.iter().any(|l| rough(l) && !torn(l)),
-        AirmetKind::Icing => |c| c.levels.iter().any(|l| icy(l) && !iced(l)),
-        AirmetKind::SurfaceWinds => |c| c.wind_kt >= STRONG_WIND_KT,
-        AirmetKind::WindShear => |c| c.shear_kt >= SHEAR_KT,
+    let (test, words): (Test, Words) = match kind {
+        AirmetKind::LowVisibility => (
+            |c| c.low_ceiling || c.visibility_sm < INSTRUMENT_SM,
+            |_| "CIG BLW 010/VIS BLW 3SM".to_owned(),
+        ),
+        AirmetKind::MountainObscuration => (is_hidden_mountain, |_| "MTNS OBSC BY CLDS".to_owned()),
+        AirmetKind::Turbulence => (
+            |c| c.levels.iter().any(|l| rough(l) && !torn(l)),
+            |area| format!("MOD TURB {}", area.between(rough)),
+        ),
+        AirmetKind::Icing => (
+            |c| c.levels.iter().any(|l| icy(l) && !iced(l)),
+            |area| format!("MOD ICE {}", area.between(icy)),
+        ),
+        AirmetKind::SurfaceWinds => (
+            |c| c.wind_kt >= STRONG_WIND_KT,
+            |_| "SUSTAINED SFC WNDS GTR THAN 30KT".to_owned(),
+        ),
+        AirmetKind::WindShear => (|c| c.shear_kt >= SHEAR_KT, |_| "LLWS EXP".to_owned()),
+        AirmetKind::FreezingLevel => return freezing::lines(survey, air),
     };
     let wide = areas(survey, test).into_iter();
     let wide = wide.filter(|area| area.nm2 >= LEAST_NM2);
     wide.map(|area| {
-        let what = match kind {
-            AirmetKind::LowVisibility => "CIG BLW 010/VIS BLW 3SM".to_owned(),
-            AirmetKind::MountainObscuration => "MTNS OBSC BY CLDS".to_owned(),
-            AirmetKind::Turbulence => format!("MOD TURB {}", area.between(rough)),
-            AirmetKind::Icing => format!("MOD ICE {}", area.between(icy)),
-            AirmetKind::SurfaceWinds => "SUSTAINED SFC WNDS GTR THAN 30KT".to_owned(),
-            AirmetKind::WindShear => "LLWS EXP".to_owned(),
-        };
-        let until = until(air, 6);
+        let (what, until) = (words(&area), until(air, 6));
         let text = format!("G-AIRMET {}: {what}. VALID UNTIL {until}", kind.name());
         area.advisory(AdvisoryKind::Airmet(kind), text)
     })
@@ -146,7 +154,7 @@ fn is_hidden_mountain(column: &Column) -> bool {
 }
 
 /// The day, the hour and the minute, `hours` from now, as advisories write them.
-fn until(air: Air<'_>, hours: i64) -> String {
+pub(super) fn until(air: Air<'_>, hours: i64) -> String {
     let (minutes, [_, _, minute]) = clock(air.utc);
     let then = minutes + hours * 60;
     let (day, hour) = (
@@ -169,6 +177,7 @@ impl Area<'_> {
             kind,
             text,
             outline: self.outline,
+            height_ft: None,
             age_min: 0.0,
         }
     }
@@ -279,7 +288,7 @@ fn cell_nm2(at: LatLon) -> f64 {
 }
 
 /// A corner of a cell, as a row and a column of the survey's lines.
-type Corner = [usize; 2];
+pub(super) type Corner = [usize; 2];
 
 /// The line around `cells`, which hang together, counterclockwise. What it encloses that is
 /// not of them stays inside.
@@ -312,14 +321,14 @@ fn outline(survey: &Survey, cells: &[usize]) -> Vec<LatLon> {
 }
 
 /// Rows and columns a side goes, each one, none or one back.
-fn heading(from: Corner, to: Corner) -> [i64; 2] {
+pub(super) fn heading(from: Corner, to: Corner) -> [i64; 2] {
     let [from_row, from_column] = from.map(|n| n as i64);
     let [row, column] = to.map(|n| n as i64);
     [row - from_row, column - from_column]
 }
 
 /// The sides of `cells` with nothing of them beyond, each with the cells on its left.
-fn sides(cells: &[usize]) -> Vec<(Corner, Corner)> {
+pub(super) fn sides(cells: &[usize]) -> Vec<(Corner, Corner)> {
     let within = |row: Option<usize>, column: Option<usize>| {
         let place = row.zip(column).filter(|(_, column)| *column < Survey::ROW);
         place.is_some_and(|(row, column)| cells.contains(&(row * Survey::ROW + column)))

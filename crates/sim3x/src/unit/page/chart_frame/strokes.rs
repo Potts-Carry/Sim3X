@@ -110,6 +110,19 @@ pub(crate) fn visible_length(window: Rect, points: &[Point]) -> f32 {
         .sum()
 }
 
+/// The middle of what shows in `window` of a chain of lines, if any of it does.
+pub(crate) fn visible_middle(window: Rect, points: &[Point]) -> Option<Point> {
+    let mut left = visible_length(window, points) / 2.0;
+    let seen = sides(points).filter_map(|side| Some((side, side.seen(window)?)));
+    for (side, [enters, leaves]) in seen {
+        if left <= leaves - enters {
+            return Some(side.at(enters + left));
+        }
+        left -= leaves - enters;
+    }
+    None
+}
+
 /// Draws a chain of lines in dots.
 pub(crate) fn dotted(c: &mut Canvas<'_>, points: &[Point], width: f32, colour: Rgba8) {
     patterned(c, SCREEN, points, Pattern::DOTS, width, colour);
