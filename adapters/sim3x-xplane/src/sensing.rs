@@ -10,13 +10,14 @@ use sim3x_avionics::sensed::{
     AirData, Attitude, DataLink, EngineSensors, GpsFix, Navigator, ReceiverState, Sensed, Servos,
     Traffic,
 };
+use sim3x_avionics::suite::flight as marks;
 
 use crate::datarefs::{
     ADC_FAILED, AHRS_FAILED, AIRCRAFT, AIRSPEED, ALTITUDE, ALTITUDE_SETTING, AMPS, BUSES, CLIMB,
-    ELEVATION, EXHAUSTS, FLAPS, FUEL_FLOW, FUEL_PRESSURE, GROUND_SPEED, HEADING, HEADS,
+    ELEVATION, EXHAUSTS, FLAPS, FUEL_FLOW, FUEL_PRESSURE, GROUND_SPEED, HEADING, HEADS, INCIDENCE,
     INOPERATIVE, MAGNETOMETER_FAILED, MANIFOLD, MARKERS, NORMAL_G, OIL_IN_CELSIUS, OIL_PRESSURE,
-    OIL_TEMPERATURE, ON_GROUND, OUTSIDE_AIR, PITCH, PITCH_RATE, ROLL, RPM, SIDE_G, TANKS, TRACK,
-    TRAFFIC, TRIM, YAW_RATE, target,
+    OIL_TEMPERATURE, ON_GROUND, OUTSIDE_AIR, PITCH, PITCH_RATE, ROLL, RPM, SIDE_G, STALL_WARNING,
+    TANKS, TRACK, TRAFFIC, TRIM, VANE_FAILED, YAW_RATE, target,
 };
 use crate::record::Record;
 use climb::Climb;
@@ -30,6 +31,8 @@ const KG_PER_GAL: f64 = 6.0 * 0.453_592_37;
 const BLINK_S: f64 = 0.6;
 /// Flaps of a Cessna 172 fully down, degrees.
 const FULL_FLAPS_DEG: f64 = 30.0;
+/// The slowest air that lifts the vane for the angle of attack, knots.
+const VANE_FROM_KT: f64 = 25.0;
 const GPS_ERROR_FT: f64 = 12.0;
 
 /// The sensors' memory between two frames.
@@ -102,7 +105,7 @@ impl Sensing {
             pressure_alt_ft,
             vs_fpm: rate * 60.0,
             oat_c: record.number(OUTSIDE_AIR),
-            aoa: None,
+            aoa: incidence(record, ias_kt),
         })
     }
 
@@ -124,6 +127,23 @@ impl Sensing {
 fn standard_ft(inhg: f64) -> Option<f64> {
     let share = inhg / 29.921_26;
     (share > 0.0).then(|| 145_366.45 * (1.0 - share.powf(0.190_284)))
+}
+
+/// The angle of attack as a part of the stall's, for which X-Plane gives the angle at which
+/// the aircraft's stall warning comes on. There the gauge warns of the stall too.
+fn incidence(record: &Record, ias_kt: f64) -> Option<f64> {
+    let warned_deg = record.number(STALL_WARNING).filter(|deg| *deg > 0.0)?;
+    let angle_deg = record.number(INCIDENCE)?;
+    if has_failed(record, VANE_FAILED) {
+        return None;
+    }
+    // Slower than that no air lifts the vane.
+    let angle_deg = if ias_kt < VANE_FROM_KT {
+        0.0
+    } else {
+        angle_deg
+    };
+    Some((marks::INCIDENCE.stall * angle_deg / warned_deg).clamp(-1.0, 2.0))
 }
 
 /// Whether what the dataref at `path` is of has failed.

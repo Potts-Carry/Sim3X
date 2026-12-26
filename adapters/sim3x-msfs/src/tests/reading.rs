@@ -175,3 +175,21 @@ fn the_standby_has_the_simulators_gyros_and_reckons_with_the_air_outside() {
     assert_eq!([attitude.pitch_deg, attitude.roll_deg], [3.0, -11.0]);
     assert_eq!(attitude.heading_deg, Some(59.0));
 }
+
+#[test]
+fn the_angle_of_attack_is_a_part_of_the_stalls() {
+    let mut aircraft = Aircraft::flying();
+    let aoa = |aircraft: &Aircraft| sensed(aircraft).air.unwrap().aoa;
+    assert_eq!(aoa(&aircraft), None, "it does not tell");
+    aircraft.set("ZERO LIFT ALPHA", -2.0);
+    aircraft.set("STALL ALPHA", 16.0);
+    for (angle, part) in [(-2.0, 0.0), (7.0, 0.5), (16.0, 1.0), (70.0, 2.0)] {
+        aircraft.set("INCIDENCE ALPHA", angle);
+        assert_eq!(aoa(&aircraft), Some(part));
+    }
+    // On the ground the vane hangs down, which is no failure.
+    aircraft.set("AIRSPEED INDICATED", 10.0);
+    assert_eq!(aoa(&aircraft), Some(0.0));
+    aircraft.set("STALL ALPHA", -2.0);
+    assert_eq!(aoa(&aircraft), None);
+}
