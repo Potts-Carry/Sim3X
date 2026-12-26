@@ -62,3 +62,51 @@ fn the_transponder_answers_as_the_panel_says() {
     suite.radios.transponder.ident_s = 16.9;
     assert_eq!(mode(&suite), (2.0, 0), "X-Plane times the pulse");
 }
+
+/// The radio that is talked on, and whether each is listened to and how loud, as X-Plane has
+/// it when it began with everything selected.
+fn audio(suite: &Suite) -> (f32, [[f32; 2]; 2]) {
+    let path = |name: &str| format!("sim/cockpit2/radios/actuators/audio_{name}");
+    let mut datarefs = Datarefs::default();
+    for name in ["selection_com_auto", "selection_com1", "selection_com2"] {
+        datarefs.set(&path(name), 1.0);
+    }
+    for datagram in Settings::of(suite).datagrams() {
+        if datagram.starts_with(b"DREF\0") {
+            datarefs.take(&datagram);
+        }
+    }
+    let is = |name: &str| datarefs.get(&path(name));
+    assert_eq!(is("selection_com_auto"), 0.0, "the panel chooses");
+    let com = [
+        [is("selection_com1"), is("volume_com1")],
+        [is("selection_com2"), is("volume_com2")],
+    ];
+    (is("com_selection"), com)
+}
+
+#[test]
+fn x_plane_has_the_radios_in_the_pilots_headset() {
+    let mut suite = suite();
+    suite.radios.com[0].volume = 0.25;
+    suite.radios.com[1].volume = 0.75;
+    assert_eq!(audio(&suite), (6.0, [[1.0, 0.25], [0.0, 0.0]]));
+    suite.radios.audio.mic = 1;
+    suite.radios.audio.com_heard = [true; 2];
+    assert_eq!(audio(&suite), (7.0, [[1.0, 0.25], [1.0, 0.75]]));
+    // The first radio is then the pilot's alone, and the second the copilot's.
+    suite.radios.audio.split = true;
+    assert_eq!(audio(&suite), (6.0, [[1.0, 0.25], [0.0, 0.0]]));
+}
+
+#[test]
+fn a_radio_that_gives_way_to_the_other_is_silent_meanwhile() {
+    let mut suite = suite();
+    suite.radios.com[1].volume = 0.75;
+    suite.radios.audio.com_heard = [true; 2];
+    suite.radios.audio.monitor_mute = true;
+    let second = |suite: &Suite| audio(suite).1[1];
+    assert_eq!(second(&suite), [1.0, 0.75]);
+    suite.sensed.com_receiving = [true, false];
+    assert_eq!(second(&suite), [1.0, 0.0]);
+}

@@ -88,7 +88,7 @@ const RECEIVER: [Variable; 9] = [
     ("NAV DME", "nautical miles"),
 ];
 /// The same of the radios, for which the panel says how they are set.
-const RADIOS: [Variable; 12] = [
+const RADIOS: [Variable; 16] = [
     ("COM ACTIVE FREQUENCY:1", "kilohertz"),
     ("COM STANDBY FREQUENCY:1", "kilohertz"),
     ("COM ACTIVE FREQUENCY:2", "kilohertz"),
@@ -97,6 +97,10 @@ const RADIOS: [Variable; 12] = [
     ("NAV STANDBY FREQUENCY:1", "kilohertz"),
     ("NAV ACTIVE FREQUENCY:2", "kilohertz"),
     ("NAV STANDBY FREQUENCY:2", "kilohertz"),
+    ("COM TRANSMIT:1", "bool"),
+    ("COM TRANSMIT:2", "bool"),
+    ("COM RECEIVE:1", "bool"),
+    ("COM RECEIVE:2", "bool"),
     ("TRANSPONDER CODE:1", "number"),
     ("TRANSPONDER STATE:1", "number"),
     ("TRANSPONDER IDENT:1", "bool"),

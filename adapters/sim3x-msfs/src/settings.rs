@@ -1,7 +1,7 @@
 //! What is set on the panel for equipment the simulator has too.
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::suite::radios::Operation;
+use sim3x_avionics::suite::radios::{AudioSource, Operation};
 
 use crate::variables::Record;
 use crate::wire::{BELOW, HIGHEST, Order};
@@ -28,13 +28,30 @@ const RADIOS: [(&str, &str); 8] = [
     ("NAV ACTIVE FREQUENCY:2", "NAV2_RADIO_SET_HZ"),
     ("NAV STANDBY FREQUENCY:2", "NAV2_STBY_SET_HZ"),
 ];
+/// Chooses the radio that is talked on, counted from none.
+const TALK: &str = "PILOT_TRANSMITTER_SET";
+/// Whether a radio is talked on.
+const TALKED_ON: [&str; 2] = ["COM TRANSMIT:1", "COM TRANSMIT:2"];
+/// Whether each radio is listened to, and the event that says so.
+const LISTENED: [(&str, &str); 2] = [
+    ("COM RECEIVE:1", "COM1_RECEIVE_SELECT"),
+    ("COM RECEIVE:2", "COM2_RECEIVE_SELECT"),
+];
 const CODE: &str = "XPNDR_SET";
 const IDENT: &str = "XPNDR_IDENT_ON";
 const ALTIMETER: &str = "KOHLSMAN_SET";
 /// Turns the simulator's own autopilot off.
 const AUTOPILOT_OFF: &str = "AUTOPILOT_OFF";
 /// The events that are sent, which are numbered by their places here.
-const EVENTS: [&str; 4] = [CODE, IDENT, ALTIMETER, AUTOPILOT_OFF];
+const EVENTS: [&str; 7] = [
+    CODE,
+    IDENT,
+    ALTIMETER,
+    AUTOPILOT_OFF,
+    TALK,
+    LISTENED[0].1,
+    LISTENED[1].1,
+];
 /// The list with the mode of the transponder on it, which has no event.
 pub(crate) const MODE_LIST: u32 = 5;
 pub(crate) const MODE: (&str, &str) = ("TRANSPONDER STATE:1", "number");
@@ -50,11 +67,15 @@ fn event(name: &str, value: u32, priority: u32) -> Option<Order> {
     Some(Order::send_event(number, name, value, priority))
 }
 
-/// The radios, the transponder and the altimeter as the panel sets them.
+/// The radios and who listens to them, the transponder and the altimeter as the panel sets them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Settings {
     /// Of each of [`RADIOS`], kilohertz.
     khz: [u32; 8],
+    /// The communication radio the pilot talks on.
+    talks_on: Option<u8>,
+    /// The communication radios in the pilot's headset.
+    listens: [bool; 2],
     /// The code, in octal.
     code: u16,
     /// The simulator's number for how the transponder answers.
@@ -70,6 +91,11 @@ impl Settings {
         let radios = &suite.radios;
         let ([com1, com2], [nav1, nav2]) = (&radios.com, &radios.nav);
         let transponder = &radios.transponder;
+        let [pilot, ..] = suite.audio_mix().headsets;
+        let listens = |radio| {
+            let mut hears = pilot.hears.iter();
+            hears.any(|heard| heard.source == AudioSource::Com(radio))
+        };
         Self {
             khz: [
                 com1.active_khz,
@@ -81,6 +107,8 @@ impl Settings {
                 nav2.active_khz,
                 nav2.standby_khz,
             ],
+            talks_on: pilot.talks_on,
+            listens: [listens(0), listens(1)],
             code: transponder.code,
             mode: mode(transponder.operation(suite.sensed.on_ground)),
             ident: transponder.ident_s > IDENT_FROM_S,
@@ -98,6 +126,7 @@ impl Settings {
                 orders.extend(event(tune, khz.saturating_mul(1_000), HIGHEST));
             }
         }
+        orders.extend(self.headset(record));
         if is("TRANSPONDER CODE:1").is_none_or(|is| is != decimal(self.code)) {
             orders.extend(event(CODE, coded(self.code), HIGHEST));
         }
@@ -113,6 +142,21 @@ impl Settings {
             orders.extend(event(ALTIMETER, sixteenths as u32, HIGHEST));
         }
         orders
+    }
+
+    /// The orders that have the simulator's pilot talk and listen on the same radios. An
+    /// aircraft that does not tell of a radio has no choice of it.
+    fn headset(&self, record: &Record) -> Vec<Order> {
+        let is = |name: &str| record.flight.number(name).map(|is| is != 0.0);
+        let talked_on = self.talks_on.and_then(|radio| {
+            let is_chosen = is(TALKED_ON.get(usize::from(radio))?)?;
+            (!is_chosen).then(|| event(TALK, u32::from(radio), HIGHEST))?
+        });
+        let listened = LISTENED.iter().zip(self.listens);
+        let listened = listened.filter_map(|((name, choose), listens)| {
+            (is(name)? != listens).then(|| event(choose, u32::from(listens), HIGHEST))?
+        });
+        talked_on.into_iter().chain(listened).collect()
     }
 }
 

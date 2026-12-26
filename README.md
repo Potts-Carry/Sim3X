@@ -154,7 +154,10 @@ X-Plane 12 needs no setting for it, and a plugin only for the buttons on the yok
 
 `--help` lists the address of X-Plane, the folder for the memory and the card, the directories with navigation
 data and what can fail. The radios, the transponder and the altimeter setting of the panel are set in X-Plane
-every second, and not taken from it.
+every second, and not taken from it. So is the choice of the audio panel for the communication radios: which one the
+pilot talks on, which are heard and how loud. In a split the pilot has the first. X-Plane has no squelch and no
+second frequency to listen to, and nobody on an intercom. The stations' identifications and the marker beacons the
+panel sounds itself, and leaves X-Plane's choice of them alone.
 
 The autopilot works beside the yoke, and leaves X-Plane's own autopilot off: do not engage both. Its servos are
 off the controls when it disconnects, in a pause, and when the program is stopped with Ctrl+C. A program that
@@ -213,7 +216,8 @@ the program ends in any way, the ailerons and the elevator go to neutral. The tr
 last had it, as in an aircraft: be ready to fly and to trim. What is bound to `AUTOPILOT_OFF`,
 `AUTOPILOT_DISENGAGE_SET` or `AUTOPILOT_DISENGAGE_TOGGLE` is the disconnect on the yoke, and `ELEV_TRIM_UP` and
 `ELEV_TRIM_DN` are its trim switch, by which the simulator moves the trim itself. The radios, the transponder and the altimeter
-follow the panel.
+follow the panel. The pilot also talks on the radio that is chosen there and listens to the same ones, but how loud a
+radio is stays with the simulator.
 
 The standby instrument has the simulator's gyro horizon and directional gyro, and reckons airspeed and altitude from
 the air outside. A difference from the primary sensors is told, as with ice in the pitot tube or with a directional

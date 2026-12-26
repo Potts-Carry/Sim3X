@@ -1,10 +1,13 @@
 //! What is set on the panel for equipment X-Plane simulates.
 
+mod audio;
+
 use sim3x_avionics::Suite;
 use sim3x_avionics::suite::radios::Operation;
 
 use crate::datarefs::ALTITUDE_2_SETTING;
 use crate::wire::{command, set};
+use audio::Audio;
 
 /// While more than this is left of the avionics' own identification pulse of eighteen seconds,
 /// X-Plane is told to begin its own, seconds.
@@ -31,13 +34,14 @@ const NAVS: [[&str; 2]; 2] = [
     ],
 ];
 
-/// The radios, the transponder and the altimeter setting of the panel.
+/// The radios and who listens to them, the transponder and the altimeter setting of the panel.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Settings {
     /// Each communication radio's frequency and the one that stands by, kilohertz.
     com_khz: [[u32; 2]; 2],
     /// The same of the navigation receivers.
     nav_khz: [[u32; 2]; 2],
+    audio: Audio,
     code: u16,
     operation: Operation,
     ident: bool,
@@ -61,6 +65,7 @@ impl Settings {
                 .nav
                 .each_ref()
                 .map(|radio| [radio.active_khz, radio.standby_khz]),
+            audio: Audio::of(suite),
             code: transponder.code,
             operation: transponder.operation(suite.sensed.on_ground),
             ident: transponder.ident_s > IDENT_FROM_S,
@@ -81,6 +86,7 @@ impl Settings {
                 pairs.map(move |(path, khz)| set(path, (khz / unit) as f32))
             })
             .collect();
+        datagrams.extend(self.audio.datagrams());
         datagrams.push(set(
             "sim/cockpit2/radios/actuators/transponder_code",
             decimal(self.code),
