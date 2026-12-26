@@ -144,11 +144,13 @@ impl Vnav {
         false
     }
 
+    /// Follows the descent. None leads past one of the plan's legs `unflown`.
     pub(super) fn step(
         &mut self,
         fms: &Fms,
         fix: Option<&GpsFix>,
         altitude_ft: Option<f64>,
+        unflown: &[usize],
     ) -> Option<VnavEvent> {
         self.path = None;
         self.limit = None;
@@ -158,13 +160,14 @@ impl Vnav {
         if speed < MIN_GROUND_SPEED_KT {
             return None;
         }
-        let way = distance_to(fms, &profile.waypoint, speed);
+        let way = distance_to(fms, &profile.waypoint, speed, unflown);
         if way.is_some_and(|(nm, _)| nm <= profile.before_nm) {
             return None;
         }
         self.limit = Aim {
             ident: &profile.waypoint,
             is_near: way.is_some(),
+            unflown,
         }
         .limit(fms, fix, altitude_ft);
         if self.limit.is_some() {
@@ -217,7 +220,12 @@ impl Vnav {
 }
 
 /// Distance along the plan to the waypoint `ident`, and its elevation.
-fn distance_to(fms: &Fms, ident: &str, speed: f64) -> Option<(f64, Option<f64>)> {
+fn distance_to(
+    fms: &Fms,
+    ident: &str,
+    speed: f64,
+    unflown: &[usize],
+) -> Option<(f64, Option<f64>)> {
     let named = |leg: &PlanLeg| leg.ends_at().filter(|end| end.ident == ident).cloned();
     if let Some(end) = fms.leg.as_ref().and_then(|leg| named(&leg.to)) {
         return Some((fms.guidance?.ahead_nm?, end.elevation_ft));
@@ -229,7 +237,7 @@ fn distance_to(fms: &Fms, ident: &str, speed: f64) -> Option<(f64, Option<f64>)>
         let flown = behind.at.distance_nm(to) - fms.guidance?.ahead_nm?;
         return Some((-flown, behind.elevation_ft));
     }
-    let mut along = fms.ahead().iter().zip(fms.cumulative(speed));
+    let mut along = fms.ahead().iter().zip(fms.cumulative(speed, unflown));
     along.find_map(|(leg, sum)| Some((sum?.0, named(leg)?.elevation_ft)))
 }
 

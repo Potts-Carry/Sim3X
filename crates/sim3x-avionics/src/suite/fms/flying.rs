@@ -157,14 +157,7 @@ impl Navigation {
         aboard: Aboard<'_>,
         near_nm: f64,
     ) -> Option<Begin> {
-        let moving = Moving {
-            at: fix.at,
-            track_deg: fix.track_deg,
-            heading_deg: aboard.heading_deg,
-            altitude_ft: aboard.flight.altitude_ft,
-            pace: self.pace(fix, aboard),
-            near_nm,
-        };
+        let moving = self.moving(fix, aboard, near_nm);
         let begin = self.leg.as_ref()?.beginning();
         self.take_up(&begin.unwrap_or_else(|| moving.here()), &moving.pace);
         let (leg, next) = self.legs()?;
@@ -180,16 +173,43 @@ impl Navigation {
         flown.step(pair, &moving)
     }
 
+    fn moving(&self, fix: &GpsFix, aboard: Aboard<'_>, near_nm: f64) -> Moving {
+        Moving {
+            at: fix.at,
+            track_deg: fix.track_deg,
+            heading_deg: aboard.heading_deg,
+            altitude_ft: aboard.flight.altitude_ft,
+            pace: self.pace(fix, aboard),
+            near_nm,
+        }
+    }
+
+    /// Whether the active leg is flown, or can be taken up from where the aircraft is.
+    pub(super) fn can_be_flown(&self, fix: &GpsFix, aboard: Aboard<'_>) -> bool {
+        let Some(leg) = self.leg.as_ref().filter(|_| self.flown.is_none()) else {
+            return true;
+        };
+        let moving = self.moving(fix, aboard, 0.0);
+        let begin = leg.beginning().unwrap_or_else(|| moving.here());
+        self.taken_up(&begin, &moving.pace).is_some()
+    }
+
     /// Takes up the active leg by `begin`, if it is not flown yet.
     fn take_up(&mut self, begin: &Begin, pace: &Pace) {
-        let Some((leg, next)) = self.legs().filter(|_| self.flown.is_none()) else {
-            return;
-        };
+        if self.flown.is_none() {
+            self.flown = self.taken_up(begin, pace);
+        }
+    }
+
+    /// The active leg taken up by `begin`. None where there is no way along it, which its line
+    /// tells the crew.
+    fn taken_up(&self, begin: &Begin, pace: &Pace) -> Option<Flown> {
+        let (leg, next) = self.legs()?;
         let pair = Pair {
             leg: &leg,
             next: next.as_ref(),
         };
-        self.flown = Flown::take_up(pair, begin, pace);
+        Flown::take_up(pair, begin, pace)
     }
 
     /// Goes on along the plan's leg `index`, come to by `begin`.

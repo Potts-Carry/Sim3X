@@ -53,6 +53,34 @@ fn the_navigators_path_ends_ten_miles_beside_the_plan_and_seventy_degrees_off_it
 }
 
 #[test]
+fn no_descent_leads_past_a_leg_that_cannot_be_flown() {
+    let way = [("ALPHA", 40.0), ("BRAVO", 20.0), ("KTST", 0.0)];
+    for source in [PlanSource::Navigator, PlanSource::Internal] {
+        let mut flier = eastbound(source, &way);
+        flier.send(Command::Vnav(VnavCommand::Set(Some(VnavProfile {
+            waypoint: "KTST".to_owned(),
+            rate_fpm: 500.0,
+            altitude_ft: 2_000.0,
+            above_waypoint: false,
+            before_nm: 0.0,
+        }))));
+        flier.fly(0.2);
+        let suite = &mut flier.suite;
+        let ways: [(&[usize], bool); 4] =
+            [(&[], true), (&[0], true), (&[1, 2], false), (&[2], false)];
+        for (unflown, leads) in ways {
+            let fix = suite.sensed.gps;
+            let altitude_ft = suite.flight.altitude_ft;
+            let vnav = &mut suite.vnav;
+            vnav.step(&suite.fms, fix.as_ref(), altitude_ft, unflown);
+            assert_eq!(vnav.path.is_some(), leads, "{source:?} {unflown:?}");
+            let told = (!leads && source == PlanSource::Navigator).then_some(VnavLimit::Leg);
+            assert_eq!(vnav.limit, told, "{source:?} {unflown:?}");
+        }
+    }
+}
+
+#[test]
 fn the_navigator_gives_no_path_without_an_altitude() {
     let lost = [
         (PlanSource::Navigator, Some(VnavLimit::Altitude)),

@@ -262,9 +262,14 @@ impl Navigation {
 
     /// Distances and times to the ends of the legs from the active one on, nautical miles
     /// and seconds: along that to the first, and along the plan from there. None for a leg
-    /// that has no length before it is flown.
+    /// that has no length before it is flown, and from the first of the plan's legs `unflown`
+    /// on: nobody knows how long the way past one is.
     #[must_use]
-    pub fn cumulative(&self, ground_speed_kt: f64) -> Vec<Option<(f64, Option<f64>)>> {
+    pub fn cumulative(
+        &self,
+        ground_speed_kt: f64,
+        unflown: &[usize],
+    ) -> Vec<Option<(f64, Option<f64>)>> {
         let Some(guidance) = self.guidance else {
             return Vec::new();
         };
@@ -272,9 +277,16 @@ impl Navigation {
         let ahead = self.ahead().iter().rev().zip(figures.iter().rev());
         let mut to_first_nm = guidance.ahead_nm;
         let mut sum = 0.0;
+        let legs = self.active_index().into_iter().flat_map(|active| active..);
+        let mut is_known = true;
         ahead
             .rev()
-            .map(|(leg, figures)| {
+            .zip(legs)
+            .map(|((leg, figures), index)| {
+                is_known &= !unflown.contains(&index);
+                if !is_known {
+                    return None;
+                }
                 sum += match to_first_nm {
                     Some(_) if leg.known_end().is_some() => to_first_nm.take()?,
                     Some(_) => return None,
