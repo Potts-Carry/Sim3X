@@ -19,6 +19,8 @@ enum Look {
     /// Across it, side by side.
     Blocks,
     Teeth,
+    /// Separate marks with a part along it and a part across it.
+    Tees,
 }
 
 /// The family of a colour.
@@ -122,6 +124,8 @@ fn look_of(kinds: &[Vec<Line>], around: &Line) -> (Look, Hue, f32) {
         Look::Whole
     } else if top.iter().all(across) {
         Look::Blocks
+    } else if top.iter().any(across) {
+        Look::Tees
     } else {
         let beneath = kinds.iter().rev().nth(1);
         let thin = beneath.filter(|kind| kind[0].colour == first.colour);
@@ -170,6 +174,42 @@ fn each_class_has_its_own_line_on_a_coloured_map() {
     assert!(width(Class::ModeCVeil) < width(Class::C) * 0.6);
 }
 
+/// As on the screens of 190-02472-00 Rev. F, section 5.4.
+#[test]
+fn class_b_and_class_d_have_the_blues_of_the_screen() {
+    for (class, colour) in [
+        (Class::B, Rgba8::rgb(120, 120, 240)),
+        (Class::D, Rgba8::rgb(120, 176, 248)),
+    ] {
+        let (kinds, _) = drawn(&with(class, MapType::Vfr));
+        assert_eq!(kinds.last().unwrap()[0].colour, colour, "{class:?}");
+    }
+}
+
+/// The table of airspaces of 190-02472-00 Rev. F, section 11.
+#[test]
+fn the_blocks_of_an_alert_area_stand_apart_each_with_its_own_dark_edge() {
+    for class in [Class::Alert, Class::Other] {
+        let (kinds, _) = drawn(&with(class, MapType::Vfr));
+        let [edges, blocks] = &kinds[..] else {
+            panic!("{class:?}: {} kinds", kinds.len());
+        };
+        assert_eq!(edges.len(), blocks.len(), "{class:?}");
+        let light = |line: &Line| u16::from(line.colour.g) + u16::from(line.colour.b);
+        for (edge, block) in edges.iter().zip(blocks) {
+            assert_eq!(edge.points, block.points);
+            assert!(edge.width > block.width + 1.0 && light(edge) < light(block));
+        }
+        // Ground shows between the edges of one and the next.
+        let apart = edges.windows(2).map(|pair| {
+            let [a, b] = [pair[0].points[0], pair[1].points[0]];
+            (a.x - b.x).hypot(a.y - b.y) - pair[0].width
+        });
+        let open = apart.filter(|gap| *gap > 1.0).count();
+        assert!(open * 10 > edges.len() * 8, "{class:?}: {open}");
+    }
+}
+
 #[test]
 fn a_map_for_instruments_has_thin_lines_of_its_own_colours() {
     let table = [
@@ -180,10 +220,10 @@ fn a_map_for_instruments_has_thin_lines_of_its_own_colours() {
         (Class::E, Look::Whole, Hue::Blue),
         (Class::RadarService, Look::Whole, Hue::Blue),
         (Class::ModeCVeil, Look::Blocks, Hue::Purple),
-        (Class::Restricted, Look::Teeth, Hue::Blue),
-        (Class::Prohibited, Look::Teeth, Hue::Blue),
-        (Class::Warning, Look::Teeth, Hue::Blue),
-        (Class::Military, Look::Teeth, Hue::Brown),
+        (Class::Restricted, Look::Tees, Hue::Blue),
+        (Class::Prohibited, Look::Tees, Hue::Blue),
+        (Class::Warning, Look::Tees, Hue::Blue),
+        (Class::Military, Look::Tees, Hue::Brown),
         (Class::Alert, Look::Blocks, Hue::Brown),
         (Class::Radar, Look::Dashes, Hue::Brown),
         (Class::TrafficZone, Look::Dashes, Hue::Brown),
@@ -197,5 +237,27 @@ fn a_map_for_instruments_has_thin_lines_of_its_own_colours() {
         let (seen, hue, _) = look_of(&kinds, &around);
         assert_eq!((seen, hue), (look, colour), "{class:?}");
         assert_eq!(kinds.len(), 1, "{class:?}: nothing beneath it on white");
+    }
+}
+
+/// The table of airspaces of 190-02472-00 Rev. F, section 11: a tick is a quarter as wide as
+/// from one to the next, and no line joins the marks.
+#[test]
+fn the_marks_of_a_map_for_instruments_are_fine_and_stand_apart() {
+    for class in [Class::Alert, Class::Other] {
+        let (kinds, _) = drawn(&with(class, MapType::Ifr));
+        let ticks = &kinds[0];
+        let steps = ticks.windows(2).map(|pair| {
+            let [a, b] = [pair[0].points[0], pair[1].points[0]];
+            (a.x - b.x).hypot(a.y - b.y)
+        });
+        let fine = steps.filter(|step| (step / ticks[0].width - 4.0).abs() < 0.2);
+        assert!(fine.count() * 10 > ticks.len() * 7, "{class:?}");
+    }
+    for class in [Class::Military, Class::Restricted] {
+        let (kinds, around) = drawn(&with(class, MapType::Ifr));
+        assert!(kinds[0].iter().all(|line| length(line) < 7.0), "{class:?}");
+        let share = covered(&around, &kinds[0].iter().collect::<Vec<_>>());
+        assert!((0.4..0.85).contains(&share), "{class:?}: {share}");
     }
 }
