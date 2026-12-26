@@ -9,10 +9,10 @@ use crate::fuel::FuelField;
 use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
-use crate::pages::{Page, Pages};
+use crate::pages::{Page, Pages, Pending};
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
-use crate::view::{CHOICES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
+use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
 
 impl Navigator {
     /// Does `action`, whole or not at all.
@@ -36,9 +36,12 @@ impl Navigator {
             }
             Action::Touch(touch) if is_on => {
                 self.touch(touch)?;
+                self.leave_failed_radio();
                 self.follow_messages();
             }
-            Action::Touch(_) => {}
+            Action::Turn(knob, clicks) if is_on => self.turn(knob, clicks)?,
+            Action::Ask(request) if is_on => self.ask(request)?,
+            Action::Touch(_) | Action::Turn(..) | Action::Ask(_) => {}
         }
         if is_on {
             Ok(())
@@ -60,8 +63,14 @@ impl Navigator {
                 Err(Refused::KeyInhibited)
             }
             // The same as 'Enter', where there is one (NUN-010).
-            Key::SmallKnob => self.enter(),
-            Key::Home | Key::DirectTo | Key::VolumeKnob => Err(Refused::KeyInhibited),
+            Key::SmallKnob if self.has_enter() => self.enter(),
+            Key::SmallKnob => {
+                let side = self.session.tuner.side.other();
+                self.session.tuner.select(side);
+                Ok(())
+            }
+            Key::VolumeKnob => self.press_volume_knob(),
+            Key::Home | Key::DirectTo => Err(Refused::KeyInhibited),
         }
     }
 
@@ -84,9 +93,9 @@ impl Navigator {
                     Err(Refused::KeyInhibited)
                 }
             }
-            Touch::Digit(digit) => self.entry()?.digit(digit),
+            Touch::Digit(digit) => self.type_digit(digit),
             Touch::Point => self.type_point(),
-            Touch::Erase => self.entry().map(NumberEntry::erase),
+            Touch::Erase => self.erase(),
             Touch::Enter => self.enter(),
             Touch::Update => self.update(),
             Touch::Choose(place) => self.choose(place),
@@ -184,6 +193,7 @@ impl Navigator {
         how: impl Fn(&mut Scroll, usize, usize) -> Result<(), Refused>,
     ) -> Result<(), Refused> {
         let messages = self.session.messages.count();
+        let list = self.list().map_or(0, |(_, rows)| rows);
         match &mut self.session.pages.shown {
             Page::Home(scroll) => how(scroll, HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW),
             Page::System(scroll) => {
@@ -191,16 +201,30 @@ impl Navigator {
             }
             Page::Choice(setting, scroll) => how(scroll, setting.words().len(), CHOICES_IN_VIEW),
             Page::Messages(scroll) => how(scroll, messages, MESSAGES_IN_VIEW),
+            Page::Recent(_, scroll)
+            | Page::Nearest(_, scroll)
+            | Page::Station(_, _, scroll)
+            | Page::OwnList(_, scroll) => how(scroll, list, LINES_IN_VIEW),
             _ => Err(Refused::KeyInhibited),
         }
     }
 
-    /// The number that is being entered.
-    fn entry(&mut self) -> Result<&mut NumberEntry, Refused> {
+    fn type_digit(&mut self, digit: u8) -> Result<(), Refused> {
         match &mut self.session.pages.shown {
-            Page::Fuel(_, entry) | Page::Amount(_, entry, _) => Ok(entry),
+            Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.digit(digit),
+            Page::Dial(dial) if dial.asks.is_none() => dial.entry.digit(digit),
             _ => Err(Refused::KeyInhibited),
         }
+    }
+
+    fn erase(&mut self) -> Result<(), Refused> {
+        match &mut self.session.pages.shown {
+            Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.erase(),
+            Page::Dial(dial) if dial.asks.is_none() => dial.entry.erase(),
+            Page::OwnName(_, entry) => entry.erase(),
+            _ => return Err(Refused::KeyInhibited),
+        }
+        Ok(())
     }
 
     /// Not every keypad has a point.
@@ -212,11 +236,22 @@ impl Navigator {
         }
     }
 
+    /// Whether the page that is shown has 'Enter'.
+    pub(crate) const fn has_enter(&self) -> bool {
+        matches!(
+            self.session.pages.shown,
+            Page::Fuel(..) | Page::Amount(..) | Page::Dial(_) | Page::OwnName(..) | Page::Own(..)
+        )
+    }
+
     /// 'Enter': takes what was entered and goes back.
     fn enter(&mut self) -> Result<(), Refused> {
         match self.session.pages.shown {
             Page::Fuel(field, entry) => self.enter_fuel(field, &entry),
             Page::Amount(amount, entry, is_minus) => self.enter_amount(amount, &entry, is_minus),
+            Page::Dial(_) => self.confirm_or(Pending::Enter),
+            Page::OwnName(_, entry) => self.take_own_name(entry.text()),
+            Page::Own(side, draft) => self.store_own(side, draft),
             _ => Err(Refused::KeyInhibited),
         }
     }

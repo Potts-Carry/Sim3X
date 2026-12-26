@@ -17,7 +17,7 @@ fn self_test(bench: &Bench) -> SelfTestView {
 // NPW-004, NPW-005, NPW-011, NPW-026
 #[test]
 fn a_touch_and_two_times_continue_lead_through_the_start_pages_to_home() {
-    let mut bench = Bench::starting(Memory::new(), None);
+    let mut bench = Bench::starting(memory(), None);
     let refused = Err(Refused::KeyInhibited);
     assert_eq!(bench.touch(Touch::Continue), refused);
     bench.touch(Touch::Anywhere).unwrap();
@@ -36,7 +36,7 @@ fn a_touch_and_two_times_continue_lead_through_the_start_pages_to_home() {
 // NPW-007, NPW-008
 #[test]
 fn the_second_page_shows_the_versions_of_the_setup() {
-    let mut bench = Bench::starting(Memory::new(), None);
+    let mut bench = Bench::starting(memory(), None);
     bench.touch(Touch::Anywhere).unwrap();
     let page = databases_page(&bench);
     assert_eq!([page.software, page.receiver_software], ["6.73", "5.2"]);
@@ -100,7 +100,7 @@ fn without_a_course_selector_the_self_test_has_no_course_and_not_zero() {
 // NPW-017, NPW-020
 #[test]
 fn the_outputs_carry_the_test_values_while_the_page_is_open_and_no_longer() {
-    let mut bench = Bench::starting(Memory::new(), None);
+    let mut bench = Bench::starting(memory(), None);
     bench.touch(Touch::Anywhere).unwrap();
     assert_eq!(bench.unit.course_output(), None);
     bench.touch(Touch::Continue).unwrap();

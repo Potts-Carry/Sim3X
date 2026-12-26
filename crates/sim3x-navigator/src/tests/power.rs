@@ -10,7 +10,7 @@ fn picture(bench: &Bench) -> Option<StartPicture> {
 // NPW-001, NPW-004
 #[test]
 fn when_its_supply_comes_the_start_picture_stands_with_the_names_of_the_setup() {
-    let bench = Bench::starting(Memory::new(), None);
+    let bench = Bench::starting(memory(), None);
     let picture = picture(&bench).unwrap();
     assert_eq!(picture.product, PRODUCT);
     assert!(picture.is_testing);
@@ -21,7 +21,7 @@ fn when_its_supply_comes_the_start_picture_stands_with_the_names_of_the_setup() 
 // NPW-002
 #[test]
 fn the_test_annunciations_have_gone_within_thirty_seconds() {
-    let mut bench = Bench::starting(Memory::new(), None);
+    let mut bench = Bench::starting(memory(), None);
     bench.wait(9.5);
     assert!(picture(&bench).unwrap().is_testing);
     bench.wait(20.25);
@@ -31,7 +31,7 @@ fn the_test_annunciations_have_gone_within_thirty_seconds() {
 // NPW-003
 #[test]
 fn the_keys_are_lit_for_a_moment_when_power_comes() {
-    let mut bench = Bench::starting(Memory::new(), None);
+    let mut bench = Bench::starting(memory(), None);
     assert!(bench.unit.has_keys_lit_for_test());
     bench.wait(1.0);
     assert!(!bench.unit.has_keys_lit_for_test());
@@ -41,7 +41,7 @@ fn the_keys_are_lit_for_a_moment_when_power_comes() {
 // NPW-006
 #[test]
 fn the_start_picture_does_not_go_by_itself() {
-    let mut bench = Bench::starting(Memory::new(), None);
+    let mut bench = Bench::starting(memory(), None);
     bench.wait(600.0);
     assert!(picture(&bench).is_some());
 }
@@ -75,7 +75,7 @@ fn without_supply_it_is_dark_tells_nothing_and_does_nothing() {
 
 #[test]
 fn before_anybody_told_of_its_supply_it_says_nothing() {
-    let mut unit = Navigator::remembered(Memory::new(), setup());
+    let mut unit = Navigator::remembered(memory(), setup());
     assert_eq!(unit.screen(), None);
     let touch = Action::Touch(Touch::Messages);
     assert_eq!(unit.act(touch), Err(Refused::UnitSilent));
@@ -109,7 +109,7 @@ fn pages_and_entries_are_gone_with_the_supply() {
 #[test]
 fn settings_that_cannot_be_read_give_the_defaults_and_a_message_until_the_next_start() {
     let mut bench = Bench::new();
-    bench.unit = Navigator::without_memory(Memory::new(), setup());
+    bench.unit = Navigator::without_memory(memory(), setup());
     bench.wait(STEP_S);
     assert_eq!(bench.messages(), [Message::DataLost]);
     bench.touch(Touch::Messages).unwrap();
@@ -123,7 +123,7 @@ fn settings_that_cannot_be_read_give_the_defaults_and_a_message_until_the_next_s
 #[test]
 fn a_unit_that_is_told_of_lost_settings_before_its_supply_comes_says_so_after_it() {
     let mut bench = Bench::new();
-    bench.unit = Navigator::without_memory(Memory::new(), setup());
+    bench.unit = Navigator::without_memory(memory(), setup());
     bench.lose_supply();
     assert!(bench.unit.has_unread_message());
 }

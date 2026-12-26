@@ -10,6 +10,8 @@ pub(crate) const COUNT: usize = Message::ALL.len();
 /// A message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Message {
+    /// The talk key is stuck (NMS-072).
+    TalkKeyStuck,
     /// An output for a main flag of the course indicator is off (NMS-017).
     Flag,
     /// The radio for speech is too hot or its supply too low (NMS-019).
@@ -100,7 +102,8 @@ impl fmt::Display for Named {
 impl Message {
     /// Every message. Those that come in the same moment stand in the list in this order; that
     /// is assumed.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
+        Self::TalkKeyStuck,
         Self::Flag,
         Self::ComWeak,
         Self::ComInoperative,
@@ -140,6 +143,7 @@ impl Message {
     pub const fn title(self, name: &'static str) -> Named {
         let words = match self {
             Self::AngleUser | Self::AngleTrue => "NAV ANGLE",
+            Self::TalkKeyStuck => "REMOTE KEY STUCK",
             Self::Flag => "CDI/HSI FLAG",
             Self::ComWeak | Self::ComInoperative | Self::ComService => "COM RADIO",
             Self::ConfigurationModule => "CONFIGURATION MODULE",
@@ -171,6 +175,7 @@ impl Message {
         let words = match self {
             Self::AngleUser => "Courses and bearings use your own variation (U).",
             Self::AngleTrue => "Courses and bearings count from true north (T).",
+            Self::TalkKeyStuck => "The talk key stays pressed. It is ignored until let go.",
             Self::Flag => "A main flag of the CDI/HSI does not work.",
             Self::ComWeak => "Com too hot or its supply too low. It sends with less power.",
             Self::ComInoperative => "The com radio does not answer and may not work.",

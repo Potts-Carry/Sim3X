@@ -2,11 +2,14 @@
 
 use crate::database::{DATABASES, Databases};
 use crate::fuel::Fuel;
+use crate::radios::Radios;
 use crate::settings::Settings;
 
 /// All that is kept.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Memory {
+    /// The radios.
+    pub radios: Radios,
     /// The databases inside the unit.
     pub databases: Databases,
     /// The fuel.
@@ -16,18 +19,13 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// What a unit has that was never worked.
-    pub fn new() -> Self {
+    /// What a unit has that was never worked, with its radios on these channels.
+    pub fn new(radios: Radios) -> Self {
         Self {
+            radios,
             databases: [None; DATABASES],
             fuel: Fuel::default(),
             settings: Settings::default(),
         }
-    }
-}
-
-impl Default for Memory {
-    fn default() -> Self {
-        Self::new()
     }
 }

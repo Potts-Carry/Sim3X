@@ -6,6 +6,7 @@ use crate::database::Card;
 use crate::inputs::InnerCardFault;
 use crate::navigator::Navigator;
 use crate::position::{Loss, Navigation};
+use crate::times::STUCK_S;
 use crate::units::NavAngle;
 
 impl Navigator {
@@ -17,6 +18,7 @@ impl Navigator {
         match message {
             Message::AngleUser => angle == NavAngle::User,
             Message::AngleTrue => angle == NavAngle::True,
+            Message::TalkKeyStuck => self.talk.is_stuck(STUCK_S),
             Message::Flag => faults.flag_output,
             Message::ComWeak => faults.com.is_hot || faults.com.is_low,
             Message::ComInoperative => faults.com.is_silent || !inputs.is_com_fed,

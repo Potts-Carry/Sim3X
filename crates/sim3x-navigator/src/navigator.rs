@@ -1,6 +1,7 @@
 //! The unit.
 
 use sim3x_lines::PositionReport;
+use sim3x_tuning::TalkKey;
 
 use crate::action::Key;
 use crate::database::{Databases, in_use};
@@ -15,6 +16,7 @@ use crate::position::{Fix, Navigation};
 use crate::scroll::Scroll;
 use crate::setup::Setup;
 use crate::times::{HOME_HOLD_S, KEYS_LIT_S, TEST_S};
+use crate::tuner::Tuner;
 use crate::view::Notice;
 
 /// The navigator.
@@ -26,6 +28,8 @@ pub struct Navigator {
     pub(crate) session: Session,
     /// What reached it in the last step.
     pub(crate) inputs: Inputs,
+    /// The radio for speech has a supply of its own, and with it the time of the talk key.
+    pub(crate) talk: TalkKey,
     /// What it had kept could not be read when power came.
     pub(crate) has_lost_memory: bool,
 }
@@ -57,6 +61,9 @@ pub(crate) struct Session {
     pub(crate) fix: Fix,
     pub(crate) had_card: bool,
     pub(crate) notice: Option<Notice>,
+    pub(crate) tuner: Tuner,
+    /// Where the keyboard was swept to.
+    pub(crate) key_set: usize,
 }
 
 impl Session {
@@ -79,6 +86,8 @@ impl Session {
             fix: Fix::default(),
             had_card: false,
             notice: None,
+            tuner: Tuner::default(),
+            key_set: 0,
         }
     }
 }
@@ -94,6 +103,7 @@ impl Navigator {
             power: Power::Untold,
             session: Session::running(),
             inputs: Inputs::only(false),
+            talk: TalkKey::default(),
             has_lost_memory: false,
         }
     }
@@ -127,6 +137,7 @@ impl Navigator {
     pub fn step(&mut self, inputs: &Inputs, dt_s: f64) {
         let step_s = counted(dt_s);
         self.inputs = *inputs;
+        self.talk.follow(inputs.talks && inputs.is_com_fed, step_s);
         if !inputs.is_fed {
             self.lose_power();
             return;
@@ -146,6 +157,7 @@ impl Navigator {
         let fix = &mut self.session.fix;
         fix.follow(&inputs.satellites, is_silent, step_s);
         self.session.keys.pass(step_s);
+        self.pass_radios(step_s);
         self.hold_keys();
         self.follow_messages();
     }

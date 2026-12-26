@@ -36,6 +36,25 @@ impl<const N: usize> Text<N> {
         Ok(Self { signs, count })
     }
 
+    /// It with one more sign.
+    pub(crate) fn with(self, sign: u8) -> Result<Self, Refused> {
+        let mut longer = self;
+        let place = longer.signs.get_mut(self.count);
+        *place.ok_or(Refused::ValueOutOfRange)? = sign;
+        longer.count = self.count.saturating_add(1);
+        Ok(longer)
+    }
+
+    /// It without its last sign.
+    pub(crate) fn without_last(self) -> Self {
+        let mut shorter = self;
+        shorter.count = self.count.saturating_sub(1);
+        if let Some(place) = shorter.signs.get_mut(shorter.count) {
+            *place = 0;
+        }
+        shorter
+    }
+
     /// Its signs.
     pub fn as_str(&self) -> &str {
         let signs = self.signs.get(..self.count).unwrap_or_default();

@@ -1,14 +1,24 @@
 //! What stands on the screen, as fields and words.
 
+mod find;
 mod frame;
+mod knobs;
 mod page;
+mod radio;
 mod system;
 
+pub use find::{
+    DetailsView, DialView, EntryLine, FindView, NameView, NearestView, OwnView, OwnsView, PlanView,
+    RecentView, StationView,
+};
 pub use frame::{BackKey, Ink, Left, LeftKey, MessageKey, Right};
+pub use knobs::KnobWords;
 pub use page::{
     CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessagesView, NumberView,
     PageView, SelfTestLine, SelfTestView, UpdateLine, UpdatesView,
 };
+
+pub use radio::{RadioSign, RadioWindow};
 pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
 };
@@ -22,6 +32,9 @@ use crate::setup::Product;
 
 /// Messages in view at once.
 pub(crate) const MESSAGES_IN_VIEW: usize = 3;
+
+/// Entries of a list of frequencies in view at once. Assumed.
+pub(crate) const LINES_IN_VIEW: usize = 3;
 
 /// What the screen shows.
 #[expect(
@@ -57,6 +70,10 @@ pub struct View {
     pub left: Left,
     /// The page.
     pub page: PageView,
+    /// The windows of the radio that is selected, at the top of the right side (NTN-001).
+    pub radio: RadioWindow,
+    /// What the knobs do now.
+    pub knobs: KnobWords,
     /// The field under them (NUN-025). None if it is set to 'OFF'.
     pub field: Option<FieldView>,
     /// What stands at the right under the windows of the radios.
@@ -105,6 +122,8 @@ impl BarState {
 pub enum Notice {
     /// The page that was asked for is not built yet (NHM-006).
     NotAvailable,
+    /// The list of own frequencies is full (NTN-039).
+    OwnListFull,
 }
 
 impl Notice {
@@ -112,6 +131,7 @@ impl Notice {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::NotAvailable => "Not available",
+            Self::OwnListFull => "The list is full",
         }
     }
 }
@@ -131,6 +151,8 @@ impl Navigator {
             Some(page) => Screen::Page(View {
                 left: self.left(),
                 page,
+                radio: self.radio_window(),
+                knobs: self.knob_words(),
                 field: self.field_view(),
                 right: self.right(),
                 bar: Bar {
