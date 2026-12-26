@@ -6,6 +6,9 @@ use sim3x_avionics::command::Select;
 
 use super::*;
 
+/// A display is shown the avionics 25 times in this, if at all.
+const HIDDEN: Duration = Duration::from_secs(1);
+
 #[test]
 fn frames_that_stop_flag_the_instruments_and_those_that_come_back_clear_them() {
     let mut together = Together::with_the_autopilot();
@@ -57,6 +60,66 @@ fn a_simulator_that_stutters_does_not_cost_the_autopilot() {
     assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
 }
 
+/// Another simulator drew no frame for 6.2 seconds as its weather was changed in flight.
+#[test]
+fn a_simulator_that_loads_does_not_cost_the_autopilot() {
+    let mut together = Together::with_the_autopilot();
+    together.wait(6.25);
+    assert!(together.host.suite().sensed.attitude.is_some());
+    together.fly(2.0);
+    assert!(together.host.suite().afcs.engaged);
+    assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
+}
+
+/// A display that is shown nothing says that the simulator does not answer, after a second and
+/// a half. A pause of the simulator is no silence.
+#[test]
+fn a_simulator_that_loads_for_long_is_said_not_to_answer_until_it_does() {
+    let mut together = Together::with_the_autopilot();
+    let trim = together.is("ELEVATOR TRIM POSITION");
+    together.wait(3.5);
+    assert!(
+        together.is_shown_within(PATIENCE),
+        "a stutter hides nothing"
+    );
+    let before = together.host.suite().clone();
+    for seconds in [1.0, 1.5] {
+        together.wait(seconds);
+        assert!(!together.is_shown_within(HIDDEN), "it still looks alive");
+    }
+    let after = together.host.suite();
+    assert_eq!((&after.afcs, &after.sensed), (&before.afcs, &before.sensed));
+    assert_eq!(together.is("ELEVATOR TRIM POSITION"), trim);
+    together.frame();
+    assert!(together.is_shown_within(PATIENCE), "it answers again");
+    assert!(together.host.suite().afcs.engaged);
+    together.msfs.pause(true);
+    together.wait(10.0);
+    assert!(together.is_shown_within(PATIENCE), "a pause");
+}
+
+#[test]
+fn a_simulator_that_is_closed_while_it_loads_is_not_waited_for() {
+    let mut together = Together::with_the_autopilot();
+    together.wait(3.0);
+    assert!(together.host.suite().sensed.attitude.is_some());
+    together.msfs.cut_off();
+    together.wait(1.5);
+    assert!(together.host.suite().sensed.attitude.is_none());
+    assert!(!together.host.suite().afcs.engaged);
+}
+
+/// Its frames get lost, and its clock goes on.
+#[test]
+fn a_simulator_that_flies_on_without_frames_is_not_waited_for_as_long() {
+    let mut together = Together::with_the_autopilot();
+    let now = together.now;
+    together.msfs.tell_time_after(3.0);
+    together.keep_silent_until(|suite| suite.sensed.attitude.is_none());
+    let silent = together.now - now;
+    assert!(silent > Duration::from_secs(5) && silent < Duration::from_secs(7));
+}
+
 /// While the simulator draws no frame it still answers what is asked once a second. That cost
 /// the autopilot in a flight: the frames stopped for 1.15 seconds.
 #[test]
@@ -91,7 +154,7 @@ fn a_simulator_that_hangs_is_told_from_one_that_stutters() {
     let mut together = Together::with_the_autopilot();
     let now = together.now;
     together.keep_silent_until(|suite| suite.sensed.attitude.is_none());
-    assert!(together.now - now > Duration::from_secs(5));
+    assert!(together.now - now > Duration::from_secs(20));
     assert!(!together.host.suite().afcs.engaged);
 }
 

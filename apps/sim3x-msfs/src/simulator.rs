@@ -134,6 +134,7 @@ impl Simulator for Msfs {
             Some(News::Record(record)) if self.is_pushed(&record, now) => Heard::Paused,
             Some(News::Record(record)) => Heard::Record(record),
             Some(News::Paused) => Heard::Paused,
+            Some(News::Silent) => Heard::Silent,
             Some(News::Nothing) | None => Heard::Nothing,
         })
     }

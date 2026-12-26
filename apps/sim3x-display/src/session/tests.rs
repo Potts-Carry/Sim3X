@@ -316,6 +316,37 @@ fn what_is_no_address_is_said_to_be_none() {
     );
 }
 
+/// Its host shows nothing while the simulator loads, and the link may end in that time.
+#[test]
+fn a_simulator_that_is_silent_is_said_not_to_answer_until_it_shows_something() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut simulator = Simulator::on("127.0.0.1:0");
+    let address = simulator.host.address();
+    let mut session = begin(folder.path(), address.port());
+    until(&mut session, || simulator.step(), is_linked);
+    let is_lost = |session: &Session| session.status() == Status::Lost(address);
+    until(&mut session, || {}, is_lost);
+    assert!(session.shown().is_none());
+    until(&mut session, || simulator.step(), is_linked);
+
+    simulator.host.dismiss();
+    until(
+        &mut session,
+        || {},
+        |session| matches!(session.doing, Doing::Waiting { .. }),
+    );
+    until(
+        &mut session,
+        || {},
+        |session| {
+            assert!(is_lost(session), "{:?}", session.status());
+            matches!(session.doing, Doing::Linked(_))
+        },
+    );
+    assert!(is_lost(&session), "a link alone is no answer");
+    until(&mut session, || simulator.step(), is_linked);
+}
+
 #[test]
 fn it_says_so_when_the_simulator_has_another_panel() {
     let folder = tempfile::tempdir().unwrap();

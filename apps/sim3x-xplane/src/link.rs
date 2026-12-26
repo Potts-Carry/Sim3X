@@ -23,8 +23,12 @@ const AT_A_TIME: usize = 30;
 const ASK_AGAIN: Duration = Duration::from_secs(2);
 /// X-Plane's time goes on with its frames alone. While it draws none, as when it loads scenery
 /// or the computer is busy, the simulation stands still, and no sensor has failed. This is how
-/// long a silence is taken for that.
-const STANDS_STILL: Duration = Duration::from_secs(5);
+/// long a silence is taken for that, unless X-Plane is gone. It loaded flights for up to 18
+/// seconds, and another weather for 6.
+const STANDS_STILL: Duration = Duration::from_secs(20);
+/// While it says nothing it is knocked at this often. One that has forgotten who asked, and
+/// flies on, answers. One that is gone has nobody at its port, which Windows tells.
+const KNOCK: Duration = Duration::from_millis(500);
 /// A silence as short as this is only a late frame, through which the servos keep the controls.
 /// It has to end before the avionics take the simulator for silent, after a second.
 const LATE: Duration = Duration::from_millis(700);
@@ -59,6 +63,10 @@ pub(crate) struct Link {
     pressed: Pressed,
     /// When the last record came.
     heard: Option<Instant>,
+    /// When X-Plane was knocked at last.
+    knocked: Option<Instant>,
+    /// Nobody took what was sent since the last record: X-Plane has been closed.
+    gone: bool,
     hold: Hold,
     /// The user has been told that X-Plane does not take what is sent.
     told: bool,
@@ -91,6 +99,8 @@ impl Link {
             standstill: Standstill::default(),
             pressed: Pressed::default(),
             heard: None,
+            knocked: None,
+            gone: false,
             hold: Hold::Unknown,
             told: false,
             air: AirLink::open(air, xplane),
@@ -108,6 +118,23 @@ impl Link {
         let some = self.asking.len().min(AT_A_TIME);
         let some: Vec<Vec<u8>> = self.asking.drain(..some).collect();
         self.send(&some);
+    }
+
+    /// Whether the simulation is taken to stand still: X-Plane has said nothing for more than a
+    /// late frame, but it is there. It is knocked at meanwhile, by the first of the requests.
+    fn stands_still(&mut self, now: Instant) -> bool {
+        let since = |then| now.saturating_duration_since(then);
+        let silence = self.heard.map(since);
+        let stands = silence.is_some_and(|silence| silence > LATE && silence < STANDS_STILL);
+        if self.gone || !stands {
+            return false;
+        }
+        if self.knocked.map(since).is_none_or(|since| since >= KNOCK) {
+            self.knocked = Some(now);
+            let first: Vec<Vec<u8>> = requests().into_iter().take(1).collect();
+            self.send(&first);
+        }
+        true
     }
 
     fn send(&mut self, datagrams: &[Vec<u8>]) {
@@ -145,7 +172,10 @@ impl Link {
         let (length, from) = match self.socket.recv_from(&mut self.buffer) {
             Ok(received) => received,
             // Windows tells the receiver that nobody took what was sent.
-            Err(error) if passes(&error) => return Ok(None),
+            Err(error) if passes(&error) => {
+                self.gone |= is_refused(&error);
+                return Ok(None);
+            }
             Err(error) => return Err(HostError::Receive(error)),
         };
         // X-Plane answers from another port than it listens at.
@@ -211,15 +241,14 @@ impl Simulator for Link {
     fn next_blocking(&mut self, now: Instant, deaf: bool) -> Result<Heard<Record>, HostError> {
         self.ask(now, deaf);
         let Some(record) = self.record_blocking(now)? else {
-            let silence = self.heard.map(|heard| now.saturating_duration_since(heard));
-            let stands = silence.is_some_and(|silence| silence > LATE && silence < STANDS_STILL);
-            return Ok(if stands {
-                Heard::Paused
+            return Ok(if self.stands_still(now) {
+                Heard::Silent
             } else {
                 Heard::Nothing
             });
         };
         self.heard = Some(now);
+        self.gone = false;
         self.see_off(&record);
         let heard = self.standstill.hear(record, deaf);
         if matches!(heard, Heard::Record(_)) {
@@ -290,12 +319,17 @@ fn today_s() -> f64 {
 
 /// Whether receiving goes on after `error`.
 fn passes(error: &Error) -> bool {
+    let waits = matches!(
+        error.kind(),
+        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+    );
+    waits || is_refused(error)
+}
+
+/// Whether `error` tells that nobody is there to take what was sent.
+fn is_refused(error: &Error) -> bool {
     matches!(
         error.kind(),
-        ErrorKind::WouldBlock
-            | ErrorKind::TimedOut
-            | ErrorKind::Interrupted
-            | ErrorKind::ConnectionReset
-            | ErrorKind::ConnectionRefused
+        ErrorKind::ConnectionReset | ErrorKind::ConnectionRefused
     )
 }

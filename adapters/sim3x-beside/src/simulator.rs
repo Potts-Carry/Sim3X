@@ -88,6 +88,10 @@ pub enum Heard<R> {
     /// It stands still, and has no record to tell of that. It is to say so again and again:
     /// after a silence only a record brings the sensors back.
     Paused,
+    /// It says nothing, though it is there: it loads, or the way to it is broken. That is to be
+    /// said again and again, too. The avionics wait as in a pause, but nobody knows whether the
+    /// aircraft does, so the devices soon say that the simulator does not answer.
+    Silent,
     /// A record.
     Record(R),
 }

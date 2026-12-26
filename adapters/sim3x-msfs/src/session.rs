@@ -26,6 +26,9 @@ const PAUSED: u32 = 102;
 const RADIUS_M: u32 = 74_000;
 /// The cameras of the menus begin here; those before belong to a flight.
 const MENUS: f64 = 11.0;
+/// What comes once a second is this much later than the last frame only when frames are missing,
+/// seconds.
+const MISSING_S: f64 = 1.0;
 /// An aircraft that is slower stands, and has no track, feet per second.
 const STANDS_FPS: f64 = 1.5;
 
@@ -36,6 +39,8 @@ pub enum News {
     Nothing,
     /// The flight stands still.
     Paused,
+    /// Nothing comes, though the simulator is there.
+    Silent,
     /// A frame that was flown.
     Record(Box<Record>),
 }
@@ -140,6 +145,14 @@ impl Session {
     #[must_use]
     pub const fn is_paused(&self) -> bool {
         self.running && self.paused && !self.in_menu
+    }
+
+    /// Whether the simulator's clock is seen to go on without a frame: it flies, and nothing is
+    /// told of it.
+    #[must_use]
+    pub fn flies_on(&self) -> bool {
+        let clocks = self.named.number(CLOCK).zip(self.clock_s);
+        clocks.is_some_and(|(now_s, framed_s)| now_s - framed_s > MISSING_S)
     }
 
     /// Puts the controls where the servos have them. The simulator's own autopilot is turned

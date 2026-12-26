@@ -4,6 +4,7 @@ use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
 
 use super::{Aircraft, begun, event};
+use crate::variables::List;
 use crate::wire::{Data, Kind, Message};
 use crate::{Moved, News, Servos, Session, Trims, sense};
 
@@ -337,4 +338,21 @@ fn the_aircraft_around_come_without_numbers() {
     assert!((one.at.lon_deg - 7.9765).abs() < 1e-4, "{:?}", one.at);
     assert!((one.altitude_ft.unwrap() - 6_960.1).abs() < 0.1, "{one:?}");
     assert_eq!(told(9, values), [], "nobody knows which one is missing");
+}
+
+#[test]
+fn a_clock_that_goes_on_without_frames_tells_of_a_flight_that_is_not_heard() {
+    let mut aircraft = Aircraft::flying();
+    let mut session = begun();
+    let names = |aircraft: &Aircraft| aircraft.message(2, &List::names(), [1, 1]);
+    session.take(names(&aircraft));
+    assert!(!session.flies_on(), "no frame has come yet");
+    session.take(aircraft.frame());
+    session.take(names(&aircraft));
+    assert!(!session.flies_on(), "it stands still");
+    aircraft.set("SIMULATION TIME", 83.0);
+    session.take(names(&aircraft));
+    assert!(session.flies_on());
+    session.take(aircraft.frame());
+    assert!(!session.flies_on());
 }

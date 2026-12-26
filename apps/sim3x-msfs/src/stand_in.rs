@@ -311,6 +311,19 @@ impl StandIn {
         }
     }
 
+    /// Sends what comes once a second, with the clock `seconds` after the last frame. Of the
+    /// rest on that list it has nothing here.
+    pub(crate) fn tell_time_after(&mut self, seconds: f64) {
+        let client = self.client.as_ref().unwrap();
+        let (request, list, _) = client.requests.iter().find(|each| each.2 == 4).unwrap();
+        let clock = client.lists[list].iter().find(|datum| datum.kind == 4);
+        let (datum, clock_s) = (clock.unwrap(), self.variables["SIMULATION TIME"]);
+        let mut body = words(&[*request, 540_672, *list, 2, 1, 1, 1, datum.number]);
+        assert_eq!(datum.name, "SIMULATION TIME");
+        body.extend((clock_s + seconds).to_le_bytes());
+        self.tell(8, &body);
+    }
+
     /// Pauses, or goes on. Either is told at once.
     pub(crate) fn pause(&mut self, paused: bool) {
         self.paused = paused;

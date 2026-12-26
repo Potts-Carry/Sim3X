@@ -9,6 +9,7 @@
 //! and soon after the avionics are off: dark, deaf to the crew, and started anew once the
 //! power is back. The readings of a simulator may stand still then and look sound.
 
+mod aged;
 mod alignment;
 mod course;
 mod hands;
@@ -22,7 +23,7 @@ use sim3x_avionics::aircraft::c172s;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{Failure, Failures, PlannedFailure};
-use sim3x_avionics::sensed::{Ages, Sensed, Yoke};
+use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::{AfcsKey, EnvelopePush, ServoCommands};
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::memory::Memory;
@@ -32,6 +33,7 @@ use tracing::{debug, info, warn};
 
 use crate::receiver::Receiver;
 use crate::{Answer, Equipment, Place};
+use aged::aged;
 use alignment::Alignment;
 use course::{Course, Moment};
 use hands::Hands;
@@ -72,6 +74,8 @@ pub struct Deck<E> {
     alone_until: Instant,
     /// For how long they have since the last record, seconds.
     alone_s: f64,
+    /// They have waited since the last record for a simulator that said nothing.
+    waited: bool,
     /// The hands on the yoke.
     hands: Hands,
     /// The aircraft's button for a go-around was held in the last record.
@@ -128,6 +132,7 @@ impl<E: Equipment> Deck<E> {
             sensed: Sensed::default(),
             alone_until: now,
             alone_s: 0.0,
+            waited: false,
             hands: Hands::default(),
             goes_around: false,
             failures,
@@ -215,6 +220,11 @@ impl<E: Equipment> Deck<E> {
                 0.0
             }
             Moment::Paused => 0.0,
+            // It flew on, and they did not: no control follows from what they knew before.
+            Moment::After(after_s) if self.waited && after_s > LONGEST_S => {
+                self.equipment.rest();
+                0.0
+            }
             // They have lived through some of it already.
             Moment::After(after_s) => (after_s - self.alone_s).clamp(0.0, LONGEST_S),
         };
@@ -223,6 +233,7 @@ impl<E: Equipment> Deck<E> {
             self.equipment.rest();
         }
         self.heard = Some(now);
+        self.waited = false;
         self.alone_s = 0.0;
         let controls = self.fly(record, dt_s);
         self.has_controls = controls.is_some();
@@ -238,6 +249,12 @@ impl<E: Equipment> Deck<E> {
             self.heard = Some(now);
             self.has_controls = false;
         }
+    }
+
+    /// [Stands still](Self::pause) at `now` for a simulator that says nothing, though it is there.
+    pub fn wait(&mut self, now: Instant) {
+        self.waited = true;
+        self.pause(now);
     }
 
     /// Goes on at `now`, when no record has come. The avionics wait for one that is only
@@ -469,21 +486,5 @@ impl<E: Equipment> Deck<E> {
         if let (false, Some((left, right))) = (self.suite.engine.fuel_set, tanks) {
             self.command(Command::Engine(EngineCommand::FuelRemaining(left + right)));
         }
-    }
-}
-
-/// `sensed` as it was, `ago_s` seconds later.
-fn aged(sensed: &Sensed, ago_s: f64) -> Sensed {
-    Sensed {
-        ages: Ages {
-            air_s: ago_s,
-            attitude_s: ago_s,
-            standby_s: ago_s,
-            gps_s: ago_s,
-            engine_s: ago_s,
-            nav_s: [ago_s; 2],
-            servos_s: ago_s,
-        },
-        ..sensed.clone()
     }
 }
