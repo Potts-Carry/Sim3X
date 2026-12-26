@@ -103,6 +103,9 @@ pub struct Flier {
     /// The weather that is broadcast, absent where there is no other aircraft, satellite or
     /// running engine to see either.
     pub weather: Option<Weather>,
+    /// Into how many parts the flight between two steps of the avionics is cut. In one part the
+    /// aircraft rolls a little too quickly.
+    pub parts: u32,
 }
 
 /// Where the antenna of the localizer stands: beyond the far end of the runway.
@@ -143,6 +146,7 @@ impl Flier {
             failures: Failures::default(),
             navigator: |_| {},
             weather: None,
+            parts: 1,
         };
         flier.trim_for(105.0);
         flier.fly(1.0);
@@ -351,20 +355,27 @@ impl Flier {
             (None, Some(hands)) => hands,
             (None, None) => [self.roll_deg, self.pitch_deg],
         };
-        self.roll_deg += (roll - self.roll_deg) * STEP_S / 0.7;
-        self.pitch_deg += (pitch - self.pitch_deg) * STEP_S / 0.7;
+        for _ in 0..self.parts {
+            self.move_on([roll, pitch], STEP_S / f64::from(self.parts));
+        }
+    }
+
+    /// Flies for `dt_s` toward this roll and pitch.
+    fn move_on(&mut self, [roll, pitch]: [f64; 2], dt_s: f64) {
+        self.roll_deg += (roll - self.roll_deg) * dt_s / 0.7;
+        self.pitch_deg += (pitch - self.pitch_deg) * dt_s / 0.7;
         // The slower it flies, the more of the pitch is angle of attack.
         let incidence = 3.0 * pow(105.0 / self.tas_kt, 2.0) - 1.0;
         let climb = (self.pitch_deg - incidence).to_radians();
         let wanted = self.tas_kt * sin(climb) * FEET_PER_NM / 60.0;
-        self.vs_fpm += (wanted - self.vs_fpm) * STEP_S / 0.8;
-        self.altitude_ft += self.vs_fpm / 60.0 * STEP_S;
+        self.vs_fpm += (wanted - self.vs_fpm) * dt_s / 0.8;
+        self.altitude_ft += self.vs_fpm / 60.0 * dt_s;
         let accel = self.thrust - drag(self.tas_kt) - 19.05 * sin(climb);
-        self.tas_kt += accel * STEP_S;
-        self.heading_true = wrap_360(self.heading_true + self.turn_rate() * STEP_S);
+        self.tas_kt += accel * dt_s;
+        self.heading_true = wrap_360(self.heading_true + self.turn_rate() * dt_s);
         let (north, east) = self.velocity();
         let track = atan2(east, north).to_degrees();
-        let nm = hypot(north, east) * STEP_S / 3_600.0;
+        let nm = hypot(north, east) * dt_s / 3_600.0;
         self.at = self.at.moved(track, nm);
     }
 
