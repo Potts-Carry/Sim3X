@@ -21,8 +21,8 @@ use crate::arguments::Arguments;
 use crate::bell::Bell;
 use library::Library;
 
-/// How long a simulator has to answer a call.
-const PATIENCE: Duration = Duration::from_secs(3);
+/// How long a simulator has to answer a call; one on a busy computer may need a while.
+const PATIENCE: Duration = Duration::from_secs(6);
 /// The time between two calls to a simulator that has gone.
 const CALL_AGAIN: Duration = Duration::from_secs(2);
 /// A simulator that sends nothing for this long is no longer shown as if it flew.
