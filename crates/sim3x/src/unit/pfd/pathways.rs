@@ -144,6 +144,10 @@ fn ways(suite: &Suite, active: &ActiveLeg) -> Vec<WayAhead> {
     lines.sort_by_key(|line| (!line.is_active, line.index));
     let mut ways = Vec::new();
     for mut line in lines {
+        // No gates lead on behind a leg that is not flown.
+        if line.is_unflown && (line.is_active || line.index > fms.active_index()) {
+            break;
+        }
         let leg = match line.index {
             _ if line.is_active => Some(&active.to),
             Some(index) if Some(index) > fms.active_index() => fms.plan.legs.get(index),

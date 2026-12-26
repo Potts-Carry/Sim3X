@@ -17,7 +17,8 @@ const STEEPEST_DEG: f64 = 70.0;
 /// Why there is no vertical path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VnavLimit {
-    /// A leg before the waypoint of the descent has no length to descend along.
+    /// A leg before the waypoint of the descent has no length to descend along, or cannot be
+    /// flown.
     Leg,
     /// The aircraft is too far beside the plan.
     CrossTrack,
@@ -33,6 +34,8 @@ pub(super) struct Aim<'a> {
     /// How far the end of the descent lies ahead is known: the waypoint is on the way, or has
     /// just been passed.
     pub(super) is_near: bool,
+    /// Places in the plan of the legs that cannot be flown.
+    pub(super) unflown: &'a [usize],
 }
 
 impl Aim<'_> {
@@ -58,7 +61,14 @@ impl Aim<'_> {
         if altitude_ft.is_none() {
             return Some(VnavLimit::Altitude);
         }
-        if ahead.iter().take(last + 1).any(|leg| !leg.has_length()) {
+        let ways = ahead.iter().take(last + 1);
+        let is_unflown = |leg: usize| self.unflown.contains(&leg);
+        let first = fms.active_index();
+        let is_unflown = |at: usize| first.is_some_and(|first| is_unflown(first + at));
+        if ways
+            .enumerate()
+            .any(|(at, leg)| !leg.has_length() || is_unflown(at))
+        {
             return Some(VnavLimit::Leg);
         }
         if guidance.across_nm.is_some_and(|nm| nm.abs() > FARTHEST_NM) {

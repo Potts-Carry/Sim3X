@@ -36,6 +36,9 @@ pub struct LegLine {
     pub strokes: Vec<Stroke>,
     /// What stands at its end where only the crew ends it.
     pub plate: Option<&'static str>,
+    /// It has no line, so it is neither drawn nor flown: there is no way along it, or it
+    /// is not known where it begins.
+    pub is_unflown: bool,
 }
 
 /// A place on the line of a leg, with the true course there.
@@ -69,6 +72,14 @@ impl LegLine {
             left_nm = -along_nm;
         }
         None
+    }
+
+    fn unflown(index: Option<usize>) -> Self {
+        Self {
+            index,
+            is_unflown: true,
+            ..Self::default()
+        }
     }
 
     fn through<const N: usize>(places: [LatLon; N], phase: Phase) -> Self {
@@ -107,13 +118,26 @@ const fn turns_back(planned: &PlanLeg) -> bool {
     matches!(planned.leg().path(), Path::Reversal { .. })
 }
 
+/// How the leg behind `planned`, which is not flown, is come to: from the place that one ends
+/// at, along `next`.
+fn begin_behind(planned: &PlanLeg, next: Option<&PlanLeg>) -> Option<Begin> {
+    let place = planned.place()?;
+    let course = next.and_then(|next| next.figures(Some(place), true).course_deg);
+    Some(Begin {
+        fix: Some(place),
+        ..Begin::from(place, course.unwrap_or_default())
+    })
+}
+
 impl Navigation {
     /// The lines of the plan in the order they are flown, and that of the leg being flown
     /// where it leads elsewhere.
     pub(in crate::suite) fn lines(&self, fix: Option<&GpsFix>, aboard: Aboard<'_>) -> Vec<LegLine> {
         let here = fix.map(|fix| fix.at);
+        // Before there is a position nobody knows whether the leg can be flown.
+        let is_unflown = fix.is_some_and(|fix| !self.can_be_flown(fix, aboard));
         if !self.flies_procedures {
-            return self.straight_lines(here);
+            return self.straight_lines(here, is_unflown);
         }
         let flies = fix.filter(|fix| fix.ground_speed_kt >= FLIES_KT);
         let pace = flies.map_or_else(
@@ -127,7 +151,7 @@ impl Navigation {
             return lines;
         };
         let next = self.next_index();
-        lines.extend(self.active_line(here, || {
+        lines.extend(self.active_line(here, is_unflown, || {
             let flown = self.flown.as_ref()?;
             let before = active.and_then(|index| self.leg_at(index.checked_sub(1)?));
             let drawn = Drawn {
@@ -142,8 +166,12 @@ impl Navigation {
             Some(LegLine::of(&drawn, next.as_ref()))
         }));
         if let Some(next) = next {
-            let row = self.flown.as_ref().map(|flown| flown.row());
-            let begin = row.map(|row| (&leg.to, row.next));
+            let behind = self.leg_at(next);
+            let begin = match &self.flown {
+                Some(flown) => Some((&leg.to, Some(flown.row().next))),
+                None if is_unflown => Some((&leg.to, begin_behind(&leg.to, behind.as_ref()))),
+                None => None,
+            };
             lines.extend(self.chained(next..all, begin, &pace));
         }
         lines
@@ -163,16 +191,18 @@ impl Navigation {
     }
 
     /// The lines of the plan's legs in `range`, the first of them come to from another leg by
-    /// `begin`.
+    /// `begin`, or by none that is known. Nothing leads to the point a plan begins at, and it
+    /// has no line.
     fn chained(
         &self,
         range: core::ops::Range<usize>,
-        begin: Option<(&PlanLeg, Begin)>,
+        begin: Option<(&PlanLeg, Option<Begin>)>,
         pace: &Pace,
     ) -> Vec<LegLine> {
         let mut lines = Vec::new();
         let mut is_back = begin.is_some_and(|(before, _)| turns_back(before));
-        let mut begin = begin.map(|(_, begin)| begin);
+        let mut is_unflown = begin.is_some_and(|(_, begin)| begin.is_none());
+        let mut begin = begin.and_then(|(_, begin)| begin);
         let mut index = Some(range.start);
         while let Some(at) = index.filter(|at| range.contains(at))
             && let Some(planned) = self.leg_at(at)
@@ -186,17 +216,13 @@ impl Navigation {
             is_back = turns_back(&planned);
             let row = begin
                 .and_then(|begin| Row::of(planned.leg(), into.map(PlanLeg::leg), &begin, pace));
+            is_unflown = row.is_none() && (is_unflown || begin.is_some());
+            if is_unflown {
+                lines.push(LegLine::unflown(Some(at)));
+            }
             begin = match &row {
                 Some(row) => Some(row.next),
-                None => planned.place().map(|place| {
-                    let course = next
-                        .as_ref()
-                        .and_then(|next| next.figures(Some(place), true).course_deg);
-                    Begin {
-                        fix: Some(place),
-                        ..Begin::from(place, course.unwrap_or_default())
-                    }
-                }),
+                None => begin_behind(&planned, next.as_ref()),
             };
             lines.extend(row.map(|row| {
                 let drawn = Drawn {
@@ -217,7 +243,7 @@ impl Navigation {
     }
 
     /// The lines of a plan that is a row of places.
-    fn straight_lines(&self, here: Option<LatLon>) -> Vec<LegLine> {
+    fn straight_lines(&self, here: Option<LatLon>, is_unflown: bool) -> Vec<LegLine> {
         let active = self.active_index();
         let places = self.plan.legs.iter().map(PlanLeg::place);
         let ends = (1..).zip(places.clone().zip(places.skip(1)));
@@ -230,7 +256,7 @@ impl Navigation {
                 })
             })
             .collect();
-        lines.extend(self.active_line(here, || {
+        lines.extend(self.active_line(here, is_unflown, || {
             let leg = self.leg.as_ref()?;
             Some(LegLine::through(
                 [leg.from?, leg.to.place()?],
@@ -240,14 +266,17 @@ impl Navigation {
         lines
     }
 
-    /// The line of the leg being flown: the course that is held, or else its `own`.
+    /// The line of the leg being flown: the course that is held, or else its `own` unless it
+    /// `is_unflown`.
     fn active_line(
         &self,
         here: Option<LatLon>,
+        is_unflown: bool,
         own: impl FnOnce() -> Option<LegLine>,
     ) -> Option<LegLine> {
         let (line, to_go_nm) = match self.held_line(here) {
             Some(held) => held,
+            None if is_unflown => (LegLine::unflown(None), None),
             None => {
                 let flown = self.flown.as_ref();
                 let to_go_nm = here.zip(flown).map(|(here, flown)| flown.to_go_nm(here));

@@ -169,8 +169,18 @@ fn a_course_is_held_only_through_a_point() {
 #[test]
 fn distances_add_up_along_the_plan() {
     let flier = eastbound();
-    let along = flier.suite.fms.cumulative(100.0);
+    let fms = &flier.suite.fms;
+    let along = fms.cumulative(100.0, &[]);
     let last = along.last().unwrap().unwrap();
     assert!((last.0 - 14.0).abs() < 0.2, "{last:?}");
     assert!((last.1.unwrap() - last.0 * 36.0).abs() < 1.0);
+    // Past a leg that cannot be flown nobody knows how far it is.
+    let active = fms.active_index().unwrap();
+    for at in 0..along.len() {
+        let mut known = along.clone();
+        known[at..].fill(None);
+        assert_eq!(fms.cumulative(100.0, &[active + at]), known);
+    }
+    let behind: Vec<usize> = (0..active).collect();
+    assert_eq!(fms.cumulative(100.0, &behind), along);
 }

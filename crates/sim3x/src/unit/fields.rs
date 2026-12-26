@@ -207,17 +207,19 @@ pub(crate) fn value(suite: &Suite, field: DataField) -> Shown {
     }
 }
 
-/// Distance and time to where the flight ends.
+/// Distance and time to where the flight ends. None where a leg on the way there cannot be
+/// flown: nobody knows how long the way is.
 pub(crate) fn to_destination(suite: &Suite) -> Option<(f64, Option<f64>)> {
     let ground_speed = suite.sensed.gps?.ground_speed_kt;
     let landing = suite.fms.landing()?;
-    *suite.fms.cumulative(ground_speed).get(landing)?
+    let unflown = suite.unflown_legs(&suite.fms);
+    *suite.fms.cumulative(ground_speed, &unflown).get(landing)?
 }
 
 fn plan(suite: &Suite, field: PlanField) -> Shown {
     let guidance = suite.fms.guidance;
     let toward = |true_deg: Option<f64>| direction(true_deg.map(|deg| to_magnetic(suite, deg)));
-    let destination = to_destination(suite);
+    let destination = || to_destination(suite);
     let arrival = |ete: Option<f64>| {
         let at = suite.sensed.utc_s.zip(ete).map(|(now, ete)| now + ete);
         at_time(suite, at)
@@ -226,13 +228,13 @@ fn plan(suite: &Suite, field: PlanField) -> Shown {
     match field {
         PlanField::Bearing => toward(guidance.and_then(|g| g.bearing_deg)),
         PlanField::Distance => known(guidance.and_then(|g| g.distance_nm), "NM", distance),
-        PlanField::DistanceToDestination => known(destination.map(|(nm, _)| nm), "NM", distance),
+        PlanField::DistanceToDestination => known(destination().map(|(nm, _)| nm), "NM", distance),
         PlanField::DesiredTrack => toward(guidance.map(|g| g.shown_deg)),
         PlanField::CourseToSteer => toward(guidance.map(|g| steer(&g))),
         PlanField::ArrivalTime => arrival(guidance.and_then(|g| g.ete_s)),
-        PlanField::ArrivalAtDestination => arrival(destination.and_then(|(_, s)| s)),
+        PlanField::ArrivalAtDestination => arrival(destination().and_then(|(_, s)| s)),
         PlanField::TimeEnroute => known(guidance.and_then(|g| g.ete_s), "", enroute),
-        PlanField::TimeToDestination => known(destination.and_then(|(_, s)| s), "", enroute),
+        PlanField::TimeToDestination => known(destination().and_then(|(_, s)| s), "", enroute),
         PlanField::TimeToProfile => known(path.and_then(|p| p.to_descent_s), "", enroute),
         PlanField::RequiredVerticalSpeed => known(path.map(|p| p.required_fpm), "FPM", |fpm| {
             whole((fpm / 10.0).round() * 10.0)

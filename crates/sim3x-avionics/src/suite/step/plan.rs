@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use crate::suite::Suite;
 use crate::suite::beside::Beside;
-use crate::suite::fms::{Aboard, LegLine};
+use crate::suite::fms::{Aboard, LegLine, Navigation};
 
 impl Suite {
     /// Goes on along the plan.
@@ -22,8 +22,20 @@ impl Suite {
     /// one does now.
     #[must_use]
     pub fn plan_lines(&self) -> Vec<LegLine> {
+        self.lines_of(&self.fms)
+    }
+
+    /// Where in the plan that is `flown` the legs stand that are neither drawn nor flown.
+    #[must_use]
+    pub fn unflown_legs(&self, flown: &Navigation) -> Vec<usize> {
+        let lines = self.lines_of(flown).into_iter();
+        let unflown = lines.filter(|line| line.is_unflown);
+        unflown.filter_map(|line| line.index).collect()
+    }
+
+    fn lines_of(&self, flown: &Navigation) -> Vec<LegLine> {
         let attitude = self.sensed.attitude;
         let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
-        self.fms.lines(self.flight.last_fix.as_ref(), aboard)
+        flown.lines(self.flight.last_fix.as_ref(), aboard)
     }
 }

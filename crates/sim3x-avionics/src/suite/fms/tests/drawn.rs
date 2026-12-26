@@ -4,7 +4,7 @@ use super::legs::published;
 use super::steering::{at_navigator, plan};
 use crate::demo::{Flier, World, point};
 use crate::earth::{LatLon, wrap_180};
-use crate::legs::{Code, Fix, Given, Leg, Segment};
+use crate::legs::{Code, End, Fix, Given, Leg, Path, Segment};
 use crate::navdata::{FixRole, PointKind, ProcedureKind, ProcedureLeg};
 use crate::suite::fms::{LegLine, Mark, PlanCommand, PlanLeg, PlanSource};
 use alloc::borrow::ToOwned;
@@ -234,6 +234,68 @@ fn the_display_draws_its_own_plan_from_place_to_place() {
     assert_eq!(lines.len(), flier.suite.fms.plan.legs.len());
     let is_straight = |line: &LegLine| matches!(line.pieces[..], [Segment::Line { .. }]);
     assert!(lines.iter().all(is_straight));
+}
+
+/// A leg along the track to `place` that no place ends, which no database gives. There is no
+/// way along it where it begins at that place: a track of no length has no course.
+fn without_way(place: LatLon) -> PlanLeg {
+    const CREW: u8 = 6;
+    let ident = "NOWAY".to_owned();
+    let mut leg = postcard::to_allocvec(&Leg::track(Fix { ident, at: place })).unwrap();
+    // The path has the first byte, and what ends the leg the second.
+    leg[1] = CREW;
+    let leg: Leg = postcard::from_bytes(&leg).unwrap();
+    assert_eq!((*leg.path(), *leg.end()), (Path::Track, End::Crew));
+    PlanLeg::published(ProcedureLeg { leg, point: None }, ProcedureKind::Approach)
+}
+
+#[test]
+fn a_leg_that_cannot_be_flown_is_told_and_never_drawn() {
+    let fix = |ident: &str, place| published(Code::Tf, ident, place, Given::default());
+    let legs = [
+        fix("ONE", at(270.0, 25.0)),
+        without_way(at(270.0, 25.0)),
+        fix("TWO", at(270.0, 5.0)),
+        fix("THREE", at(90.0, 5.0)),
+    ];
+    let mut flier = before(legs.into(), 0);
+    let unflown = |flier: &Flier| flier.suite.unflown_legs(&flier.suite.fms);
+    // Nobody knows either where the leg behind it begins. The one after that begins at a place.
+    assert_eq!(unflown(&flier), [1, 2]);
+    let lines = flier.suite.plan_lines();
+    let numbers: Vec<_> = lines.iter().map(|line| line.index).collect();
+    assert_eq!(numbers, [Some(0), Some(1), Some(2), Some(3)]);
+    for line in &lines {
+        assert_eq!(line.is_unflown, line.pieces.is_empty(), "{line:?}");
+        assert_eq!(line.is_unflown, line.strokes.is_empty(), "{line:?}");
+    }
+    // Activated, it begins where the aircraft is: here at that very place.
+    (flier.at, flier.tas_kt) = (at(270.0, 25.0), 0.0);
+    flier.fly(0.1);
+    flier
+        .ask(at_navigator(PlanCommand::ActivateLeg(1)))
+        .unwrap();
+    flier.fly(0.1);
+    assert_eq!(unflown(&flier), [1, 2]);
+    let lines = flier.suite.plan_lines();
+    let active = lines.iter().find(|line| line.is_active).unwrap();
+    assert!(active.is_unflown && active.pieces.is_empty(), "{active:?}");
+    assert_eq!(flier.suite.fms.guidance, None);
+}
+
+#[test]
+fn a_leg_that_waits_for_a_position_is_not_told_as_one_that_cannot_be_flown() {
+    let legs = [published(
+        Code::Tf,
+        "ONE",
+        at(270.0, 25.0),
+        Given::default(),
+    )];
+    let mut flier = before(legs.into(), 0);
+    flier.suite.fms.navigator.flown.flown = None;
+    assert!(flier.suite.unflown_legs(&flier.suite.fms).is_empty());
+    flier.suite.flight.last_fix = None;
+    assert!(flier.suite.unflown_legs(&flier.suite.fms).is_empty());
 }
 
 #[test]
