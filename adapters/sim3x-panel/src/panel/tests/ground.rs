@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use maplibre::io::resource_loader::SharedLoader;
 use maplibre::io::source_client::{ByteRange, HttpClient, SourceFetchError};
-use sim_glass_maps::MapSources;
+use sim_glass_maps::{MapSources, Pacing};
 use sim_maplibre::{CockpitDeviceTier, HostGpu, SceneryEndpoints, SharedMapRuntime};
 
 use super::*;
@@ -36,6 +36,7 @@ impl HttpClient for Plain {
     }
 }
 
+/// Maps that are all drawn in every step, however busy the computer is.
 pub(super) fn maps(gpu: &HeadlessGpu) -> GlassMaps {
     let host = HostGpu {
         instance: gpu.instance.clone(),
@@ -60,7 +61,16 @@ pub(super) fn maps(gpu: &HeadlessGpu) -> GlassMaps {
         },
         ..MapSources::catalog(14)
     };
-    GlassMaps::new(engine.unwrap(), sources).unwrap()
+    let maps = GlassMaps::new(engine.unwrap(), sources).unwrap();
+    maps.with_pacing(within(Duration::MAX))
+}
+
+/// The usual pacing, but with `budget` for the maps of a step.
+pub(super) fn within(budget: Duration) -> Pacing {
+    Pacing {
+        budget,
+        ..Pacing::default()
+    }
 }
 
 /// The share of the ground between the attitude indicator and the compass that is brown.

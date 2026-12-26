@@ -2,7 +2,7 @@
 
 use sim3x_avionics::sensed::Sensed;
 
-use super::ground::{maps, settle};
+use super::ground::{maps, settle, within};
 use super::*;
 
 /// Shares of the screen, from the left, the top, to the right and to the bottom.
@@ -67,11 +67,8 @@ fn below_the_sea(sensed: &mut Sensed, altitude_ft: f64) {
     }
 }
 
-/// The satellites may give a height far below the sea that the avionics still believe and
-/// from which the maps refuse to look ahead. The attitude indicator is without a sky and a
-/// ground in no step, the other maps go on, and so does the alert.
-#[test]
-fn a_view_ahead_that_cannot_be_drawn_leaves_blue_over_brown_at_once() {
+/// A panel with whole maps, at a height below the sea from which they still look ahead.
+fn low_over_whole_ground() -> Bench {
     let mut bench = Bench::new();
     let maps = maps(&bench.gpu);
     bench.panel.use_maps(Some(maps));
@@ -82,6 +79,15 @@ fn a_view_ahead_that_cannot_be_drawn_leaves_blue_over_brown_at_once() {
     bench.draw();
     settle(&mut bench, "at first");
     assert_eq!(bench.panel.failure(), None);
+    bench
+}
+
+/// The satellites may give a height far below the sea that the avionics still believe and
+/// from which the maps refuse to look ahead. The attitude indicator is without a sky and a
+/// ground in no step, the other maps go on, and so does the alert.
+#[test]
+fn a_view_ahead_that_cannot_be_drawn_leaves_blue_over_brown_at_once() {
+    let mut bench = low_over_whole_ground();
     assert!(share(&bench, BENEATH, is_brown) < 0.02, "the view ahead");
     assert!(share(&bench, ALERT, is_red) > 0.3, "the alert");
 
@@ -101,6 +107,60 @@ fn a_view_ahead_that_cannot_be_drawn_leaves_blue_over_brown_at_once() {
     assert_eq!(bench.panel.failure(), None);
     settle(&mut bench, "above the sea again");
     assert!(share(&bench, BENEATH, is_brown) < 0.02, "the view is back");
+}
+
+/// Whether the panel says that the view ahead cannot be drawn.
+fn is_told(bench: &Bench) -> bool {
+    let why = bench.panel.failure();
+    why.is_some_and(|why| why.contains("terrain-ahead"))
+}
+
+/// How many steps it takes until the view ahead is known to have failed, when time is short
+/// and `before` steps went well until then.
+///
+/// A map whose view has not changed is not drawn again, so after settling nobody knows which
+/// of the two was drawn last. Hence one step in flight, which changes both views, with time
+/// for both: from then on they were drawn at the same moment, and it is the first of the
+/// frame's turn. Each step after it draws one, and in flight always the other.
+fn steps_until_told(before: usize) -> usize {
+    let mut bench = low_over_whole_ground();
+    bench.flier.fly(0.1);
+    bench.draw();
+    let maps = bench.panel.maps.take().unwrap();
+    bench.panel.maps = Some(maps.with_pacing(within(Duration::ZERO)));
+    for _ in 0..before {
+        bench.flier.fly(0.1);
+        bench.draw();
+    }
+    assert_eq!(bench.panel.failure(), None, "{before} before");
+    assert!(share(&bench, BENEATH, is_brown) < 0.02, "the view ahead");
+
+    with_fault(&mut bench, |sensed| below_the_sea(sensed, -1_600.0));
+    let mut steps = 1;
+    bench.draw();
+    while !is_told(&bench) {
+        assert!(steps < 5, "{before} before: never told");
+        bench.flier.fly(0.1);
+        bench.draw();
+        steps += 1;
+    }
+    let plain = share(&bench, BENEATH, is_brown);
+    assert!(plain > 0.5, "{before} before: {plain} brown");
+    steps
+}
+
+/// Without time to spare each step draws one map, and the two take turns. When it is the view
+/// ahead's, its failure is known at once, and else one step later.
+#[test]
+fn a_view_ahead_that_cannot_be_drawn_is_known_one_step_later_when_time_is_short() {
+    let mut steps = [0, 1].map(steps_until_told);
+    // Which of the two is first in the frame is not the panel's to say.
+    steps.sort_unstable();
+    assert_eq!(
+        steps,
+        [1, 2],
+        "at once on its turn, and else in the next step"
+    );
 }
 
 /// Puts the aircraft at the latitude `degrees`, past the avionics, which let no place through

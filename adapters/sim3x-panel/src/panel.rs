@@ -170,7 +170,8 @@ impl Panel {
     ///
     /// Only after its maps were drawn is it known which of them failed. The display is then
     /// asked again within the step: a map that failed has no picture, and the attitude would
-    /// stand for a moment without its sky and ground.
+    /// stand for a moment without its sky and ground. When the time for the maps runs out, one
+    /// that was not reached keeps its last picture, and its failure is known one step later.
     fn draw_screen(
         &mut self,
         gpu: Gpu<'_>,
