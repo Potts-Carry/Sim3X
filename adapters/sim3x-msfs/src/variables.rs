@@ -20,7 +20,7 @@ const LONGITUDE: &str = "GPS POSITION LON";
 pub(crate) type Variable = (&'static str, &'static str);
 
 /// What is asked of the user's aircraft with every frame.
-pub(crate) const FLIGHT: [Variable; 47] = [
+pub(crate) const FLIGHT: [Variable; 50] = [
     (CLOCK, "seconds"),
     ("ABSOLUTE TIME", "seconds"),
     ("PLANE PITCH DEGREES", "degrees"),
@@ -34,6 +34,9 @@ pub(crate) const FLIGHT: [Variable; 47] = [
     ("G FORCE", "gforce"),
     ("AIRSPEED INDICATED", "knots"),
     ("AIRSPEED TRUE", "knots"),
+    ("INCIDENCE ALPHA", "degrees"),
+    ("ZERO LIFT ALPHA", "degrees"),
+    ("STALL ALPHA", "degrees"),
     ("PRESSURE ALTITUDE", "feet"),
     ("VERTICAL SPEED", "feet per minute"),
     ("AMBIENT TEMPERATURE", "celsius"),

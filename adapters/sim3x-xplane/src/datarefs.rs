@@ -26,6 +26,10 @@ pub(crate) const AIRSPEED: &str = "sim/cockpit2/gauges/indicators/airspeed_kts_p
 pub(crate) const ALTITUDE: &str = "sim/cockpit2/gauges/indicators/altitude_ft_stby";
 pub(crate) const ALTITUDE_SETTING: &str =
     "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_stby";
+/// What the vane shows, degrees, and where this aircraft's stall warning comes on.
+pub(crate) const INCIDENCE: &str = "sim/cockpit2/gauges/indicators/AoA_pilot";
+pub(crate) const STALL_WARNING: &str = "sim/aircraft/overflow/acf_stall_warn_alpha";
+pub(crate) const VANE_FAILED: &str = "sim/operation/failures/rel_AOA";
 /// The second system, which has its own reference, tubes and ports.
 pub(crate) const PITCH_2: &str = "sim/cockpit2/gauges/indicators/pitch_AHARS_deg_copilot";
 pub(crate) const ROLL_2: &str = "sim/cockpit2/gauges/indicators/roll_AHARS_deg_copilot";
@@ -108,6 +112,7 @@ pub(crate) const AIRCRAFT: &str = "sim/cockpit2/tcas/indicators/tcas_num_acf";
 /// Aircraft around whose reports are read.
 pub(crate) const TRAFFIC: usize = 8;
 
+const VANE: [&str; 3] = [INCIDENCE, STALL_WARNING, VANE_FAILED];
 const SECOND: [&str; 6] = [
     PITCH_2,
     ROLL_2,
@@ -246,7 +251,7 @@ pub(crate) fn target(index: usize, name: &str) -> String {
 /// All that are read, in the order of their numbers.
 pub(crate) fn all() -> Vec<String> {
     let single = SINGLE.iter().chain(&MARKERS).chain(&HEADS).chain(&EXHAUSTS);
-    let single = single.chain(&SECOND).chain(&FAILED);
+    let single = single.chain(&VANE).chain(&SECOND).chain(&FAILED);
     let mut paths: Vec<String> = single.map(ToString::to_string).collect();
     paths.extend((0..2).flat_map(|n| Receiver::ALL.map(|what| what.of(n))));
     paths.extend((1..=TRAFFIC).flat_map(|n| TARGET.map(|name| target(n, name))));
