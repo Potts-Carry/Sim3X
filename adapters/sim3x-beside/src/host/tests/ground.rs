@@ -202,7 +202,10 @@ fn no_step_waits_for_the_network() {
     // The first answer has not come yet: a step that waited for it would be waiting still.
     assert_eq!(*asked.lock().unwrap(), 1);
     assert!(!bench.is_watched());
-    eprintln!("the longest of 500 steps while fetching took {longest:?}");
+    assert!(
+        longest < AT_LAST,
+        "the longest of 500 steps while fetching took {longest:?}"
+    );
     drop(let_go);
     bench.fly_until_watched();
 }

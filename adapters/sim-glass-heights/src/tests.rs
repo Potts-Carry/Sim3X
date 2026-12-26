@@ -330,16 +330,21 @@ fn nobody_waits_for_a_request_that_is_under_way() {
     bench.heights.look_around(ALPS);
     until(|| bench.heights.height_msl_ft(ALPS).is_some() && bench.asked().len() == 2);
     let mut longest = Duration::ZERO;
+    let mut known = 0;
     for step in 0..20_000 {
         let began = Instant::now();
         let at = ALPS.moved(90.0, f64::from(step) * 1e-4);
         bench.heights.look_around(at);
-        bench.heights.height_msl_ft(at);
+        known += usize::from(bench.heights.height_msl_ft(at).is_some());
         longest = longest.max(began.elapsed());
     }
+    assert!(known > 0);
     // The answer never came meanwhile: whoever waited for it would be waiting still.
     assert_eq!(bench.asked().len(), 2);
-    eprintln!("the longest of 20000 looks and heights took {longest:?}");
+    assert!(
+        longest < AT_LAST,
+        "the longest of 20000 looks and heights took {longest:?}"
+    );
     drop(let_go);
 }
 

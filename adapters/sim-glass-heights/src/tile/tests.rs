@@ -97,7 +97,7 @@ fn what_is_no_tile_is_refused() {
     let id = tile_at(COLORADO, 11).0;
     let whole = picture(|x, y| f64::from(x * y));
     assert!(Tile::read(id, &whole).is_ok());
-    let half = whole.get(..whole.len() / 2).unwrap();
+    let (half, _) = whole.split_at(whole.len() / 2);
     for bytes in [half, b"", b"<html>", &picture_of(128, |_, _| 1.0)] {
         assert!(Tile::read(id, bytes).is_err());
     }
