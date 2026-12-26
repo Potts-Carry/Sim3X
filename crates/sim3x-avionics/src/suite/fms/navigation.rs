@@ -34,6 +34,10 @@ pub struct Navigation {
     pub(super) flown: Option<Flown>,
     /// The pilot leaves the hold that is flown: its line is to be drawn back to the fix.
     pub(super) leaves_hold: bool,
+    /// All legs of the plan were flown when the last one was taken out. One that is added behind
+    /// them is flown next. Only the avionics need to know that, so it is not sent.
+    #[serde(skip)]
+    pub(super) has_ended: bool,
     /// Whether the plan goes on by itself at the end of that leg.
     pub sequence: Sequence,
     /// The final path of the loaded approach.
@@ -134,6 +138,7 @@ impl Navigation {
         self.leg = Some(leg);
         self.flown = None;
         self.leaves_hold = false;
+        self.has_ended = false;
     }
 
     /// Makes `leg`, which begins as the active one does, the active one behind a change of the
@@ -152,6 +157,12 @@ impl Navigation {
     pub(super) fn stop(&mut self) {
         self.leg = None;
         self.flown = None;
+    }
+
+    /// All legs of the plan are flown. Nothing is flown to until there is another behind them.
+    pub(super) fn end(&mut self) {
+        self.stop();
+        self.has_ended = !self.plan.legs.is_empty();
     }
 
     /// Index in the plan of the active leg.

@@ -78,6 +78,7 @@ impl Navigation {
         });
         let mut next = Self {
             plan,
+            has_ended: self.has_ended,
             ..own.emptied()
         };
         let Some((leg, kind)) = self.leg.as_ref().zip(kind) else {
@@ -108,14 +109,12 @@ impl Navigation {
     /// else along the leg `other` flies.
     pub(super) fn take(&mut self, other: &Self, here: Here) {
         let was_flying = self.active_index();
-        let flown = was_flying.and_then(|index| self.plan.legs.get(index).cloned());
-        self.plan = other.plan.clone();
-        let stays = flown.as_ref().is_some_and(|flown| {
-            let mut legs = self.plan.legs.iter();
-            legs.any(|leg| leg.is_same(flown))
-        });
+        let old = core::mem::replace(&mut self.plan, other.plan.clone()).legs;
+        let stays = was_flying.is_some_and(|was| self.plan.place_now(&old, was).is_some());
         if stays {
-            self.rejoin(flown.as_ref(), was_flying, here);
+            self.rejoin(&old, was_flying, here);
+        } else if other.has_ended {
+            self.end();
         } else {
             let next = other.active_index().unwrap_or(1);
             self.fly_leg(next.min(self.plan.legs.len().saturating_sub(1)), here.at);
@@ -129,7 +128,7 @@ impl Navigation {
         let mut fresh = self.emptied();
         fresh.plan = plan;
         fresh.plan.look_up_again(fresh.final_course_only, db);
-        fresh.settle(None, None, here, db);
+        fresh.settle(&[], None, here, db);
         *self = fresh;
     }
 
