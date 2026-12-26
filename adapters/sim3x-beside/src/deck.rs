@@ -18,9 +18,8 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::c172s;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
-use sim3x_avionics::sensed::failures::{
-    DataLinkFailure, Failure, Failures, PlannedFailure, TransponderFault,
-};
+use sim3x_avionics::sensed::failures::{DataLinkFailure, Failure, Failures, PlannedFailure};
+use sim3x_avionics::sensed::units::TransponderFault;
 use sim3x_avionics::sensed::{Ages, Sensed, Yoke};
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
