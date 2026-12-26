@@ -152,7 +152,7 @@ impl InstalledAvionics for FlightDeck {
     fn step(&mut self, readings: &Readings<'_>) -> ServoDemand {
         let pressed = self.installation.yoke(self.aboard.take_pressed());
         let traffic = readings::heard(readings.traffic);
-        let given = readings::of_the_simulator(readings, traffic, pressed);
+        let given = readings::of_the_simulator(readings, traffic, (pressed, self.aboard.talks()));
         let database = self.database.as_ref();
         let asked = self.installation.step(given, database, PERIOD.as_seconds());
         // The time comes from the satellites, so there is none before the first fix.
@@ -212,6 +212,10 @@ impl InstalledAvionics for FlightDeck {
             PanelKey::BaroLocal => Select::BaroForField,
         };
         self.ask(Command::Select(select));
+    }
+
+    fn hold_talk_key(&mut self, held: bool) {
+        self.aboard.talk(held);
     }
 
     fn faults(&self) -> Vec<Fault> {

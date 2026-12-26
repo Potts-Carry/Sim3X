@@ -61,6 +61,10 @@ It takes every option of Simulate, and these:
 | `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the cycle in force under `~/Flightbag`; of the files of one cycle of one authority the last correction that is not damaged is taken |
 | `--fault` | `NAME[@SECONDS]` | Something aboard that fails, at once or so many seconds after the deck comes on in a flight; may be given again for more. `--fault` alone lists the names |
 
+`Delete`, or the key that Simulate has for push to talk under Controls, sends on the radio that was chosen for as long
+as it is held, and `TX` stands beside that radio. A key held for more than 35 seconds counts as stuck, and the radio
+stops sending. Nobody in the simulator hears it.
+
 ## A walk through the menus
 
 `cargo run --release -p sim3x-display --bin sim3x-walk -- --out walk` goes through every page, window, tab and
