@@ -149,6 +149,9 @@ and the autopilot stays engaged. After 0.7 seconds without a frame the servos le
 next one. About six seconds after the last frame the avionics take their sensors for failed, and the autopilot
 disconnects. The readings of the GPS and of the engine last a second longer.
 
+Envelope protection adds its push to the yoke through the same servos, at most 45 percent of the travel, and lets go
+in the same cases. It pushes only in the air and while a display shows the panel, here and beside every simulator.
+
 With [the plugin](#inside-x-planes-cockpit) in X-Plane, the buttons on the yoke work too, whether or not a display
 runs: any command that takes the servos of X-Plane's autopilot off is the disconnect, and the commands of the pitch
 trim, but not of its wheel, are the trim switch. X-Plane moves the trim by them itself. Without the plugin
@@ -195,6 +198,11 @@ follow the panel.
 The standby instrument has the simulator's gyro horizon and directional gyro, and reckons airspeed and altitude from
 the air outside. A difference from the primary sensors is told, as with ice in the pitot tube or with a directional
 gyro that has drifted: `D` sets that one in the simulator. Its altimeter setting is not shared with the panel's.
+
+Envelope protection pushes through the trims of the ailerons and the elevator, with no more than 10 percent of either,
+and leaves the yoke alone. The trims go back to where they were when it ends, in a pause, when the program is stopped
+and when a lost connection is there again. **A program that is killed or crashes leaves the push on the trims**: hold
+against it, and trim. An aircraft without aileron trim feels no push in roll.
 
 A stutter of the simulator is a pause for the avionics: after 0.7 seconds without a frame the servos let go of
 the controls until the next one. About six seconds after the last frame the avionics take their sensors for

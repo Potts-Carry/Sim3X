@@ -5,7 +5,7 @@ use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
 
 use super::{Aircraft, begun, event};
 use crate::variables::List;
-use crate::{Controls, News, Servos, Session, sense};
+use crate::{Moved, News, Servos, Session, Trims, sense};
 
 fn clock(news: &News) -> Option<f64> {
     match news {
@@ -142,10 +142,13 @@ fn the_servos_let_go_once_and_turn_the_rival_off() {
         session.orders().is_empty(),
         "they have nothing to let go of"
     );
-    let held = Controls {
-        aileron: 0.1,
-        elevator: 0.3,
-        trim_deg: 4.0,
+    let held = Moved {
+        yoke: Some([0.1, 0.3]),
+        trims: Trims {
+            aileron: 0.0,
+            elevator_deg: 4.0,
+        },
+        free: None,
     };
     let mut aircraft = Aircraft::flying();
     session.take(aircraft.frame());
@@ -156,11 +159,11 @@ fn the_servos_let_go_once_and_turn_the_rival_off() {
     session.move_controls(held);
     assert_eq!(sent(&mut session), ["AUTOPILOT_OFF", "the controls"]);
     session.release_controls();
-    let released = Controls {
-        trim_deg: 4.0,
-        ..Controls::default()
+    let released = Moved {
+        yoke: Some([0.0; 2]),
+        ..held
     };
-    assert_eq!(session.orders(), [released.order()]);
+    assert_eq!(session.orders(), released.orders());
     session.release_controls();
     assert!(session.orders().is_empty());
 }
@@ -224,8 +227,9 @@ fn the_servos_move_with_the_simulators_signs_and_its_travel_of_the_trim() {
     let moved = servos
         .drive(&record, (&asked, yoke), &sensed, 0.02)
         .unwrap();
-    assert!(moved.aileron > 0.02, "to the right: {moved:?}");
-    assert!(moved.elevator > -0.05, "nose up: {moved:?}");
+    let [aileron, elevator] = moved.yoke.unwrap();
+    assert!(aileron > 0.02, "to the right: {moved:?}");
+    assert!(elevator > -0.05, "nose up: {moved:?}");
 
     let none = ServoCommands::default();
     let idle = servos.drive(&record, (&none, yoke), &sensed, 0.02);
@@ -233,7 +237,9 @@ fn the_servos_move_with_the_simulators_signs_and_its_travel_of_the_trim() {
     let mut trimmed = |trim: i8| {
         let yoke = Yoke { trim, ..yoke };
         let moved = servos.drive(&record, (&none, yoke), &sensed, 0.5);
-        moved.unwrap().trim_deg
+        let moved = moved.unwrap();
+        assert_eq!(moved.yoke, None, "the pilot has them");
+        moved.trims.elevator_deg
     };
     // Three hundredths of the travel, of which 20 degrees are above neutral.
     assert!((trimmed(1) - 3.6).abs() < 1e-9);

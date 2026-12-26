@@ -23,7 +23,7 @@ use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{DataLinkFailure, Failure, Failures, PlannedFailure};
 use sim3x_avionics::sensed::units::TransponderFault;
 use sim3x_avionics::sensed::{Ages, Sensed, Yoke};
-use sim3x_avionics::suite::afcs::ServoCommands;
+use sim3x_avionics::suite::afcs::{EnvelopePush, ServoCommands};
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::memory::Memory;
 use sim3x_panel::CrewAction;
@@ -74,6 +74,8 @@ pub struct Deck<E> {
     held: Yoke,
     /// What has failed aboard, or will once the avionics have been on for so long.
     failures: Failures,
+    /// A crew sees the panel, and has its buttons.
+    attended: bool,
     /// The receiver of the data link.
     receiver: Receiver,
 }
@@ -124,6 +126,7 @@ impl<E: Equipment> Deck<E> {
             alone_s: 0.0,
             held: Yoke::default(),
             failures,
+            attended: true,
             receiver: Receiver::default(),
         }
     }
@@ -270,6 +273,12 @@ impl<E: Equipment> Deck<E> {
         self.suite.step(sensed, dt_s, self.database.as_ref());
     }
 
+    /// Tells whether any device shows the panel now. Protection pushes at nobody who cannot see
+    /// why, and has no button against it.
+    pub const fn attend(&mut self, attended: bool) {
+        self.attended = attended;
+    }
+
     /// Where the simulator is to be asked for its air now, for the data link's weather.
     pub(crate) fn asks_air(&mut self) -> Option<Place> {
         self.receiver.asks()
@@ -365,7 +374,10 @@ impl<E: Equipment> Deck<E> {
         if supply == Supply::Dips {
             return self.slacken(record, dt_s);
         }
-        let asked = self.suite.afcs.servo_commands();
+        let mut asked = self.suite.afcs.servo_commands();
+        if !self.attended {
+            asked.push = EnvelopePush::default();
+        }
         self.equipment
             .drive(record, &asked, yoke, &self.suite.sensed, dt_s)
     }

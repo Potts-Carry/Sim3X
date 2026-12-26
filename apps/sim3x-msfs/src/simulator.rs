@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use sim3x_avionics::Suite;
 use sim3x_beside::{Heard, PATIENCE, Simulator};
-use sim3x_msfs::{Controls, News, Record, Settings};
+use sim3x_msfs::{Moved, News, Record, Settings};
 use tracing::{info, warn};
 
 use crate::HostError;
@@ -29,6 +29,10 @@ pub(crate) struct Msfs {
     called: Option<Instant>,
     /// The user knows that it is not there.
     told: bool,
+    /// What was on the controls as a connection was lost, with a push in it.
+    left: Option<Moved>,
+    /// Since when it is being taken back over the next connection.
+    taking: Option<Instant>,
 }
 
 impl Msfs {
@@ -39,6 +43,8 @@ impl Msfs {
             call: None,
             called: None,
             told: false,
+            left: None,
+            taking: None,
         }
     }
 
@@ -74,10 +80,30 @@ impl Msfs {
         used.map_err(|error| {
             let error = &error as &dyn std::error::Error;
             warn!(error, "the simulator is gone; it is waited for");
-            self.line = None;
+            if let Some(moved) = self.line.take().and_then(|line| line.moved()) {
+                self.left = Some(moved);
+                self.taking = None;
+            }
             self.called = Some(Instant::now());
         })
         .ok()
+    }
+
+    /// Takes back what envelope protection had put on the trims as the connection was lost: the
+    /// avionics begin anew over another, and know nothing of it. Tells whether the trims of
+    /// `record` still have it at `now`. An aircraft that is trimmed otherwise is another one, or
+    /// its pilot has trimmed it.
+    fn is_pushed(&mut self, record: &Record, now: Instant) -> bool {
+        let taking = *self.taking.get_or_insert(now);
+        let Some(left) = self
+            .left
+            .filter(|left| now.saturating_duration_since(taking) < DONE && left.is_left_in(record))
+        else {
+            self.left = None;
+            return false;
+        };
+        self.with(|line| line.send_blocking(&left.without_push()));
+        true
     }
 
     fn with(&mut self, send_blocking: impl FnOnce(&mut Line) -> Sent) {
@@ -104,18 +130,26 @@ impl Simulator for Msfs {
         };
         let news = line.next_blocking(now);
         Ok(match self.ended(news) {
+            // The avionics wait for trims that nobody pushes at.
+            Some(News::Record(record)) if self.is_pushed(&record, now) => Heard::Paused,
             Some(News::Record(record)) => Heard::Record(record),
             Some(News::Paused) => Heard::Paused,
             Some(News::Nothing) | None => Heard::Nothing,
         })
     }
 
-    fn send_controls(&mut self, controls: &Controls) {
+    fn send_controls(&mut self, controls: &Moved) {
         self.with(|line| line.move_controls_blocking(*controls));
     }
 
     fn release_controls(&mut self) {
+        let moved = self.line.as_ref().and_then(Line::moved);
         self.with(Line::release_controls_blocking);
+        if self.line.is_none() && moved.is_some() {
+            // It never came to the simulator.
+            self.left = moved;
+            self.taking = None;
+        }
     }
 
     fn settings(suite: &Suite) -> Settings {

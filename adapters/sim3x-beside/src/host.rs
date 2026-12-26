@@ -172,6 +172,7 @@ impl<S: Simulator> Host<S> {
         self.link.hear(|action| self.deck.work(action));
         self.link
             .keep_pictures(|png| self.storage.keep_picture_blocking(png));
+        self.deck.attend(self.link.has_stations());
         while let Some(answer) = self.simulator.air() {
             self.deck.hear_air(answer);
         }
