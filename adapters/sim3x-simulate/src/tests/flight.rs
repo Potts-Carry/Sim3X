@@ -54,7 +54,7 @@ fn the_displayed_flight_is_the_one_flown() {
     assert!(shown.at.distance_nm(at) < 0.02, "{:?} at {at:?}", shown.at);
     let geoid_m = sim_geo::egm96_undulation_m(place.lat_rad, place.lon_rad);
     let height_ft = (place.height_m - geoid_m) * FEET_PER_METRE;
-    assert!((shown.altitude_ft - height_ft).abs() < 60.0);
+    assert!((shown.altitude_ft.unwrap() - height_ft).abs() < 60.0);
     let air = sensed.air.unwrap();
     assert!(air.ias_kt > 60.0, "{} knots", air.ias_kt);
     assert!(sensed.engine.rpm.unwrap_or_default() > 1_000.0);
@@ -113,7 +113,7 @@ fn the_database_stands_on_the_ground_the_wheels_stand_on() {
     let deck = deck(&bench).unwrap();
     let shown = deck.suite().sensed.gps.unwrap();
     let ground_ft = deck.database().terrain_ft(shown.at).unwrap();
-    let above_ft = shown.altitude_ft - ground_ft;
+    let above_ft = shown.altitude_ft.unwrap() - ground_ft;
     assert!(
         (0.0..25.0).contains(&above_ft),
         "standing {above_ft} ft above the terrain model"
