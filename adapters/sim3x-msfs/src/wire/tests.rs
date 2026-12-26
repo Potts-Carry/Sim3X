@@ -139,3 +139,14 @@ fn the_simulators_own_answers_are_understood() {
     assert_eq!(next(), Some(runs));
     assert_eq!(next(), None);
 }
+
+#[test]
+fn an_event_is_heard_in_a_group_that_takes_it_from_nobody() {
+    let heard = Order::hear_event(1, 201, "AUTOPILOT_OFF").packet(0);
+    assert_eq!(heard.len(), 16 + 12);
+    let numbers = [8, 16, 20, 24].map(|at| word(&heard, at));
+    assert_eq!(numbers, [0xF000_0007, 1, 201, 0]);
+    let ranked = Order::rank_group(1, HIGHEST).packet(0);
+    assert_eq!(ranked.len(), 16 + 8);
+    assert_eq!([8, 16, 20].map(|at| word(&ranked, at)), [0xF000_0009, 1, 1]);
+}

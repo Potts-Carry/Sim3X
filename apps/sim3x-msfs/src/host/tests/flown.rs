@@ -104,6 +104,38 @@ fn the_controls_go_back_to_the_pilot_and_stay_there() {
 }
 
 #[test]
+fn the_disconnect_on_the_yoke_works_without_a_panel() {
+    let mut together = Together::with_the_autopilot();
+    together.msfs.press("AUTOPILOT_OFF");
+    together.fly(0.2);
+    assert!(!together.host.suite().afcs.engaged);
+    together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
+    let set = together.msfs.set;
+    together.fly(2.0);
+    assert_eq!(together.msfs.set, set, "nothing moves them any more");
+    assert!(!together.host.suite().sensed.servos.disconnect_held);
+    together.press(Command::Afcs(AfcsKey::Autopilot));
+    together.until(5, |suite| suite.afcs.engaged);
+}
+
+#[test]
+fn the_trim_switch_on_the_yoke_disconnects_and_moves_the_trim_once() {
+    let mut together = Together::with_the_autopilot();
+    together.msfs.press("ELEV_TRIM_UP");
+    together.fly(0.2);
+    assert!(!together.host.suite().afcs.engaged);
+    together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
+    let trim_deg = together.is("ELEVATOR TRIM POSITION");
+    for _ in 0..50 {
+        together.msfs.press("ELEV_TRIM_DN");
+        together.frame();
+    }
+    assert!(together.host.suite().sensed.servos.trim_switch);
+    let moved_deg = together.is("ELEVATOR TRIM POSITION") - trim_deg;
+    assert!((moved_deg + 0.5).abs() < 1e-9, "{moved_deg} degrees");
+}
+
+#[test]
 fn the_simulators_own_autopilot_does_not_fly_with_ours() {
     let mut together = Together::with_the_autopilot();
     let master = "AUTOPILOT MASTER".to_owned();

@@ -4,7 +4,7 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::suite::radios::Operation;
 
 use crate::variables::Record;
-use crate::wire::Order;
+use crate::wire::{BELOW, HIGHEST, Order};
 
 /// The simulator lets the identification pulse last eighteen seconds from when it is told,
 /// which is how long the avionics' own does. It is told while more than this is left of
@@ -45,9 +45,9 @@ pub(crate) fn events() -> impl Iterator<Item = (u32, &'static str)> {
     (0_u32..).zip(radios.chain(EVENTS))
 }
 
-fn event(name: &str, value: u32) -> Option<Order> {
+fn event(name: &str, value: u32, priority: u32) -> Option<Order> {
     let (number, name) = events().find(|(_, known)| *known == name)?;
-    Some(Order::send_event(number, name, value))
+    Some(Order::send_event(number, name, value, priority))
 }
 
 /// The radios, the transponder and the altimeter as the panel sets them.
@@ -95,30 +95,31 @@ impl Settings {
         let mut orders = Vec::new();
         for ((name, tune), khz) in RADIOS.iter().zip(self.khz) {
             if is(name).is_none_or(|is| is.round() != f64::from(khz)) {
-                orders.extend(event(tune, khz.saturating_mul(1_000)));
+                orders.extend(event(tune, khz.saturating_mul(1_000), HIGHEST));
             }
         }
         if is("TRANSPONDER CODE:1").is_none_or(|is| is != decimal(self.code)) {
-            orders.extend(event(CODE, coded(self.code)));
+            orders.extend(event(CODE, coded(self.code), HIGHEST));
         }
         if is("TRANSPONDER STATE:1").is_none_or(|is| is != self.mode) {
             orders.push(Order::set(MODE_LIST, &[self.mode], MODE.0));
         }
         if self.ident && !record.flight.flag("TRANSPONDER IDENT:1") {
-            orders.extend(event(IDENT, 0));
+            orders.extend(event(IDENT, 0, HIGHEST));
         }
         let baro = is("KOHLSMAN SETTING HG:1");
         if baro.is_none_or(|is| (is - self.baro_inhg).abs() > SAME_INHG) {
             let sixteenths = (self.baro_inhg * SIXTEENTHS_IN_INHG).round();
-            orders.extend(event(ALTIMETER, sixteenths as u32));
+            orders.extend(event(ALTIMETER, sixteenths as u32, HIGHEST));
         }
         orders
     }
 }
 
-/// The order that turns the simulator's own autopilot off.
+/// The order that turns the simulator's own autopilot off. It is the pilot's disconnect too,
+/// which is listened to with the highest priority: below that, this one is not taken for it.
 pub(crate) fn autopilot_off() -> Option<Order> {
-    event(AUTOPILOT_OFF, 0)
+    event(AUTOPILOT_OFF, 0, BELOW)
 }
 
 /// The simulator's number for how a transponder answers.
