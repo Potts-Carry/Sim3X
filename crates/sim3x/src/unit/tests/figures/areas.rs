@@ -112,7 +112,8 @@ fn the_freezing_level_is_an_open_line_with_its_height_on_it() {
     show_page(&mut crew, Page::Weather);
     crew.unit.state.tabs.insert(Tabs::Weather, AIRMETS);
     crew.pass(0.5);
-    crew.unit.state.map.range = 16;
+    // Twenty miles on the scale: the line is all on the map and long enough for many dashes.
+    crew.unit.state.map.range = 14;
     let chosen = AirmetKind::ALL
         .iter()
         .position(|kind| *kind == AirmetKind::FreezingLevel);
@@ -128,7 +129,7 @@ fn the_freezing_level_is_an_open_line_with_its_height_on_it() {
     let height = heights.next().unwrap();
     assert!(heights.next().is_none() && map.rect.contains(height.at));
     let dashes: Vec<&Line> = ink.lines_of(advisory_colour(kind)).collect();
-    assert!(dashes.len() > 10);
+    assert!(dashes.len() > 10, "{} dashes", dashes.len());
     let off = |at: Point| {
         let points = dashes.iter().flat_map(|dash| &dash.points);
         let far = points.map(|p| (p.x - at.x).hypot(p.y - at.y));
