@@ -175,8 +175,11 @@ fn with_an_external_navigator_no_frequency_is_offered() {
     assert!(!crew.offers(offered));
 }
 
+/// What the crew does before it opens a menu.
+type Before = fn(&mut Crew);
+
 /// The menus that lead to the approaches of the field, each opened over what it is of.
-const LEADING: [(&str, fn(&mut Crew)); 4] = [
+const LEADING: [(&str, Before); 4] = [
     ("the waypoint", |crew| look_up(crew, "KTST")),
     ("direct to", |crew| crew.key(Key::DirectTo)),
     ("the charts", |crew| crew.unit.state.show(Page::Charts)),
