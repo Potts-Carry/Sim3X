@@ -1,5 +1,7 @@
 //! From the simulation variables to the readings of the avionics' own sensors.
 
+mod standby;
+
 use sim3x_avionics::earth::{wrap_180, wrap_360};
 use sim3x_avionics::sensed::{
     AirData, Attitude, DataLink, EngineSensors, GpsFix, NavGuidance, NavSignal, Navigator,
@@ -27,6 +29,7 @@ pub fn sense(record: &Record, servos: Servos, uptime_s: f64) -> Sensed {
         utc_s: number("ABSOLUTE TIME").map(|time_s| time_s - TO_1970_S),
         air: air(record),
         attitude: attitude(record),
+        standby: standby::standby(record),
         gps: gps(record),
         engine: engine(record),
         navigator: Navigator {

@@ -158,6 +158,10 @@ last had it, as in an aircraft: be ready to fly and to trim. What is bound to `A
 `ELEV_TRIM_DN` are its trim switch, by which the simulator moves the trim itself. The radios, the transponder and the altimeter
 follow the panel.
 
+The standby instrument has the simulator's gyro horizon and directional gyro, and reckons airspeed and altitude from
+the air outside. A difference from the primary sensors is told, as with ice in the pitot tube or with a directional
+gyro that has drifted: `D` sets that one in the simulator. Its altimeter setting is not shared with the panel's.
+
 A stutter of the simulator is a pause for the avionics: after 0.7 seconds without a frame the servos let go of
 the controls until the next one. About six seconds after the last frame the avionics take their sensors for
 failed, and the autopilot disconnects. The readings of the GPS and of the engine last a second longer. When the

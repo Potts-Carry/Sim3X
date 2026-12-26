@@ -49,6 +49,8 @@ pub(crate) struct StandIn {
     pub(crate) aircraft: Aircraft,
     /// The variables; those not named are ones the aircraft does not have.
     pub(crate) variables: BTreeMap<String, f64>,
+    /// A variable the aircraft does not have though it is shown below.
+    pub(crate) lacks: Option<&'static str>,
     /// The key events it was sent.
     pub(crate) keys: Vec<(String, u32)>,
     /// How often the controls were set.
@@ -72,6 +74,7 @@ impl StandIn {
             client: None,
             aircraft,
             variables,
+            lacks: None,
             keys: Vec::new(),
             set: 0,
             paused: false,
@@ -268,6 +271,9 @@ impl StandIn {
     pub(crate) fn fly(&mut self, dt_s: f64) {
         self.aircraft.fly(&self.variables, dt_s);
         self.aircraft.show(&mut self.variables);
+        if let Some(name) = self.lacks {
+            self.variables.remove(name);
+        }
         self.send();
     }
 
