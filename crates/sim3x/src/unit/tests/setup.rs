@@ -120,6 +120,7 @@ fn the_backlight_follows_the_finger_or_the_light_in_the_cockpit() {
 fn a_dimmer_that_is_turned_off_leaves_the_display_bright_by_day() {
     let mut crew = Crew::aboard();
     crew.flier.fault = |sensed| sensed.light_bus = Some(0.6);
+    crew.pass(0.2);
     crew.open(Popup::Setup(Setup::Display));
     choose(&mut crew, "Backlight Control", "Light Bus");
     let shown = |crew: &mut Crew| {
