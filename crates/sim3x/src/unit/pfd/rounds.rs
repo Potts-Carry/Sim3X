@@ -125,6 +125,16 @@ impl Dial {
     }
 }
 
+/// Where the tape of the airspeed would stand, between the plates of its gauge.
+pub(super) fn airspeed_tape(scene: &Scene<'_>) -> Rect {
+    let upper = scene.at.centre;
+    let dial = Dial {
+        centre: pt(upper.x - ASIDE, upper.y),
+        radius: LARGE,
+    };
+    dial.between_plates(-1.0)
+}
+
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.layer(LayerId::Tapes);
     let (upper, lower) = (scene.at.centre, scene.at.compass);

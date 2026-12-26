@@ -8,7 +8,7 @@ use sim3x_avionics::sensed::Sensed;
 use sim3x_avionics::suite::afcs::AfcsKey;
 
 use super::super::painted::{Mark, Shape};
-use super::{Crew, faulty, full, layout};
+use super::{Crew, faulty, full, layout, layout_of, set_up};
 
 fn ias(sensed: &mut Sensed, kt: f64) {
     if let Some(air) = &mut sensed.air {
@@ -226,9 +226,9 @@ fn what_the_director_holds_is_a_cyan_bug_on_its_scale_and_a_figure_in_the_box() 
     }
 }
 
-/// Page 3-7 of 190-01754-01: in amber, while the autopilot flies away from the limit.
+/// Section 7 of 190-02291-02: black on yellow, while the autopilot flies away from the limit.
 #[test]
-fn the_limits_of_the_speed_are_told_in_yellow_while_the_autopilot_keeps_to_them() {
+fn the_limits_of_the_speed_are_told_in_black_while_the_autopilot_keeps_to_them() {
     let words = |crew: &mut Crew, word: &str| {
         let mut seen = Vec::new();
         for _ in 0..12 {
@@ -260,12 +260,49 @@ fn the_limits_of_the_speed_are_told_in_yellow_while_the_autopilot_keeps_to_them(
             crew.pass(1.0);
             for (word, told) in ["MIN SPEED", "MAX SPEED"].into_iter().zip(told) {
                 let wanted: &[_] = if told && engaged {
-                    &[Theme::YELLOW]
+                    &[Theme::BLACK]
                 } else {
                     &[]
                 };
                 assert_eq!(words(&mut crew, word), wanted, "{word} {told} {engaged}");
             }
         }
+    }
+}
+
+/// Section 7 of 190-02291-02 has the words above the airspeed tape, and figure 10-8 of
+/// 190-01754-00 as wide as it, beneath the box of the true airspeed. Beside the round gauge,
+/// for which no document shows them, they stand beneath the same box.
+#[test]
+fn the_limits_of_the_speed_stand_on_yellow_at_the_head_of_the_tape() {
+    let mut rounded = full();
+    set_up(&mut rounded, |pfd| pfd.round_gauges = true);
+    let split = Crew::aboard();
+    let beside = layout_of(&split, true).airspeed;
+    let head = |tape: Rect| pt(tape.x, tape.y);
+    let round = pt(layout().centre.x - 525.0, layout().centre.y - 142.0);
+    for (mut crew, at) in [
+        (full(), head(layout().airspeed)),
+        (split, head(beside)),
+        (rounded, round),
+    ] {
+        crew.flier.send(Command::Afcs(AfcsKey::Autopilot));
+        crew.flier.fault = |sensed| ias(sensed, 59.0);
+        crew.pass(1.0);
+        let told = (0..10).any(|_| {
+            crew.pass(0.1);
+            !crew.words("MIN SPEED").is_empty()
+        });
+        assert!(told, "at {at:?}");
+        let near = |a: Point, b: Point| (a.x - b.x).abs() < 0.1 && (a.y - b.y).abs() < 0.1;
+        let plate = Rect::new(at.x, at.y, 98.0, 22.0);
+        let word = crew.words("MIN SPEED")[0].middle();
+        assert!(near(word, plate.centre()), "{word:?} on {plate:?}");
+        let yellow = crew.painted_in(plate.inset(-1.0), Theme::YELLOW);
+        assert!(yellow.iter().any(|mark| {
+            let whole = mark.shape == Shape::Filled && mark.at.len() == 4;
+            let end = pt(plate.right(), plate.bottom());
+            whole && near(mark.at[0], at) && near(mark.at[2], end)
+        }));
     }
 }
