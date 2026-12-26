@@ -1,0 +1,71 @@
+//! The Home page.
+
+/// Keys that stand side by side (NHM-001).
+pub(crate) const COLUMNS: usize = 4;
+/// Rows of them in view (NHM-001).
+pub(crate) const ROWS_IN_VIEW: usize = 2;
+
+/// A key of the Home page, which leads to a page or a group of pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HomeKey {
+    /// The map.
+    Map,
+    /// Traffic.
+    Traffic,
+    /// Terrain.
+    Terrain,
+    /// Weather.
+    Weather,
+    /// The page with the course and the data of the leg.
+    DefaultNavigation,
+    /// The flight plan.
+    FlightPlan,
+    /// Procedures.
+    Procedures,
+    /// What is nearest.
+    Nearest,
+    /// What is known of a waypoint.
+    WaypointInfo,
+    /// Services.
+    Services,
+    /// Utilities.
+    Utilities,
+    /// The setup of the unit.
+    System,
+}
+
+impl HomeKey {
+    /// Every key, row by row (NHM-002 to NHM-004).
+    pub const ALL: [Self; 12] = [
+        Self::Map,
+        Self::Traffic,
+        Self::Terrain,
+        Self::Weather,
+        Self::DefaultNavigation,
+        Self::FlightPlan,
+        Self::Procedures,
+        Self::Nearest,
+        Self::WaypointInfo,
+        Self::Services,
+        Self::Utilities,
+        Self::System,
+    ];
+
+    /// Its name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Map => "Map",
+            Self::Traffic => "Traffic",
+            Self::Terrain => "Terrain",
+            Self::Weather => "Weather",
+            Self::DefaultNavigation => "Default NAV",
+            Self::FlightPlan => "Flight Plan",
+            Self::Procedures => "PROC",
+            Self::Nearest => "Nearest",
+            Self::WaypointInfo => "Waypoint Info",
+            Self::Services => "Services",
+            Self::Utilities => "Utilities",
+            Self::System => "System",
+        }
+    }
+}

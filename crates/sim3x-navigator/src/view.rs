@@ -1,0 +1,148 @@
+//! What stands on the screen, as fields and words.
+
+mod frame;
+mod page;
+
+pub use frame::{BackKey, Ink, Left, LeftKey, MessageKey, Right};
+pub use page::{
+    CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessagesView, NumberView,
+    PageView, SelfTestLine, SelfTestView, UpdateLine, UpdatesView,
+};
+
+use crate::navigator::Navigator;
+use crate::pages::Page;
+use crate::position::{Loss, Navigation};
+use crate::setup::Product;
+
+/// Messages in view at once.
+pub(crate) const MESSAGES_IN_VIEW: usize = 3;
+
+/// What the screen shows.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "the unit is one value that is copied whole, without a heap"
+)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Screen {
+    /// The first start picture.
+    Start(StartPicture),
+    /// A page in its frame.
+    Page(View),
+}
+
+/// The first start picture. The mark in it is not part of the unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartPicture {
+    /// The name and the copyright are in it.
+    pub product: Product,
+    /// The tests of the start are not over yet (NPW-002).
+    pub is_testing: bool,
+}
+
+impl StartPicture {
+    /// What the picture asks for. The words are ours.
+    pub const PROMPT: &str = "Touch to go on";
+}
+
+/// A page in its frame (NUN-003).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct View {
+    /// The column of keys at the left.
+    pub left: Left,
+    /// The page.
+    pub page: PageView,
+    /// What stands at the right under the windows of the radios.
+    pub right: Right,
+    /// The line along the bottom.
+    pub bar: Bar,
+    /// What is told over the page for now.
+    pub notice: Option<Notice>,
+}
+
+/// The line along the bottom.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bar {
+    /// What stands at its left, where the phase of flight stands once there is a plan.
+    pub state: Option<BarState>,
+    /// The tests of the start are not over yet (NPW-002).
+    pub is_testing: bool,
+}
+
+/// The state of the position in the line along the bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BarState {
+    /// The integrity is not sure (NGP-017).
+    WithoutIntegrity,
+}
+
+impl BarState {
+    /// Its letters.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::WithoutIntegrity => "LOI",
+        }
+    }
+
+    /// Their colour.
+    pub const fn ink(self) -> Ink {
+        match self {
+            Self::WithoutIntegrity => Ink::Amber,
+        }
+    }
+}
+
+/// Something that is told over the page until the next key or touch. That it stays so long is
+/// assumed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Notice {
+    /// The page that was asked for is not built yet (NHM-006).
+    NotAvailable,
+}
+
+impl Notice {
+    /// Its words, which are ours.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAvailable => "Not available",
+        }
+    }
+}
+
+impl Navigator {
+    /// What its screen shows. Nothing without power, and nothing when the picture has failed.
+    pub fn screen(&self) -> Option<Screen> {
+        if !self.is_on() || self.inputs.faults.picture {
+            return None;
+        }
+        let is_testing = self.is_testing();
+        Some(match self.page_view() {
+            None => Screen::Start(StartPicture {
+                product: self.setup.product,
+                is_testing,
+            }),
+            Some(page) => Screen::Page(View {
+                left: self.left(),
+                page,
+                right: self.right(),
+                bar: Bar {
+                    state: self.bar_state(),
+                    is_testing,
+                },
+                notice: self.session.notice,
+            }),
+        })
+    }
+
+    fn bar_state(&self) -> Option<BarState> {
+        match self.session.fix.navigation {
+            Navigation::WithoutIntegrity => Some(BarState::WithoutIntegrity),
+            Navigation::Acquiring
+            | Navigation::Working
+            | Navigation::Lost(Loss::TooFewSatellites | Loss::Erroneous | Loss::Receiver) => None,
+        }
+    }
+
+    pub(crate) const fn shown(&self) -> Page {
+        self.session.pages.shown
+    }
+}

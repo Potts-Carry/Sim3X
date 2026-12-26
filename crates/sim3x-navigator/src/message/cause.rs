@@ -1,0 +1,53 @@
+//! When each message holds.
+
+use super::Message;
+use crate::action::Key;
+use crate::database::Card;
+use crate::inputs::InnerCardFault;
+use crate::navigator::Navigator;
+use crate::position::{Loss, Navigation};
+
+impl Navigator {
+    /// Whether the cause of `message` is there now.
+    pub(crate) fn has_cause(&self, message: Message) -> bool {
+        let (inputs, keys) = (&self.inputs, &self.session.keys);
+        let (faults, navigation) = (&inputs.faults, self.session.fix.navigation);
+        match message {
+            Message::Flag => faults.flag_output,
+            Message::ComWeak => faults.com.is_hot || faults.com.is_low,
+            Message::ComInoperative => faults.com.is_silent || !inputs.is_com_fed,
+            Message::ComService => faults.com.needs_service,
+            Message::ConfigurationModule => faults.configuration,
+            Message::Hot => faults.hot,
+            Message::Fan => faults.fan,
+            Message::CardError => inputs.card == Some(Card::Unreadable),
+            Message::CardRemoved => inputs.card.is_none() && self.session.had_card,
+            Message::DataLost => self.has_lost_memory,
+            Message::Heading => self.setup.has_heading && inputs.heading.is_none(),
+            Message::PressureAltitude => {
+                self.setup.has_pressure_altitude && inputs.pressure_altitude.is_none()
+            }
+            Message::GlideslopeFailed => faults.glideslope.is_silent,
+            Message::GlideslopeService => faults.glideslope.needs_service,
+            Message::ErroneousPosition => navigation == Navigation::Lost(Loss::Erroneous),
+            Message::TooFewSatellites => navigation == Navigation::Lost(Loss::TooFewSatellites),
+            Message::ReceiverFailed => faults.satellites.is_silent,
+            Message::ReceiverService => faults.satellites.needs_service,
+            Message::ClockBattery => faults.clock_battery,
+            Message::SearchingSky => {
+                navigation == Navigation::Acquiring && inputs.satellites.searches_long
+            }
+            Message::Calibration => faults.calibration,
+            Message::InnerCardError => faults.inner_card == Some(InnerCardFault::Error),
+            Message::InnerCardRemoved => faults.inner_card == Some(InnerCardFault::Missing),
+            Message::DirectToStuck => keys.is_stuck(Key::DirectTo),
+            Message::HomeStuck => keys.is_stuck(Key::Home),
+            Message::SmallKnobStuck => keys.is_stuck(Key::SmallKnob),
+            Message::VolumeKnobStuck => keys.is_stuck(Key::VolumeKnob),
+            Message::LossOfIntegrity => navigation == Navigation::WithoutIntegrity,
+            Message::Variation => inputs.is_variation_unsure,
+            Message::NavFailed => faults.nav.is_silent,
+            Message::NavService => faults.nav.needs_service,
+        }
+    }
+}

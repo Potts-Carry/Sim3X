@@ -1,0 +1,305 @@
+//! What a key or a touch does.
+
+use sim3x_lines::Refused;
+
+use crate::action::{Action, Key, Touch};
+use crate::database::{DATABASES, Databases, install, updates};
+use crate::day::Day;
+use crate::fuel::FuelField;
+use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
+use crate::navigator::Navigator;
+use crate::number::NumberEntry;
+use crate::pages::{Page, Pages};
+use crate::scroll::Scroll;
+use crate::view::{MESSAGES_IN_VIEW, Notice};
+
+impl Navigator {
+    /// Does `action`, whole or not at all.
+    ///
+    /// A key that has a second meaning when it is held does its first one when it is let go;
+    /// that is assumed.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::UnitSilent`] without power, [`Refused::KeyInhibited`] if this does nothing
+    /// now, and [`Refused::ValueOutOfRange`] for a number that cannot be set.
+    pub fn act(&mut self, action: Action) -> Result<(), Refused> {
+        let is_on = self.is_on();
+        self.session.notice = None;
+        match action {
+            Action::Down(key) => self.session.keys.press(key, is_on),
+            Action::Up(key) => {
+                if self.session.keys.let_go(key) && is_on {
+                    return self.press(key);
+                }
+            }
+            Action::Touch(touch) if is_on => {
+                self.touch(touch)?;
+                self.follow_messages();
+            }
+            Action::Touch(_) => {}
+        }
+        if is_on {
+            Ok(())
+        } else {
+            Err(Refused::UnitSilent)
+        }
+    }
+
+    /// A key was pressed briefly.
+    fn press(&mut self, key: Key) -> Result<(), Refused> {
+        match key {
+            Key::Home if self.session.is_started => {
+                self.session.pages = Pages::first(Page::Home(Scroll::default()));
+                Ok(())
+            }
+            // The page for a direct course comes with the plan (NUN-018).
+            Key::DirectTo if self.session.is_started => {
+                self.session.notice = Some(Notice::NotAvailable);
+                Err(Refused::KeyInhibited)
+            }
+            // The same as 'Enter', where there is one (NUN-010).
+            Key::SmallKnob => self.enter(),
+            Key::Home | Key::DirectTo | Key::VolumeKnob => Err(Refused::KeyInhibited),
+        }
+    }
+
+    fn touch(&mut self, touch: Touch) -> Result<(), Refused> {
+        match touch {
+            Touch::Anywhere => self.leave_copyright(),
+            Touch::Continue => self.go_on(),
+            Touch::Back => self.go_back(),
+            Touch::Messages => self.touch_messages(),
+            Touch::Up => self.scroll(|scroll, rows, in_view| scroll.step(-1, rows, in_view)),
+            Touch::Down => self.scroll(|scroll, rows, in_view| scroll.step(1, rows, in_view)),
+            Touch::Drag(by) => self.scroll(|scroll, rows, in_view| {
+                scroll.drag(by, rows, in_view);
+                Ok(())
+            }),
+            Touch::Home(key) if matches!(self.session.pages.shown, Page::Home(_)) => {
+                if self.open_from_home(key) {
+                    Ok(())
+                } else {
+                    Err(Refused::KeyInhibited)
+                }
+            }
+            Touch::Digit(digit) => self.entry()?.digit(digit),
+            Touch::Point => self.type_point(),
+            Touch::Erase => self.entry().map(NumberEntry::erase),
+            Touch::Enter => self.enter(),
+            Touch::Update => self.update(),
+            Touch::Choose(place) => self.choose(place),
+            Touch::FuelOnBoard => self.open_fuel(FuelField::OnBoard),
+            Touch::FuelFlow => self.open_fuel(FuelField::Flow),
+            Touch::FullCapacity => self.open_fuel(FuelField::Full),
+            Touch::TabCapacity => self.open_fuel(FuelField::Tabs),
+            Touch::Full => self.fill_with(FuelField::Full),
+            Touch::Tabs => self.fill_with(FuelField::Tabs),
+            Touch::SetCapacities => self.open_capacities(),
+            Touch::Home(_) => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// Opens what `key` of the Home page leads to. Whether there is such a page: those that
+    /// are not built yet say so (NHM-006).
+    pub(crate) fn open_from_home(&mut self, key: HomeKey) -> bool {
+        match key {
+            HomeKey::Map
+            | HomeKey::Traffic
+            | HomeKey::Terrain
+            | HomeKey::Weather
+            | HomeKey::DefaultNavigation
+            | HomeKey::FlightPlan
+            | HomeKey::Procedures
+            | HomeKey::Nearest
+            | HomeKey::WaypointInfo
+            | HomeKey::Services
+            | HomeKey::Utilities
+            | HomeKey::System => {
+                self.session.notice = Some(Notice::NotAvailable);
+                false
+            }
+        }
+    }
+
+    /// The copyright page waits for a touch; that it does not go on by itself is assumed
+    /// (NPW-005, NPW-006).
+    fn leave_copyright(&mut self) -> Result<(), Refused> {
+        if self.session.pages.shown != Page::Copyright {
+            return Err(Refused::KeyInhibited);
+        }
+        self.session.pages = Pages::first(Page::Databases);
+        // The crew is asked before it sees the list; that everything is chosen at first is
+        // assumed (NPW-012).
+        let chosen = self.updates().map(|update| update.is_some());
+        if chosen.contains(&true) {
+            self.session.pages.open(Page::Updates { chosen });
+        }
+        Ok(())
+    }
+
+    /// 'Continue' (NPW-011, NPW-026).
+    fn go_on(&mut self) -> Result<(), Refused> {
+        let next = match self.session.pages.shown {
+            Page::Databases => Page::SelfTest,
+            Page::SelfTest => {
+                self.session.is_started = true;
+                Page::Home(Scroll::default())
+            }
+            _ => return Err(Refused::KeyInhibited),
+        };
+        self.session.pages = Pages::first(next);
+        Ok(())
+    }
+
+    fn go_back(&mut self) -> Result<(), Refused> {
+        if self.session.pages.back() {
+            Ok(())
+        } else {
+            Err(Refused::KeyInhibited)
+        }
+    }
+
+    /// 'MSG' opens the list, and leaves it again (NMS-002, NMS-004). The start pages have no
+    /// such key.
+    fn touch_messages(&mut self) -> Result<(), Refused> {
+        if !self.session.is_started {
+            return Err(Refused::KeyInhibited);
+        }
+        if matches!(self.session.pages.shown, Page::Messages(_)) {
+            return self.go_back();
+        }
+        self.session.pages.open(Page::Messages(Scroll::default()));
+        Ok(())
+    }
+
+    /// Moves the list that is shown, if there is one.
+    fn scroll(
+        &mut self,
+        how: impl Fn(&mut Scroll, usize, usize) -> Result<(), Refused>,
+    ) -> Result<(), Refused> {
+        let messages = self.session.messages.count();
+        match &mut self.session.pages.shown {
+            Page::Home(scroll) => how(scroll, HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW),
+            Page::Messages(scroll) => how(scroll, messages, MESSAGES_IN_VIEW),
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// The number that is being entered.
+    fn entry(&mut self) -> Result<&mut NumberEntry, Refused> {
+        match &mut self.session.pages.shown {
+            Page::Fuel(_, entry) => Ok(entry),
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// Only the keypad for the flow has a point.
+    fn type_point(&mut self) -> Result<(), Refused> {
+        match &mut self.session.pages.shown {
+            Page::Fuel(FuelField::Flow, entry) => entry.point(),
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// 'Enter': takes the number and goes back. An empty field is refused; that is assumed.
+    fn enter(&mut self) -> Result<(), Refused> {
+        let Page::Fuel(field, entry) = self.session.pages.shown else {
+            return Err(Refused::KeyInhibited);
+        };
+        let value = entry.value().ok_or(Refused::KeyInhibited)?;
+        let unit = self.memory.fuel_unit;
+        let litres = unit.to_litres(value, self.setup.fuel_density);
+        self.memory.fuel.set(field, litres);
+        self.go_back()
+    }
+
+    /// A key that opens the keypad for `field`. Each stands on one page only.
+    fn open_fuel(&mut self, field: FuelField) -> Result<(), Refused> {
+        let place = match field {
+            FuelField::OnBoard | FuelField::Flow => Page::SelfTest,
+            FuelField::Full | FuelField::Tabs => Page::Capacities,
+        };
+        if self.session.pages.shown != place {
+            return Err(Refused::KeyInhibited);
+        }
+        let entry = NumberEntry::new(self.fuel(field));
+        self.session.pages.open(Page::Fuel(field, entry));
+        Ok(())
+    }
+
+    /// The value in `field`, in the unit that is chosen (NPW-025).
+    pub(crate) fn fuel(&self, field: FuelField) -> Option<f64> {
+        let unit = self.memory.fuel_unit;
+        let litres = self.memory.fuel.litres(field);
+        litres.map(|litres| unit.of_litres(litres, self.setup.fuel_density))
+    }
+
+    /// 'Full' and 'Tabs' put the stored capacity into the field (NPW-023).
+    fn fill_with(&mut self, capacity: FuelField) -> Result<(), Refused> {
+        let stored = self.fuel(capacity);
+        match &mut self.session.pages.shown {
+            Page::Fuel(FuelField::OnBoard, entry) => {
+                entry.fill(stored.ok_or(Refused::KeyInhibited)?);
+                Ok(())
+            }
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    fn open_capacities(&mut self) -> Result<(), Refused> {
+        match self.session.pages.shown {
+            Page::Fuel(FuelField::OnBoard, _) => {
+                self.session.pages.open(Page::Capacities);
+                Ok(())
+            }
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// The day as the clock of the receiver has it.
+    pub(crate) fn today(&self) -> Option<Day> {
+        self.inputs.satellites.clock.map(Day::of)
+    }
+
+    /// The databases that the page for updates offers.
+    pub(crate) fn updates(&self) -> Databases {
+        updates(
+            &self.memory.databases,
+            self.inputs.card,
+            self.today(),
+            self.session.offers_every_update,
+        )
+    }
+
+    fn choose(&mut self, place: usize) -> Result<(), Refused> {
+        let is_offered = self.updates().get(place).is_some_and(Option::is_some);
+        match &mut self.session.pages.shown {
+            Page::Updates { chosen } if is_offered => {
+                let choice = chosen.get_mut(place).ok_or(Refused::KeyInhibited)?;
+                *choice = !*choice;
+                Ok(())
+            }
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// 'Update' takes what is chosen from the card. That it takes no time is assumed.
+    fn update(&mut self) -> Result<(), Refused> {
+        let Page::Updates { chosen } = self.session.pages.shown else {
+            return Err(Refused::KeyInhibited);
+        };
+        let offered = self.updates();
+        let taken: [_; DATABASES] = core::array::from_fn(|place| {
+            let is_chosen = chosen.get(place) == Some(&true);
+            offered.get(place).copied().flatten().filter(|_| is_chosen)
+        });
+        if taken.iter().all(Option::is_none) {
+            return Err(Refused::KeyInhibited);
+        }
+        for database in taken.into_iter().flatten() {
+            install(&mut self.memory.databases, database);
+        }
+        self.go_back()
+    }
+}

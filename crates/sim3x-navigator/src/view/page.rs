@@ -1,0 +1,267 @@
+//! What stands on the pages.
+
+use sim3x_lines::Direction;
+
+use crate::database::DATABASES;
+use crate::day::Day;
+use crate::fuel::{FuelField, FuelUnit};
+use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
+use crate::message::Message;
+use crate::navigator::Navigator;
+use crate::number::NumberEntry;
+use crate::pages::Page;
+use crate::text::Text;
+use crate::view::{Ink, MESSAGES_IN_VIEW};
+
+/// A page, with what stands on it. Something that is not known is none, and no figure stands
+/// for it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PageView {
+    /// Software and databases.
+    Databases(DatabasesView),
+    /// The databases that the card offers.
+    Updates(UpdatesView),
+    /// The test values for the instruments, and the fuel.
+    SelfTest(SelfTestView),
+    /// A keypad.
+    Number(NumberView),
+    /// The capacities behind 'Full' and 'Tabs'.
+    Capacities(CapacitiesView),
+    /// The Home page.
+    Home(HomeView),
+    /// The messages.
+    Messages(MessagesView),
+}
+
+/// The page with software and databases (NPW-007, NPW-009).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DatabasesView {
+    /// The version of the software.
+    pub software: &'static str,
+    /// The version of the software of the receiver for satellites.
+    pub receiver_software: &'static str,
+    /// The databases.
+    pub lines: [Option<DatabaseLine>; DATABASES],
+}
+
+impl DatabasesView {
+    /// The titles of its two parts.
+    pub const TITLES: [&str; 2] = [
+        "Currently Installed Software",
+        "Currently Installed Databases",
+    ];
+}
+
+/// A database in a list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DatabaseLine {
+    /// Its name.
+    pub name: Text<12>,
+    /// Its cycle.
+    pub cycle: Text<8>,
+    /// The last day on which it is current, if it has one.
+    pub until: Option<Day>,
+    /// The colour of the line.
+    pub ink: Ink,
+}
+
+/// The page with the databases on the card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpdatesView {
+    /// They, each at its place.
+    pub lines: [Option<UpdateLine>; DATABASES],
+}
+
+/// A database on the card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpdateLine {
+    /// It.
+    pub database: DatabaseLine,
+    /// It is to be taken.
+    pub is_chosen: bool,
+}
+
+/// The page of the self-test.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SelfTestView {
+    /// The test values, the left column first, four in each (NPW-018).
+    pub lines: [SelfTestLine; 8],
+    /// The key for the fuel on board.
+    pub on_board: FuelKey,
+    /// The key for the flow.
+    pub flow: FuelKey,
+}
+
+impl SelfTestView {
+    /// Its title.
+    pub const TITLE: &str = "Instrument Panel Self-Test";
+}
+
+/// A line of the self-test.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SelfTestLine {
+    /// A name with a word.
+    Word(&'static str, &'static str),
+    /// A name with a direction, or dashes for one that is missing (NPW-019).
+    Degrees(&'static str, Option<Direction>),
+}
+
+/// A key that holds a value of the fuel, in cyan (NUN-007).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FuelKey {
+    /// Which.
+    pub field: FuelField,
+    /// The value, if it was entered.
+    pub value: Option<f64>,
+    /// Its unit. That of a flow is this in an hour.
+    pub unit: FuelUnit,
+}
+
+/// A keypad with the number that is being entered.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NumberView {
+    /// What it is.
+    pub field: FuelField,
+    /// The number.
+    pub entry: NumberEntry,
+    /// Its unit.
+    pub unit: FuelUnit,
+    /// The keys 'Full' and 'Tabs' are there.
+    pub has_capacities: bool,
+    /// The key with the point is there.
+    pub has_point: bool,
+}
+
+/// The window with the capacities.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CapacitiesView {
+    /// With full tanks.
+    pub full: FuelKey,
+    /// With the tanks filled to their tabs.
+    pub tabs: FuelKey,
+}
+
+impl CapacitiesView {
+    /// Its title.
+    pub const TITLE: &str = "Fuel Capacity Setup";
+}
+
+/// The Home page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HomeView {
+    /// The keys in view, row by row.
+    pub rows: [[Option<HomeKey>; COLUMNS]; ROWS_IN_VIEW],
+}
+
+impl HomeView {
+    /// Its title.
+    pub const TITLE: &str = "Home";
+}
+
+/// The list of messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MessagesView {
+    /// The messages in view.
+    pub lines: [Option<Message>; MESSAGES_IN_VIEW],
+}
+
+impl MessagesView {
+    /// Its title.
+    pub const TITLE: &str = "Messages";
+}
+
+impl Navigator {
+    /// The page that is shown, unless it is the start picture.
+    pub(super) fn page_view(&self) -> Option<PageView> {
+        Some(match self.shown() {
+            Page::Copyright => return None,
+            Page::Databases => PageView::Databases(DatabasesView {
+                software: self.setup.product.software,
+                receiver_software: self.setup.product.receiver_software,
+                lines: self.database_lines(),
+            }),
+            Page::Updates { chosen } => {
+                let mut lines = [None; DATABASES];
+                let offered = self.updates().into_iter().zip(chosen);
+                for (line, (database, is_chosen)) in lines.iter_mut().zip(offered) {
+                    *line = database.map(|database| UpdateLine {
+                        database: self.line(&database),
+                        is_chosen,
+                    });
+                }
+                PageView::Updates(UpdatesView { lines })
+            }
+            Page::SelfTest => PageView::SelfTest(self.self_test()),
+            Page::Fuel(field, entry) => PageView::Number(NumberView {
+                field,
+                entry,
+                unit: self.memory.fuel_unit,
+                has_capacities: field == FuelField::OnBoard,
+                has_point: field == FuelField::Flow,
+            }),
+            Page::Capacities => PageView::Capacities(CapacitiesView {
+                full: self.fuel_key(FuelField::Full),
+                tabs: self.fuel_key(FuelField::Tabs),
+            }),
+            Page::Home(scroll) => {
+                let first = scroll.first(HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW);
+                let mut keys = HomeKey::ALL.into_iter().skip(first * COLUMNS);
+                PageView::Home(HomeView {
+                    rows: core::array::from_fn(|_| core::array::from_fn(|_| keys.next())),
+                })
+            }
+            Page::Messages(scroll) => {
+                let messages = &self.session.messages;
+                let first = scroll.first(messages.count(), MESSAGES_IN_VIEW);
+                let mut shown = messages.from(first);
+                PageView::Messages(MessagesView {
+                    lines: core::array::from_fn(|_| shown.next()),
+                })
+            }
+        })
+    }
+
+    fn database_lines(&self) -> [Option<DatabaseLine>; DATABASES] {
+        self.installed()
+            .map(|place| place.map(|database| self.line(&database)))
+    }
+
+    fn line(&self, database: &crate::database::Database) -> DatabaseLine {
+        DatabaseLine {
+            name: database.name,
+            cycle: database.cycle,
+            until: database.until,
+            ink: if database.is_out_of_date(self.today()) {
+                Ink::Amber
+            } else {
+                Ink::White
+            },
+        }
+    }
+
+    fn self_test(&self) -> SelfTestView {
+        let track = self.course_output().and_then(|test| test.desired_track);
+        SelfTestView {
+            lines: [
+                SelfTestLine::Word("LCDI", "Half Left"),
+                SelfTestLine::Word("LFLG", "Out of View"),
+                SelfTestLine::Word("VCDI", "Half Up"),
+                SelfTestLine::Word("VFLG", "Out of View"),
+                SelfTestLine::Word("TO/FROM", "To"),
+                SelfTestLine::Word("ANNUN", "On"),
+                SelfTestLine::Degrees("OBS", self.inputs.selected_course),
+                SelfTestLine::Degrees("DTK", track),
+            ],
+            on_board: self.fuel_key(FuelField::OnBoard),
+            flow: self.fuel_key(FuelField::Flow),
+        }
+    }
+
+    fn fuel_key(&self, field: FuelField) -> FuelKey {
+        FuelKey {
+            field,
+            value: self.fuel(field),
+            unit: self.memory.fuel_unit,
+        }
+    }
+}
