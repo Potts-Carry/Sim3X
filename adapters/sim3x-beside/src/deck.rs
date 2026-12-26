@@ -9,6 +9,7 @@
 //! and soon after the avionics are off: dark, deaf to the crew, and started anew once the
 //! power is back. The readings of a simulator may stand still then and look sound.
 
+mod alignment;
 mod course;
 mod power;
 
@@ -29,6 +30,7 @@ use tracing::{debug, info, warn};
 
 use crate::receiver::Receiver;
 use crate::{Answer, Equipment, Place};
+use alignment::Alignment;
 use course::{Course, Moment};
 use power::{Power, Supply};
 
@@ -53,6 +55,8 @@ pub struct Deck<E> {
     has_controls: bool,
     /// What the aircraft gives the avionics.
     power: Power,
+    /// How far the attitude reference is, once the avionics have had power in this flight.
+    alignment: Option<Alignment>,
     course: Course,
     uptime_s: f64,
     /// They have been told the time since their power came on, and go by it.
@@ -109,6 +113,7 @@ impl<E: Equipment> Deck<E> {
             equipment: E::default(),
             has_controls: false,
             power: Power::default(),
+            alignment: None,
             course: Course::default(),
             uptime_s: 0.0,
             knows_time: false,
@@ -189,6 +194,7 @@ impl<E: Equipment> Deck<E> {
             Moment::Elsewhere => {
                 info!("another flight begins: the avionics are switched off and on");
                 self.power = Power::default();
+                self.alignment = None;
                 self.restart();
                 // Its controls stand as they were set for it.
                 self.equipment = E::default();
@@ -334,10 +340,18 @@ impl<E: Equipment> Deck<E> {
             Supply::Returns => {
                 info!("the avionics have power again and start");
                 self.restart();
+                self.alignment = Some(Alignment::powered_up());
                 sensed = self.equipment.sense(record, yoke, self.uptime_s, 0.0);
                 0.0
             }
         };
+        let on_ground = sensed.on_ground;
+        self.alignment
+            .get_or_insert_with(|| Alignment::found(on_ground))
+            .step(&mut sensed, dt_s);
+        // An attitude that is still to be found is not there in a silence either.
+        (self.sensed.attitude, self.sensed.aligning) = (sensed.attitude, sensed.aligning);
+        self.sensed.standby = sensed.standby;
         self.receive(&mut sensed, dt_s);
         self.failures.apply(&mut sensed);
         self.fuelled(&sensed);

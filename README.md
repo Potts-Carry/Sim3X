@@ -93,6 +93,10 @@ The avionics live on the bus of the aircraft, `/systems/electrical/volts`. Below
 once, and after half a second the panel is dark. When the power is back the avionics start anew, with the
 autopilot off. An aircraft that does not have the property is taken to have power.
 
+The attitude reference then takes half a minute with the wings level to find its level, and the autopilot waits for it.
+No simulator plays that, so it is played here, beside each of them alike. A flight that begins on the ground begins
+with it; one that begins in the air does not.
+
 ## Beside X-Plane
 
 X-Plane 12 needs no setting for it, and a plugin only for the buttons on the yoke and the [weather](#the-weather).
