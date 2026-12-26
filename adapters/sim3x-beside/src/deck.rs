@@ -9,6 +9,7 @@
 //! and soon after the avionics are off: dark, deaf to the crew, and started anew once the
 //! power is back. The readings of a simulator may stand still then and look sound.
 
+mod aged;
 mod alignment;
 mod course;
 mod hands;
@@ -22,7 +23,7 @@ use sim3x_avionics::aircraft::c172s;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{Failure, Failures, PlannedFailure};
-use sim3x_avionics::sensed::{Ages, Sensed, Yoke};
+use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::{AfcsKey, EnvelopePush, ServoCommands};
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::memory::Memory;
@@ -32,6 +33,7 @@ use tracing::{debug, info, warn};
 
 use crate::receiver::Receiver;
 use crate::{Answer, Equipment, Place};
+use aged::aged;
 use alignment::Alignment;
 use course::{Course, Moment};
 use hands::Hands;
@@ -469,21 +471,5 @@ impl<E: Equipment> Deck<E> {
         if let (false, Some((left, right))) = (self.suite.engine.fuel_set, tanks) {
             self.command(Command::Engine(EngineCommand::FuelRemaining(left + right)));
         }
-    }
-}
-
-/// `sensed` as it was, `ago_s` seconds later.
-fn aged(sensed: &Sensed, ago_s: f64) -> Sensed {
-    Sensed {
-        ages: Ages {
-            air_s: ago_s,
-            attitude_s: ago_s,
-            standby_s: ago_s,
-            gps_s: ago_s,
-            engine_s: ago_s,
-            nav_s: [ago_s; 2],
-            servos_s: ago_s,
-        },
-        ..sensed.clone()
     }
 }
