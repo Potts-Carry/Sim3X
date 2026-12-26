@@ -1,5 +1,7 @@
 //! What the avionics get from a datagram.
 
+mod gauge;
+
 use sim3x_avionics::sensed::{NavGuidance, NavSignal, Sensed, Servos};
 
 use super::{Datarefs, TODAY_S};
@@ -155,25 +157,6 @@ fn the_vertical_speed_begins_with_that_of_the_satellites() {
         told = climb(&datarefs);
     }
     both_near(told, [600.0; 2]);
-}
-
-#[test]
-fn the_gauge_warns_of_the_stall_where_the_aircraft_does() {
-    let mut datarefs = Datarefs::flying();
-    let aoa = |datarefs: &Datarefs| sensed(datarefs).air.unwrap().aoa;
-    assert_eq!(aoa(&datarefs), None, "the aircraft tells of no stall");
-    datarefs.set("sim/aircraft/overflow/acf_stall_warn_alpha", 14.0);
-    for (angle, part) in [(14.0, 0.85), (7.0, 0.425), (-2.8, -0.17)] {
-        datarefs.set("sim/cockpit2/gauges/indicators/AoA_pilot", angle);
-        near(aoa(&datarefs).unwrap(), part);
-    }
-    datarefs.set("sim/cockpit2/gauges/indicators/AoA_pilot", 80.0);
-    assert_eq!(aoa(&datarefs), Some(2.0));
-    // On the ground the vane hangs down, which is no failure.
-    datarefs.set("sim/cockpit2/gauges/indicators/airspeed_kts_pilot", 10.0);
-    assert_eq!(aoa(&datarefs), Some(0.0));
-    datarefs.set("sim/operation/failures/rel_AOA", 6.0);
-    assert_eq!(aoa(&datarefs), None);
 }
 
 /// The second system beside the first, each a little off in its own way.
