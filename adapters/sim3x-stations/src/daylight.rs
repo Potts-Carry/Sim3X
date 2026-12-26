@@ -3,8 +3,11 @@
 #[cfg(test)]
 mod tests;
 
-use sim_geo::{Geodetic, UtcTime};
+use sim3x_avionics::earth::LatLon;
 
+/// Noon of the first day of 2000, from which the almanac counts, in seconds from 1970.
+const ALMANAC_BEGINS_S: f64 = 946_728_000.0;
+const DAY_S: f64 = 86_400.0;
 /// The part of the daylight outside that falls on the instrument panel.
 const REACHES_PANEL: f64 = 0.1;
 /// The common logarithm of the light of a clear sky on level ground, lux, as cubics of the
@@ -19,15 +22,18 @@ const CLEAR_SKY: [(f64, [f64; 4]); 6] = [
     (-18.0, [13.84, 262.72, 1_447.42, 2_797.93]),
 ];
 
-/// The light on the instrument panel of an aircraft at `place` at `utc_s`, lux.
-pub(crate) fn on_the_panel_lux(place: Geodetic, utc_s: f64) -> f32 {
+/// The light on the instrument panel of an aircraft at `place` under a clear sky, lux. `utc_s`
+/// is the time in seconds from 1970.
+#[must_use]
+pub fn on_the_panel_lux(place: LatLon, utc_s: f64) -> f32 {
     (clear_sky_lux(sun_height_deg(place, utc_s)) * REACHES_PANEL) as f32
 }
 
 /// Height of the sun above the horizon at `place`, degrees, by the almanac's formula of
 /// low precision.
-fn sun_height_deg(place: Geodetic, utc_s: f64) -> f64 {
-    let days = UtcTime::from_unix_seconds(utc_s).days_since_j2000();
+fn sun_height_deg(place: LatLon, utc_s: f64) -> f64 {
+    let days = (utc_s - ALMANAC_BEGINS_S) / DAY_S;
+    let latitude = place.lat_deg.to_radians();
     let mean_longitude = 280.460 + 0.985_647_4 * days;
     let anomaly = (357.528 + 0.985_600_3 * days).to_radians();
     let longitude =
@@ -36,9 +42,9 @@ fn sun_height_deg(place: Geodetic, utc_s: f64) -> f64 {
     let right_ascension = (tilt.cos() * longitude.sin()).atan2(longitude.cos());
     let declination = (tilt.sin() * longitude.sin()).asin();
     let sidereal_h = 18.697_374_558 + 24.065_709_824_419_08 * days;
-    let hour_angle = (sidereal_h * 15.0).to_radians() + place.lon_rad - right_ascension;
-    let sine = place.lat_rad.sin() * declination.sin()
-        + place.lat_rad.cos() * declination.cos() * hour_angle.cos();
+    let hour_angle = (sidereal_h * 15.0 + place.lon_deg).to_radians() - right_ascension;
+    let sine =
+        latitude.sin() * declination.sin() + latitude.cos() * declination.cos() * hour_angle.cos();
     sine.asin().to_degrees()
 }
 

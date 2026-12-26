@@ -1,6 +1,6 @@
 [package]
 name = "sim3x-stations"
-description = "The simulated ground stations of the data link: where they stand, how far they are heard, and the airports' reports they send"
+description = "The simulated ground stations of the data link: where they stand, how far they are heard, and the airports' reports they send; and the daylight in a cockpit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
