@@ -39,9 +39,10 @@ pub enum Failure {
     Navigator(NavigatorFailure),
     /// The standby instrument.
     Standby(StandbyFailure),
-    /// The transponder.
+    /// The transponder, as far as it tells of it: its sending part, or its configuration.
     Transponder(TransponderFault),
-    /// The line from the transponder to the display.
+    /// The line over which the air data and attitude unit speaks for the transponder. The
+    /// traffic and the weather come on another.
     TransponderLine,
     /// The data link receiver, which hears the traffic and the weather.
     DataLink(DataLinkFailure),
@@ -77,6 +78,8 @@ pub enum Failure {
     AudioPanel,
     /// The supply of the audio panel.
     AudioPanelPower,
+    /// The supply of the transponder, and all of the unit with it.
+    TransponderPower,
 }
 
 /// How the attitude fails.
@@ -329,6 +332,18 @@ impl Failure {
         listed
             .find(|listed| listed.failure == self)
             .map_or("", |listed| listed.name)
+    }
+
+    /// Whether no new weather comes from the ground stations.
+    #[must_use]
+    pub const fn stops_weather(self) -> bool {
+        matches!(
+            self,
+            Self::TransponderPower
+                | Self::DataLink(
+                    DataLinkFailure::Lost | DataLinkFailure::Standby | DataLinkFailure::NoStation
+                )
+        )
     }
 }
 

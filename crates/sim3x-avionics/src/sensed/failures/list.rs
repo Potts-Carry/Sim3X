@@ -27,7 +27,7 @@ const fn row(
 
 /// Every failure once.
 #[rustfmt::skip]
-pub(super) const ALL: [Listed; 103] = [
+pub(super) const ALL: [Listed; 104] = [
     row(Failure::Adahrs, "adahrs", "Air data and attitude unit", Caution, "attitude, heading, airspeed, altitude and vertical speed"),
     row(Failure::Attitude(Att::Lost), "attitude", "Attitude reference", Caution, "attitude and heading"),
     row(Failure::Attitude(Att::Aligning), "attitude-aligning", "Attitude reference finds its level in flight", Caution, "attitude and heading, until it has found it"),
@@ -59,9 +59,10 @@ pub(super) const ALL: [Listed; 103] = [
     row(Failure::Standby(Stby::Lost), "standby", "Standby instrument", Advisory, "the standby and all comparison with it"),
     row(Failure::Standby(Stby::Attitude), "standby-attitude", "Attitude of the standby", Advisory, "comparison of attitude and heading"),
     row(Failure::Standby(Stby::AirData), "standby-air-data", "Air data of the standby", Advisory, "comparison of airspeed and altitude"),
-    row(Failure::Transponder(TransponderFault::Failed), "transponder", "Transponder", Caution, "replies, traffic and weather"),
+    row(Failure::Transponder(TransponderFault::Failed), "transponder", "Sending part of the transponder", Caution, "replies"),
     row(Failure::Transponder(TransponderFault::Misconfigured), "transponder-configuration", "Transponder not configured", Caution, "replies"),
-    row(Failure::TransponderLine, "transponder-link", "Line of the transponder", Caution, "the transponder on the display, traffic and weather"),
+    row(Failure::TransponderPower, "transponder-power", "Transponder: no power", Caution, "replies, the transponder on the display, traffic and new weather"),
+    row(Failure::TransponderLine, "transponder-link", "Line of the transponder", Caution, "the transponder on the display, and the altitude in its replies"),
     row(Failure::DataLink(Link::Lost), "traffic-receiver", "Traffic and weather receiver", Caution, "traffic and weather"),
     row(Failure::DataLink(Link::Standby), "traffic-standby", "Traffic receiver on standby", Advisory, "traffic and weather"),
     row(Failure::DataLink(Link::Unavailable), "traffic-unavailable", "Traffic receiver unavailable", Advisory, "traffic"),

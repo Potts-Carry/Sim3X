@@ -21,8 +21,7 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::c172s;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
-use sim3x_avionics::sensed::failures::{DataLinkFailure, Failure, Failures, PlannedFailure};
-use sim3x_avionics::sensed::units::TransponderFault;
+use sim3x_avionics::sensed::failures::{Failure, Failures, PlannedFailure};
 use sim3x_avionics::sensed::{Ages, Sensed, Yoke};
 use sim3x_avionics::suite::afcs::{AfcsKey, EnvelopePush, ServoCommands};
 use sim3x_avionics::suite::engine::EngineCommand;
@@ -415,19 +414,10 @@ impl<E: Equipment> Deck<E> {
 
     /// Adds what the data link receives to what is `sensed`.
     fn receive(&mut self, sensed: &mut Sensed, dt_s: f64) {
-        let cuts = |failure| {
-            matches!(
-                failure,
-                Failure::Transponder(TransponderFault::Failed)
-                    | Failure::TransponderLine
-                    | Failure::DataLink(
-                        DataLinkFailure::Lost
-                            | DataLinkFailure::Standby
-                            | DataLinkFailure::NoStation
-                    )
-            )
-        };
-        let is_deaf = self.failures.failed(self.uptime_s).any(cuts);
+        let is_deaf = self
+            .failures
+            .failed(self.uptime_s)
+            .any(Failure::stops_weather);
         let database = self.database.as_ref();
         self.receiver.receive(sensed, is_deaf, dt_s, database);
         // It is still there while a record is late.
