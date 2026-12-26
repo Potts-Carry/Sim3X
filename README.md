@@ -261,6 +261,10 @@ simulator's own display is seen and works. The program lets in no page of a brow
 Drag the ring of a knob to turn it, and use + and − on the map for its range. The mouse wheel may do the same, but in
 the simulator's close-up view of an instrument it may zoom the view instead of reaching the panel.
 
+While the panel is shown, the knobs and keys around the screen that it has too work it: COM, FMS, ENT, direct-to, menu,
+CLR, heading, altitude and the autopilot's. The autopilot's key then engages the autopilot of the panel and not that of the
+simulator, also when it is a button of a joystick. Of the keys only CLR can be held; hold the others on the picture.
+
 The screen changes only as often as the simulator refreshes its glass cockpits. Set their refresh rate to High in
 its graphics settings: at 30 frames a second that gave 15 refreshes a second, and Low gave 6.
 
