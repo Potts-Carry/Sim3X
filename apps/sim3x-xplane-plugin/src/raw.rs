@@ -17,6 +17,8 @@ pub(crate) const COMMAND_BEGIN: c_int = 0;
 pub(crate) const COMMAND_END: c_int = 2;
 /// An aircraft was loaded.
 pub(crate) const MESSAGE_PLANE_LOADED: c_int = 102;
+/// A dataref that can be read as a whole number and as a real one.
+pub(crate) const TYPE_INT_AND_FLOAT: c_int = 3;
 /// A window that X-Plane draws nothing around, and through which no click goes.
 pub(crate) const DECORATION_SELF: c_int = 2;
 /// The lowest layer of windows.
@@ -47,6 +49,13 @@ pub(crate) type WindowWheel =
 pub(crate) type FlightLoop = extern "C" fn(f32, f32, c_int, *mut c_void) -> f32;
 /// `XPLMCommandCallback_f`: the command, its phase, the reference.
 pub(crate) type CommandHandler = extern "C" fn(*mut c_void, c_int, *mut c_void) -> c_int;
+
+/// `XPLMGetDatai_f`: the reference.
+pub(crate) type ReadNumber = extern "C" fn(*mut c_void) -> c_int;
+/// `XPLMGetDataf_f`: the reference.
+pub(crate) type ReadReal = extern "C" fn(*mut c_void) -> f32;
+/// One of the other functions `XPLMRegisterDataAccessor` asks for, of which none is given.
+pub(crate) type NotGiven = Option<extern "C" fn()>;
 
 /// `XPLMCustomizeAvionics_t`.
 #[derive(Debug, Clone, Copy)]

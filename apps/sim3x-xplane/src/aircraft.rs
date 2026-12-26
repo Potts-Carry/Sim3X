@@ -28,9 +28,8 @@ impl Equipment for Aircraft {
         record.at()
     }
 
-    /// X-Plane has no dataref for the buttons: they are pressed at the panel.
-    fn yoke(_: &Record) -> Yoke {
-        Yoke::default()
+    fn yoke(record: &Record) -> Yoke {
+        record.yoke()
     }
 
     fn sense(&mut self, record: &Record, yoke: Yoke, uptime_s: f64, dt_s: f64) -> Sensed {
@@ -46,6 +45,12 @@ impl Equipment for Aircraft {
         sensed: &Sensed,
         dt_s: f64,
     ) -> Option<Controls> {
+        // X-Plane moves the trim itself by the switch in its aircraft. The servos move it
+        // by the one at the panels alone, or it would run at twice its speed.
+        let yoke = match Self::yoke(record).trim {
+            0 => yoke,
+            _ => Yoke { trim: 0, ..yoke },
+        };
         self.servos.drive(asked, yoke, (sensed, record), dt_s)
     }
 }

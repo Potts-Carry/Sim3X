@@ -95,7 +95,7 @@ autopilot off. An aircraft that does not have the property is taken to have powe
 
 ## Beside X-Plane
 
-X-Plane 12 needs no plugin and no setting for it, but for the [weather](#the-weather).
+X-Plane 12 needs no setting for it, and a plugin only for the buttons on the yoke and the [weather](#the-weather).
 
 1. `cargo run -p sim3x-xplane-host` waits for X-Plane on this computer and for displays. Start X-Plane before
    or after it.
@@ -115,8 +115,10 @@ and the autopilot stays engaged. After 0.7 seconds without a frame the servos le
 next one. About six seconds after the last frame the avionics take their sensors for failed, and the autopilot
 disconnects. The readings of the GPS and of the engine last a second longer.
 
-X-Plane does not tell of the buttons on the yoke, so the disconnect button and the trim switch are those of the
-display.
+With [the plugin](#inside-x-planes-cockpit) in X-Plane, the buttons on the yoke work too, whether or not a display
+runs: any command that takes the servos of X-Plane's autopilot off is the disconnect, and the commands of the pitch
+trim, but not of its wheel, are the trim switch. X-Plane moves the trim by them itself. Without the plugin
+X-Plane does not tell of them, and only those of the display work.
 
 The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
 those of the higher one. Without both they lose their power, as beside FlightGear.
@@ -147,7 +149,9 @@ is changed; it may be started, closed and started again while the program runs.
 
 The simulator's own autopilot is turned off while the one of the deck has the controls. When that lets go, or
 the program ends in any way, the ailerons and the elevator go to neutral. The trim stays where the autopilot
-last had it, as in an aircraft: be ready to fly and to trim. The radios, the transponder and the altimeter
+last had it, as in an aircraft: be ready to fly and to trim. What is bound to `AUTOPILOT_OFF`,
+`AUTOPILOT_DISENGAGE_SET` or `AUTOPILOT_DISENGAGE_TOGGLE` is the disconnect on the yoke, and `ELEV_TRIM_UP` and
+`ELEV_TRIM_DN` are its trim switch, by which the simulator moves the trim itself. The radios, the transponder and the altimeter
 follow the panel.
 
 A stutter of the simulator is a pause for the avionics: after 0.7 seconds without a frame the servos let go of
