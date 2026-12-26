@@ -44,6 +44,9 @@ pub(crate) const AHRS_2_FAILED: &str = "sim/operation/failures/rel_g_arthorz_2";
 pub(crate) const ADC_FAILED: &str = "sim/operation/failures/rel_adc_comp";
 pub(crate) const ADC_2_FAILED: &str = "sim/operation/failures/rel_adc_comp_2";
 pub(crate) const MAGNETOMETER_FAILED: &str = "sim/operation/failures/rel_g_magmtr";
+/// The satellite receiver, and its use of the corrections for a wide area.
+pub(crate) const RECEIVER_FAILED: &str = "sim/operation/failures/rel_gps";
+pub(crate) const CORRECTIONS_FAILED: &str = "sim/operation/failures/rel_gp";
 /// A thing has failed while its dataref is this. The smaller numbers are of failures that are
 /// yet to come.
 pub(crate) const INOPERATIVE: f64 = 6.0;
@@ -121,7 +124,9 @@ const SECOND: [&str; 6] = [
     ALTITUDE_2,
     ALTITUDE_2_SETTING,
 ];
-const FAILED: [&str; 5] = [
+const FAILED: [&str; 7] = [
+    RECEIVER_FAILED,
+    CORRECTIONS_FAILED,
     AHRS_FAILED,
     AHRS_2_FAILED,
     ADC_FAILED,

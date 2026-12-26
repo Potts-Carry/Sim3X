@@ -376,3 +376,19 @@ fn a_display_on_this_computer_finds_the_panel_and_joins() {
     assert!(found.speaks(PROTOCOL));
     Station::<Received, CrewAction>::connect_blocking(found.address, PROTOCOL, AT_LAST).unwrap();
 }
+
+#[test]
+fn a_receiver_with_a_position_hears_the_satellites_that_give_it() {
+    let mut bench = Bench::new();
+    bench.sensed.satellites.clear();
+    bench.sensed.utc_s = Some(1_798_113_600.0);
+    bench.fly(1.0);
+    let used = |bench: &Bench| {
+        let heard = &bench.host.suite().sensed.satellites;
+        heard.iter().filter(|heard| heard.used).count()
+    };
+    assert!(used(&bench) >= 5, "{}", used(&bench));
+    bench.sensed.gps = None;
+    bench.fly(1.0);
+    assert_eq!(used(&bench), 0);
+}

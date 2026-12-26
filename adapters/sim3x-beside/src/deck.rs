@@ -12,6 +12,7 @@
 mod alignment;
 mod course;
 mod power;
+mod satellites;
 
 use std::time::{Duration, Instant};
 
@@ -323,7 +324,7 @@ impl<E: Equipment> Deck<E> {
     fn fly(&mut self, record: &E::Record, dt_s: f64) -> Option<E::Controls> {
         self.uptime_s += dt_s;
         let yoke = both(self.held, E::yoke(record));
-        let mut sensed = self.equipment.sense(record, yoke, self.uptime_s, dt_s);
+        let mut sensed = self.sense(record, yoke, dt_s);
         self.sensed.clone_from(&sensed);
         // By what the bus has, whatever becomes of the voltmeter.
         let supply = self.power.follow(sensed.engine.volts, dt_s);
@@ -341,7 +342,7 @@ impl<E: Equipment> Deck<E> {
                 info!("the avionics have power again and start");
                 self.restart();
                 self.alignment = Some(Alignment::powered_up());
-                sensed = self.equipment.sense(record, yoke, self.uptime_s, 0.0);
+                sensed = self.sense(record, yoke, 0.0);
                 0.0
             }
         };
@@ -365,6 +366,15 @@ impl<E: Equipment> Deck<E> {
         let asked = self.suite.afcs.servo_commands();
         self.equipment
             .drive(record, &asked, yoke, &self.suite.sensed, dt_s)
+    }
+
+    /// What the equipment senses, and the satellites by which it knows its place.
+    fn sense(&mut self, record: &E::Record, yoke: Yoke, dt_s: f64) -> Sensed {
+        let mut sensed = self.equipment.sense(record, yoke, self.uptime_s, dt_s);
+        let place = sensed.gps.as_ref().map(|fix| fix.at).zip(sensed.utc_s);
+        sensed.satellites =
+            place.map_or_else(Vec::new, |(at, utc_s)| satellites::in_view(at, utc_s));
+        sensed
     }
 
     /// Adds what the data link receives to what is `sensed`.
