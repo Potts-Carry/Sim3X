@@ -198,7 +198,8 @@ fn what_the_fuel_is_good_for_stands_beside_it() {
 #[test]
 fn the_fuel_economy_is_in_statute_miles_on_the_page_and_in_the_field() {
     let mut crew = on_page(1);
-    let flows: [(fn(&mut Sensed), &str); 2] = [
+    type Flow = fn(&mut Sensed);
+    let flows: [(Flow, &str); 2] = [
         (|sensed| sensed.engine.fuel_flow_gph = Some(10.0), "13.8"),
         // On so little fuel the figure would say nothing.
         (|sensed| sensed.engine.fuel_flow_gph = Some(0.4), "___"),
