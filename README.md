@@ -120,6 +120,10 @@ runs: any command that takes the servos of X-Plane's autopilot off is the discon
 trim, but not of its wheel, are the trim switch. X-Plane moves the trim by them itself. Without the plugin
 X-Plane does not tell of them, and only those of the display work.
 
+X-Plane's second attitude reference and its second altimeter and airspeed indicator are the standby instrument. They
+stand in when `AHRS` or `air data computer` is failed in X-Plane's window for failures, and a difference from the
+first is told. Its altimeter keeps one setting with the panel's, whichever of the two is turned.
+
 The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
 those of the higher one. Without both they lose their power, as beside FlightGear.
 
@@ -153,6 +157,10 @@ last had it, as in an aircraft: be ready to fly and to trim. What is bound to `A
 `AUTOPILOT_DISENGAGE_SET` or `AUTOPILOT_DISENGAGE_TOGGLE` is the disconnect on the yoke, and `ELEV_TRIM_UP` and
 `ELEV_TRIM_DN` are its trim switch, by which the simulator moves the trim itself. The radios, the transponder and the altimeter
 follow the panel.
+
+The standby instrument has the simulator's gyro horizon and directional gyro, and reckons airspeed and altitude from
+the air outside. A difference from the primary sensors is told, as with ice in the pitot tube or with a directional
+gyro that has drifted: `D` sets that one in the simulator. Its altimeter setting is not shared with the panel's.
 
 A stutter of the simulator is a pause for the avionics: after 0.7 seconds without a frame the servos let go of
 the controls until the next one. About six seconds after the last frame the avionics take their sensors for

@@ -149,3 +149,29 @@ fn the_markers_are_counted_from_the_outer_one() {
     let heard = [0.0, 1.0, 2.0, 3.0].map(hears);
     assert_eq!(heard, [None, Some(0), Some(1), Some(2)]);
 }
+
+/// The standard atmosphere has 25.84 inches of mercury and 7.1 degrees at 4,000 feet, where
+/// 100 knots of indicated airspeed are 106.
+#[test]
+fn the_standby_has_the_simulators_gyros_and_reckons_with_the_air_outside() {
+    let mut aircraft = Aircraft::flying();
+    let standby = |aircraft: &Aircraft| sense(&aircraft.record(), Servos::default(), 1.0).standby;
+    assert_eq!(standby(&aircraft), None, "it has none");
+    for (name, value) in [
+        ("AMBIENT PRESSURE", 25.84),
+        ("AMBIENT TEMPERATURE", 7.08),
+        ("AIRSPEED TRUE", 106.1),
+        ("ATTITUDE INDICATOR PITCH DEGREES", -3.0),
+        ("ATTITUDE INDICATOR BANK DEGREES", 11.0),
+        ("HEADING INDICATOR", 59.0),
+        ("AIRSPEED INDICATED", 0.0),
+    ] {
+        aircraft.set(name, value);
+    }
+    let standby = standby(&aircraft).unwrap();
+    let (air, attitude) = (standby.air.unwrap(), standby.attitude.unwrap());
+    assert!((air.ias_kt - 100.0).abs() < 0.5, "{air:?}");
+    assert!((air.pressure_alt_ft - 4_000.0).abs() < 5.0, "{air:?}");
+    assert_eq!([attitude.pitch_deg, attitude.roll_deg], [3.0, -11.0]);
+    assert_eq!(attitude.heading_deg, Some(59.0));
+}

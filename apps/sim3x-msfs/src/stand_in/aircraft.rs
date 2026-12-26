@@ -34,6 +34,8 @@ pub(crate) struct Aircraft {
     pub(crate) pitch_deg: f64,
     /// Its pressure altitude jumps now and then, as the simulator's own does.
     pub(crate) jumps: bool,
+    /// How much less the airspeed indicator shows, with ice in its tube.
+    pub(crate) iced_kt: f64,
     /// Rates of roll, pitch and turn, degrees per second.
     rates: [f64; 3],
 }
@@ -50,6 +52,7 @@ impl Default for Aircraft {
             roll_deg: 0.0,
             pitch_deg: LEVEL_DEG,
             jumps: false,
+            iced_kt: 0.0,
             rates: [0.0; 3],
         }
     }
@@ -103,6 +106,11 @@ impl Aircraft {
         }
     }
 
+    /// The pressure outside, inches of mercury.
+    fn pressure_inhg(&self) -> f64 {
+        29.921_26 * (1.0 - self.altitude_ft / 145_366.45).powf(1.0 / 0.190_284)
+    }
+
     /// Writes down what the simulator would have of it.
     pub(crate) fn show(&self, variables: &mut BTreeMap<String, f64>) {
         let magnetic_deg = (self.heading_deg - VARIATION_DEG).rem_euclid(360.0);
@@ -118,7 +126,12 @@ impl Aircraft {
             ("TURN INDICATOR RATE", self.rates[2]),
             ("ACCELERATION BODY X", across),
             ("G FORCE", 1.0 / self.roll_deg.to_radians().cos()),
-            ("AIRSPEED INDICATED", IAS_KT),
+            ("AIRSPEED INDICATED", IAS_KT - self.iced_kt),
+            ("AIRSPEED TRUE", TAS_KT),
+            ("AMBIENT PRESSURE", self.pressure_inhg()),
+            ("ATTITUDE INDICATOR PITCH DEGREES", 0.3 - self.pitch_deg),
+            ("ATTITUDE INDICATOR BANK DEGREES", 0.4 - self.roll_deg),
+            ("HEADING INDICATOR", (magnetic_deg + 1.5).rem_euclid(360.0)),
             ("PRESSURE ALTITUDE", self.altitude_ft + self.jump_ft()),
             ("VERTICAL SPEED", self.climb_ft_s() * 60.0),
             ("AMBIENT TEMPERATURE", 9.0),

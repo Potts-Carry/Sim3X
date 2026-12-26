@@ -3,6 +3,7 @@
 use sim3x_avionics::command::{RadioCommand, Select, TunerId};
 use sim3x_avionics::earth::wrap_180;
 use sim3x_avionics::sensed::Yoke;
+use sim3x_avionics::suite::Reversion;
 use sim3x_avionics::suite::afcs::{Lateral, Vertical};
 
 use super::*;
@@ -163,4 +164,25 @@ fn the_radios_and_the_altimeter_follow_the_panel() {
     together.fly(3.0);
     let more = &together.msfs.keys[keys..];
     assert!(more.is_empty(), "what is set is left alone: {more:?}");
+}
+
+#[test]
+fn ice_in_the_tube_is_told_by_the_standby_which_stands_in_without_the_other() {
+    let mut together = Together::new();
+    together.fly(12.0);
+    let status = &together.host.suite().status;
+    assert!(status.miscompares.is_empty(), "{:?}", status.miscompares);
+    assert!(status.uncompared.is_empty(), "{:?}", status.uncompared);
+    together.msfs.aircraft.iced_kt = 30.0;
+    together.fly(1.0);
+    assert_eq!(together.host.suite().status.miscompares, ["IAS"]);
+    together.msfs.lacks = Some("AIRSPEED INDICATED");
+    together.fly(1.0);
+    let suite = together.host.suite();
+    assert_eq!(suite.status.air, Reversion::Standby);
+    let ias_kt = suite.sensed.air.map(|air| air.ias_kt);
+    assert!(
+        ias_kt.is_some_and(|ias| (ias - 100.0).abs() < 2.0),
+        "{ias_kt:?}"
+    );
 }

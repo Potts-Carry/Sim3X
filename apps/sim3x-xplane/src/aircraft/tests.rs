@@ -7,6 +7,7 @@ use sim3x_avionics::command::{Command, NavCommand, RadioCommand, Select, TunerId
 use sim3x_avionics::demo::{FIELD, FIELD_FT, LOCALIZER_KHZ, VARIATION_DEG, World};
 use sim3x_avionics::earth::{FEET_PER_NM, LatLon, wrap_180, wrap_360};
 use sim3x_avionics::sensed::Yoke;
+use sim3x_avionics::suite::Reversion;
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_beside::{Deck, Heard};
@@ -343,4 +344,37 @@ fn the_trim_switch_on_the_yoke_disconnects_and_x_plane_alone_moves_the_trim() {
         let moved = (flight.xplane.get(TRIM) - stood) * f32::from(trim);
         assert!(moved > 0.03, "{moved}");
     }
+}
+
+#[test]
+fn the_second_system_stands_in_for_what_fails_in_x_plane() {
+    let mut flight = Flight::at(40.0, GAPS_S[0], |_| {});
+    let status = &flight.deck.suite().status;
+    assert!(status.miscompares.is_empty(), "{:?}", status.miscompares);
+    assert!(status.uncompared.is_empty(), "{:?}", status.uncompared);
+    for name in ["rel_g_arthorz", "rel_adc_comp"] {
+        let path = format!("sim/operation/failures/{name}");
+        flight.xplane.set(&path, 6.0);
+        flight.fly(1.0);
+        let suite = flight.deck.suite();
+        let stands_in = [suite.status.attitude, suite.status.air];
+        let expected = match name {
+            "rel_adc_comp" => [Reversion::Primary, Reversion::Standby],
+            _ => [Reversion::Standby, Reversion::Primary],
+        };
+        assert_eq!(stands_in, expected, "{name}");
+        assert!(suite.sensed.attitude.is_some() && suite.sensed.air.is_some());
+        flight.xplane.set(&path, 0.0);
+    }
+}
+
+#[test]
+fn ice_in_one_tube_is_told_by_the_other() {
+    let mut flight = Flight::at(40.0, GAPS_S[0], |_| {});
+    flight.xplane.iced_kt = 30.0;
+    flight.fly(1.0);
+    assert_eq!(flight.deck.suite().status.miscompares, ["IAS"]);
+    flight.xplane.iced_kt = 0.0;
+    flight.fly(1.0);
+    assert!(flight.deck.suite().status.miscompares.is_empty());
 }
