@@ -69,8 +69,9 @@
     AP_SPD_VAR_INC: [18, 1], // Wheel
     AP_SPD_VAR_DEC: [18, -1], // Wheel
   };
-  // The simulator gets these as well. The others, but for AP_MASTER, it has long given up to its
-  // second display, which goes on taking them.
+  // The simulator gets these as well, but from here: when it was asked to keep them it told of
+  // each twice. The others, but for AP_MASTER, it has long given up to its second display, which
+  // goes on taking them.
   const PASSED_ON = /^(HEADING_BUG|AP_HDG_CURRENT|AP_VS_VAR|AP_SPD_VAR)_/;
   // The big ring of the altitude's knob turns by so many feet, the small one by a hundred.
   const THOUSAND = 1000;
@@ -317,12 +318,13 @@
       const events = bus.getSubscriber().on("key_intercept");
       events.handle(({ key, value0 = 0, value1 = 0, value2 = 0 }) => {
         const times = key.startsWith("AP_ALT_VAR_") && value0 >= THOUSAND ? 10 : 1;
-        if (!screen.takes(EVENTS, key, times) && key === "AP_MASTER") {
+        const taken = screen.takes(EVENTS, key, times);
+        if (PASSED_ON.test(key) || (!taken && key === "AP_MASTER")) {
           manager.triggerKey(key, true, value0, value1, value2);
         }
       });
       for (const key of Object.keys(EVENTS)) {
-        manager.interceptKey(key, PASSED_ON.test(key));
+        manager.interceptKey(key, false);
       }
     });
   }
