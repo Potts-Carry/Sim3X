@@ -9,7 +9,7 @@ use sim3x_avionics::demo::Flier;
 use sim3x_navdata::{Parts, demo};
 use sim3x_panel::{CrewAction, PROTOCOL, Published, Survey};
 
-use super::{Session, Status, Whose};
+use super::{Doing, Session, Status, Whose};
 use crate::arguments::Arguments;
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -20,6 +20,8 @@ struct Simulator {
     survey: Survey,
     /// The time its avionics know.
     utc_s: Option<f64>,
+    /// The pictures on its card.
+    pictures: u32,
 }
 
 impl Simulator {
@@ -29,6 +31,7 @@ impl Simulator {
             flier: Flier::at(0.0, 5.0, 90.0),
             survey: Survey::default(),
             utc_s: Some(1.8e9),
+            pictures: 0,
         }
     }
 
@@ -36,13 +39,22 @@ impl Simulator {
         self.flier.fly(0.05);
         self.survey.go_on(self.flier.at, |_| Some(1_234.0));
         for heard in self.host.heard() {
-            if let Heard::Action(_, CrewAction::Command(command)) = heard {
-                self.flier.send(command);
+            match heard {
+                Heard::Action(_, CrewAction::Command(command)) => self.flier.send(command),
+                Heard::Action(_, CrewAction::Picture(part)) if !part.goes_on => {
+                    self.pictures = self.pictures.wrapping_add(1);
+                }
+                _ => {}
             }
         }
         self.flier.suite.sensed.utc_s = self.utc_s;
         let (suite, ground) = (&self.flier.suite, self.survey.ground());
-        self.host.publish(&Published { suite, ground }).unwrap();
+        let published = Published {
+            suite,
+            ground,
+            pictures: self.pictures,
+        };
+        self.host.publish(&published).unwrap();
     }
 }
 
@@ -119,6 +131,26 @@ fn it_calls_again_when_the_simulator_is_back() {
     let mut session = begin(folder.path(), 1);
     assert_eq!(session.status(), Status::Calling(address));
     until(&mut session, || simulator.step(), is_linked);
+}
+
+#[test]
+fn a_picture_for_the_simulators_card_is_told_of_once_it_is_there() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut simulator = Simulator::on("127.0.0.1:0");
+    let mut session = begin(folder.path(), simulator.host.address().port());
+    until(&mut session, || simulator.step(), is_linked);
+    let has_arrived = |session: &Session| match &session.doing {
+        Doing::Linked(linked) => linked.sent.has_arrived(linked.pictures),
+        _ => false,
+    };
+    assert!(!has_arrived(&session), "nothing was sent");
+    if let Doing::Linked(linked) = &session.doing {
+        let png = vec![0; 100_000];
+        linked.sent.send(linked.pictures, &linked.station, &png);
+    }
+    assert!(!has_arrived(&session), "it is on its way");
+    until(&mut session, || simulator.step(), has_arrived);
+    assert!(!has_arrived(&session), "it is told of once");
 }
 
 /// The clock of the device is right for one of the two cycles at most, and its files are read

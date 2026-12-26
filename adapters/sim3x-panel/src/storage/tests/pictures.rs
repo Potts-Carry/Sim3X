@@ -133,3 +133,25 @@ fn nothing_is_saved_when_pictures_are_disabled_or_have_no_place() {
     cockpit.serve(&storage);
     assert!(!card.exists());
 }
+
+#[test]
+fn the_card_takes_pictures_from_elsewhere_and_nothing_else() {
+    let folder = tempfile::tempdir().unwrap();
+    let storage = Storage::open_blocking(folder.path()).unwrap();
+    let pictures = folder.path().join("card/screenshots");
+    assert!(!storage.keep_picture_blocking(b"MZ and no picture"));
+    assert!(!storage.keep_picture_blocking(&[]));
+    assert!(!pictures.exists());
+    let mut png = std::io::Cursor::new(Vec::new());
+    let picture = image::RgbaImage::new(4, 3);
+    picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let png = png.into_inner();
+    assert!(storage.keep_picture_blocking(&png));
+    let saved = std::fs::read(pictures.join("screenshot-0001.png")).unwrap();
+    assert_eq!(saved, png);
+    // It is full some day.
+    for number in 2..=500 {
+        std::fs::write(pictures.join(format!("screenshot-{number:04}.png")), "").unwrap();
+    }
+    assert!(!storage.keep_picture_blocking(&png));
+}

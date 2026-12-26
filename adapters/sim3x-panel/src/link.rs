@@ -2,6 +2,7 @@
 //! simulator, and whose crew works it.
 
 mod frames;
+mod pictures;
 #[cfg(test)]
 mod tests;
 
@@ -10,6 +11,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use frames::Frames;
+use pictures::Pictures;
+pub use pictures::parts;
 use sim_glass_link::{Heard, Host, LinkError};
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::NavDb;
@@ -35,6 +38,7 @@ pub struct PanelLink {
     frames: Frames,
     /// Devices whose crew holds a button on the yoke.
     holding: Vec<u32>,
+    pictures: Pictures,
 }
 
 impl PanelLink {
@@ -62,6 +66,7 @@ impl PanelLink {
             shown: None,
             frames: Frames::default(),
             holding: Vec::new(),
+            pictures: Pictures::default(),
         })
     }
 
@@ -91,10 +96,19 @@ impl PanelLink {
     /// [`show`](Self::show) is their answer, and does not wait for its time.
     pub fn hear(&mut self, mut work: impl FnMut(CrewAction)) {
         for heard in self.host.heard() {
-            if let Some(action) = asked(&mut self.holding, heard) {
+            let heard = self.pictures.take(heard);
+            if let Some(action) = heard.and_then(|heard| asked(&mut self.holding, heard)) {
                 work(action);
                 self.shown = None;
             }
+        }
+    }
+
+    /// Has `keep` put each picture of the screen that has come from a device on the unit's card.
+    /// It says whether it did, and the device tells its crew.
+    pub fn keep_pictures(&mut self, keep: impl FnMut(&[u8]) -> bool) {
+        if self.pictures.keep(keep) {
+            self.shown = None;
         }
     }
 
@@ -129,7 +143,12 @@ impl PanelLink {
             self.survey.go_on(fix.at, |at| database.terrain_ft(at));
         }
         let ground = self.survey.ground();
-        if let Err(error) = self.host.publish(&Published { suite, ground }) {
+        let published = Published {
+            suite,
+            ground,
+            pictures: self.pictures.kept(),
+        };
+        if let Err(error) = self.host.publish(&published) {
             warn!(%error, "the panel is not shown to other devices");
         }
     }
