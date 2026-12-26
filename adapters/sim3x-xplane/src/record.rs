@@ -6,8 +6,11 @@ use crate::datarefs::{CLOCK, LATITUDE, LONGITUDE, OVERRIDE, PAUSED, REPLAY, all}
 use crate::error::RecordError;
 use crate::wire;
 
-/// Asked for this often a second, X-Plane sends a record with every frame while it draws fewer.
-const PER_S: u32 = 60;
+/// How many records a second X-Plane is asked for. It sends one with the first frame that is
+/// late enough after the last record, and so fewer than it is asked for: 12.4.4, held to 60
+/// frames a second and asked for 60 records, sent 30. Asked for this many it sent one with
+/// every frame at 60 and 75 frames a second and with 88 of 90, and 110 a second at 210.
+const PER_S: u32 = 150;
 
 /// The datagrams that ask X-Plane for a record a frame, in the order of their numbers. It is
 /// to be given some of them at a time: it takes about 140 a frame, and loses what comes faster

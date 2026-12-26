@@ -12,6 +12,7 @@ use tracing::{debug, info, warn};
 
 use crate::HostError;
 use crate::aircraft::Aircraft;
+use crate::standstill::Standstill;
 
 /// Larger than any datagram, so that none is cut off here.
 const DATAGRAM: usize = 65_536;
@@ -52,9 +53,8 @@ pub(crate) struct Link {
     asking: VecDeque<Vec<u8>>,
     /// When X-Plane was asked last.
     asked: Option<Instant>,
-    /// The clock of the last record.
-    clock_s: Option<f64>,
-    /// When it came.
+    standstill: Standstill,
+    /// When the last record came.
     heard: Option<Instant>,
     hold: Hold,
     /// The user has been told that X-Plane does not take what is sent.
@@ -82,7 +82,7 @@ impl Link {
             buffer: vec![0; DATAGRAM],
             asking: VecDeque::new(),
             asked: None,
-            clock_s: None,
+            standstill: Standstill::default(),
             heard: None,
             hold: Hold::Unknown,
             told: false,
@@ -206,19 +206,7 @@ impl Simulator for Link {
         };
         self.heard = Some(now);
         self.see_off(&record);
-        let clock_s = record.clock_s();
-        let stands = self.clock_s == clock_s;
-        self.clock_s = clock_s;
-        // In a pause the sensors go on reading, once somebody listens again; in a replay they
-        // would read what is past.
-        Ok(if record.is_replay() || (record.is_paused() && !deaf) {
-            Heard::Paused
-        } else if stands && !record.is_paused() {
-            // The same frame again.
-            Heard::Nothing
-        } else {
-            Heard::Record(record)
-        })
+        Ok(self.standstill.hear(record, deaf))
     }
 
     fn send_controls(&mut self, controls: &Controls) {

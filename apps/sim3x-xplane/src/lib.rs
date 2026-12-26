@@ -16,6 +16,7 @@ mod host;
 mod link;
 #[cfg(test)]
 mod stand_in;
+mod standstill;
 
 pub use arguments::{Arguments, command};
 pub use error::HostError;

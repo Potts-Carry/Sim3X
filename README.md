@@ -106,9 +106,10 @@ off the controls when it disconnects, in a pause, and when the program is stoppe
 is killed or crashes cannot let go: X-Plane then goes on adding what the servos held last to the yoke. The yoke
 still works against it. Start the program again, which takes the servos off, or end X-Plane.
 
-X-Plane's time stands still while it draws no frame, and so do the avionics, for up to five seconds: the panel
-keeps its last picture and the autopilot stays engaged. After that they take their sensors for failed, and the
-autopilot disconnects.
+X-Plane's time stands still while it draws no frame, and so do the avionics: the panel keeps its last picture
+and the autopilot stays engaged. After 0.7 seconds without a frame the servos let go of the controls until the
+next one. About six seconds after the last frame the avionics take their sensors for failed, and the autopilot
+disconnects. The readings of the GPS and of the engine last a second longer.
 
 X-Plane does not tell of the buttons on the yoke, so the disconnect button and the trim switch are those of the
 display.
@@ -130,8 +131,10 @@ the program ends in any way, the ailerons and the elevator go to neutral. The tr
 last had it, as in an aircraft: be ready to fly and to trim. The radios, the transponder and the altimeter
 follow the panel.
 
-A stutter of the simulator is a pause for the avionics, for up to five seconds. After that they take their
-sensors for failed, and the autopilot disconnects.
+A stutter of the simulator is a pause for the avionics: after 0.7 seconds without a frame the servos let go of
+the controls until the next one. About six seconds after the last frame the avionics take their sensors for
+failed, and the autopilot disconnects. The readings of the GPS and of the engine last a second longer. When the
+simulator is closed it takes one second instead of six.
 
 The avionics live on the first bus of the aircraft and lose their power with it, as beside FlightGear.
 
