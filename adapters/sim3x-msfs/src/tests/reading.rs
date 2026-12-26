@@ -21,8 +21,11 @@ fn every_reading_finds_its_place_and_its_sign() {
     assert_eq!([attitude.turn_rate_dps, attitude.normal_g], [-1.9, 1.02]);
     let gps = sensed.gps.unwrap();
     assert_eq!([gps.at.lat_deg, gps.at.lon_deg], [39.1295, -75.466]);
-    assert_eq!([gps.altitude_ft, gps.ground_speed_kt], [3_520.0, 112.0]);
-    assert_eq!([gps.track_deg, gps.vertical_fpm], [41.0, 300.0]);
+    assert_eq!(
+        [gps.altitude_ft.unwrap(), gps.ground_speed_kt],
+        [3_520.0, 112.0]
+    );
+    assert_eq!([gps.track_deg, gps.vertical_fpm.unwrap()], [41.0, 300.0]);
     assert_eq!(sensed.utc_s, Some(1_777_915_205.0), "since 1970");
     assert_eq!(sensed.engine.rpm, Some(2_310.0));
     assert_eq!(sensed.engine.flaps_deg, Some(10.0));
@@ -145,4 +148,48 @@ fn the_markers_are_counted_from_the_outer_one() {
     };
     let heard = [0.0, 1.0, 2.0, 3.0].map(hears);
     assert_eq!(heard, [None, Some(0), Some(1), Some(2)]);
+}
+
+/// The standard atmosphere has 25.84 inches of mercury and 7.1 degrees at 4,000 feet, where
+/// 100 knots of indicated airspeed are 106.
+#[test]
+fn the_standby_has_the_simulators_gyros_and_reckons_with_the_air_outside() {
+    let mut aircraft = Aircraft::flying();
+    let standby = |aircraft: &Aircraft| sense(&aircraft.record(), Servos::default(), 1.0).standby;
+    assert_eq!(standby(&aircraft), None, "it has none");
+    for (name, value) in [
+        ("AMBIENT PRESSURE", 25.84),
+        ("AMBIENT TEMPERATURE", 7.08),
+        ("AIRSPEED TRUE", 106.1),
+        ("ATTITUDE INDICATOR PITCH DEGREES", -3.0),
+        ("ATTITUDE INDICATOR BANK DEGREES", 11.0),
+        ("HEADING INDICATOR", 59.0),
+        ("AIRSPEED INDICATED", 0.0),
+    ] {
+        aircraft.set(name, value);
+    }
+    let standby = standby(&aircraft).unwrap();
+    let (air, attitude) = (standby.air.unwrap(), standby.attitude.unwrap());
+    assert!((air.ias_kt - 100.0).abs() < 0.5, "{air:?}");
+    assert!((air.pressure_alt_ft - 4_000.0).abs() < 5.0, "{air:?}");
+    assert_eq!([attitude.pitch_deg, attitude.roll_deg], [3.0, -11.0]);
+    assert_eq!(attitude.heading_deg, Some(59.0));
+}
+
+#[test]
+fn the_angle_of_attack_is_a_part_of_the_stalls() {
+    let mut aircraft = Aircraft::flying();
+    let aoa = |aircraft: &Aircraft| sensed(aircraft).air.unwrap().aoa;
+    assert_eq!(aoa(&aircraft), None, "it does not tell");
+    aircraft.set("ZERO LIFT ALPHA", -2.0);
+    aircraft.set("STALL ALPHA", 16.0);
+    for (angle, part) in [(-2.0, 0.0), (7.0, 0.5), (16.0, 1.0), (70.0, 2.0)] {
+        aircraft.set("INCIDENCE ALPHA", angle);
+        assert_eq!(aoa(&aircraft), Some(part));
+    }
+    // On the ground the vane hangs down, which is no failure.
+    aircraft.set("AIRSPEED INDICATED", 10.0);
+    assert_eq!(aoa(&aircraft), Some(0.0));
+    aircraft.set("STALL ALPHA", -2.0);
+    assert_eq!(aoa(&aircraft), None);
 }

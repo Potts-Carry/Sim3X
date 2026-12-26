@@ -1,6 +1,7 @@
 //! The values of the data fields.
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::SpeedUnit;
 use sim3x_avionics::calendar::Date;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::sensed::Metar;
@@ -104,6 +105,13 @@ pub(crate) fn enroute(seconds: f64) -> String {
     } else {
         format!("{:02}:{:02}", total / 60, total % 60)
     }
+}
+
+/// Hours and minutes, also below an hour: a time that counts up for the whole flight never
+/// changes what its figures mean.
+fn hours(seconds: f64) -> String {
+    let total = seconds.max(0.0) as u64 / 60;
+    format!("{:02}:{:02}", total / 60, total % 60)
 }
 
 /// Minutes and seconds, however many.
@@ -299,7 +307,7 @@ fn flight(suite: &Suite, field: FlightField) -> Shown {
         FlightField::Load => known(suite.sensed.attitude.map(|a| a.normal_g), "G", |g| {
             format!("{g:+.1}")
         }),
-        FlightField::GpsAltitude => known(fix.map(|f| f.altitude_ft), "FT", whole),
+        FlightField::GpsAltitude => known(fix.and_then(|f| f.altitude_ft), "FT", whole),
         FlightField::GlideRatio => {
             let ratio = climb
                 .filter(|ft| *ft < -20.0)
@@ -322,26 +330,30 @@ fn flight(suite: &Suite, field: FlightField) -> Shown {
             temperature(suite, ram)
         }
         FlightField::Track => direction(suite.flight.track_deg),
-        FlightField::VerticalSpeed => known(fix.map(|f| f.vertical_fpm), "FPM", |fpm| {
+        FlightField::VerticalSpeed => known(fix.and_then(|f| f.vertical_fpm), "FPM", |fpm| {
             whole((fpm / 10.0).round() * 10.0 + 0.0)
         }),
     }
+}
+
+/// Fuel flow below which the distance flown on a gallon says nothing, gallons per hour.
+const LEAST_FLOW_GPH: f64 = 0.5;
+
+/// How far the aircraft gets over the ground on a gallon, statute miles. Every other distance
+/// is in nautical ones.
+pub(crate) fn economy_mpg(suite: &Suite) -> Option<f64> {
+    let flow = suite.engine.flow_gph(&suite.sensed.engine)?;
+    let speed_kt = suite.sensed.gps?.ground_speed_kt;
+    (flow > LEAST_FLOW_GPH).then(|| SpeedUnit::MilesPerHour.of_kt(speed_kt) / flow)
 }
 
 fn fuel(suite: &Suite, field: FuelField) -> Shown {
     let sensors = &suite.sensed.engine;
     let engine = &suite.engine;
     let flow = engine.flow_gph(sensors);
-    let speed = suite.sensed.gps.map(|fix| fix.ground_speed_kt);
     let tenth = |gal: f64| format!("{gal:.1}");
     match field {
-        FuelField::Economy => {
-            let economy = speed
-                .zip(flow)
-                .filter(|(_, flow)| *flow > 0.5)
-                .map(|(kt, flow)| kt / flow);
-            known(economy, "NM/G", tenth)
-        }
+        FuelField::Economy => known(economy_mpg(suite), "MPG", tenth),
         FuelField::Endurance => {
             let left = engine.endurance_h(sensors).map(|h| h * 3_600.0);
             known(left, "", enroute)
@@ -360,7 +372,7 @@ fn fuel(suite: &Suite, field: FuelField) -> Shown {
                 tenth,
             )
         }
-        FuelField::FlightTime => known(Some(suite.timers.flight_s), "", enroute),
+        FuelField::FlightTime => known(Some(suite.timers.flight_s), "", hours),
         FuelField::Flow => known(flow, "GPH", tenth),
         FuelField::Remaining => known(engine.fuel_remaining(), "GAL", tenth),
         FuelField::Used => known(engine.fuel_used(), "GAL", tenth),

@@ -102,6 +102,28 @@ fn a_searching_receiver_is_told_where_it_is() {
 }
 
 #[test]
+fn a_position_of_the_navigator_is_told_beside_the_status_of_the_receiver() {
+    // Where the word is from the end of the status, and how far beneath it.
+    let beside = |crew: &Crew| {
+        let ink = Ink::of(crew.frame());
+        let status = crew.flier.suite.receiver.state.text();
+        let find = |text: &str| ink.words.iter().find(|word| word.text == text);
+        let status = find(status).unwrap().at;
+        find("External").map(|word| (word.at.x - status.x, word.at.y - status.y))
+    };
+    let mut crew = on_the_page();
+    assert_eq!(beside(&crew), None);
+    crew.flier.navigator = |sensed| sensed.gps = None;
+    crew.pass(1.0);
+    assert!(crew.flier.suite.sensed.gps.is_some(), "it is lent");
+    let (right, down) = beside(&crew).unwrap();
+    assert!((60.0..200.0).contains(&right) && down == 0.0, "{right}");
+    crew.flier.navigator = |_| {};
+    crew.pass(1.0);
+    assert_eq!(beside(&crew), None);
+}
+
+#[test]
 fn the_position_is_told_from_a_landmark_of_the_pilots_choice() {
     let mut crew = on_the_page();
     let kind = |crew: &Crew| crew.unit.cache.landmark.as_ref().map(|point| point.kind);
@@ -255,7 +277,9 @@ fn the_fields_of_the_sun_and_the_weather_are_chosen_from_the_list() {
         crew.tap(&Act::Field(field));
         assert_eq!(crew.top(), None);
         assert_eq!(crew.flier.suite.settings.info_fields.0[index], field);
-        assert!(crew.lettered(field.title()) >= 1, "{field:?}");
+        let place = Act::Open(Popup::Field(FieldPlace::Page(index)));
+        let [name, _] = field.on_the_page();
+        assert!(crew.is_called(|act| *act == place, name), "{field:?}");
         let shown = fields::value(&crew.flier.suite, field);
         let named = format!("{} {}", shown.text, shown.unit);
         assert!(named.contains(text), "{field:?} {named}");
@@ -282,7 +306,7 @@ fn the_fields_of_the_climb_and_of_the_fuel_are_what_their_names_say() {
     // Two gallons a minute.
     crew.flier.fault = |sensed| {
         sensed.engine.fuel_flow_gph = Some(120.0);
-        sensed.gps.as_mut().unwrap().vertical_fpm = 420.0;
+        sensed.gps.as_mut().unwrap().vertical_fpm = Some(420.0);
         sensed.air.as_mut().unwrap().vs_fpm = -300.0;
     };
     crew.pass(150.0);
@@ -301,6 +325,81 @@ fn the_fields_of_the_climb_and_of_the_fuel_are_what_their_names_say() {
     crew.pass(0.1);
     let endurance = shown(&crew, DataField::Fuel(FuelField::Endurance));
     assert_eq!(endurance, ["1+30", ""]);
+    assert!(crew.flier.failures.switch("gps-three-satellites", true));
+    crew.pass(0.1);
+    for field in [FlightField::VerticalSpeed, FlightField::GpsAltitude] {
+        let [text, _] = shown(&crew, DataField::Flight(field));
+        assert!(!text.contains(|c: char| c.is_ascii_digit()), "{text}");
+    }
+}
+
+/// 190-02472-00, section 11, appendix A: a short name over the value, a longer one in the list.
+#[test]
+fn a_field_of_the_page_has_the_names_of_the_page_and_not_those_of_the_bar() {
+    let mut crew = on_the_page();
+    crew.tap(&Act::Tab(Tabs::Info, 1));
+    let names = [
+        (
+            DataField::Plan(PlanField::DistanceToDestination),
+            ["DIST DEST", "Distance (Destination)"],
+        ),
+        (
+            DataField::Plan(PlanField::TimeEnroute),
+            ["ETE NEXT", "Time En Route (Next Waypoint)"],
+        ),
+        (
+            DataField::Fuel(FuelField::Remaining),
+            ["FUEL REM", "Fuel Remaining"],
+        ),
+        (
+            DataField::Flight(FlightField::ClimbPerMile),
+            ["CLIMB/NM", "Climb Gradient (Alt/NM)"],
+        ),
+        (
+            DataField::Place(PlaceField::Local),
+            ["TIME", "Time (Local)"],
+        ),
+        // Its value does not tell it from the local time, so the name does.
+        (
+            DataField::Place(PlaceField::Universal),
+            ["UTC", "Time (UTC)"],
+        ),
+        (
+            DataField::Place(PlaceField::ReportedAltimeter),
+            ["WX ALTIM", "Wx (Altimeter)"],
+        ),
+    ];
+    for (index, (field, [tile, listed])) in names.into_iter().enumerate() {
+        let place = Act::Open(Popup::Field(FieldPlace::Page(index)));
+        crew.tap(&place);
+        crew.reach(|act| *act == Act::Field(field));
+        assert!(crew.is_called(|act| *act == Act::Field(field), tile));
+        assert!(crew.is_called(|act| *act == Act::Field(field), listed));
+        crew.tap(&Act::Field(field));
+        assert!(crew.is_called(|act| *act == place, tile), "{tile}");
+    }
+    // The bar keeps its own.
+    crew.open(Popup::Field(FieldPlace::Bar(0)));
+    let field = DataField::Plan(PlanField::DistanceToDestination);
+    crew.reach(|act| *act == Act::Field(field));
+    let called = |text| crew.is_called(|act| *act == Act::Field(field), text);
+    assert!(called("DISTD Distance to Destination") && !called("DEST"));
+}
+
+#[test]
+fn the_flight_time_is_in_hours_and_minutes_from_the_start() {
+    let mut crew = Crew::aboard();
+    for (seconds, wanted) in [
+        (0.0, "00:00"),
+        (307.0, "00:05"),
+        (3_599.0, "00:59"),
+        (3_600.0, "01:00"),
+        (18_420.0, "05:07"),
+    ] {
+        crew.flier.suite.timers.flight_s = seconds;
+        let field = DataField::Fuel(FuelField::FlightTime);
+        assert_eq!(fields::value(&crew.flier.suite, field).text, wanted);
+    }
 }
 
 #[test]
@@ -314,7 +413,7 @@ fn the_course_to_steer_is_a_field_of_the_page_in_magnetic_degrees() {
     let field = DataField::Plan(PlanField::CourseToSteer);
     crew.reach(|act| *act == Act::Field(field));
     crew.tap(&Act::Field(field));
-    assert_eq!(crew.words(field.title()).len(), 1);
+    assert_eq!(crew.words("CTS").len(), 1);
     let value = |field| fields::value(&crew.flier.suite, field);
     let (steer, track) = (
         value(field),

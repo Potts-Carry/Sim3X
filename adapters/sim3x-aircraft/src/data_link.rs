@@ -8,8 +8,6 @@
 
 mod advisory;
 mod aloft;
-mod chance;
-mod ground;
 mod lightning;
 mod notices;
 mod pilots;
@@ -18,7 +16,6 @@ mod scan;
 mod survey;
 mod traffic;
 
-pub(crate) use ground::Ground;
 pub(crate) use traffic::{receiver, transponding};
 
 use sim_atmosphere::AtmosphereField;
@@ -28,6 +25,7 @@ use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::sensed::{
     Advisory, Metar, Notam, Observed, Weather, WeatherProduct, WeatherSlice,
 };
+use sim3x_stations::reporting;
 
 use aloft::Sounding;
 use lightning::Strikes;
@@ -107,8 +105,8 @@ pub(crate) fn observed(
     utc: UtcTime,
     db: &dyn NavDb,
 ) -> Option<Metar> {
-    let (report, _) = report::observe(airport, Air { field, utc, db })?;
-    Some(report)
+    let read = report::observe(airport, Air { field, utc, db })?;
+    Some(read.report(airport, utc.unix_seconds()))
 }
 
 impl DataLink {
@@ -184,13 +182,11 @@ impl Incoming {
             WeatherProduct::RegionalRadar => Self::Radar(product, Scan::regional_radar(at)),
             WeatherProduct::NationalRadar => Self::Radar(product, Scan::national_radar(at)),
             WeatherProduct::CloudTops => Self::CloudTops(Scan::cloud_tops(at)),
-            WeatherProduct::Metar => Self::Reports(Reports::of(report::stations(at, db))),
-            WeatherProduct::Taf => Self::Forecasts(Forecasts::of(report::stations(at, db))),
+            WeatherProduct::Metar => Self::Reports(Reports::of(reporting(at, db))),
+            WeatherProduct::Taf => Self::Forecasts(Forecasts::of(reporting(at, db))),
             WeatherProduct::Aloft => Self::Aloft(Sounding::around(at)),
             WeatherProduct::Lightning => Self::Lightning(Strikes::around(at)),
-            WeatherProduct::PilotReport => {
-                Self::PilotReports(Pilots::near(report::stations(at, db)))
-            }
+            WeatherProduct::PilotReport => Self::PilotReports(Pilots::near(reporting(at, db))),
             WeatherProduct::Notam => Self::Notices(at, Vec::new()),
             WeatherProduct::FlightRestriction => Self::Restrictions(at, Vec::new()),
             WeatherProduct::Turbulence

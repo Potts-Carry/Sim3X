@@ -73,8 +73,8 @@ fn lettered(c: &mut Canvas<'_>, (at, cap): (Point, f32), text: &str, ground: Gro
 /// The symbol of a point.
 #[derive(Debug, Clone, Copy)]
 enum Mark<'a> {
-    /// Of an airport.
-    Airport(&'a AirportMark),
+    /// Of an airport, with how the stroke for its runway lies.
+    Airport(&'a AirportMark, f32),
     /// None, where the runways of an airport are drawn in place of it.
     Runways,
     /// Of a navaid.
@@ -102,7 +102,7 @@ struct Placed<'a> {
 /// its edge, in letters of the height `cap`.
 fn foot(at: Point, half: f32, mark: Mark<'_>, cap: f32) -> Point {
     let gap = match mark {
-        Mark::Airport(_) | Mark::Runways => names::AIRPORT_GAP,
+        Mark::Airport(..) | Mark::Runways => names::AIRPORT_GAP,
         _ => 2.5 + cap / 2.0,
     };
     pt(at.x, at.y - half - gap)
@@ -112,7 +112,7 @@ impl Placed<'_> {
     fn draw(&self, c: &mut Canvas<'_>, ground: Ground) {
         let Self { at, half, .. } = *self;
         match self.mark {
-            Mark::Airport(mark) => symbols::airport(c, at, half, mark, ground),
+            Mark::Airport(mark, stroke) => symbols::airport(c, (at, half), mark, stroke, ground),
             Mark::Runways => {}
             Mark::Navaid(kind) => symbols::navaid(c, at, half, kind, ground),
             Mark::Place(point) => symbols::place(c, at, half, point, ground),
@@ -192,7 +192,8 @@ fn placed<'a>(view: &View<'a>, map: &MapProjection, room: &'a Room) -> Vec<Place
         let symbol = if drawn {
             Mark::Runways
         } else {
-            Mark::Airport(mark)
+            let course = around.main_course(ident);
+            Mark::Airport(mark, symbols::stroke(course, map.screen_angle(0.0)))
         };
         let looks = (symbol, AIRPORT_PX, names::airport_cap(mark));
         (&mark.point, looks, room.name(ident))
@@ -291,7 +292,8 @@ pub(crate) fn plan(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, roo
         if !map.rect.inset(4.0).contains(at) {
             continue;
         }
-        symbols::known(c, view.db, (at, PLANNED_PX), planned, ground);
+        let place = ((at, PLANNED_PX), map.screen_angle(0.0));
+        symbols::known_turned(c, view.db, place, planned, ground);
         let above = plan_plate(at, &planned.ident, None).centre();
         if let Some(middle) = room.identifier(at, above) {
             plan_name(c, middle, &planned.ident, lit);
@@ -299,15 +301,17 @@ pub(crate) fn plan(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, roo
     }
 }
 
-/// The symbol of a point of a plan at `at`, with its name on a plate.
+/// The symbol of a point of a plan on `map`, with its name on a plate.
 pub(crate) fn planned(
     c: &mut Canvas<'_>,
     db: &dyn NavDb,
-    (at, point): (Point, &NavPoint),
+    (map, point): (&MapProjection, &NavPoint),
     active: bool,
     ground: Ground,
 ) {
-    symbols::known(c, db, (at, PLANNED_PX), point, ground);
+    let at = map.project(point.at.lat_deg, point.at.lon_deg);
+    let place = ((at, PLANNED_PX), map.screen_angle(0.0));
+    symbols::known_turned(c, db, place, point, ground);
     let above = plan_plate(at, &point.ident, None).centre();
     plan_name(c, above, &point.ident, active);
 }

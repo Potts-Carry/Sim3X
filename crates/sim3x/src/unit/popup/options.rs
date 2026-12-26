@@ -275,29 +275,35 @@ pub(super) fn timer(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
 /// The data fields that can stand where was pressed, with their present values.
 pub(super) fn fields(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, place: FieldPlace) {
     let inside = ui.window(window, "Select Data Field", Some(Act::Nothing));
-    let offered: Vec<DataField> = match place {
-        FieldPlace::Bar(_) => DataField::of_the_bar(&view.suite.aircraft).collect(),
-        FieldPlace::Page(_) => DataField::of_the_page(&view.suite.aircraft).collect(),
+    let aircraft = &view.suite.aircraft;
+    let offered: Vec<(DataField, [&str; 2])> = match place {
+        FieldPlace::Bar(_) => DataField::of_the_bar(aircraft)
+            .map(|field| (field, [field.label(), field.title()]))
+            .collect(),
+        FieldPlace::Page(_) => DataField::of_the_page(aircraft)
+            .map(|field| (field, field.on_the_page()))
+            .collect(),
     };
     let place = (ListId::Popup, inside, 44.0);
     forms::list(ui, view.state, place, offered.len(), |ui, index, cell| {
-        let Some(field) = offered.get(index) else {
+        let Some((field, [short, long])) = offered.get(index) else {
             return;
         };
         let cell = cell.inset(2.0);
         ui.button_body(cell, sim_glass::ButtonLook::default());
         let shown = fields::value(view.suite, *field);
         let y = cell.centre().y;
-        ui.canvas.text(
+        ui.canvas.text_fitted(
             pt(cell.x + 10.0, y),
             bold(PageCaps::ROW, Theme::CYAN).left(),
-            field.label(),
+            128.0,
+            short,
         );
         ui.canvas.text_fitted(
             pt(cell.x + 144.0, y),
             bold(PageCaps::ROW, Theme::WHITE).left(),
             cell.w - 274.0,
-            field.title(),
+            long,
         );
         let value = bold(PageCaps::ROW, Theme::MAGENTA);
         let right = pt(cell.right() - 10.0, y);

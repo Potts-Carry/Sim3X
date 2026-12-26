@@ -70,7 +70,8 @@ fn panel(orders: &Orders, simulator: SocketAddr, tell: &Sender<SocketAddr>) {
     std::fs::write(folder.path().join("simulator.txt"), simulator.to_string()).unwrap();
     let session = Session::begin(folder.path().to_owned(), 0, Arguments::default());
     let tiles = folder.path().join("tiles");
-    let mut unit = Unit::new(NOWHERE.parse().unwrap(), session, tiles).unwrap();
+    let sound = Sound::new(Stand::Cockpit, folder.path());
+    let mut unit = Unit::new(NOWHERE.parse().unwrap(), (session, sound), tiles).unwrap();
     tell.send(unit.server.address()).unwrap();
     while !orders.stop.load(Ordering::Relaxed) {
         unit.go_on_blocking().unwrap();

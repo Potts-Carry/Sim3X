@@ -91,14 +91,14 @@ pub struct Satellite {
 pub struct GpsFix {
     /// Position.
     pub at: LatLon,
-    /// Geometric altitude above mean sea level, feet.
-    pub altitude_ft: f64,
+    /// Geometric altitude above mean sea level, feet. Three satellites give a place without it.
+    pub altitude_ft: Option<f64>,
     /// Ground speed, knots.
     pub ground_speed_kt: f64,
     /// True ground track, degrees.
     pub track_deg: f64,
-    /// Vertical velocity, feet per minute.
-    pub vertical_fpm: f64,
+    /// Vertical velocity, feet per minute, where the altitude is known.
+    pub vertical_fpm: Option<f64>,
     /// Estimated horizontal position error, feet.
     pub accuracy_ft: f64,
     /// Wide-area corrections are in use.

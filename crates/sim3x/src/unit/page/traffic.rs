@@ -85,11 +85,9 @@ pub(super) fn draw(p: &mut Painter<'_>, view: &View<'_>, area: Rect) -> Result<(
         if setup.relative_vectors {
             boxes::look_ahead(ui, foot, look.rings_nm()[1]);
         }
-        if suite.settings.display.zoom_buttons {
-            let below = Rect::new(area.x, area.y + 20.0, area.w, area.h - 20.0);
-            let zoom = |steps| Act::Hazard(HazardAct::ZoomTraffic(steps));
-            zoom_buttons(ui, below, [zoom(1), zoom(-1)]);
-        }
+        let below = Rect::new(area.x, area.y + 20.0, area.w, area.h - 20.0);
+        let zoom = |steps| Act::Hazard(HazardAct::ZoomTraffic(steps));
+        zoom_buttons(ui, suite, below, [zoom(1), zoom(-1)]);
     })
 }
 

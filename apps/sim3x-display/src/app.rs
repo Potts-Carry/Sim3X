@@ -17,7 +17,7 @@ use crate::error::DisplayError;
 use crate::places::Places;
 use crate::recovery::{Next, Recovery, has_area};
 use crate::session::{Session, Status};
-use crate::sound::Sound;
+use crate::sound::{Sound, Stand};
 use crate::stage::Stage;
 
 /// The mouse, among the fingers.
@@ -42,8 +42,8 @@ pub fn run(arguments: &Arguments) -> Result<(), DisplayError> {
         tracing::warn!(%error, "nothing will be kept for the next time");
     }
     let mut app = App {
+        sound: Sound::new(Stand::Window, &places.memory),
         session: Session::begin(places.memory, DEFAULT_PORT, arguments.clone()),
-        sound: Sound::new(),
         tiles: places.tiles,
         stage: None,
         recovery: Recovery::default(),
@@ -116,7 +116,7 @@ impl App {
     /// Keeps up with the simulator, whether or not anything is drawn.
     fn follow(&mut self) {
         self.session.step();
-        self.sound.follow(&self.session);
+        self.sound.follow(self.session.heard());
     }
 
     fn frame(&mut self, event_loop: &ActiveEventLoop) {

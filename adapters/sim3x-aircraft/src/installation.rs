@@ -19,10 +19,11 @@ use sim3x_avionics::sensed::{
 };
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
+use sim3x_stations::Ground;
 
 use crate::air_data::{AirDataComputer, Pressures, in_g, upward};
 use crate::alignment::{ALIGN_S, Alignment};
-use crate::data_link::{self, DataLink, Ground};
+use crate::data_link::{self, DataLink};
 use crate::failing::taken_in;
 use crate::radio::Receivers;
 use crate::standby::{StandbyInstrument, StandbyReadings};
@@ -390,10 +391,10 @@ impl Motion {
         };
         GpsFix {
             at: self.at(),
-            altitude_ft: (self.position.height_m - geoid_m) * FEET_PER_METRE,
+            altitude_ft: Some((self.position.height_m - geoid_m) * FEET_PER_METRE),
             ground_speed_kt,
             track_deg: wrap_360(track.to_degrees()),
-            vertical_fpm: -self.velocity.z * FEET_PER_METRE * 60.0,
+            vertical_fpm: Some(-self.velocity.z * FEET_PER_METRE * 60.0),
             accuracy_ft: FIX_ACCURACY_FT,
             augmented: true,
             integrity_lost: false,

@@ -1,12 +1,13 @@
 //! The terminal charts of an airport.
 
-use sim_glass::{Chart, Knob, KnobRing, MapContent, MapProjection, Rgba8, Theme, UnitInput, pt};
+use sim_glass::{Chart, Knob, MapContent, MapProjection, Rgba8, Theme, pt};
 
 use sim3x_avionics::demo::FIELD;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::NavDb;
 
 use super::super::album::show_page;
+use super::super::bezel::set_display;
 use super::super::crew::Crew;
 use super::super::ink::Ink;
 use super::is_lettered;
@@ -146,19 +147,28 @@ fn the_expand_button_gives_the_chart_the_whole_page_and_takes_it_back() {
     let wide = sheet(&crew).unwrap();
     assert!(wide.rect.w > before.rect.w + 60.0 && wide.rect.h > before.rect.h + 90.0);
     assert!(!is_lettered(&crew, "APR - ") && !is_lettered(&crew, "Freq"));
-    // The page knob draws it closer meanwhile.
-    crew.input(UnitInput::Turn {
-        knob: Knob::Right,
-        ring: KnobRing::Inner,
-        detents: -1,
-    });
-    crew.look();
+    // The page knob draws it closer meanwhile, clockwise as on a map.
+    crew.turn(Knob::Right, true, 1);
     assert!(sheet(&crew).unwrap().zoom > wide.zoom + 0.3);
     assert!(is_lettered(&crew, "Zoom Chart"));
     crew.tap(&Act::Chart(ChartAct::Expand));
     assert!(is_lettered(&crew, "Tab / Chart"));
     assert_eq!(sheet(&crew).unwrap().rect, before.rect);
     assert!(is_lettered(&crew, "Freq"));
+}
+
+#[test]
+fn turning_the_knob_clockwise_draws_the_chart_smaller_when_reversed() {
+    let mut crew = looking_at(APPROACH);
+    crew.tap(&Act::Chart(ChartAct::Expand));
+    let zoom = |crew: &Crew| sheet(crew).unwrap().zoom;
+    let before = zoom(&crew);
+    set_display(&mut crew, |display| display.zoom_reversed = true);
+    crew.turn(Knob::Right, true, -1);
+    let closer = zoom(&crew);
+    assert!(closer > before + 0.3, "{closer} {before}");
+    crew.turn(Knob::Right, true, 1);
+    assert!((zoom(&crew) - before).abs() < 1e-3);
 }
 
 #[test]

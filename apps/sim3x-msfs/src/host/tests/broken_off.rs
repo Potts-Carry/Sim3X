@@ -170,4 +170,5 @@ fn an_aircraft_without_power_is_left_to_its_pilot() {
     together.fly(1.0);
     let back = together.shown();
     assert!(back.status.display.is_on() && !back.afcs.engaged);
+    assert!(back.status.aligning);
 }

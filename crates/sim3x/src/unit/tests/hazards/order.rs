@@ -76,7 +76,7 @@ fn mast(crew: &Crew, right: f32, above_ft: f64) -> Obstacle {
     let [lat, lon] = map.unproject(pt(middle.x + right, middle.y - 150.0));
     Obstacle {
         at: LatLon::new(lat, lon),
-        top_msl_ft: (crew.flier.suite.sensed.gps.unwrap().altitude_ft + above_ft).round(),
+        top_msl_ft: (crew.flier.altitude_ft + above_ft).round(),
         height_ft: 500.0,
         lighted: false,
     }

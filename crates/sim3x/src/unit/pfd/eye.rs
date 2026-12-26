@@ -29,12 +29,12 @@ pub(super) struct Eye {
 }
 
 impl Eye {
-    /// The eye, when position, attitude and heading are known.
+    /// The eye, when position, altitude, attitude and heading are known.
     pub(super) fn of(suite: &Suite, at: &Layout) -> Option<Self> {
         let (fix, attitude) = (suite.sensed.gps?, suite.sensed.attitude?);
         Some(Self {
             at: fix.at,
-            altitude_ft: fix.altitude_ft,
+            altitude_ft: fix.altitude_ft?,
             heading_true: attitude.heading_deg? + suite.flight.variation_deg,
             pitch_rad: attitude.pitch_deg.to_radians(),
             roll_rad: attitude.roll_deg.to_radians() as f32,

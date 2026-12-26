@@ -7,7 +7,7 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{NavDb, PointKind};
 use sim3x_avionics::sensed::GroundStation;
 
-use super::chance::{chance, number};
+use crate::chance::{chance, number};
 use crate::horizon::{Mast, Outlook};
 
 /// No two stations are nearer to each other than this, nautical miles.
@@ -19,14 +19,14 @@ const WEAKEST: f64 = 0.05;
 
 /// The stations about the aircraft.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub(crate) struct Ground {
+pub struct Ground {
     outlook: Outlook,
     masts: Vec<Mast>,
 }
 
 impl Ground {
     /// Looks for the stations about `at`, when it is time to.
-    pub(crate) fn look(&mut self, at: LatLon, now_s: f64, db: &dyn NavDb) {
+    pub fn look(&mut self, at: LatLon, now_s: f64, db: &dyn NavDb) {
         if self.outlook.is_due(at, now_s) {
             self.masts = masts(at, db);
         }
@@ -35,7 +35,8 @@ impl Ground {
     /// The stations heard at `at` and `altitude_ft` above the sea, the strongest first; none
     /// when the database has no towered airport anywhere near, and so does not tell where
     /// any may be.
-    pub(crate) fn heard(&self, (at, altitude_ft): (LatLon, f64)) -> Option<Vec<GroundStation>> {
+    #[must_use]
+    pub fn heard(&self, (at, altitude_ft): (LatLon, f64)) -> Option<Vec<GroundStation>> {
         if self.masts.is_empty() {
             return None;
         }

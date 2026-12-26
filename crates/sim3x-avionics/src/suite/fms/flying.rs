@@ -119,7 +119,7 @@ impl Navigation {
         );
         Pace {
             wind,
-            climb_ft_nm: fix.vertical_fpm * 60.0 / ground_kt.max(CLIMBS_FROM_KT),
+            climb_ft_nm: fix.vertical_fpm.unwrap_or(0.0) * 60.0 / ground_kt.max(CLIMBS_FROM_KT),
             ..self.pace_at(airspeed_kt.max(SLOWEST_KT), aboard)
         }
     }

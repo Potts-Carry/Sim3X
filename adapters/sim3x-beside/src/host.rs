@@ -155,7 +155,15 @@ impl<S: Simulator> Host<S> {
             Heard::Nothing => {}
         }
         self.link.hear(|action| self.deck.work(action));
+        self.link
+            .keep_pictures(|png| self.storage.keep_picture_blocking(png));
+        while let Some(answer) = self.simulator.air() {
+            self.deck.hear_air(answer);
+        }
         let stepped = self.go_on(heard, now);
+        if let Some(place) = self.deck.asks_air() {
+            self.simulator.ask_air(place);
+        }
         if !self.deck.is_deaf(now) && self.deck.has_power() {
             self.set(now);
         }

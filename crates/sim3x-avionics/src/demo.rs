@@ -223,10 +223,10 @@ impl Flier {
             }),
             gps: self.gps.then_some(GpsFix {
                 at: self.at,
-                altitude_ft: self.altitude_ft,
+                altitude_ft: Some(self.altitude_ft),
                 ground_speed_kt: hypot(velocity_n, velocity_e),
                 track_deg: track,
-                vertical_fpm: self.vs_fpm,
+                vertical_fpm: Some(self.vs_fpm),
                 accuracy_ft: 10.0,
                 augmented: true,
                 integrity_lost: false,

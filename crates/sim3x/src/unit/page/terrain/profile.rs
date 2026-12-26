@@ -92,11 +92,14 @@ pub(in super::super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Re
     let (Some(fix), Some(bands)) = (view.suite.sensed.gps, Bands::of(view.suite)) else {
         return;
     };
+    let Some(altitude_ft) = fix.altitude_ft else {
+        return;
+    };
     let (_, plot) = area.split_left(HEIGHTS);
     let (plot, _) = plot.split_bottom(DISTANCES);
     let [top, foot] = SKY;
     ui.canvas.shade(plot, top, foot);
-    let mut scale = Scale::of(plot, fix.altitude_ft, view.state.map.scale_nm());
+    let mut scale = Scale::of(plot, altitude_ft, view.state.map.scale_nm());
     let heights: Vec<Option<f64>> = (0..SAMPLES)
         .map(|sample| {
             let at = fix.at.moved(fix.track_deg, scale.nm(sample));
@@ -131,7 +134,7 @@ pub(in super::super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Re
         }
     });
     axes(ui, area, &scale);
-    aircraft(ui, pt(plot.x + BEHIND, scale.y(fix.altitude_ft)));
+    aircraft(ui, pt(plot.x + BEHIND, scale.y(altitude_ft)));
 }
 
 /// The slices of the ground from the lowest on: from where to where each reaches, and its

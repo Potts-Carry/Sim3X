@@ -12,7 +12,7 @@ mod tools;
 use sim_glass::{Canvas, Point, Rgba8, Text, Theme, polar, pt};
 
 pub(crate) use answers::answer;
-pub(crate) use chart::{Ground, airport, known, navaid, place};
+pub(crate) use chart::{Ground, airport, known, known_turned, main_course, navaid, place, stroke};
 pub(crate) use pages::page;
 pub(crate) use spot::Spot;
 pub(crate) use tabs::tab;

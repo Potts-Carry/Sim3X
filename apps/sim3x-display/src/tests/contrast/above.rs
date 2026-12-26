@@ -130,7 +130,7 @@ fn traffic<const STEP: usize>(sensed: &mut Sensed) {
     let tracks = TRAFFIC.map(|(ident, course, nm, above_ft, knots)| Traffic {
         ident: ident.to_owned(),
         at: flown_to(fix.at, course, nm, STEP),
-        altitude_ft: Some(fix.altitude_ft + above_ft),
+        altitude_ft: fix.altitude_ft.map(|ft| ft + above_ft),
         vs_fpm: 900.0,
         track_deg: Some(170.0),
         ground_speed_kt: knots,

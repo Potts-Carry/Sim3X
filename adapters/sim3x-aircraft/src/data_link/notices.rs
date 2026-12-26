@@ -8,9 +8,9 @@ use sim3x_avionics::calendar::{Date, time_of_day};
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{Airport, NavPoint, PointKind};
 use sim3x_avionics::sensed::{Advisory, AdvisoryKind, Notam};
+use sim3x_stations::{chance, number};
 
 use super::Air;
-use super::chance::{chance, number};
 
 const DAY_S: f64 = 86_400.0;
 /// Airports whose notices are sent.
