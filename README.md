@@ -178,6 +178,9 @@ X-Plane's second attitude reference and its second altimeter and airspeed indica
 stand in when `AHRS` or `air data computer` is failed in X-Plane's window for failures, and a difference from the
 first is told. Its altimeter keeps one setting with the panel's, whichever of the two is turned.
 
+`RX`, `TX` and the light for the transponder's replies go by X-Plane's own radios and transponder. What is said on a
+radio does not come to this program, so it has nothing to play back.
+
 The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
 those of the higher one. Without both they lose their power, as beside FlightGear.
 

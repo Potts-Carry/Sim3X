@@ -6,6 +6,7 @@ mod standby;
 mod time;
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
+use sim3x_avionics::sensed::units::RadioUnits;
 use sim3x_avionics::sensed::{
     AirData, Attitude, DataLink, EngineSensors, GpsFix, Navigator, ReceiverState, Sensed, Servos,
     Traffic,
@@ -17,8 +18,8 @@ use crate::datarefs::{
     CORRECTIONS_FAILED, ELEVATION, EXHAUSTS, FLAPS, FUEL_FLOW, FUEL_PRESSURE, GROUND_SPEED,
     HEADING, HEADS, INCIDENCE, INOPERATIVE, MAGNETOMETER_FAILED, MANIFOLD, MARKERS, NORMAL_G,
     OIL_IN_CELSIUS, OIL_PRESSURE, OIL_TEMPERATURE, ON_GROUND, OUTSIDE_AIR, PITCH, PITCH_RATE,
-    RECEIVER_FAILED, ROLL, RPM, SIDE_G, STALL_WARNING, TANKS, TRACK, TRAFFIC, TRIM, VANE_FAILED,
-    YAW_RATE, target,
+    RECEIVER_FAILED, RECEIVING, REPLYING, ROLL, RPM, SIDE_G, STALL_WARNING, TANKS, TRACK, TRAFFIC,
+    TRANSMITTING, TRIM, VANE_FAILED, YAW_RATE, target,
 };
 use crate::record::Record;
 use climb::Climb;
@@ -72,6 +73,12 @@ impl Sensing {
                 ..Navigator::default()
             },
             nav,
+            com_receiving: RECEIVING.map(|path| record.flag(path)),
+            com_transmitting: TRANSMITTING.map(|path| record.flag(path)),
+            units: RadioUnits {
+                replying: record.flag(REPLYING),
+                ..RadioUnits::default()
+            },
             // It hears the aircraft X-Plane knows of; there is no ground station.
             data_link: DataLink {
                 state: ReceiverState::Operating,
