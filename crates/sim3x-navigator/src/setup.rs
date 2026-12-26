@@ -2,6 +2,9 @@
 
 use crate::fuel::FuelDensity;
 
+/// Units that can be connected at most.
+pub const CONNECTED: usize = 8;
+
 /// The setup of the unit. It is part of the unit and outlasts its supply.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Setup {
@@ -11,6 +14,8 @@ pub struct Setup {
     pub has_heading: bool,
     /// A pressure altitude is wired to it.
     pub has_pressure_altitude: bool,
+    /// The names of the units that are connected.
+    pub connected: [Option<&'static str>; CONNECTED],
     /// The weight of the fuel.
     pub fuel_density: FuelDensity,
 }
@@ -23,6 +28,7 @@ impl Default for Setup {
             product: Product::default(),
             has_heading: true,
             has_pressure_altitude: true,
+            connected: [None; CONNECTED],
             fuel_density: FuelDensity::GASOLINE,
         }
     }
@@ -41,4 +47,10 @@ pub struct Product {
     pub software: &'static str,
     /// The version of the software of its receiver for satellites.
     pub receiver_software: &'static str,
+    /// Its serial number.
+    pub serial: &'static str,
+    /// The identification of the system.
+    pub system: &'static str,
+    /// The names of its other parts, each with the version of its software.
+    pub parts: &'static [(&'static str, &'static str)],
 }

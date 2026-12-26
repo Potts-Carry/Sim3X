@@ -1,6 +1,8 @@
 //! What a hand can do to the unit.
 
+use crate::field::FieldTab;
 use crate::home::HomeKey;
+use crate::system::{Amount, Setting, SubKey, Switch, SystemKey};
 
 /// A key of the frame, or a knob that can be pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -71,4 +73,27 @@ pub enum Touch {
     FullCapacity,
     /// The key of the capacity up to the tabs.
     TabCapacity,
+    /// A key of the System page.
+    System(SystemKey),
+    /// A key that leads to a page below one of the System pages.
+    Sub(SubKey),
+    /// The key of a setting with a list.
+    Setting(Setting),
+    /// Another list for the field at the right.
+    Tab(FieldTab),
+    /// A value, by its place in the whole list.
+    Choice(usize),
+    /// A key that switches something.
+    Switch(Switch),
+    /// The key of a setting that is typed.
+    Amount(Amount),
+    /// The key that changes between ahead and behind, or east and west.
+    OtherSide,
+    /// An arrow beside a level.
+    Arrow {
+        /// The one that makes it more.
+        is_up: bool,
+    },
+    /// The field at the right.
+    Field,
 }

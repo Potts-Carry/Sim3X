@@ -11,7 +11,8 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
 use crate::scroll::Scroll;
-use crate::view::{MESSAGES_IN_VIEW, Notice};
+use crate::system::SystemKey;
+use crate::view::{CHOICES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
 
 impl Navigator {
     /// Does `action`, whole or not at all.
@@ -97,6 +98,7 @@ impl Navigator {
             Touch::Tabs => self.fill_with(FuelField::Tabs),
             Touch::SetCapacities => self.open_capacities(),
             Touch::Home(_) => Err(Refused::KeyInhibited),
+            _ => self.touch_system(touch),
         }
     }
 
@@ -104,6 +106,10 @@ impl Navigator {
     /// are not built yet say so (NHM-006).
     pub(crate) fn open_from_home(&mut self, key: HomeKey) -> bool {
         match key {
+            HomeKey::System => {
+                self.session.pages.open(Page::System(Scroll::default()));
+                true
+            }
             HomeKey::Map
             | HomeKey::Traffic
             | HomeKey::Terrain
@@ -114,8 +120,7 @@ impl Navigator {
             | HomeKey::Nearest
             | HomeKey::WaypointInfo
             | HomeKey::Services
-            | HomeKey::Utilities
-            | HomeKey::System => {
+            | HomeKey::Utilities => {
                 self.session.notice = Some(Notice::NotAvailable);
                 false
             }
@@ -181,6 +186,10 @@ impl Navigator {
         let messages = self.session.messages.count();
         match &mut self.session.pages.shown {
             Page::Home(scroll) => how(scroll, HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW),
+            Page::System(scroll) => {
+                how(scroll, SystemKey::ALL.len().div_ceil(COLUMNS), ROWS_IN_VIEW)
+            }
+            Page::Choice(setting, scroll) => how(scroll, setting.words().len(), CHOICES_IN_VIEW),
             Page::Messages(scroll) => how(scroll, messages, MESSAGES_IN_VIEW),
             _ => Err(Refused::KeyInhibited),
         }
@@ -189,26 +198,33 @@ impl Navigator {
     /// The number that is being entered.
     fn entry(&mut self) -> Result<&mut NumberEntry, Refused> {
         match &mut self.session.pages.shown {
-            Page::Fuel(_, entry) => Ok(entry),
+            Page::Fuel(_, entry) | Page::Amount(_, entry, _) => Ok(entry),
             _ => Err(Refused::KeyInhibited),
         }
     }
 
-    /// Only the keypad for the flow has a point.
+    /// Not every keypad has a point.
     fn type_point(&mut self) -> Result<(), Refused> {
         match &mut self.session.pages.shown {
             Page::Fuel(FuelField::Flow, entry) => entry.point(),
+            Page::Amount(amount, entry, _) if amount.has_point() => entry.point(),
             _ => Err(Refused::KeyInhibited),
         }
     }
 
-    /// 'Enter': takes the number and goes back. An empty field is refused; that is assumed.
+    /// 'Enter': takes what was entered and goes back.
     fn enter(&mut self) -> Result<(), Refused> {
-        let Page::Fuel(field, entry) = self.session.pages.shown else {
-            return Err(Refused::KeyInhibited);
-        };
+        match self.session.pages.shown {
+            Page::Fuel(field, entry) => self.enter_fuel(field, &entry),
+            Page::Amount(amount, entry, is_minus) => self.enter_amount(amount, &entry, is_minus),
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// An empty field is refused; that is assumed.
+    fn enter_fuel(&mut self, field: FuelField, entry: &NumberEntry) -> Result<(), Refused> {
         let value = entry.value().ok_or(Refused::KeyInhibited)?;
-        let unit = self.memory.fuel_unit;
+        let unit = self.memory.settings.units.fuel;
         let litres = unit.to_litres(value, self.setup.fuel_density);
         self.memory.fuel.set(field, litres);
         self.go_back()
@@ -230,7 +246,7 @@ impl Navigator {
 
     /// The value in `field`, in the unit that is chosen (NPW-025).
     pub(crate) fn fuel(&self, field: FuelField) -> Option<f64> {
-        let unit = self.memory.fuel_unit;
+        let unit = self.memory.settings.units.fuel;
         let litres = self.memory.fuel.litres(field);
         litres.map(|litres| unit.of_litres(litres, self.setup.fuel_density))
     }

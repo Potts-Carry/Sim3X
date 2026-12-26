@@ -6,14 +6,18 @@ mod databases;
 mod fuel;
 mod home;
 mod keys;
+mod light;
 mod messages;
 mod position;
 mod power;
+mod settings;
 mod start;
+mod system;
 
 use std::borrow::ToOwned;
 use std::format;
 use std::string::{String, ToString};
+use std::vec;
 use std::vec::Vec;
 
 use sim3x_lines::{
@@ -33,6 +37,9 @@ const PRODUCT: Product = Product {
     copyright: "(c) somebody",
     software: "6.73",
     receiver_software: "5.2",
+    serial: "12345",
+    system: "ABCDE",
+    parts: &[("COM", "2.1"), ("NAV", "6.0")],
 };
 
 fn setup() -> Setup {
@@ -140,6 +147,12 @@ impl Bench {
     fn press(&mut self, key: Key) -> Result<(), Refused> {
         self.down(key);
         self.up(key)
+    }
+
+    fn digits(&mut self, digits: &[u8]) {
+        for digit in digits {
+            self.touch(Touch::Digit(*digit)).unwrap();
+        }
     }
 
     fn view(&self) -> View {

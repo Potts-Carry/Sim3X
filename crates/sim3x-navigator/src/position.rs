@@ -2,6 +2,7 @@
 
 use sim3x_lines::{PositionReport, Seconds};
 
+use crate::satellites::{Provider, Quality, SATELLITES, Satellite};
 use crate::times::TOO_FEW_S;
 
 /// What the receiver for satellites tells in one moment.
@@ -17,6 +18,12 @@ pub struct Satellites {
     pub has_lost_integrity: bool,
     /// It has been looking for a position for longer than it usually takes.
     pub searches_long: bool,
+    /// The satellites it knows of.
+    pub seen: [Option<Satellite>; SATELLITES],
+    /// How good the position is.
+    pub quality: Option<Quality>,
+    /// Whose corrections it receives.
+    pub corrected_by: Option<Provider>,
     /// The time of its own clock, which has a battery: seconds since the beginning of 1970.
     pub clock: Option<Seconds>,
 }
@@ -29,6 +36,9 @@ impl Satellites {
         is_erroneous: false,
         has_lost_integrity: false,
         searches_long: false,
+        seen: [None; SATELLITES],
+        quality: None,
+        corrected_by: None,
         clock: None,
     };
 }

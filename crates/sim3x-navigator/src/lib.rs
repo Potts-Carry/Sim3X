@@ -14,30 +14,40 @@
 //! the point. The names of the product and what stands in its start picture come from its
 //! [`Setup`].
 //!
-//! Not in it yet: the radios, the setup pages, and all that needs a plan or a map, dead
+//! Not in it yet: the radios, the grids for a position, and all that needs a plan or a map, dead
 //! reckoning among it.
 #![no_std]
 
 mod action;
+mod adjust;
+mod choices;
+mod clock;
 mod database;
 mod day;
 mod elapsed;
+mod field;
 mod front;
 mod fuel;
 mod home;
 mod inputs;
 mod keys;
+mod light;
 mod memory;
 mod message;
 mod navigator;
 mod number;
 mod output;
 mod pages;
+mod place;
 mod position;
+mod satellites;
 mod scroll;
+mod settings;
 mod setup;
+mod system;
 mod text;
 mod times;
+mod units;
 mod view;
 mod work;
 
@@ -45,8 +55,10 @@ mod work;
 mod tests;
 
 pub use action::{Action, Key, Touch};
+pub use clock::{Clock, TimeFormat};
 pub use database::{Card, DATABASES, Database, DatabaseKind, Databases};
 pub use day::Day;
+pub use field::{Field, FieldData, FieldFunction, FieldPage, FieldTab, FieldValue};
 pub use front::{Edge, Part, SCREEN};
 pub use fuel::{Fuel, FuelDensity, FuelField, FuelUnit};
 pub use home::HomeKey;
@@ -56,8 +68,17 @@ pub use message::{Message, Named};
 pub use navigator::Navigator;
 pub use number::NumberEntry;
 pub use output::{CourseOutput, ToFrom};
+pub use place::WrittenAngle;
 pub use position::{Loss, Navigation, Satellites};
+pub use satellites::{BarInk, Provider, Quality, SATELLITES, Satellite, Solution, Tracking};
 pub use scroll::ScrollKeys;
-pub use setup::{Product, Setup};
+pub use settings::{
+    Airspace, Alerts, CourseScale, Keyboard, NearestAirports, Settings, Surface, SurfaceLimit,
+};
+pub use setup::{CONNECTED, Product, Setup};
+pub use system::{Amount, Setting, SubKey, Switch, SystemKey, SystemPage};
 pub use text::Text;
+pub use units::{
+    AltitudeUnit, DistanceUnit, NavAngle, PositionFormat, PressureUnit, TemperatureUnit, Units,
+};
 pub use view::*;

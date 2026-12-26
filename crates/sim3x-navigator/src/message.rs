@@ -68,6 +68,10 @@ pub enum Message {
     LossOfIntegrity,
     /// The variation is not to be relied on here (NMS-064).
     Variation,
+    /// Angles are counted from the variation of the crew (NMS-065).
+    AngleUser,
+    /// Angles are counted from true north (NMS-066).
+    AngleTrue,
     /// The receiver for navigation does not answer (NMS-085).
     NavFailed,
     /// The receiver for navigation asks for service (NMS-086).
@@ -96,7 +100,7 @@ impl fmt::Display for Named {
 impl Message {
     /// Every message. Those that come in the same moment stand in the list in this order; that
     /// is assumed.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Flag,
         Self::ComWeak,
         Self::ComInoperative,
@@ -126,6 +130,8 @@ impl Message {
         Self::VolumeKnobStuck,
         Self::LossOfIntegrity,
         Self::Variation,
+        Self::AngleUser,
+        Self::AngleTrue,
         Self::NavFailed,
         Self::NavService,
     ];
@@ -133,6 +139,7 @@ impl Message {
     /// Its title, for a unit that is called `name` (NMS-005).
     pub const fn title(self, name: &'static str) -> Named {
         let words = match self {
+            Self::AngleUser | Self::AngleTrue => "NAV ANGLE",
             Self::Flag => "CDI/HSI FLAG",
             Self::ComWeak | Self::ComInoperative | Self::ComService => "COM RADIO",
             Self::ConfigurationModule => "CONFIGURATION MODULE",
@@ -162,6 +169,8 @@ impl Message {
     /// (NMS-005).
     pub const fn text(self, name: &'static str) -> Named {
         let words = match self {
+            Self::AngleUser => "Courses and bearings use your own variation (U).",
+            Self::AngleTrue => "Courses and bearings count from true north (T).",
             Self::Flag => "A main flag of the CDI/HSI does not work.",
             Self::ComWeak => "Com too hot or its supply too low. It sends with less power.",
             Self::ComInoperative => "The com radio does not answer and may not work.",

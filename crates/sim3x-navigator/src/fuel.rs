@@ -48,6 +48,23 @@ pub enum FuelUnit {
 }
 
 impl FuelUnit {
+    /// Every unit, in the order of the list.
+    pub const ALL: &'static [Self] = &[
+        Self::Gallons,
+        Self::ImperialGallons,
+        Self::Kilograms,
+        Self::Litres,
+        Self::Pounds,
+    ];
+    /// Their words in the list.
+    pub const WORDS: &'static [&'static str] = &[
+        "Gallons (GAL)",
+        "Imperial Gallons (IG)",
+        "Kilograms (KG)",
+        "Liters (LT)",
+        "Pounds (LB)",
+    ];
+
     /// Its sign.
     pub const fn as_str(self) -> &'static str {
         match self {
