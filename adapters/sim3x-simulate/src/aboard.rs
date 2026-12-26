@@ -28,6 +28,8 @@ pub(crate) struct Aboard {
     yoke: Cell<Yoke>,
     /// Those pressed since the last step, though they may have been let go again.
     pressed: Cell<Yoke>,
+    /// The pilot holds the push-to-talk key.
+    talks: Cell<bool>,
     database: RefCell<Option<Arc<Sim3xNavDb>>>,
     /// The time at which a unit last came on, in seconds from 1970.
     #[cfg(not(target_arch = "wasm32"))]
@@ -63,10 +65,21 @@ impl Aboard {
         self.pressed.set(both(yoke, self.pressed.get()));
     }
 
+    /// Whether the pilot holds the push-to-talk key.
+    pub(crate) const fn talks(&self) -> bool {
+        self.talks.get()
+    }
+
+    /// The pilot holds the push-to-talk key from now on, or no longer.
+    pub(crate) fn talk(&self, held: bool) {
+        self.talks.set(held);
+    }
+
     /// Whoever held the buttons is gone, and what was pressed last goes too.
     pub(crate) fn leave_yoke(&self) {
         self.yoke.set(Yoke::default());
         self.pressed.set(Yoke::default());
+        self.talks.set(false);
     }
 
     /// The buttons held now or pressed since this was asked last.

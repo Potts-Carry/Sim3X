@@ -93,6 +93,23 @@ fn a_tap_on_the_trim_switch_between_two_steps_takes_the_autopilot_off() {
 }
 
 #[test]
+fn the_key_to_talk_with_sends_on_the_radio_that_was_chosen() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 1.0);
+    assert_eq!(sensed(&bench).com_transmitting, [false; 2]);
+    bench.avionics_mut().unwrap().hold_talk_key(true);
+    fly(&mut bench, 0.1);
+    assert_eq!(sensed(&bench).com_transmitting, [true, false]);
+    let second = Command::Radio(RadioCommand::Microphone(1));
+    deck_mut(&mut bench).command(second).unwrap();
+    fly(&mut bench, 0.1);
+    assert_eq!(sensed(&bench).com_transmitting, [false, true]);
+    bench.avionics_mut().unwrap().hold_talk_key(false);
+    fly(&mut bench, 0.1);
+    assert_eq!(sensed(&bench).com_transmitting, [false; 2]);
+}
+
+#[test]
 fn the_avionics_do_not_depend_on_the_length_of_a_frame() {
     let mut bench = n642sp(Options::default());
     bench.fly(1.0, 0.25, CRUISE).unwrap();
