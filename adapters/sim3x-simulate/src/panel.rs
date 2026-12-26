@@ -12,7 +12,6 @@ use std::rc::Rc;
 use sim_avionics_bay::InstalledAvionics;
 use sim_glass::TouchPhase;
 use sim_render::OverlayQuad;
-use sim3x_avionics::sensed::Yoke;
 use sim3x_panel::{CrewAction, GlassSize, Panel, Shown, standard_margin_px};
 use sim3x_speaker::Speaker;
 use simulate_app::{AvionicsPanel, Finger, FingerPhase, PanelFrame, Unit};
@@ -115,7 +114,7 @@ impl AvionicsPanel for DeckPanel {
             #[cfg(not(target_arch = "wasm32"))]
             self.elsewhere.leave();
             // The hands that held the yoke's buttons hold them no longer.
-            self.aboard.yoke.set(Yoke::default());
+            self.aboard.leave_yoke();
             return;
         };
         self.sound(number, deck);

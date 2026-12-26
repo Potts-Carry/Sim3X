@@ -4,7 +4,9 @@ use sim_core::VehicleState;
 use sim3x_aircraft::Installation;
 use sim3x_avionics::command::{RadioCommand, TunerId};
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon, wrap_180, wrap_360};
+use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::Lateral;
+use sim3x_panel::CrewAction;
 
 use super::*;
 
@@ -71,6 +73,23 @@ fn the_autopilot_of_the_panel_flies_the_aircraft() {
     assert_eq!(afcs.lateral, Lateral::Heading);
     let off = wrap_180(heading_deg(&bench) - selected);
     assert!(off.abs() < 3.0, "{off} degrees off the selected heading");
+}
+
+/// A frame of the window may take longer than the pilot over the switch.
+#[test]
+fn a_tap_on_the_trim_switch_between_two_steps_takes_the_autopilot_off() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 2.0);
+    engage_heading(&mut bench, 0.0);
+    fly(&mut bench, 1.0);
+    assert!(suite(&bench).afcs.engaged);
+    for trim in [1, 0] {
+        let disconnect = false;
+        deck_mut(&mut bench).work(CrewAction::Hold(Yoke { disconnect, trim }));
+    }
+    fly(&mut bench, 0.1);
+    assert!(!suite(&bench).afcs.engaged, "the tap was lost");
+    assert!(!sensed(&bench).servos.trim_switch, "it is free again");
 }
 
 #[test]

@@ -25,7 +25,9 @@ use crate::{Keeps, Options};
 pub(crate) struct Aboard {
     pub(crate) options: Options,
     /// The buttons the crew holds on the yoke, whichever panel shows them.
-    pub(crate) yoke: Cell<Yoke>,
+    yoke: Cell<Yoke>,
+    /// Those pressed since the last step, though they may have been let go again.
+    pressed: Cell<Yoke>,
     database: RefCell<Option<Arc<Sim3xNavDb>>>,
     /// The time at which a unit last came on, in seconds from 1970.
     #[cfg(not(target_arch = "wasm32"))]
@@ -48,6 +50,28 @@ impl Aboard {
             options,
             ..Self::default()
         }
+    }
+
+    /// The buttons the crew holds on the yoke now.
+    pub(crate) const fn yoke(&self) -> Yoke {
+        self.yoke.get()
+    }
+
+    /// The crew holds these buttons on the yoke from now on.
+    pub(crate) fn hold(&self, yoke: Yoke) {
+        self.yoke.set(yoke);
+        self.pressed.set(both(yoke, self.pressed.get()));
+    }
+
+    /// Whoever held the buttons is gone, and what was pressed last goes too.
+    pub(crate) fn leave_yoke(&self) {
+        self.yoke.set(Yoke::default());
+        self.pressed.set(Yoke::default());
+    }
+
+    /// The buttons held now or pressed since this was asked last.
+    pub(crate) fn take_pressed(&self) -> Yoke {
+        both(self.yoke.get(), self.pressed.take())
     }
 
     /// The navigation data, read when a unit is first switched on. Which airports are in force
@@ -178,5 +202,17 @@ impl Aboard {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn with_storage<T>(&self, work: impl FnOnce(&mut Storage) -> T) -> Option<T> {
         self.storage.borrow_mut().as_mut().map(work)
+    }
+}
+
+/// What is held `later` or was `earlier`. Of the two ways of the trim switch the later counts.
+const fn both(later: Yoke, earlier: Yoke) -> Yoke {
+    Yoke {
+        disconnect: later.disconnect || earlier.disconnect,
+        trim: if later.trim == 0 {
+            earlier.trim
+        } else {
+            later.trim
+        },
     }
 }

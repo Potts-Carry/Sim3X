@@ -109,7 +109,7 @@ impl FlightDeck {
     /// The buttons the crew holds on the yoke.
     #[must_use]
     pub fn yoke(&self) -> Yoke {
-        self.aboard.yoke.get()
+        self.aboard.yoke()
     }
 
     /// Does `command`.
@@ -127,7 +127,7 @@ impl FlightDeck {
     pub fn work(&mut self, action: CrewAction) {
         match action {
             CrewAction::Command(command) => self.ask(command),
-            CrewAction::Hold(yoke) => self.aboard.yoke.set(yoke),
+            CrewAction::Hold(yoke) => self.aboard.hold(yoke),
             // The link keeps those for the card.
             CrewAction::Picture(_) => {}
         }
@@ -150,12 +150,13 @@ impl InstalledAvionics for FlightDeck {
         if !self.knows_time {
             self.learn_time(readings.utc.unix_seconds() as i64);
         }
-        let yoke = self.yoke();
+        let pressed = self.aboard.take_pressed();
         let traffic = readings::heard(readings.traffic);
-        let given = readings::of_the_simulator(readings, traffic, yoke);
+        let given = readings::of_the_simulator(readings, traffic, pressed);
         let database = self.database.as_ref();
         let asked = self.installation.step(given, database, PERIOD.as_seconds());
-        servo_demand(&asked, yoke)
+        // Nobody knows for how long one was held that is free again, so it moves no trim.
+        servo_demand(&asked, self.yoke())
     }
 
     fn copy(&self) -> Box<dyn InstalledAvionics> {
