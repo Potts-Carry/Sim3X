@@ -33,6 +33,14 @@ fn in_step() -> (Suite, Aircraft) {
             f64::from(radio.standby_khz),
         );
     }
+    for (name, is) in [
+        ("COM TRANSMIT:1", 1.0),
+        ("COM TRANSMIT:2", 0.0),
+        ("COM RECEIVE:1", 1.0),
+        ("COM RECEIVE:2", 0.0),
+    ] {
+        aircraft.set(name, is);
+    }
     aircraft.set("TRANSPONDER CODE:1", 4_271.0);
     aircraft.set("TRANSPONDER STATE:1", 4.0);
     aircraft.set("KOHLSMAN SETTING HG:1", suite.selections.baro_inhg);
@@ -64,6 +72,29 @@ fn a_radio_that_differs_is_tuned_in_hertz() {
         ("NAV2_STBY_SET_HZ".to_owned(), 113_400_000),
     ];
     assert_eq!(told(&suite, &aircraft), expected);
+}
+
+#[test]
+fn the_pilot_talks_and_listens_as_on_the_panel() {
+    let (mut suite, mut aircraft) = in_step();
+    let order = |name: &str, value| (name.to_owned(), value);
+    suite.radios.audio.mic = 1;
+    suite.radios.audio.com_heard = [false, true];
+    let expected = [
+        order("PILOT_TRANSMITTER_SET", 1),
+        order("COM1_RECEIVE_SELECT", 0),
+        order("COM2_RECEIVE_SELECT", 1),
+    ];
+    assert_eq!(told(&suite, &aircraft), expected);
+    // In a split the first radio is the pilot's.
+    suite.radios.audio.split = true;
+    assert_eq!(told(&suite, &aircraft), []);
+    // An aircraft with one radio.
+    suite.radios.audio.split = false;
+    suite.radios.audio.com_heard = [true; 2];
+    aircraft.numbers.remove("COM TRANSMIT:2");
+    aircraft.numbers.remove("COM RECEIVE:2");
+    assert_eq!(told(&suite, &aircraft), []);
 }
 
 #[test]
