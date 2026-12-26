@@ -153,6 +153,10 @@ impl Simulator for Msfs {
         }
     }
 
+    fn turn_rival_off(&mut self) {
+        self.with(Line::turn_rival_off_blocking);
+    }
+
     fn settings(suite: &Suite) -> Settings {
         Settings::of(suite)
     }

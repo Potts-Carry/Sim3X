@@ -5,6 +5,7 @@ mod ground;
 mod light;
 mod pictures;
 mod pressed;
+mod rival;
 mod unpowered;
 mod weather;
 
@@ -47,6 +48,8 @@ struct Moment {
     clock_s: f64,
     sensed: Sensed,
     disconnect: bool,
+    /// Its own autopilot is on.
+    rival: bool,
 }
 
 /// Servos that move the controls whenever the autopilot asks for anything.
@@ -70,6 +73,10 @@ impl Equipment for Level {
             disconnect: record.disconnect,
             trim: 0,
         }
+    }
+
+    fn has_rival(record: &Moment) -> bool {
+        record.rival
     }
 
     fn sense(&mut self, record: &Moment, yoke: Yoke, uptime_s: f64, _: f64) -> Sensed {
@@ -100,6 +107,8 @@ struct Said {
     is_gone: bool,
     /// Whether the controls were sent, once for every time they were taken or given back.
     controls: Vec<bool>,
+    /// How often its own autopilot was turned off.
+    turned_off: u32,
     /// The altimeter settings sent, and that which the simulator tells it has.
     baro_inhg: Vec<f64>,
     has_baro_inhg: Option<f64>,
@@ -136,6 +145,10 @@ impl Simulator for Fake {
         self.0.borrow_mut().controls.push(false);
     }
 
+    fn turn_rival_off(&mut self) {
+        self.0.borrow_mut().turned_off += 1;
+    }
+
     fn settings(suite: &Suite) -> f64 {
         suite.selections.baro_inhg
     }
@@ -165,6 +178,8 @@ struct Bench {
     fake: Fake,
     sensed: Sensed,
     clock_s: f64,
+    /// The simulator's own autopilot is on.
+    rival: bool,
     now: Instant,
     folder: TempDir,
 }
@@ -224,6 +239,7 @@ impl Bench {
             fake,
             sensed: Flier::at(270.0, 20.0, 90.0).suite.sensed.clone(),
             clock_s: 10.0,
+            rival: false,
             now: Instant::now(),
             folder,
         }
@@ -271,6 +287,7 @@ impl Bench {
             clock_s: self.clock_s,
             sensed: self.sensed.clone(),
             disconnect,
+            rival: self.rival,
         })
     }
 

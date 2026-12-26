@@ -13,6 +13,8 @@ use crate::wire::{Kind, Reader};
 
 /// The time the simulation has run, seconds. It hurries with the simulation.
 pub(crate) const CLOCK: &str = "SIMULATION TIME";
+/// Whether its own autopilot is on.
+pub(crate) const MASTER: &str = "AUTOPILOT MASTER";
 const LATITUDE: &str = "GPS POSITION LAT";
 const LONGITUDE: &str = "GPS POSITION LON";
 /// Where the trim of the ailerons stands, zero in an aircraft that has none.
@@ -71,7 +73,7 @@ pub(crate) const FLIGHT: [Variable; 51] = [
     ("ELEVATOR TRIM POSITION", "degrees"),
     ("ELEVATOR TRIM UP LIMIT", "degrees"),
     ("ELEVATOR TRIM DOWN LIMIT", "degrees"),
-    ("AUTOPILOT MASTER", "bool"),
+    (MASTER, "bool"),
     ("IS SLEW ACTIVE", "bool"),
     ("CAMERA STATE", "number"),
 ];
@@ -279,6 +281,12 @@ impl Record {
     #[must_use]
     pub const fn goes_around(&self) -> bool {
         self.goes_around
+    }
+
+    /// Whether the simulator's own autopilot is on.
+    #[must_use]
+    pub fn has_rival(&self) -> bool {
+        self.flight.flag(MASTER)
     }
 
     /// Where the aircraft is.

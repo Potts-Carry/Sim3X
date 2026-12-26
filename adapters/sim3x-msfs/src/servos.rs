@@ -243,7 +243,7 @@ impl Servos {
                 });
             }
         }
-        let push = if yoke.disconnect || record.flight.flag("AUTOPILOT MASTER") {
+        let push = if yoke.disconnect || record.has_rival() {
             None
         } else {
             self.protection.push(&asked.push, sensed, dt_s)
