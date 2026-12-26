@@ -150,14 +150,16 @@ impl InstalledAvionics for FlightDeck {
     }
 
     fn step(&mut self, readings: &Readings<'_>) -> ServoDemand {
-        if !self.knows_time {
-            self.learn_time(readings.utc.unix_seconds() as i64);
-        }
         let pressed = self.installation.yoke(self.aboard.take_pressed());
         let traffic = readings::heard(readings.traffic);
         let given = readings::of_the_simulator(readings, traffic, pressed);
         let database = self.database.as_ref();
         let asked = self.installation.step(given, database, PERIOD.as_seconds());
+        // The time comes from the satellites, so there is none before the first fix.
+        let utc_s = self.suite().sensed.utc_s.filter(|_| !self.knows_time);
+        if let Some(utc_s) = utc_s {
+            self.learn_time(utc_s as i64);
+        }
         // Nobody knows for how long one was held that is free again, so it moves no trim.
         servo_demand(&asked, self.installation.yoke(self.yoke()))
     }
@@ -170,8 +172,8 @@ impl InstalledAvionics for FlightDeck {
         self.aboard.put_to_sleep(self.suite());
     }
 
-    fn route(&self) -> Vec<RoutePoint> {
-        route::entered(self.suite())
+    fn route(&self) -> Option<Vec<RoutePoint>> {
+        Some(route::entered(self.suite()))
     }
 
     fn offer_route(&mut self, points: &[RoutePoint]) {
@@ -188,7 +190,7 @@ impl InstalledAvionics for FlightDeck {
         fms.plan.point_flown_to(fms.active_index()?)
     }
 
-    fn take_autopilot(&mut self) {
+    fn take_autopilot(&mut self) -> bool {
         if !self.suite().afcs.engaged {
             self.ask(Command::Afcs(AfcsKey::Autopilot));
         }
@@ -196,6 +198,7 @@ impl InstalledAvionics for FlightDeck {
         if self.suite().afcs.lateral != Lateral::Gps {
             self.ask(Command::Afcs(AfcsKey::Nav));
         }
+        self.suite().afcs.engaged
     }
 
     fn press(&mut self, key: PanelKey) {

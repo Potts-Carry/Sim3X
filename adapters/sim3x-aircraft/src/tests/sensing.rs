@@ -4,9 +4,12 @@ use sim_core::{AirframeArticulation, EngineReadout};
 use sim_geo::LocalFrame;
 use sim3x_avionics::aircraft::CoDetector;
 use sim3x_avionics::command::{AudioSwitch, RadioCommand};
+use sim3x_avionics::sensed::failures::{Failure, StandbyFailure};
 
 use super::*;
 use crate::satellites;
+
+const NO_STANDBY: Failure = Failure::Standby(StandbyFailure::Lost);
 
 #[test]
 fn the_displays_show_the_flight_the_aeroplane_makes() {
@@ -147,29 +150,11 @@ fn the_sky_holds_enough_satellites_everywhere_all_day() {
 fn a_failed_static_port_takes_the_air_data_and_the_autopilot_away() {
     let mut flown = Flown::at(FIELD, 0.0);
     flown.engage_level();
-    let airframe = AirframeArticulation::default();
-    let air = GeoidStandardAtmosphere::new();
-    let readings = Readings {
-        utc_s: START_UNIX_S,
-        solution: Some(flown.board.true_state()),
-        reference: true,
-        fix: true,
-        specific_force_m_s2: None,
-        indicated_m_s: None,
-        static_pa: None,
-        standby: None,
-        outside_air_k: None,
-        airframe: &airframe,
-        antenna: flown.antenna(),
-        around: around(&air, START_UNIX_S),
-        traffic: None,
-        ground_weather: None,
-        servos: servos_told(flown.servos.report(&flown.board), flown.yoke),
-        cockpit: Cockpit::default(),
-    };
-    let asked = flown.deck.step(readings, &flown.world, STEP_S);
+    flown.deck.failures.fail(NO_STANDBY);
+    flown.broken.static_port = true;
+    flown.step();
     assert!(flown.deck.suite.sensed.air.is_none());
-    assert_eq!(asked, ServoCommands::default());
+    assert_eq!(flown.asked, ServoCommands::default());
 }
 
 #[test]
@@ -224,4 +209,103 @@ fn high_sensitivity_hears_the_outer_marker_earlier_and_longer() {
     let [high_s, high_nm] = over_the_outer_marker(true);
     assert!(high_s > low_s + 1.0, "{high_s} s, on low {low_s} s");
     assert!(high_nm > low_nm, "from {high_nm} NM, on low {low_nm} NM");
+}
+
+/// It repeats its last word at every step, and that has the instant it was measured at.
+#[test]
+fn a_reference_that_falls_silent_is_not_flown_on() {
+    let mut flown = Flown::at(FIELD, 70.0);
+    flown.deck.failures.fail(NO_STANDBY);
+    flown.engage_level();
+    flown.fell_silent = flown.now();
+    flown.broken.reference_silent = true;
+    flown.fly(0.2);
+    let sensed = &flown.deck.suite.sensed;
+    assert!(sensed.attitude.is_some());
+    assert!((sensed.ages.attitude_s - 0.2).abs() < 1e-6);
+    flown.fly(0.1);
+    let suite = &flown.deck.suite;
+    assert!(suite.sensed.attitude.is_none() && !suite.afcs.engaged);
+    assert!(suite.sensed.gps.is_some() && suite.sensed.air.is_some());
+    flown.broken.reference_silent = false;
+    flown.fly(1.0);
+    assert!(flown.deck.suite.sensed.attitude.is_some());
+}
+
+#[test]
+fn a_satellite_receiver_that_falls_silent_loses_the_place_and_the_time() {
+    let mut flown = Flown::at(FIELD, 70.0);
+    let has = |flown: &Flown| {
+        let sensed = &flown.deck.suite.sensed;
+        [sensed.gps.is_some(), sensed.utc_s.is_some()]
+    };
+    flown.fell_silent = flown.now();
+    flown.broken.receiver_silent = true;
+    flown.fly(1.9);
+    assert_eq!(has(&flown), [true; 2]);
+    flown.fly(0.2);
+    assert_eq!(has(&flown), [false; 2]);
+}
+
+/// The clock of the avionics is the satellites', and the sun shines without it.
+#[test]
+fn before_the_first_fix_there_is_no_time_of_day() {
+    let mut flown = Flown::at(FIELD, 70.0);
+    flown.deck = Installation::new(Suite::new(c172s("N12345")), WARM_S);
+    flown.broken.no_fix = true;
+    flown.fly(1.0);
+    let sensed = &flown.deck.suite.sensed;
+    assert_eq!((sensed.utc_s, sensed.gps), (None, None));
+    assert!(sensed.attitude.is_some() && sensed.cockpit_lux.is_some_and(|lux| lux > 0.0));
+    assert!(!sensed.satellites.is_empty() && !sensed.satellites.iter().any(|seen| seen.used));
+    flown.broken.no_fix = false;
+    flown.step();
+    let told_s = flown.deck.suite.sensed.utc_s.unwrap();
+    assert!((told_s - START_UNIX_S - flown.elapsed_s).abs() < 1e-3);
+}
+
+/// At the field the sea lies over 100 feet under the ellipsoid.
+#[test]
+fn the_satellites_give_the_height_above_the_sea_whatever_the_scenery_knows() {
+    let mut flown = Flown::at(FIELD, 70.0);
+    for without_a_sea in [false, true] {
+        flown.without_a_sea = without_a_sea;
+        flown.step();
+        let shown_ft = flown.deck.suite.sensed.gps.unwrap().altitude_ft.unwrap();
+        let off_ft = shown_ft - flown.height_ft();
+        assert!(off_ft.abs() < 60.0, "{off_ft} ft off, {without_a_sea}");
+    }
+}
+
+/// The filter of the vertical speed has begun anew when the port is free again.
+#[test]
+fn a_climb_is_known_at_once_where_the_satellites_tell_it() {
+    let mut flown = Flown::at(FIELD, 0.0);
+    flown.engage_level();
+    flown.send(Command::Select(Select::Altitude(6_000.0)));
+    flown.hands.throttle = 1.0;
+    flown.press(AfcsKey::VerticalSpeed);
+    flown.press(AfcsKey::Wheel(5));
+    flown.fly(30.0);
+    let climbs = |flown: &Flown| flown.deck.suite.sensed.air.unwrap().vs_fpm;
+    let before = climbs(&flown);
+    assert!(before > 300.0, "climbs {before} fpm");
+    let mut without_a_fix = flown.deck.clone();
+    flown.broken.static_port = true;
+    flown.step();
+    flown.broken.static_port = false;
+    flown.step();
+    let after = climbs(&flown);
+    assert!((after - before).abs() < 100.0, "{after} after {before} fpm");
+    // The same with no satellites in reach.
+    std::mem::swap(&mut flown.deck, &mut without_a_fix);
+    flown.broken.no_fix = true;
+    flown.broken.static_port = true;
+    flown.step();
+    flown.broken.static_port = false;
+    flown.step();
+    assert_eq!(climbs(&flown), 0.0, "nobody tells it yet");
+    flown.fly(0.6);
+    let found = climbs(&flown);
+    assert!((found - before).abs() < 150.0, "{found} after {before} fpm");
 }

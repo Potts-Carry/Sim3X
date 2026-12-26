@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+avionics-base = { workspace = true }
+avionics-simulate = { workspace = true }
 glam = { workspace = true }
 sim-atmosphere = { workspace = true }
 sim-avionics-bay = { workspace = true }
@@ -28,6 +30,7 @@ indicate-instrument-scene = { workspace = true }
 sim-devices = { workspace = true }
 sim-flight-chain = { workspace = true }
 sim-glass = { workspace = true }
+sim-gnss = { workspace = true }
 sim-scenery = { workspace = true }
 sim3x = { workspace = true }
 sim3x-avionics = { workspace = true, features = ["demo"] }

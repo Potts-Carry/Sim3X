@@ -25,8 +25,9 @@ impl Flown {
     /// bank and heading.
     fn attitude_error(&self) -> f64 {
         let shown = self.deck.suite.sensed.attitude.unwrap();
-        let motion = crate::installation::Motion::of(&self.board.true_state(), None);
-        let truly = motion.attitude(&self.world);
+        let state = self.board.true_state();
+        let lie = crate::standby::lie(&state, &self.world).unwrap();
+        let truly = crate::standby::shown(lie, state.angular_rate_body, None);
         let heading = shown.heading_deg.unwrap() - truly.heading_deg.unwrap();
         (shown.pitch_deg - truly.pitch_deg)
             .abs()

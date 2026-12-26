@@ -15,7 +15,7 @@ pub(crate) fn taken_in<'a>(
     for failure in failures.failed(uptime_s) {
         match failure {
             Failure::Adahrs | Failure::Attitude(AttitudeFailure::Lost) => {
-                readings.reference = false;
+                readings.sensors.attitudes = &[];
             }
             _ if failure.stops_weather() => readings.ground_weather = None,
             _ => {}
