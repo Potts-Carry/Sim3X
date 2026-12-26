@@ -26,6 +26,23 @@ pub(crate) const AIRSPEED: &str = "sim/cockpit2/gauges/indicators/airspeed_kts_p
 pub(crate) const ALTITUDE: &str = "sim/cockpit2/gauges/indicators/altitude_ft_stby";
 pub(crate) const ALTITUDE_SETTING: &str =
     "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_stby";
+/// The second system, which has its own reference, tubes and ports.
+pub(crate) const PITCH_2: &str = "sim/cockpit2/gauges/indicators/pitch_AHARS_deg_copilot";
+pub(crate) const ROLL_2: &str = "sim/cockpit2/gauges/indicators/roll_AHARS_deg_copilot";
+pub(crate) const HEADING_2: &str = "sim/cockpit2/gauges/indicators/heading_AHARS_deg_mag_copilot";
+pub(crate) const AIRSPEED_2: &str = "sim/cockpit2/gauges/indicators/airspeed_kts_copilot";
+pub(crate) const ALTITUDE_2: &str = "sim/cockpit2/gauges/indicators/altitude_ft_copilot";
+pub(crate) const ALTITUDE_2_SETTING: &str =
+    "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_copilot";
+/// What has failed: the attitude references, the air data computers and the magnetometer.
+pub(crate) const AHRS_FAILED: &str = "sim/operation/failures/rel_g_arthorz";
+pub(crate) const AHRS_2_FAILED: &str = "sim/operation/failures/rel_g_arthorz_2";
+pub(crate) const ADC_FAILED: &str = "sim/operation/failures/rel_adc_comp";
+pub(crate) const ADC_2_FAILED: &str = "sim/operation/failures/rel_adc_comp_2";
+pub(crate) const MAGNETOMETER_FAILED: &str = "sim/operation/failures/rel_g_magmtr";
+/// A thing has failed while its dataref is this. The smaller numbers are of failures that are
+/// yet to come.
+pub(crate) const INOPERATIVE: f64 = 6.0;
 pub(crate) const OUTSIDE_AIR: &str = "sim/cockpit2/temperature/outside_air_temp_degc";
 
 pub(crate) const LATITUDE: &str = "sim/flightmodel/position/latitude";
@@ -91,6 +108,21 @@ pub(crate) const AIRCRAFT: &str = "sim/cockpit2/tcas/indicators/tcas_num_acf";
 /// Aircraft around whose reports are read.
 pub(crate) const TRAFFIC: usize = 8;
 
+const SECOND: [&str; 6] = [
+    PITCH_2,
+    ROLL_2,
+    HEADING_2,
+    AIRSPEED_2,
+    ALTITUDE_2,
+    ALTITUDE_2_SETTING,
+];
+const FAILED: [&str; 5] = [
+    AHRS_FAILED,
+    AHRS_2_FAILED,
+    ADC_FAILED,
+    ADC_2_FAILED,
+    MAGNETOMETER_FAILED,
+];
 const SINGLE: [&str; 42] = [
     CLOCK,
     PAUSED,
@@ -214,6 +246,7 @@ pub(crate) fn target(index: usize, name: &str) -> String {
 /// All that are read, in the order of their numbers.
 pub(crate) fn all() -> Vec<String> {
     let single = SINGLE.iter().chain(&MARKERS).chain(&HEADS).chain(&EXHAUSTS);
+    let single = single.chain(&SECOND).chain(&FAILED);
     let mut paths: Vec<String> = single.map(ToString::to_string).collect();
     paths.extend((0..2).flat_map(|n| Receiver::ALL.map(|what| what.of(n))));
     paths.extend((1..=TRAFFIC).flat_map(|n| TARGET.map(|name| target(n, name))));

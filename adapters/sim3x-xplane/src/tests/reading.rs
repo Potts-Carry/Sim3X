@@ -106,6 +106,91 @@ fn the_vertical_speed_is_that_of_the_pressure_altitude() {
     assert_eq!(climb(9_000.0), 0.0, "it was put there");
 }
 
+/// The second system beside the first, each a little off in its own way.
+fn both() -> Datarefs {
+    let mut datarefs = Datarefs::flying();
+    for (name, value) in [
+        ("indicators/pitch_AHARS_deg_copilot", 2.8),
+        ("indicators/roll_AHARS_deg_copilot", -10.4),
+        ("indicators/heading_AHARS_deg_mag_copilot", 58.5),
+        ("indicators/airspeed_kts_copilot", 103.0),
+        ("indicators/altitude_ft_copilot", 3_465.0),
+        ("actuators/barometer_setting_in_hg_copilot", 29.921_26),
+    ] {
+        datarefs.set(&format!("sim/cockpit2/gauges/{name}"), value);
+    }
+    datarefs
+}
+
+#[test]
+fn the_second_system_is_the_standby_instrument() {
+    assert_eq!(
+        sensed(&Datarefs::flying()).standby,
+        None,
+        "X-Plane has none"
+    );
+    let standby = sensed(&both()).standby.unwrap();
+    let (air, attitude) = (standby.air.unwrap(), standby.attitude.unwrap());
+    near(air.ias_kt, 103.0);
+    near(air.pressure_alt_ft, 3_465.0);
+    near(attitude.pitch_deg, 2.8);
+    near(attitude.roll_deg, -10.4);
+    near(attitude.heading_deg.unwrap(), 58.5);
+    near(standby.baro_inhg.unwrap(), 29.921_26);
+}
+
+#[test]
+fn what_fails_in_x_plane_gives_nothing_and_the_other_goes_on() {
+    let with = |name: &str, state: f32| {
+        let mut datarefs = both();
+        datarefs.set(&format!("sim/operation/failures/{name}"), state);
+        let sensed = sensed(&datarefs);
+        let standby = sensed.standby.unwrap();
+        let heading = sensed.attitude.and_then(|attitude| attitude.heading_deg);
+        [
+            sensed.attitude.is_some(),
+            sensed.air.is_some(),
+            standby.attitude.is_some(),
+            standby.air.is_some(),
+            heading.is_some(),
+        ]
+    };
+    assert_eq!(with("rel_g_arthorz", 1.0), [true; 5], "it may fail later");
+    let failed = |name| with(name, 6.0);
+    assert_eq!(failed("rel_g_arthorz"), [false, true, true, true, false]);
+    assert_eq!(failed("rel_adc_comp"), [true, false, true, true, true]);
+    assert_eq!(failed("rel_g_arthorz_2"), [true, true, false, true, true]);
+    assert_eq!(failed("rel_adc_comp_2"), [true, true, true, false, true]);
+    assert_eq!(failed("rel_g_magmtr"), [true, true, true, true, false]);
+}
+
+/// The altimeter's needle travels to a new setting. The pressure has not changed.
+#[test]
+fn a_new_setting_of_the_standby_altimeter_is_no_other_altitude() {
+    let mut sensing = Sensing::default();
+    let mut datarefs = both();
+    let mut altitude = |setting: f32, indicated: f32| {
+        let gauges = "sim/cockpit2/gauges";
+        datarefs.set(
+            &format!("{gauges}/actuators/barometer_setting_in_hg_copilot"),
+            setting,
+        );
+        datarefs.set(
+            &format!("{gauges}/indicators/altitude_ft_copilot"),
+            indicated,
+        );
+        let sensed = sensing.sense(&datarefs.record(), Servos::default(), 1.0, 0.05);
+        sensed.standby.unwrap().air.unwrap().pressure_alt_ft
+    };
+    near(altitude(29.921_26, 4_000.0), 4_000.0);
+    for travelled in 0_u8..=20 {
+        let now = altitude(30.42, 4_000.0 + 458.0 / 20.0 * f32::from(travelled));
+        assert!((now - 4_000.0).abs() < 2.0, "{travelled}: {now}");
+    }
+    let later = (0..40).map(|_| altitude(30.42, 4_958.0)).last().unwrap();
+    assert!((later - 4_500.0).abs() < 2.0, "{later}");
+}
+
 #[test]
 fn the_year_is_the_one_that_is_nearest_to_today() {
     let mut datarefs = Datarefs::flying();
