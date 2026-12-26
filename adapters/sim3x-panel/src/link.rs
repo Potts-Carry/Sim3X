@@ -2,6 +2,7 @@
 //! simulator, and whose crew works it.
 
 mod frames;
+mod near;
 mod pictures;
 #[cfg(test)]
 mod tests;
@@ -11,9 +12,10 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use frames::Frames;
+use near::Near;
 use pictures::Pictures;
 pub use pictures::parts;
-use sim_glass_link::{Heard, Host, LinkError};
+use sim_glass_link::{Heard, Host, LinkError, Reach};
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Yoke;
@@ -21,10 +23,10 @@ use tracing::warn;
 
 use crate::{CrewAction, PROTOCOL, Published, Survey};
 
-/// The least time between two states of the avionics while nobody does anything. Of 60 frames
-/// a second it lets every second one through, also one that comes a little early: the pictures
-/// would not follow each other evenly if that one waited for the third. Of slower frames it is
-/// the mean time.
+/// The least time between two states of the avionics for another device while nobody does
+/// anything. Of 60 frames a second it lets every second one through, also one that comes a
+/// little early: the pictures would not follow each other evenly if that one waited for the
+/// third. Of slower frames it is the mean time.
 const PERIOD: Duration = Duration::from_millis(25);
 
 /// Shows the avionics of whoever hosts them to every device that asks.
@@ -32,9 +34,11 @@ const PERIOD: Duration = Duration::from_millis(25);
 pub struct PanelLink {
     host: Host<CrewAction>,
     survey: Survey,
-    /// The time that the next state counts its own from: when the last one was shown, or was
-    /// due.
+    /// The time that the next state for other devices counts its own from: when the last one
+    /// was shown, or was due.
     shown: Option<Instant>,
+    /// When those on this computer are shown one.
+    near: Near,
     frames: Frames,
     /// Devices whose crew holds a button on the yoke.
     holding: Vec<u32>,
@@ -64,6 +68,7 @@ impl PanelLink {
             host,
             survey: Survey::default(),
             shown: None,
+            near: Near::default(),
             frames: Frames::default(),
             holding: Vec::new(),
             pictures: Pictures::default(),
@@ -77,6 +82,7 @@ impl PanelLink {
         self.host.dismiss();
         self.survey = Survey::default();
         self.shown = None;
+        self.near.show_at_once();
     }
 
     /// Where it listens.
@@ -100,6 +106,7 @@ impl PanelLink {
             if let Some(action) = heard.and_then(|heard| asked(&mut self.holding, heard)) {
                 work(action);
                 self.shown = None;
+                self.near.show_at_once();
             }
         }
     }
@@ -109,6 +116,7 @@ impl PanelLink {
     pub fn keep_pictures(&mut self, keep: impl FnMut(&[u8]) -> bool) {
         if self.pictures.keep(keep) {
             self.shown = None;
+            self.near.show_at_once();
         }
     }
 
@@ -116,6 +124,7 @@ impl PanelLink {
     /// nothing else: how they follow each other says when they are shown.
     pub fn frame(&mut self, at: Instant) {
         self.frames.came(at);
+        self.near.frame(&self.frames);
     }
 
     /// The simulator pauses, and no frame is missed until the next.
@@ -132,13 +141,26 @@ impl PanelLink {
 
     /// Shows the devices the avionics as they are, and the ground around the aircraft as
     /// `database` knows it. This may be called as often as the host likes: while nobody does
-    /// anything they are sent no more than a display can show.
+    /// anything they are sent no more than a display can show. A display on this computer, such
+    /// as that of a simulator's cockpit, is shown every frame of the simulator up to about 80 a
+    /// second, and one across the network, such as a tablet, 30 or 40 a second.
     pub fn show(&mut self, suite: &Suite, database: &dyn NavDb) {
         let now = Instant::now();
-        if !is_due(self.shown, now) || !self.has_stations() {
+        let reach = match (self.near.is_due(now), is_due(self.shown, now)) {
+            (true, true) => Reach::All,
+            (true, false) => Reach::Near,
+            (false, true) => Reach::Far,
+            (false, false) => return,
+        };
+        if !self.has_stations() {
             return;
         }
-        self.shown = Some(following(self.shown, now, self.frames.are_slow()));
+        if reach != Reach::Far {
+            self.near.shown(now);
+        }
+        if reach != Reach::Near {
+            self.shown = Some(following(self.shown, now, self.frames.are_slow()));
+        }
         if let Some(fix) = suite.sensed.gps {
             self.survey.go_on(fix.at, |at| database.terrain_ft(at));
         }
@@ -148,7 +170,7 @@ impl PanelLink {
             ground,
             pictures: self.pictures.kept(),
         };
-        if let Err(error) = self.host.publish(&published) {
+        if let Err(error) = self.host.publish_to(reach, &published) {
             warn!(%error, "the panel is not shown to other devices");
         }
     }
