@@ -1,6 +1,7 @@
 //! The values of the data fields.
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::SpeedUnit;
 use sim3x_avionics::calendar::Date;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::sensed::Metar;
@@ -328,20 +329,24 @@ fn flight(suite: &Suite, field: FlightField) -> Shown {
     }
 }
 
+/// Fuel flow below which the distance flown on a gallon says nothing, gallons per hour.
+const LEAST_FLOW_GPH: f64 = 0.5;
+
+/// How far the aircraft gets over the ground on a gallon, statute miles. Every other distance
+/// is in nautical ones.
+pub(crate) fn economy_mpg(suite: &Suite) -> Option<f64> {
+    let flow = suite.engine.flow_gph(&suite.sensed.engine)?;
+    let speed_kt = suite.sensed.gps?.ground_speed_kt;
+    (flow > LEAST_FLOW_GPH).then(|| SpeedUnit::MilesPerHour.of_kt(speed_kt) / flow)
+}
+
 fn fuel(suite: &Suite, field: FuelField) -> Shown {
     let sensors = &suite.sensed.engine;
     let engine = &suite.engine;
     let flow = engine.flow_gph(sensors);
-    let speed = suite.sensed.gps.map(|fix| fix.ground_speed_kt);
     let tenth = |gal: f64| format!("{gal:.1}");
     match field {
-        FuelField::Economy => {
-            let economy = speed
-                .zip(flow)
-                .filter(|(_, flow)| *flow > 0.5)
-                .map(|(kt, flow)| kt / flow);
-            known(economy, "NM/G", tenth)
-        }
+        FuelField::Economy => known(economy_mpg(suite), "MPG", tenth),
         FuelField::Endurance => {
             let left = engine.endurance_h(sensors).map(|h| h * 3_600.0);
             known(left, "", enroute)
