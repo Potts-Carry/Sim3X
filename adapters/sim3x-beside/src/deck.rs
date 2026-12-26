@@ -73,6 +73,8 @@ pub struct Deck<E> {
     alone_s: f64,
     /// The buttons held on the yoke at the devices that show the panel.
     held: Yoke,
+    /// Those pressed there since the last record, though they may have been let go again.
+    pressed: Yoke,
     /// What has failed aboard, or will once the avionics have been on for so long.
     failures: Failures,
     /// A crew sees the panel, and has its buttons.
@@ -126,6 +128,7 @@ impl<E: Equipment> Deck<E> {
             alone_until: now,
             alone_s: 0.0,
             held: Yoke::default(),
+            pressed: Yoke::default(),
             failures,
             attended: true,
             receiver: Receiver::default(),
@@ -169,7 +172,10 @@ impl<E: Equipment> Deck<E> {
         match action {
             CrewAction::Command(_) if !self.has_power() => {}
             CrewAction::Command(command) => self.command(command),
-            CrewAction::Hold(yoke) => self.held = yoke,
+            CrewAction::Hold(yoke) => {
+                self.held = yoke;
+                self.pressed = both(yoke, self.pressed);
+            }
             // The link keeps those for the card.
             CrewAction::Picture(_) => {}
         }
@@ -240,6 +246,7 @@ impl<E: Equipment> Deck<E> {
             return;
         }
         self.has_controls = false;
+        self.pressed = Yoke::default();
         if !self.has_power() {
             return;
         }
@@ -337,7 +344,9 @@ impl<E: Equipment> Deck<E> {
     fn fly(&mut self, record: &E::Record, dt_s: f64) -> Option<E::Controls> {
         self.uptime_s += dt_s;
         let yoke = both(self.held, E::yoke(record));
-        let mut sensed = self.sense(record, yoke, dt_s);
+        // Nobody knows for how long one was held that is free again, so it moves no trim.
+        let pressed = both(yoke, std::mem::take(&mut self.pressed));
+        let mut sensed = self.sense(record, pressed, dt_s);
         self.sensed.clone_from(&sensed);
         // By what the bus has, whatever becomes of the voltmeter.
         let supply = self.power.follow(sensed.engine.volts, dt_s);
@@ -355,7 +364,7 @@ impl<E: Equipment> Deck<E> {
                 info!("the avionics have power again and start");
                 self.restart();
                 self.alignment = Some(Alignment::powered_up());
-                sensed = self.sense(record, yoke, 0.0);
+                sensed = self.sense(record, pressed, 0.0);
                 0.0
             }
         };
@@ -474,14 +483,14 @@ fn aged(sensed: &Sensed, ago_s: f64) -> Sensed {
     }
 }
 
-/// The yoke with hands on it at the `panels` and in the `aircraft`.
-fn both(panels: Yoke, aircraft: Yoke) -> Yoke {
+/// The yoke with the hands of two on it. The `first` has the trim switch if both hold it.
+fn both(first: Yoke, second: Yoke) -> Yoke {
     Yoke {
-        disconnect: panels.disconnect || aircraft.disconnect,
-        trim: if panels.trim == 0 {
-            aircraft.trim
+        disconnect: first.disconnect || second.disconnect,
+        trim: if first.trim == 0 {
+            second.trim
         } else {
-            panels.trim
+            first.trim
         },
     }
 }

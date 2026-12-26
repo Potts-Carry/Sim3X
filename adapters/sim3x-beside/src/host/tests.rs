@@ -3,6 +3,7 @@
 
 mod ground;
 mod pictures;
+mod pressed;
 mod unpowered;
 mod weather;
 
@@ -75,6 +76,7 @@ impl Equipment for Level {
         sensed.uptime_s = uptime_s;
         sensed.servos.available = true;
         sensed.servos.disconnect_held = yoke.disconnect;
+        sensed.servos.trim_switch = yoke.trim != 0;
         sensed
     }
 
