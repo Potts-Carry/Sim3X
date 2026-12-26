@@ -305,6 +305,8 @@ on Windows.
 
 1. `cargo run -p sim3x-msfs-cockpit -- FOLDER` writes the package `sim3x-cockpit` into the simulator's
    `Community` folder. Do it before the simulator starts. To remove it, delete that folder.
+   It stops, and writes nothing, if another package there covers the same display, by its file `covers-displays.txt`.
+   Of a package without that file that names the display it warns, and goes on. It changes none of them.
 2. `cargo run --release -p sim3x-msfs-host` runs the avionics.
 3. `cargo run --release -p sim3x-display -- --cockpit` draws the panel for the script, in no window. Its voices
    and tones are heard on this computer. Without `--release` its pictures come later.
