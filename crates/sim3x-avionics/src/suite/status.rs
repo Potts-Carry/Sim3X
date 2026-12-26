@@ -11,12 +11,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::aircraft::EngineLimits;
 use crate::earth::wrap_180;
-use crate::sensed::{Sensed, Standby};
+use crate::sensed::{AirData, Sensed, Standby};
 
 use super::alerts::AlertLevel;
 
 pub use display::DisplayPower;
 use heading::DisturbedHeading;
+
+/// Airspeeds farther apart than this contradict each other, knots.
+const IAS_APART_KT: f64 = 10.0;
 
 /// Whether the standby instrument stands in for a primary sensor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -63,6 +66,10 @@ pub struct Status {
     disturbed: DisturbedHeading,
     /// A standby instrument is fitted: it has been heard since the power came on.
     has_standby: bool,
+    /// The standby has an airspeed indicator: it has read more than nothing since the power
+    /// came on. One that never does is not there, or says nothing, and is no source. One whose
+    /// tube is blocked later still is.
+    has_standby_airspeed: bool,
     /// A probe for the angle of attack is fitted: it has been heard since the power came on.
     has_incidence: bool,
 }
@@ -89,8 +96,11 @@ impl Status {
         self.has_standby |= sensed.standby.is_some();
         self.has_incidence |= sensed.air.is_some_and(|air| air.aoa.is_some());
         let standby = sensed.standby.unwrap_or_default();
+        self.has_standby_airspeed |= standby.air.is_some_and(|air| air.ias_kt > 0.0);
         self.compare(sensed, &standby);
-        self.air = choose(&mut sensed.air, standby.air);
+        // An airspeed of zero in flight would be worse than none.
+        let is_whole = |_: &AirData| self.has_standby_airspeed;
+        self.air = choose(&mut sensed.air, standby.air.filter(is_whole));
         self.attitude = choose(&mut sensed.attitude, standby.attitude);
     }
 
@@ -134,7 +144,11 @@ impl Status {
                 heading.zip(other).map(|(a, b)| wrap_180(a - b)),
                 10.0,
             ),
-            ("IAS", air.map(|(a, b)| a.ias_kt - b.ias_kt), 10.0),
+            (
+                "IAS",
+                self.airspeeds_apart_kt(sensed, standby),
+                IAS_APART_KT,
+            ),
             (
                 "ALT",
                 air.map(|(a, b)| a.pressure_alt_ft - b.pressure_alt_ft),
@@ -148,6 +162,14 @@ impl Status {
                 Some(_) => {}
             }
         }
+    }
+
+    /// How much more the primary airspeed is than the standby's. None when one of them is not
+    /// given; a standby that has never read any is only missed once there is one to compare.
+    fn airspeeds_apart_kt(&self, sensed: &Sensed, standby: &Standby) -> Option<f64> {
+        let (first, second) = sensed.air.zip(standby.air)?;
+        let apart_kt = first.ias_kt - second.ias_kt;
+        (self.has_standby_airspeed || apart_kt <= IAS_APART_KT).then_some(apart_kt)
     }
 
     /// The crew alerts whose causes hold now.

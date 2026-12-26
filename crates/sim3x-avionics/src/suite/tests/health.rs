@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::sensed::EngineSensors;
-use crate::suite::status::AhrsInput;
+use crate::suite::status::{AhrsInput, Reversion};
 
 fn alerts(suite: &Suite) -> Vec<(&str, AlertLevel)> {
     let crew = suite.alerts.crew.iter();
@@ -137,6 +137,57 @@ fn what_only_one_side_gives_is_not_compared() {
     let all = ["ATT", "HDG", "IAS", "ALT"];
     assert_eq!(flier.suite.status.uncompared, all);
     assert!(flier.suite.status.miscompares.is_empty());
+}
+
+/// A simulator's aircraft may have no second airspeed indicator, and tell of it as zero.
+fn standby_without_airspeed(sensed: &mut Sensed) {
+    standby(sensed);
+    let air = sensed.standby.as_mut().unwrap().air.as_mut();
+    air.unwrap().ias_kt = 0.0;
+}
+
+#[test]
+fn a_standby_that_never_read_an_airspeed_contradicts_none_and_stands_in_for_none() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    flier.fault = standby_without_airspeed;
+    flier.fly(0.1);
+    assert!(flier.suite.status.miscompares.is_empty());
+    assert_eq!(flier.suite.status.uncompared, ["IAS"], "not the altitude");
+    flier.fault = |sensed| {
+        standby_without_airspeed(sensed);
+        sensed.air = None;
+    };
+    flier.fly(0.1);
+    assert_eq!(flier.suite.sensed.air, None);
+    assert_eq!(flier.suite.status.air, Reversion::Failed);
+    // At rest there is nothing to miss.
+    flier.fault = |sensed| {
+        sensed.air.as_mut().unwrap().ias_kt = 0.0;
+        standby(sensed);
+    };
+    flier.fly(0.1);
+    assert!(flier.suite.status.uncompared.is_empty());
+}
+
+#[test]
+fn an_airspeed_that_was_read_once_is_compared_with_a_blocked_tube_too() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    flier.fault = standby;
+    flier.fly(0.1);
+    assert!(flier.suite.status.miscompares.is_empty());
+    let blocked: [fn(&mut Sensed); 2] = [
+        standby_without_airspeed,
+        // The tube holds what it had.
+        |sensed: &mut Sensed| {
+            standby(sensed);
+            sensed.air.as_mut().unwrap().ias_kt = 35.7;
+        },
+    ];
+    for fault in blocked {
+        flier.fault = fault;
+        flier.fly(0.1);
+        assert_eq!(flier.suite.status.miscompares, ["IAS"]);
+    }
 }
 
 #[test]
