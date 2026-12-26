@@ -19,7 +19,7 @@ fn the_displays_show_the_flight_the_aeroplane_makes() {
     let knots = velocity.x.hypot(velocity.y) * 3_600.0 / 1_852.0;
     let fix = suite.sensed.gps.unwrap();
     assert!((fix.ground_speed_kt - knots).abs() < 1.5);
-    assert!((fix.altitude_ft - flown.height_ft()).abs() < 30.0);
+    assert!((fix.altitude_ft.unwrap() - flown.height_ft()).abs() < 30.0);
     assert!(fix.at.distance_nm(flown.place()) < 0.01);
     let air = suite.sensed.air.unwrap();
     assert!((air.pressure_alt_ft - flown.height_ft()).abs() < 40.0);

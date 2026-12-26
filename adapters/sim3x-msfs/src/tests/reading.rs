@@ -3,10 +3,10 @@
 use sim3x_avionics::sensed::{NavGuidance, Sensed, Servos};
 
 use super::Aircraft;
-use crate::Sensing;
+use crate::sense;
 
 fn sensed(aircraft: &Aircraft) -> Sensed {
-    Sensing::default().sense(&aircraft.record(), Servos::default(), 1.0, 0.02)
+    sense(&aircraft.record(), Servos::default(), 1.0)
 }
 
 #[test]
@@ -21,8 +21,11 @@ fn every_reading_finds_its_place_and_its_sign() {
     assert_eq!([attitude.turn_rate_dps, attitude.normal_g], [-1.9, 1.02]);
     let gps = sensed.gps.unwrap();
     assert_eq!([gps.at.lat_deg, gps.at.lon_deg], [39.1295, -75.466]);
-    assert_eq!([gps.altitude_ft, gps.ground_speed_kt], [3_520.0, 112.0]);
-    assert_eq!([gps.track_deg, gps.vertical_fpm], [41.0, 300.0]);
+    assert_eq!(
+        [gps.altitude_ft.unwrap(), gps.ground_speed_kt],
+        [3_520.0, 112.0]
+    );
+    assert_eq!([gps.track_deg, gps.vertical_fpm.unwrap()], [41.0, 300.0]);
     assert_eq!(sensed.utc_s, Some(1_777_915_205.0), "since 1970");
     assert_eq!(sensed.engine.rpm, Some(2_310.0));
     assert_eq!(sensed.engine.flaps_deg, Some(10.0));
@@ -74,22 +77,30 @@ fn the_ball_moves_by_what_gravity_does_not_explain() {
     assert!(lateral(-10.0, 0.0) < -0.1, "slipping to the right");
 }
 
+/// As recorded in a climb of 200 feet a minute: the pressure altitude leaves the climb by up to
+/// twelve feet and comes back to it.
 #[test]
-fn the_climb_is_that_of_the_pressure_altitude() {
+fn a_jump_of_the_pressure_altitude_is_no_climb() {
     let mut aircraft = Aircraft::flying();
-    let mut sensing = Sensing::default();
-    let mut climbs = |by_ft: f64, frames: u32| {
-        let mut vs_fpm = 0.0;
-        for _ in 0..frames {
-            let at = aircraft.numbers["PRESSURE ALTITUDE"];
-            aircraft.set("PRESSURE ALTITUDE", at + by_ft);
-            let sensed = sensing.sense(&aircraft.record(), Servos::default(), 1.0, 0.02);
-            vs_fpm = sensed.air.unwrap().vs_fpm;
-        }
-        vs_fpm
-    };
-    assert!((climbs(0.2, 300) - 600.0).abs() < 1.0);
-    assert_eq!(climbs(500.0, 1), 0.0, "it was put there");
+    aircraft.set("VERTICAL SPEED", 200.0);
+    for off_ft in [0.0, 6.1, 4.5, 3.1, 12.4, 10.1, 7.7, 5.4, 0.0] {
+        aircraft.set("PRESSURE ALTITUDE", 4_805.0 + off_ft);
+        let air = sensed(&aircraft).air.unwrap();
+        assert_eq!((air.pressure_alt_ft, air.vs_fpm), (4_805.0 + off_ft, 200.0));
+    }
+}
+
+/// A climb rate is only as good as the air data it belongs to: one that is lost takes the other
+/// readings with it, and is not shown as a level flight.
+#[test]
+fn without_air_data_there_is_no_climb() {
+    for name in ["VERTICAL SPEED", "PRESSURE ALTITUDE", "AIRSPEED INDICATED"] {
+        let mut aircraft = Aircraft::flying();
+        aircraft.set(name, f64::NAN);
+        assert_eq!(sensed(&aircraft).air, None, "{name} is no number");
+        aircraft.numbers.remove(name);
+        assert_eq!(sensed(&aircraft).air, None, "{name} is missing");
+    }
 }
 
 #[test]
@@ -137,4 +148,48 @@ fn the_markers_are_counted_from_the_outer_one() {
     };
     let heard = [0.0, 1.0, 2.0, 3.0].map(hears);
     assert_eq!(heard, [None, Some(0), Some(1), Some(2)]);
+}
+
+/// The standard atmosphere has 25.84 inches of mercury and 7.1 degrees at 4,000 feet, where
+/// 100 knots of indicated airspeed are 106.
+#[test]
+fn the_standby_has_the_simulators_gyros_and_reckons_with_the_air_outside() {
+    let mut aircraft = Aircraft::flying();
+    let standby = |aircraft: &Aircraft| sense(&aircraft.record(), Servos::default(), 1.0).standby;
+    assert_eq!(standby(&aircraft), None, "it has none");
+    for (name, value) in [
+        ("AMBIENT PRESSURE", 25.84),
+        ("AMBIENT TEMPERATURE", 7.08),
+        ("AIRSPEED TRUE", 106.1),
+        ("ATTITUDE INDICATOR PITCH DEGREES", -3.0),
+        ("ATTITUDE INDICATOR BANK DEGREES", 11.0),
+        ("HEADING INDICATOR", 59.0),
+        ("AIRSPEED INDICATED", 0.0),
+    ] {
+        aircraft.set(name, value);
+    }
+    let standby = standby(&aircraft).unwrap();
+    let (air, attitude) = (standby.air.unwrap(), standby.attitude.unwrap());
+    assert!((air.ias_kt - 100.0).abs() < 0.5, "{air:?}");
+    assert!((air.pressure_alt_ft - 4_000.0).abs() < 5.0, "{air:?}");
+    assert_eq!([attitude.pitch_deg, attitude.roll_deg], [3.0, -11.0]);
+    assert_eq!(attitude.heading_deg, Some(59.0));
+}
+
+#[test]
+fn the_angle_of_attack_is_a_part_of_the_stalls() {
+    let mut aircraft = Aircraft::flying();
+    let aoa = |aircraft: &Aircraft| sensed(aircraft).air.unwrap().aoa;
+    assert_eq!(aoa(&aircraft), None, "it does not tell");
+    aircraft.set("ZERO LIFT ALPHA", -2.0);
+    aircraft.set("STALL ALPHA", 16.0);
+    for (angle, part) in [(-2.0, 0.0), (7.0, 0.5), (16.0, 1.0), (70.0, 2.0)] {
+        aircraft.set("INCIDENCE ALPHA", angle);
+        assert_eq!(aoa(&aircraft), Some(part));
+    }
+    // On the ground the vane hangs down, which is no failure.
+    aircraft.set("AIRSPEED INDICATED", 10.0);
+    assert_eq!(aoa(&aircraft), Some(0.0));
+    aircraft.set("STALL ALPHA", -2.0);
+    assert_eq!(aoa(&aircraft), None);
 }

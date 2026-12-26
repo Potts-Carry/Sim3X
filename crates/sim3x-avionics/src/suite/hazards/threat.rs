@@ -2,8 +2,6 @@
 
 use libm::{fabs, sqrt};
 
-use crate::sensed::GpsFix;
-
 /// The airspace kept free around the aircraft, and how long before another one enters it
 /// the pilot is told.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -14,7 +12,7 @@ pub(super) struct Protection {
 }
 
 impl Protection {
-    /// What is protected around an aircraft that flies as `fix` says. The higher it is, the
+    /// What is protected around an aircraft at `altitude_ft`. The higher it is, the
     /// more: low aircraft are near airports, where others are near and no danger.
     ///
     /// The guide of this display speaks of a table and leaves it out. This is the table that
@@ -25,8 +23,8 @@ impl Protection {
     ///
     /// The table goes by the altitude above the ellipsoid. That above mean sea level, taken
     /// here, differs from it by less than 400 feet.
-    pub(super) fn around(fix: &GpsFix) -> Self {
-        let [seconds, height_ft, within_nm] = match fix.altitude_ft {
+    pub(super) fn around(altitude_ft: f64) -> Self {
+        let [seconds, height_ft, within_nm] = match altitude_ft {
             ..5_000.0 => [30.0, 850.0, 0.35],
             ..10_000.0 => [40.0, 850.0, 0.55],
             ..20_000.0 => [45.0, 850.0, 0.80],

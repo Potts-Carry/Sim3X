@@ -20,17 +20,17 @@ use crate::unit::painter::SCREEN;
 use crate::unit::pfd::Layout;
 use crate::unit::{Key, data_bar, eis};
 
-/// The flight instruments on the whole screen, or on their half of it.
+/// The flight instruments on the whole screen, or on their half of it, with the engine strip
+/// on `side`.
 fn pane(whole: bool, side: Side) -> Layout {
     let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
     let (middle, _) = rest.split_bottom(data_bar::STATUS_H);
-    let pane = middle.split_left(eis::WIDTH).1;
-    let (left, right) = pane.split_left(pane.w / 2.0);
-    Layout::new(match (whole, side) {
-        (true, _) => pane,
-        (false, Side::Left) => left,
-        (false, Side::Right) => right,
-    })
+    let pane = match side {
+        Side::Left => middle.split_left(eis::WIDTH).1,
+        Side::Right => middle.split_left(middle.w - eis::WIDTH).0,
+    };
+    let half = pane.split_left(pane.w / 2.0).0;
+    Layout::new(if whole { pane } else { half })
 }
 
 /// The colour of the sign, if there is one: the triangle above the selected heading.
@@ -52,7 +52,7 @@ fn aware(whole: bool, side: Side, fault: fn(&mut Sensed)) -> Crew {
         crew.hold(Key::Back);
     }
     let mut display = crew.flier.suite.settings.display;
-    display.split_side = side;
+    display.engine_side = side;
     crew.flier.send(Command::Set(Setting::Display(display)));
     crew.flier.fault = fault;
     crew.pass(1.0);

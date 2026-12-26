@@ -12,10 +12,12 @@ workspace = true
 [dependencies]
 clap = { workspace = true }
 signal-hook = { workspace = true }
+sim-air-link = { workspace = true }
 sim-glass-link = { workspace = true }
 sim3x-avionics = { workspace = true }
 sim3x-beside = { workspace = true }
 sim3x-panel = { workspace = true }
+sim3x-stations = { workspace = true }
 sim3x-xplane = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

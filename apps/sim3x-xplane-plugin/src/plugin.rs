@@ -4,8 +4,8 @@ use std::ffi::c_int;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
-use sim3x_cockpit::xplane::Keys;
 use sim3x_cockpit::xplane::servos::{DEFLECTIONS, OVERRIDE, Watch};
+use sim3x_cockpit::xplane::{COMMANDS, Keys};
 use sim3x_cockpit::{DEFAULT_PORT, Glass, Hand, Phase, Said, Screen, Tally};
 
 use crate::aim::Aim;
@@ -14,6 +14,7 @@ use crate::gl::{self, Texture};
 use crate::raw::{COMMAND_BEGIN, COMMAND_END, MOUSE_DOWN, MOUSE_DRAG, MOUSE_UP};
 use crate::shared::Shared;
 use crate::sim::{DataRef, Device, EveryFrame, Sim, TakenCommands, Window};
+use crate::weather::Weather;
 
 /// The size of the pilot's screen, texels.
 const SIZE: [u32; 2] = [1_024, 768];
@@ -61,6 +62,7 @@ pub(crate) struct Plugin {
     hand: Hand,
     keys: Keys,
     servos: Option<Servos>,
+    weather: Option<Weather>,
     window_shown: bool,
     linked: bool,
     aim: Option<Aim>,
@@ -91,7 +93,7 @@ impl Plugin {
             return None;
         };
         let window = sim.open_window(entry::window())?;
-        let commands = sim.take_commands(entry::command);
+        let commands = sim.take_commands(COMMANDS.map(|command| command.name), entry::command);
         let known = commands.count();
         sim.log(&format!(
             "waits for sim3x-display --cockpit at {address}, with {known} knobs and keys"
@@ -110,6 +112,7 @@ impl Plugin {
             hand: Hand::over(SIZE),
             keys: Keys::default(),
             servos: Servos::of(sim),
+            weather: Weather::open(sim),
             window_shown: false,
             linked: false,
             aim: Aim::at(sim, SIZE),
@@ -250,6 +253,9 @@ impl Plugin {
         self.watch_servos();
         self.tell_news();
         self.tell_state();
+        if let Some(weather) = &mut self.weather {
+            weather.step();
+        }
     }
 
     /// Gives the pilot the controls back when the avionics were killed with the servos engaged.

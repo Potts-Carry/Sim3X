@@ -17,6 +17,7 @@ pub mod command;
 #[cfg(any(test, feature = "demo"))]
 pub mod demo;
 pub mod refusal;
+pub mod regions;
 pub mod sensed;
 pub mod suite;
 

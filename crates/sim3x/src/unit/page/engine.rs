@@ -61,8 +61,12 @@ fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         &volts,
         view.now_s,
     );
-    let amps = [(sensors.amps, "")];
-    column(ui.canvas, b, &limits.amps, ("AMPS", 0), &amps, view.now_s);
+    let amps = Reading {
+        signed: true,
+        ..Reading::plain(sensors.amps, "")
+    };
+    named(ui.canvas, b, "AMPS");
+    upright(ui.canvas, b, &limits.amps, 0, &[amps], view.now_s);
     let (figures, foot) = lower.split_bottom(38.0);
     others(ui, view, figures.inset(4.0));
     hours(ui, view, foot.inset(3.0));
@@ -122,6 +126,8 @@ struct Reading<'a> {
     peak: Option<f64>,
     /// How far above its own peak the value is, lettered in its place.
     above: Option<f64>,
+    /// It has a plus above zero as it has a minus below.
+    signed: bool,
 }
 
 impl<'a> Reading<'a> {
@@ -131,8 +137,15 @@ impl<'a> Reading<'a> {
             letter,
             peak: None,
             above: None,
+            signed: false,
         }
     }
+}
+
+/// The name of an upright gauge.
+fn named(c: &mut Canvas<'_>, area: Rect, name: &str) {
+    let style = bold(PageCaps::LABEL, Theme::WHITE);
+    c.text(pt(area.centre().x, area.y + 17.0), style, name);
 }
 
 /// An upright gauge under its name, with a pointer for each value.
@@ -144,11 +157,7 @@ fn column(
     values: &[(Option<f64>, &str)],
     now_s: f64,
 ) {
-    c.text(
-        pt(area.centre().x, area.y + 17.0),
-        bold(PageCaps::LABEL, Theme::WHITE),
-        name,
-    );
+    named(c, area, name);
     let readings = values.iter();
     let readings: Vec<_> = readings
         .map(|(value, letter)| Reading::plain(*value, letter))
@@ -191,10 +200,11 @@ fn upright(
         };
         let (colour, hidden) = judged(gauge, value, now_s);
         if !hidden {
-            let (text, colour) = reading.above.map_or_else(
-                || (format!("{value:.decimals$}"), colour),
-                |above| (deviation(above), PEAK),
-            );
+            let (text, colour) = match reading.above {
+                Some(above) => (deviation(above), PEAK),
+                None if reading.signed => (deviation(value), colour),
+                None => (format!("{value:.decimals$}"), colour),
+            };
             let place = pt(x + from_middle, area.y + 39.0);
             let style = bold(PageCaps::LABEL, colour).of(GroupId::Engine);
             c.text(place, style, &text);

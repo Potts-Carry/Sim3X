@@ -33,7 +33,7 @@ impl Default for Arguments {
     fn default() -> Self {
         Self {
             simconnect: SIMCONNECT,
-            panel: Setup::any_device(),
+            panel: Setup::this_computer(),
             folder: None,
             navdata: Vec::new(),
             failures: Vec::new(),

@@ -4,6 +4,7 @@ use alloc::vec::Vec;
 
 use crate::navdata::{NavDb, ProcedureKind};
 use crate::refusal::{PlanRefusal, Refusal};
+use crate::suite::beside::Beside;
 
 use super::command::{Here, PlanEdit, StoredCommand};
 use super::{FlightPlan, Fms, PlanSource};
@@ -18,6 +19,7 @@ impl Fms {
         command: StoredCommand,
         here: Here,
         db: &dyn NavDb,
+        beside: &mut dyn Beside,
     ) -> Result<(), Refusal> {
         match command {
             StoredCommand::New => self.keep(FlightPlan::default())?,
@@ -29,7 +31,7 @@ impl Fms {
             }
             StoredCommand::Activate(index) => {
                 let plan = self.stored.get(index).ok_or(Refusal::NoSuchPlan)?;
-                self.activate(unit, plan.clone(), here, db);
+                self.activate(unit, plan.clone(), here, db, beside)?;
             }
             StoredCommand::Edit(index, edit) => {
                 if let PlanEdit::Name(name) = &edit {

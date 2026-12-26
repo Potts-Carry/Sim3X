@@ -1,4 +1,5 @@
-//! A flight without a window, for a tablet to be linked to by hand.
+//! A flight without a window, for a tablet to be linked to by hand, which needs
+//! `SIMULATE_GLASS_LINK=0.0.0.0:46420`.
 
 use std::time::{Duration, Instant};
 

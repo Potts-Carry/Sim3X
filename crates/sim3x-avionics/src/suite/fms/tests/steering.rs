@@ -6,7 +6,7 @@ use crate::command::{Command, NavCommand};
 use crate::demo::{Flier, point};
 use crate::navdata::{AltitudeLimit, FixRole, PointKind};
 use crate::refusal::{PlanRefusal, Refusal};
-use crate::sensed::{NavigatorLink, Sensed};
+use crate::sensed::{GpsFix, NavigatorLink, Sensed};
 use crate::suite::fms::Health::{Lost, Returning, Working};
 use crate::suite::fms::PlanSource::{Internal as Own, Navigator as Theirs};
 use crate::suite::fms::Steering::{self, External, Internal, Reverted};
@@ -320,16 +320,23 @@ fn a_position_nobody_vouches_for_takes_the_glidepath() {
     flier.ask(plan(PlanCommand::VectorsToFinal)).unwrap();
     flier.fly(1.0);
     assert!(flier.suite.fms.glidepath.is_some());
-    flier.fault = |sensed| {
-        if let Some(fix) = &mut sensed.gps {
-            fix.integrity_lost = true;
-        }
-    };
-    flier.fly(1.0);
-    let fms = &flier.suite.fms;
-    assert!(fms.downgraded && fms.glidepath.is_none() && fms.guidance.is_some());
-    // The navigator still steers: its display says what is the matter.
-    assert_eq!(fms.steering, External);
+    let faults: [fn(&mut GpsFix); 2] = [
+        |fix| fix.integrity_lost = true,
+        // From three satellites there is no altitude to come down by.
+        |fix| (fix.altitude_ft, fix.vertical_fpm) = (None, None),
+    ];
+    for (n, fault) in faults.into_iter().enumerate() {
+        let mut sensed = flier.suite.sensed.clone();
+        sensed.gps.iter_mut().for_each(fault);
+        sensed.navigator.fix.iter_mut().for_each(fault);
+        flier.suite.step(sensed, 0.05, &flier.world);
+        let fms = &flier.suite.fms;
+        assert!(fms.downgraded && fms.glidepath.is_none(), "{n}");
+        // The navigator still steers: its display says what is the matter.
+        assert!(fms.guidance.is_some() && fms.steering == External, "{n}");
+        flier.fly(1.0);
+        assert!(flier.suite.fms.glidepath.is_some(), "{n}");
+    }
 }
 
 #[test]

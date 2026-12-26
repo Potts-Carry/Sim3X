@@ -2,7 +2,8 @@
 
 /// A number from zero to one that `of` decides: what looks random and is not, so that a
 /// flight that is flown again meets the same.
-pub(super) fn chance(of: &[i64]) -> f64 {
+#[must_use]
+pub fn chance(of: &[i64]) -> f64 {
     /// The steps of the splitmix generator (Steele, Lea and Flood, 2014).
     const STEP: u64 = 0x9e37_79b9_7f4a_7c15;
     let mixed = of.iter().fold(STEP, |mixed, part| {
@@ -16,7 +17,8 @@ pub(super) fn chance(of: &[i64]) -> f64 {
 }
 
 /// The number an identifier is for [`chance`].
-pub(super) fn number(ident: &str) -> i64 {
+#[must_use]
+pub fn number(ident: &str) -> i64 {
     ident.bytes().fold(0, |number: i64, letter| {
         number.wrapping_mul(256).wrapping_add(i64::from(letter))
     })

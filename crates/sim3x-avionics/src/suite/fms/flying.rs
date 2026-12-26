@@ -43,11 +43,13 @@ const STRAIGHT: Turning = Turning {
 
 /// What the navigators know of the aircraft beside its position.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::suite) struct Aboard<'a> {
-    pub(in crate::suite) flight: &'a FlightData,
-    pub(in crate::suite) autopilot: &'a AutopilotLimits,
+pub struct Aboard<'a> {
+    /// What the display works out of its flight.
+    pub flight: &'a FlightData,
+    /// How steeply it may be flown.
+    pub autopilot: &'a AutopilotLimits,
     /// Its true heading, degrees.
-    pub(in crate::suite) heading_deg: Option<f64>,
+    pub heading_deg: Option<f64>,
 }
 
 impl<'a> Aboard<'a> {
@@ -117,7 +119,7 @@ impl Navigation {
         );
         Pace {
             wind,
-            climb_ft_nm: fix.vertical_fpm * 60.0 / ground_kt.max(CLIMBS_FROM_KT),
+            climb_ft_nm: fix.vertical_fpm.unwrap_or(0.0) * 60.0 / ground_kt.max(CLIMBS_FROM_KT),
             ..self.pace_at(airspeed_kt.max(SLOWEST_KT), aboard)
         }
     }

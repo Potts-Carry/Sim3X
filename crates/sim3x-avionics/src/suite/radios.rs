@@ -5,6 +5,7 @@ mod mix;
 mod panel;
 mod transponder;
 mod tuner;
+mod view;
 mod wireless;
 
 #[cfg(test)]
@@ -19,6 +20,7 @@ pub use transponder::{Broadcast, Operation, Reply, Transponder, TransponderMode,
 pub use tuner::{
     Band, Tuner, USER_FREQUENCIES, USER_NAME, UserFrequency, UserFrequencyCommand, written,
 };
+pub use view::RadioView;
 pub use wireless::{DEVICE_NAME, DeviceLink, LinkCommand, LinkStage, PairedDevice, Wireless};
 
 use crate::sensed::units::{ComFault, NavFault};

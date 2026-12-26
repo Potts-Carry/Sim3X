@@ -38,7 +38,7 @@ fn every_reading_finds_its_place() {
     assert!((attitude.normal_g - 1.0).abs() < 1e-9);
     let gps = sensed.gps.unwrap();
     assert_eq!([gps.at.lat_deg, gps.at.lon_deg], [39.1295, -75.466]);
-    assert_eq!([gps.track_deg, gps.vertical_fpm], [41.0, 300.0]);
+    assert_eq!([gps.track_deg, gps.vertical_fpm.unwrap()], [41.0, 300.0]);
     assert_eq!(sensed.utc_s, Some(1_777_915_205.0));
     assert_eq!(sensed.engine.rpm, Some(2_310.0));
     assert!((sensed.engine.flaps_deg.unwrap() - 10.0).abs() < 1e-6);
@@ -137,7 +137,7 @@ fn a_line_that_is_not_whole_or_not_ours_is_refused() {
 #[test]
 fn the_radios_and_the_code_go_back_as_flightgear_writes_them() {
     let mut suite = Suite::new(sim3x_avionics::aircraft::c172s("N642SP"));
-    suite.radios.transponder.set_code(0o4_271).unwrap();
+    suite.radios.transponder.code = 0o4_271;
     let line = settings(&suite);
     let words: Vec<f64> = line
         .trim_end()

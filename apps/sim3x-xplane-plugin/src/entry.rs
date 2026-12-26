@@ -18,6 +18,7 @@ use crate::raw::{
     MESSAGE_PLANE_LOADED,
 };
 use crate::sim::Sim;
+use crate::yoke::{self, Yoke};
 
 /// The room X-Plane gives for each text of `XPluginStart`, bytes.
 const TEXT: usize = 256;
@@ -26,6 +27,9 @@ thread_local! {
     /// The plugin while it is enabled. X-Plane may call back in the middle of a call of ours;
     /// the plugin is then in use, and the call is answered as if it were not there.
     static PLUGIN: RefCell<Option<Plugin>> = const { RefCell::new(None) };
+    /// The buttons on the yoke while the plugin is enabled. They stay when the plugin above is
+    /// gone after a panic, or never was: the pilot's disconnect works without a screen.
+    static YOKE: RefCell<Option<Yoke>> = const { RefCell::new(None) };
 }
 
 /// Does `work`, or answers `otherwise` if it panics. The plugin is then dropped: what has gone
@@ -55,6 +59,22 @@ fn with<T: Copy>(otherwise: T, work: impl FnOnce(&mut Plugin) -> T) -> T {
 fn end() {
     let plugin = PLUGIN.with(|plugin| plugin.try_borrow_mut().ok()?.take());
     drop(plugin);
+}
+
+/// Puts what is made of X-Plane into its `place`, and says whether there is anything.
+fn put<T>(place: &RefCell<Option<T>>, made: Option<T>) -> bool {
+    let made_any = made.is_some();
+    let Ok(mut place) = place.try_borrow_mut() else {
+        return false;
+    };
+    *place = made;
+    made_any
+}
+
+/// Ends all there is.
+fn rest() {
+    guarded((), end);
+    guarded((), || drop(YOKE.take()));
 }
 
 /// Writes `text` where X-Plane wants it.
@@ -97,31 +117,26 @@ pub unsafe extern "C" fn XPluginStart(
 /// X-Plane is about to unload the plugin.
 #[unsafe(no_mangle)]
 pub extern "C" fn XPluginStop() {
-    guarded((), end);
+    rest();
 }
 
 /// The plugin is to work from now on.
 #[unsafe(no_mangle)]
 pub extern "C" fn XPluginEnable() -> c_int {
-    guarded(0, || {
-        // SAFETY: X-Plane calls this on its main thread. The plugin that keeps the `Sim` is
-        // in a variable of this thread and is dropped before `XPluginStop` returns.
-        let sim = unsafe { Sim::on_this_thread() };
-        let plugin = Plugin::enable(sim);
-        let enabled = plugin.is_some();
-        PLUGIN.with(|place| {
-            if let Ok(mut place) = place.try_borrow_mut() {
-                *place = plugin;
-            }
-        });
-        c_int::from(enabled)
-    })
+    // SAFETY: X-Plane calls this on its main thread. What keeps the `Sim` is in variables of
+    // this thread and is dropped before `XPluginStop` returns.
+    let sim = unsafe { Sim::on_this_thread() };
+    let yoke = guarded(false, || YOKE.with(|place| put(place, Yoke::enable(sim))));
+    let shown = guarded(false, || {
+        PLUGIN.with(|place| put(place, Plugin::enable(sim)))
+    });
+    c_int::from(yoke || shown)
 }
 
 /// The plugin is to rest.
 #[unsafe(no_mangle)]
 pub extern "C" fn XPluginDisable() {
-    guarded((), end);
+    rest();
 }
 
 /// Something happened in X-Plane.
@@ -263,4 +278,25 @@ pub(crate) extern "C" fn frame(_: f32, _: f32, _: c_int, _: *mut c_void) -> f32 
 /// 1 lets X-Plane go on with the command.
 pub(crate) extern "C" fn command(_command: *mut c_void, phase: c_int, index: *mut c_void) -> c_int {
     with(1, |plugin| c_int::from(plugin.command(index.addr(), phase)))
+}
+
+/// Notes a button on the yoke. X-Plane goes on with the command always: it moves the trim, and
+/// its own autopilot is off already.
+pub(crate) extern "C" fn yoke_command(
+    _command: *mut c_void,
+    phase: c_int,
+    index: *mut c_void,
+) -> c_int {
+    contained(|| yoke::command(index.addr(), phase));
+    1
+}
+
+/// The yoke's buttons as a whole number.
+pub(crate) extern "C" fn yoke_number(_: *mut c_void) -> c_int {
+    contained(yoke::number).map_or(0, c_int::from)
+}
+
+/// The yoke's buttons as a real number.
+pub(crate) extern "C" fn yoke_real(_: *mut c_void) -> f32 {
+    contained(yoke::number).map_or(0.0, f32::from)
 }

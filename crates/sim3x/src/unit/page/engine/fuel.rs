@@ -7,6 +7,7 @@ use sim3x_avionics::suite::engine::EngineCommand;
 
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, NumberFor};
+use super::super::super::fields::economy_mpg;
 use super::super::super::forms::{self, Face, Part};
 use super::super::super::style::bold;
 use super::column;
@@ -20,8 +21,6 @@ const BUTTON_H: f32 = 78.0;
 const STEP_W: f32 = 42.0;
 const PRESET_W: f32 = 83.0;
 const RESET_W: f32 = 58.0;
-/// Fuel flow below which the distance flown on a gallon says nothing, gallons per hour.
-const LEAST_FLOW_GPH: f64 = 0.5;
 
 /// The tanks and the fuel pressure.
 pub(super) fn gauges(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
@@ -72,13 +71,10 @@ fn good_for(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     );
     let speed = suite.flight.tas_kt;
     let range = speed.and_then(|kt| engine.still_air_range_nm(sensors, kt));
-    let over_ground = suite.sensed.gps.map(|fix| fix.ground_speed_kt);
-    let flow = engine.flow_gph(sensors).filter(|gph| *gph > LEAST_FLOW_GPH);
-    let economy = over_ground.zip(flow).map(|(kt, gph)| kt / gph);
     let facts = [
         ("Endurance", endurance, ""),
         ("No-Wind Range", known(range, 0), "nm"),
-        ("Economy", known(economy, 1), "mpg"),
+        ("Economy", known(economy_mpg(suite), 1), "MPG"),
     ];
     for (index, (name, value, unit)) in (0_u8..).zip(facts) {
         let place = Rect::new(

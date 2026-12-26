@@ -12,15 +12,19 @@
     reason = "the names and the rules are those of X-Plane's SDK"
 )]
 
+#[path = "xplm_stand_in/datarefs.rs"]
+mod datarefs;
 #[allow(dead_code, reason = "the plugin uses more of it")]
 #[path = "../src/raw.rs"]
 mod raw;
+#[path = "xplm_stand_in/weather.rs"]
+mod weather;
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::ptr::null_mut;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use raw::{CommandHandler, CreateWindow, CustomizeAvionics, FlightLoop};
+use raw::{CommandHandler, CreateWindow, CustomizeAvionics, FlightLoop, ReadNumber, ReadReal};
 
 struct World {
     device: Option<CustomizeAvionics>,
@@ -30,6 +34,8 @@ struct World {
     /// Names of commands; the place is their reference, counted from 1.
     names: Vec<String>,
     handlers: Vec<(usize, CommandHandler, usize)>,
+    /// The datarefs the plugin offers.
+    published: Vec<(String, ReadNumber, ReadReal)>,
     mouse: Option<[c_int; 2]>,
     /// The mouse on the desktop, of which the device is not told.
     pointer: [c_int; 2],
@@ -56,6 +62,7 @@ static WORLD: Mutex<World> = Mutex::new(World {
     frame: None,
     names: Vec::new(),
     handlers: Vec::new(),
+    published: Vec::new(),
     mouse: None,
     pointer: [0; 2],
     textures: 0,
@@ -239,59 +246,6 @@ extern "C" fn XPLMUnregisterCommandHandler(
     check(right);
 }
 
-const DATAREFS: [&str; 8] = [
-    "sim/operation/override/override_autopilot",
-    "sim/joystick/servo_roll_ratio",
-    "sim/joystick/servo_pitch_ratio",
-    "sim/graphics/view/view_type",
-    "sim/graphics/view/acf_matrix",
-    "sim/graphics/view/projection_matrix_3d",
-    "sim/aircraft/weight/acf_cgY_original",
-    "sim/aircraft/weight/acf_cgZ_original",
-];
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn XPLMFindDataRef(name: *const c_char) -> *mut c_void {
-    let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
-    let place = DATAREFS.iter().position(|known| *known == name);
-    std::ptr::without_provenance_mut(place.map_or(0, |place| place + 1))
-}
-
-#[unsafe(no_mangle)]
-extern "C" fn XPLMGetDatai(dataref: *mut c_void) -> c_int {
-    check(matches!(dataref.addr(), 1 | 4));
-    // The view is that of the 3D cockpit.
-    if dataref.addr() == 4 {
-        return 1_026;
-    }
-    world().engaged
-}
-
-/// The eye is a metre behind the origin, which is the centre of gravity, and looks forward at
-/// 1.6 m by 1 m.
-#[unsafe(no_mangle)]
-unsafe extern "C" fn XPLMGetDatavf(
-    dataref: *mut c_void,
-    values: *mut f32,
-    offset: c_int,
-    room: c_int,
-) -> c_int {
-    let mut matrix = [0.0_f32; 16];
-    let numbers = match dataref.addr() {
-        5 => [(0, 1.0), (5, 1.0), (10, 1.0), (14, -1.0), (15, 1.0)],
-        6 => [(0, 1.25), (5, 2.0), (10, -1.0), (11, -1.0), (14, -0.1)],
-        _ => return 0,
-    };
-    for (place, number) in numbers {
-        if let Some(value) = matrix.get_mut::<usize>(place) {
-            *value = number;
-        }
-    }
-    check(offset == 0 && room == 16);
-    unsafe { std::ptr::copy_nonoverlapping(matrix.as_ptr(), values, matrix.len()) }
-    16
-}
-
 #[unsafe(no_mangle)]
 unsafe extern "C" fn XPLMGetMouseLocationGlobal(x: *mut c_int, y: *mut c_int) {
     let [across, up] = world().pointer;
@@ -311,19 +265,6 @@ unsafe extern "C" fn XPLMGetNthAircraftModel(index: c_int, name: *mut c_char, pa
         std::ptr::copy_nonoverlapping(world.aircraft.as_ptr().cast(), path, length);
         *path.add(length) = 0;
     }
-}
-
-#[unsafe(no_mangle)]
-extern "C" fn XPLMSetDatai(dataref: *mut c_void, value: c_int) {
-    check(dataref.addr() == 1);
-    world().engaged = value;
-}
-
-/// The servos stand still here.
-#[unsafe(no_mangle)]
-extern "C" fn XPLMGetDataf(dataref: *mut c_void) -> f32 {
-    check(matches!(dataref.addr(), 2 | 3 | 7 | 8));
-    if dataref.addr() < 4 { 0.1 } else { 0.0 }
 }
 
 /// Puts the mouse on the desktop without a word to the device.
@@ -413,7 +354,7 @@ extern "C" fn stand_in_draw() -> c_int {
 extern "C" fn stand_in_frame() {
     let frame = world().frame;
     if let Some(frame) = frame {
-        check(frame(0.0, 0.0, 0, null_mut()) == -1.0);
+        weather::in_frame(|| check(frame(0.0, 0.0, 0, null_mut()) == -1.0));
     }
 }
 
@@ -436,15 +377,19 @@ extern "C" fn stand_in_click(status: c_int) -> c_int {
     }
 }
 
-/// Begins (0) or ends (2) a command by the number of its place in the plugin's list, counted
-/// from 0; 1 if X-Plane would go on with it.
+/// Begins (0) or ends (2) the command `name`; 1 if X-Plane would go on with it.
 #[unsafe(no_mangle)]
-extern "C" fn stand_in_command(index: usize, phase: c_int) -> c_int {
-    let found = world()
-        .handlers
-        .iter()
-        .find(|entry| entry.2 == index)
-        .copied();
+unsafe extern "C" fn stand_in_command(name: *const c_char, phase: c_int) -> c_int {
+    let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
+    let found = {
+        let world = world();
+        let named = |place: &usize| {
+            let known = world.names.get(place.wrapping_sub(1));
+            known.is_some_and(|known| *known == name)
+        };
+        let mut handlers = world.handlers.iter();
+        handlers.find(|entry| named(&entry.0)).copied()
+    };
     found.map_or(1, |(command, handler, index)| {
         let [command, index] = [command, index].map(std::ptr::without_provenance_mut);
         handler(command, phase, index)
@@ -464,6 +409,7 @@ extern "C" fn stand_in_aircraft(fitted: c_int, volts: f32) {
 extern "C" fn stand_in_left() -> u64 {
     let world = world();
     let left = world.handlers.len()
+        + world.published.len()
         + usize::from(world.device.is_some())
         + usize::from(world.window.is_some())
         + usize::from(world.frame.is_some());

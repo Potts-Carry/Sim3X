@@ -27,6 +27,8 @@ pub struct Published<'a> {
     pub suite: &'a Suite,
     /// The ground around the aircraft.
     pub ground: &'a Ground,
+    /// How many pictures from the devices are on the unit's card.
+    pub pictures: u32,
 }
 
 /// The same as it arrives.
@@ -36,11 +38,13 @@ pub struct Received {
     pub suite: Box<Suite>,
     /// The ground around the aircraft.
     pub ground: Ground,
+    /// How many pictures from the devices are on the unit's card.
+    pub pictures: u32,
 }
 
 /// What the panel is called on the link, and the version of [`Published`] and
 /// [`CrewAction`](crate::CrewAction). A test tells when it must go up.
-pub const PROTOCOL: Protocol = Protocol::new("sim3x", 10);
+pub const PROTOCOL: Protocol = Protocol::new("sim3x", 12);
 
 /// Terrain heights around a place, in sheets.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

@@ -10,10 +10,12 @@
 
 mod deck;
 mod host;
+mod receiver;
 mod setup;
 mod simulator;
 
 pub use deck::Deck;
 pub use host::{Host, Stepped};
+pub use receiver::{Answer, Place};
 pub use setup::{Setup, options};
 pub use simulator::{ControlsOf, Equipment, Heard, PATIENCE, RecordOf, Simulator};

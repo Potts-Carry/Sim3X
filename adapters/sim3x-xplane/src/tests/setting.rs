@@ -30,7 +30,7 @@ fn the_radios_the_code_and_the_altimeter_are_set_as_on_the_panel() {
     suite.radios.com[0].active_khz = 118_005;
     suite.radios.nav[1].standby_khz = 113_450;
     suite.selections.baro_inhg = 30.12;
-    suite.radios.transponder.set_code(0o4_271).unwrap();
+    suite.radios.transponder.code = 0o4_271;
     let (datarefs, commands) = set(&suite);
     let radio = |name: &str| datarefs.get(&format!("sim/cockpit2/radios/actuators/{name}"));
     assert_eq!(radio("com1_frequency_hz_833"), 118_005.0);

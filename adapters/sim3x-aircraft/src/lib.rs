@@ -18,7 +18,6 @@ mod daylight;
 mod demand;
 mod engine;
 mod failing;
-mod horizon;
 mod installation;
 mod radio;
 mod satellites;

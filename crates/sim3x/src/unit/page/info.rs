@@ -150,7 +150,8 @@ fn data_fields(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
         let look = ButtonLook::default();
         let act = Act::Open(Popup::Field(FieldPlace::Page(index)));
         let figure = (shown.text.as_str(), shown.unit);
-        forms::measured_setting(ui, cell, (field.title(), figure), look, act);
+        let [name, _] = field.on_the_page();
+        forms::measured_setting(ui, cell, (name, figure), look, act);
     }
 }
 

@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 sim3x-avionics = { workspace = true }
+sim3x-cockpit = { workspace = true }
 sim3x-servos = { workspace = true }
 thiserror = { workspace = true }
 

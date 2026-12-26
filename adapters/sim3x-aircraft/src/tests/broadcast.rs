@@ -373,7 +373,7 @@ fn an_event_is_announced_a_day_before_and_closes_the_air_while_it_lasts() {
 
 #[test]
 fn a_station_is_heard_until_the_horizon_hides_it() {
-    use crate::data_link::Ground;
+    use sim3x_stations::Ground;
     let db = Airports(World::default());
     let mut ground = Ground::default();
     assert_eq!(

@@ -84,7 +84,12 @@ fn what_stands_still_is_sent_once() {
         flier.fly(0.05);
         survey.go_on(FIELD, |at| Some(at.lat_deg * 100.0));
         let (suite, ground) = (&flier.suite, survey.ground());
-        host.publish(&Published { suite, ground }).unwrap();
+        let published = Published {
+            suite,
+            ground,
+            pictures: 0,
+        };
+        host.publish(&published).unwrap();
         let received = station.latest_blocking(PATIENCE).unwrap();
         assert_eq!(*received.suite, flier.suite);
         assert_eq!(&received.ground, ground);

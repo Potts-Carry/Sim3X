@@ -1,20 +1,28 @@
 //! What the program is told on its command line.
 
+#[cfg(test)]
+mod tests;
+
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
 use clap::{Arg, ArgMatches, Command, value_parser};
+use sim_air_link::DEFAULT_PORT;
 use sim3x_avionics::sensed::failures::{Failure, PlannedFailure};
 use sim3x_beside::{Setup, options};
 
 /// Where X-Plane listens, unless told otherwise: on this computer, at the port it always has.
 const XPLANE: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 49_000);
+/// And its plugin, which is never on another computer.
+const AIR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_PORT);
 
 /// What the program is told on its command line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Arguments {
     /// Where X-Plane listens.
     pub xplane: SocketAddr,
+    /// Where X-Plane's plugin is asked for the weather.
+    pub air: SocketAddr,
     /// Where devices that show the panel connect.
     pub panel: SocketAddr,
     /// The folder for the unit's memory and its card; the user's own when none is named.
@@ -30,7 +38,8 @@ impl Default for Arguments {
     fn default() -> Self {
         Self {
             xplane: XPLANE,
-            panel: Setup::any_device(),
+            air: AIR,
+            panel: Setup::this_computer(),
             folder: None,
             navdata: Vec::new(),
             failures: Vec::new(),
@@ -48,6 +57,7 @@ impl Arguments {
         let failures = found.get_many("fault").unwrap_or_default();
         Self {
             xplane: address("xplane", otherwise.xplane),
+            air: address("air", otherwise.air),
             panel: address("panel", otherwise.panel),
             folder: found.get_one::<PathBuf>("folder").cloned(),
             navdata: navdata.cloned().collect(),
@@ -67,6 +77,15 @@ pub fn command() -> Command {
                 .value_name("ADDRESS")
                 .value_parser(value_parser!(SocketAddr))
                 .help(format!("Where X-Plane listens [default: {XPLANE}]")),
+        )
+        .arg(
+            Arg::new("air")
+                .long("air")
+                .value_name("ADDRESS")
+                .value_parser(value_parser!(SocketAddr))
+                .help(format!(
+                    "Where X-Plane's plugin on this computer tells of the weather [default: {AIR}]"
+                )),
         )
         .arg(options::panel())
         .arg(options::folder())

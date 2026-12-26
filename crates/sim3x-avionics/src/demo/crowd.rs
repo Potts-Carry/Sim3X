@@ -66,7 +66,7 @@ pub fn swarm(sensed: &mut Sensed) {
         Traffic {
             ident: format!("SWARM{index}"),
             at: fix.at.moved(turned * TURN_DEG, 0.3 + turned * 0.02),
-            altitude_ft: Some(fix.altitude_ft + 1_300.0),
+            altitude_ft: fix.altitude_ft.map(|ft| ft + 1_300.0),
             vs_fpm: 900.0,
             track_deg: Some(fix.track_deg),
             ground_speed_kt: fix.ground_speed_kt,

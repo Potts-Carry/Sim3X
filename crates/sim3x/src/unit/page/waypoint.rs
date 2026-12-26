@@ -9,6 +9,7 @@ mod terminal;
 
 use sim_glass::{GlassError, MapProjection, PageCaps, Rect, Theme, Ui, pt};
 
+use sim3x_avionics::earth::FEET_PER_NM;
 use sim3x_avionics::navdata::{NavPoint, PointKind, ProcedureKind};
 
 use super::super::View;
@@ -96,7 +97,8 @@ fn about(
             let at = map.project(point.at.lat_deg, point.at.lon_deg);
             // The map may leave it out, or draw an airport over a station that stands there.
             let ground = Shows::on(view, &map).ground();
-            symbols::known(ui.canvas, view.db, (at, 11.0), point, ground);
+            let place = ((at, 11.0), map.screen_angle(0.0));
+            symbols::known_turned(ui.canvas, view.db, place, point, ground);
             ui.canvas.ring(at, 15.0, 2.0, Theme::WHITE);
             chart_frame::chrome(ui, view, &map);
             features::draw(ui, view, &map);
@@ -112,14 +114,26 @@ fn about(
     Ok(map)
 }
 
+/// Below this a distance is told in feet, nautical miles: where the scale of the map changes too.
+const FEET_BELOW_NM: f64 = 0.15;
+
+/// A distance with its unit: a short one in feet.
+fn how_far(nm: f64) -> (String, &'static str) {
+    if nm < FEET_BELOW_NM {
+        (format!("{:.0}", nm * FEET_PER_NM), "ft")
+    } else {
+        (distance(nm), "NM")
+    }
+}
+
 /// The way there and where it is, at the foot of `panel`.
 fn position(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, point: &NavPoint) {
     let style = bold(PageCaps::LABEL, Theme::WHITE);
     if let Some(fix) = view.suite.sensed.gps {
         let bearing = compass(to_magnetic(view.suite, fix.at.course_deg(point.at)));
-        let nm = distance(fix.at.distance_nm(point.at));
+        let (far, unit) = how_far(fix.at.distance_nm(point.at));
         let y = panel.bottom() - 24.0;
-        for (name, figure, unit, x) in [("Brg", bearing, "°M", 15.0), ("Dist", nm, "NM", 115.5)] {
+        for (name, figure, unit, x) in [("Brg", bearing, "°M", 15.0), ("Dist", far, unit, 115.5)] {
             let left = panel.x + x;
             let label = style.coloured(Theme::LABEL).left();
             ui.canvas.text(pt(left, y), label, name);
@@ -148,7 +162,8 @@ pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
         let add = take(PointFor::Insert(end));
         rows.push(Row::Button("Add to Flight Plan".to_owned(), add));
     }
-    if point.kind == PointKind::Airport {
+    let takes = view.state.worked_on().takes_approaches(view.suite);
+    if takes && point.kind == PointKind::Airport {
         let approaches = Popup::Procedures {
             airport: point.ident.clone(),
             kind: ProcedureKind::Approach,

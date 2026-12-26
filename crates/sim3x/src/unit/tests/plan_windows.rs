@@ -1,6 +1,7 @@
 //! Working on the active plan and on the plans in memory.
 
 use super::crew::Crew;
+use super::fitted::alone::alone;
 use super::ink::Ink;
 use crate::unit::Key;
 use crate::unit::act::{
@@ -98,7 +99,7 @@ fn a_stored_plan_is_copied_turned_round_and_deleted() {
 
 #[test]
 fn an_approach_is_saved_with_a_stored_plan() {
-    let mut crew = Crew::aboard();
+    let mut crew = alone();
     crew.flier
         .send(Command::Plan(PlanCommand::Stored(StoredCommand::Save(
             None,

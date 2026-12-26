@@ -5,7 +5,7 @@ use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
 
 use super::{Aircraft, begun, event};
 use crate::variables::List;
-use crate::{Controls, News, Sensing, Servos, Session};
+use crate::{Controls, News, Servos, Session, sense};
 
 fn clock(news: &News) -> Option<f64> {
     match news {
@@ -166,6 +166,45 @@ fn the_servos_let_go_once_and_turn_the_rival_off() {
 }
 
 #[test]
+fn a_press_on_the_yoke_is_held_for_a_moment_of_the_flight() {
+    let mut session = begun();
+    let told = sent(&mut session);
+    for name in ["AUTOPILOT_OFF", "ELEV_TRIM_UP", "ELEV_TRIM_DN"] {
+        assert!(told.iter().filter(|one| *one == name).count() >= 2);
+    }
+    let mut aircraft = Aircraft::flying();
+    let mut at = |session: &mut Session, clock_s: f64| {
+        aircraft.set("SIMULATION TIME", clock_s);
+        match session.take(aircraft.frame()) {
+            News::Record(record) => record.yoke(),
+            news => panic!("{news:?}"),
+        }
+    };
+    let nothing = Yoke::default();
+    assert_eq!(at(&mut session, 100.0), nothing);
+    // The disconnect, by its three events, and by one that says not to.
+    session.take(event(202, 0));
+    assert_eq!(at(&mut session, 101.0), nothing);
+    for (number, value) in [(201, 0), (202, 1), (203, 0)] {
+        session.take(event(number, value));
+        let held = at(&mut session, 102.0);
+        assert!(held.disconnect && held.trim == 0, "{number}");
+        assert!(at(&mut session, 102.2).disconnect);
+        assert_eq!(at(&mut session, 103.0), nothing);
+        at(&mut session, 101.0);
+    }
+    // Pressed again and again, while no frame comes for long.
+    session.take(event(204, 1));
+    assert_eq!(at(&mut session, 110.0).trim, 1);
+    session.take(event(204, 1));
+    assert_eq!(at(&mut session, 111.0).trim, 1);
+    session.take(event(205, 1));
+    assert_eq!(at(&mut session, 111.1).trim, -1);
+    // Another flight begins.
+    assert_eq!(at(&mut session, 3.0), nothing);
+}
+
+#[test]
 fn the_servos_move_with_the_simulators_signs_and_its_travel_of_the_trim() {
     let mut aircraft = Aircraft::flying();
     for name in ["PLANE PITCH DEGREES", "PLANE BANK DEGREES"] {
@@ -174,7 +213,7 @@ fn the_servos_move_with_the_simulators_signs_and_its_travel_of_the_trim() {
     let record = aircraft.record();
     let mut servos = Servos::default();
     let yoke = Yoke::default();
-    let sensed = Sensing::default().sense(&record, servos.report(yoke), 1.0, 0.02);
+    let sensed = sense(&record, servos.report(yoke), 1.0);
     let asked = ServoCommands {
         follow: Some(Commands {
             roll_deg: 15.0,

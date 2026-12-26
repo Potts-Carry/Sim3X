@@ -6,6 +6,7 @@ use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::demo::{FIELD, World};
 use sim3x_avionics::earth::METRES_PER_NM;
 use sim3x_avionics::navdata::Obstacle;
+use sim3x_avionics::sensed::Sensed;
 use sim3x_avionics::suite::alerts::AlertLevel;
 use sim3x_avionics::suite::settings::{CautionElevation, LookAhead, Sensitivity};
 
@@ -370,13 +371,20 @@ fn a_map_that_shows_the_terrain_has_its_scale_crossed_out_without_an_altitude() 
         .collect();
     assert!(swatches.iter().any(|fill| fill.at.x > height.at.x));
     assert!(crosses(&ink).is_empty());
-    crew.flier.fault = |sensed| sensed.gps = None;
-    crew.pass(6.0);
-    let ink = Ink::of(crew.frame());
-    let title = ink.words.iter().find(|word| word.text == "Scale").unwrap();
-    let over = crosses(&ink);
-    let over = over.iter().filter(|cross| cross.contains(title.at));
-    assert_eq!(over.count(), 2);
+    let faults: [fn(&mut Sensed); 2] = [
+        |sensed| sensed.gps.as_mut().unwrap().altitude_ft = None,
+        |sensed| sensed.gps = None,
+    ];
+    for (n, fault) in faults.into_iter().enumerate() {
+        crew.flier.fault = fault;
+        crew.pass(6.0);
+        assert!(Bands::of(&crew.flier.suite).is_none(), "{n}");
+        let ink = Ink::of(crew.frame());
+        let title = ink.words.iter().find(|word| word.text == "Scale").unwrap();
+        let over = crosses(&ink);
+        let over = over.iter().filter(|cross| cross.contains(title.at));
+        assert_eq!(over.count(), 2, "{n}");
+    }
 }
 
 #[test]
