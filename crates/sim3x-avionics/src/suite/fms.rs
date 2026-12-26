@@ -31,17 +31,18 @@ mod strokes;
 pub(in crate::suite) mod tests;
 mod user;
 
-pub use apart::{NavigatorView, Told};
+pub use apart::{NavigatorView, PlanChange, PlanRequest, Told};
 pub use approach::{CourseWidth, FinalDescent, FinalPath, GlidepathSignal};
 pub use card::{Card, CardCommand, CardFile, CardJob, CardOutcome};
-pub(super) use command::Here;
-pub use command::{Answer, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand};
+pub use command::{
+    Answer, Here, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand,
+};
 pub use file::FileFault;
 pub use flying::Aboard;
 pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition};
 pub use leg::{LegFigures, PlanLeg, PointOrigin};
 pub use lines::{LegLine, OnLine};
-pub use memory::PlanMemory;
+pub use memory::{KeptPlan, PlanMemory};
 pub use navigation::Navigation;
 pub use navigator::{NavigatorMessage, NavigatorUnit};
 pub use plan::{FlightPlan, LoadedProcedure};
@@ -182,13 +183,6 @@ impl Fms {
         }
     }
 
-    const fn unit_mut(&mut self, source: PlanSource) -> &mut Navigation {
-        match source {
-            PlanSource::Navigator => &mut self.navigator.flown,
-            PlanSource::Internal => &mut self.own,
-        }
-    }
-
     /// Follows the aircraft along both plans, and lets the one steer that can. The external
     /// navigator follows it by itself, and is heard from `beside`.
     pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>, beside: &mut dyn Beside) {
@@ -197,7 +191,7 @@ impl Fms {
             at: sensed.gps.map(|fix| fix.at),
             variation_deg: aboard.flight.variation_deg,
         };
-        self.follow(here);
+        self.follow(here, beside);
         let habits = Habits {
             scaling: Scaling::Steps(self.scale),
             transition: self.transition,

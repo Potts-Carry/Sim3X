@@ -1,15 +1,18 @@
 //! The units beside the display, spoken for by somebody else than the suite itself.
 
+mod ask;
 mod guide;
 mod tune;
 
 use sim3x_lines::{RadioRequest, Refused};
 
 use super::*;
+use crate::navdata::NavDb;
+use crate::refusal::Refusal;
 use crate::sensed::units::ComFault;
 use crate::sensed::{Navigator, NavigatorLink};
 use crate::suite::beside::{Beside, BuiltIn};
-use crate::suite::fms::{NavigatorView, Told};
+use crate::suite::fms::{Here, NavigatorView, PlanRequest, Told};
 use crate::suite::radios::{RadioView, Transponder};
 use crate::suite::vnav::VnavLimit;
 
@@ -38,12 +41,24 @@ pub(in crate::suite) struct StandIn {
     /// Why it does none of it; otherwise it is done as in the suite itself.
     refuses: Option<Refused>,
     guides: Guides,
+    /// What was asked of the navigator, by name.
+    pub asks: Vec<&'static str>,
+    /// Why the navigator does none of it.
+    navigator_refuses: Option<Refusal>,
     /// What reached the display of the navigator, and what that was told of the aircraft's
     /// altitude and of the descent, each time it was asked.
     guided: Vec<(NavigatorLink, Option<f64>, Option<VnavLimit>)>,
 }
 
 impl StandIn {
+    /// The navigator does nothing of what it is asked when there is a reason in `refuses`.
+    pub(in crate::suite) fn navigator_answering(refuses: Option<Refusal>) -> Self {
+        Self {
+            navigator_refuses: refuses,
+            ..Self::default()
+        }
+    }
+
     /// One that does nothing it is asked to, and says `why`.
     pub fn refusing(why: Refused) -> Self {
         Self {
@@ -77,6 +92,36 @@ impl Beside for StandIn {
         if self.guides == Guides::Nowhere {
             heard.flown.guidance = None;
         }
+    }
+
+    fn ask(
+        &mut self,
+        heard: &mut NavigatorView<'_>,
+        request: PlanRequest<'_>,
+        here: Here,
+    ) -> Result<(), Refusal> {
+        self.asks.push(match request {
+            PlanRequest::Change(..) => "change",
+            PlanRequest::Take(_) => "take",
+            PlanRequest::Fly(..) => "fly",
+            PlanRequest::Receive(_) => "receive",
+            PlanRequest::FlyReceived(_) => "fly received",
+            PlanRequest::DropReceived => "drop received",
+            PlanRequest::MovePoint(..) => "move point",
+            PlanRequest::LeadTo(..) => "lead to",
+            PlanRequest::FlyStraightOn => "fly straight on",
+            PlanRequest::ReleaseScale => "release scale",
+            PlanRequest::GiveBack(..) => "give back",
+            PlanRequest::ReadMessages => "read messages",
+            PlanRequest::Scale(_) => "scale",
+        });
+        self.navigator_refuses
+            .map_or_else(|| BuiltIn.ask(heard, request, here), Err)
+    }
+
+    fn look_up(&mut self, heard: &mut NavigatorView<'_>, db: &dyn NavDb) -> bool {
+        self.asks.push("look up");
+        BuiltIn.look_up(heard, db)
     }
 }
 

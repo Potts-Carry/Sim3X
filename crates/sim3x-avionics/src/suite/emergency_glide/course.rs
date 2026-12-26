@@ -26,7 +26,7 @@ impl Suite {
         if !leads || !left || self.turns_to_airport() {
             return;
         }
-        self.fms.fly_straight_on();
+        self.fms.fly_straight_on(self.flight.variation_deg, beside);
         self.navigate(beside);
     }
 

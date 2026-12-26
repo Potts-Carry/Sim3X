@@ -31,7 +31,7 @@ use super::Suite;
 use super::afcs::GlideModes;
 use super::alerts::Sound;
 use super::beside::Beside;
-use super::fms::{NavigatorCommand, PlanCommand, PlanSource, Replaced};
+use super::fms::Replaced;
 use super::glide::{Glide, Known, LandingRunway, Performance, Start};
 use super::nav::NavSource;
 use super::radios::GUARD_KHZ;
@@ -296,15 +296,7 @@ impl Suite {
     ) -> Result<(), Refusal> {
         let before = self.fms.flown_now();
         let mut fms = self.fms.clone();
-        for plan in [
-            PlanCommand::Source(PlanSource::Navigator),
-            PlanCommand::Clear,
-            PlanCommand::DirectTo(Box::new(airport.clone()), None),
-        ] {
-            let command = NavigatorCommand::Plan(plan);
-            fms.command_navigator(command, self.flight.variation_deg, db)?;
-        }
-        fms.hold_scale(FULL_SCALE_NM);
+        fms.lead_to(airport, FULL_SCALE_NM, self.flight.variation_deg, beside)?;
         self.go_on_along(fms, beside);
         // Led on from one airport to another, the plan of the crew is the one before the first.
         if let Some(active) = &mut self.emergency_glide.active {
@@ -368,6 +360,10 @@ impl Suite {
             return;
         }
         let Some(active) = &self.emergency_glide.active else {
+            // Only a glide holds the scale.
+            if self.fms.holds_scale() {
+                self.fms.release_scale(self.here(), beside);
+            }
             return;
         };
         let to = active.to.as_ref().map(|to| &to.airport);

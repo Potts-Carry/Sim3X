@@ -100,6 +100,17 @@ fn it_is_told_apart_whether_it_had_power_before() {
         fn guide(&mut self, heard: &mut NavigatorView<'_>, _: &Navigator, _: Told<'_>) {
             self.0.push(heard.was_on);
         }
+        fn ask(
+            &mut self,
+            _: &mut NavigatorView<'_>,
+            _: PlanRequest<'_>,
+            _: Here,
+        ) -> Result<(), Refusal> {
+            Err(Refusal::UnitSilent)
+        }
+        fn look_up(&mut self, _: &mut NavigatorView<'_>, _: &dyn NavDb) -> bool {
+            false
+        }
     }
     let mut flier = Flier::touring();
     let mut sensed = flier.suite.sensed.clone();

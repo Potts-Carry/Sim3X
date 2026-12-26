@@ -28,7 +28,7 @@ impl Suite {
         let direct = matches!(plan, PlanCommand::DirectTo(..));
         let long = matches!(&plan, PlanCommand::Receive(plan) if plan.is_too_long());
         let mut fms = self.fms.clone();
-        fms.command(plan, self.here(), db)?;
+        fms.command(plan, self.here(), db, beside)?;
         let transferred = fms.card.has_transferred_since(&self.fms.card);
         let long = long || fms.card.has_cut_since(&self.fms.card);
         self.go_on_along(fms, beside);
@@ -65,7 +65,7 @@ impl Suite {
             return Ok(());
         }
         let mut fms = self.fms.clone();
-        fms.command_navigator(command, self.flight.variation_deg, db)?;
+        fms.command_navigator(command, self.flight.variation_deg, db, beside)?;
         self.go_on_along(fms, beside);
         if direct {
             self.end_glide(Ending::ElsewhereBound, db, beside);

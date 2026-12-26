@@ -86,12 +86,12 @@ impl Suite {
             return Err(Refusal::UnitSilent);
         }
         match command {
-            Command::Select(select) => return self.select(select),
+            Command::Select(select) => return self.select(select, db, beside),
             Command::Nav(nav) => return self.command_nav(nav, db, beside),
             Command::Radio(radio) => return self.command_radio(radio, beside),
             Command::Plan(plan) => return self.command_plan(plan, db, beside),
             Command::Navigator(navigator) => return self.command_navigator(navigator, db, beside),
-            Command::Afcs(key) => return self.press(key, beside),
+            Command::Afcs(key) => return self.press(key, db, beside),
             Command::EmergencyGlide(glide) => return self.command_glide(glide, db, beside),
             Command::Check(check) => return self.check(check),
             Command::Load(load) => return self.load.command(load),
