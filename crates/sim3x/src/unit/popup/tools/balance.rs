@@ -168,8 +168,8 @@ fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: Op
         lines(ui, cell, ink, &told);
         let middle = pt(cell.right() - 75.0, cell.centre().y);
         let button = Rect::centred(middle, 140.0, cell.h - 2.0);
-        let look = ButtonLook::default().coloured(ink);
-        ui.button(button, &held, look, Act::Enter(entry));
+        // What it carries stays as it is lettered always.
+        ui.button(button, &held, ButtonLook::default(), Act::Enter(entry));
     });
 }
 
