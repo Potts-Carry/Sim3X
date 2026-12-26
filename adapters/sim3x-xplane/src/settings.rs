@@ -54,7 +54,7 @@ impl Settings {
     /// Those of `suite`.
     #[must_use]
     pub fn of(suite: &Suite) -> Self {
-        let radios = &suite.radios;
+        let (radios, sensed) = (&suite.radios, &suite.sensed);
         let transponder = &radios.transponder;
         Self {
             com_khz: radios
@@ -67,8 +67,8 @@ impl Settings {
                 .map(|radio| [radio.active_khz, radio.standby_khz]),
             audio: Audio::of(suite),
             code: transponder.code,
-            operation: transponder.operation(suite.sensed.on_ground),
-            ident: transponder.ident_s > IDENT_FROM_S,
+            operation: transponder.answers_as(sensed),
+            ident: transponder.ident_s > IDENT_FROM_S && !sensed.units.transponder_mute,
             baro_inhg: suite.selections.baro_inhg,
             standby_inhg: suite.baro_sync.asked(),
         }
