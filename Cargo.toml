@@ -29,6 +29,7 @@ members = [
     "crates/sim3x-navigator",
     "crates/sim3x-sound",
     "crates/sim3x-transponder",
+    "crates/sim3x-tuning",
     "crates/sim3x-units",
 ]
 
