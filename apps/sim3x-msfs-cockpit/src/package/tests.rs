@@ -65,3 +65,14 @@ fn the_script_calls_the_panel_and_its_controls_by_their_numbers() {
         );
     }
 }
+
+#[test]
+fn the_simulator_is_asked_to_keep_no_key() {
+    // It tells of a key twice that it is asked to keep: one step of a knob was two.
+    let asked: Vec<_> = SCRIPT.matches("interceptKey(").collect();
+    let given_up = SCRIPT.matches("interceptKey(key, false)").count();
+    assert_eq!((asked.len(), given_up), (1, 1));
+    // So the ones it needs too are sent to it, past the interception.
+    assert!(SCRIPT.contains("if (PASSED_ON.test(key) || "));
+    assert!(SCRIPT.contains("triggerKey(key, true, value0, value1, value2)"));
+}
