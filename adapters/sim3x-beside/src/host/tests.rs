@@ -2,6 +2,7 @@
 //! again, and settings only as long as it has others.
 
 mod unpowered;
+mod weather;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -12,6 +13,7 @@ use sim_glass_link::{LinkError, Station, search};
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::sensed::failures::PlannedFailure;
 use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::{AfcsKey, ServoCommands};
 use sim3x_avionics::suite::updates::DatabaseSlot;
@@ -19,7 +21,7 @@ use sim3x_panel::{CrewAction, PROTOCOL, Received, StorageError};
 use tempfile::TempDir;
 
 use super::*;
-use crate::Equipment;
+use crate::{Answer, Equipment, Place};
 
 const FRAME: Duration = Duration::from_millis(40);
 /// How long a busy computer may take.
@@ -95,6 +97,9 @@ struct Said {
     /// The altimeter settings sent, and that which the simulator tells it has.
     baro_inhg: Vec<f64>,
     has_baro_inhg: Option<f64>,
+    /// Where it was asked for its air, and what it answers.
+    asked: VecDeque<Place>,
+    tells: Option<fn(Place) -> Answer>,
 }
 
 #[derive(Clone, Default)]
@@ -137,6 +142,16 @@ impl Simulator for Fake {
     fn send_settings(&mut self, settings: &f64) {
         self.0.borrow_mut().baro_inhg.push(*settings);
     }
+
+    fn ask_air(&mut self, place: Place) {
+        self.0.borrow_mut().asked.push_back(place);
+    }
+
+    fn air(&mut self) -> Option<Answer> {
+        let mut said = self.0.borrow_mut();
+        let tells = said.tells?;
+        said.asked.pop_front().map(tells)
+    }
 }
 
 struct Bench {
@@ -155,13 +170,18 @@ impl Bench {
 
     /// With the panel shown to those who can reach it `at` an address.
     fn at(panel: SocketAddr) -> Self {
+        Self::with(panel, Vec::new())
+    }
+
+    /// The same, with something that fails.
+    fn with(panel: SocketAddr, failures: Vec<PlannedFailure>) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let fake = Fake::default();
         let setup = Setup {
             panel,
             folder: folder.path().join("unit"),
             navdata: vec![folder.path().join("no data")],
-            failures: Vec::new(),
+            failures,
         };
         Self {
             host: Host::open_blocking(fake.clone(), setup).unwrap(),

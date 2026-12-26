@@ -6885,6 +6885,7 @@ dependencies = [
  "sim3x-avionics",
  "sim3x-navdata",
  "sim3x-panel",
+ "sim3x-stations",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
