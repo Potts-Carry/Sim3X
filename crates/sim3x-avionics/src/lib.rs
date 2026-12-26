@@ -22,7 +22,7 @@ pub mod regions;
 pub mod sensed;
 pub mod suite;
 
-pub use avionics_base::{calendar, earth, legs, morse, sun};
+pub use avionics_base::{calendar, earth, legs, morse, step, sun, time};
 pub use command::Command;
 pub use refusal::Refusal;
 pub use suite::Suite;

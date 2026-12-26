@@ -64,10 +64,14 @@ fn a_slow_climb_is_not_hurried_by_a_jumping_altitude() {
     }
     let (mut left_ft, mut fastest_fpm) = (None, 0.0_f64);
     together.until(5, |suite| suite.afcs.engaged);
+    assert_eq!(together.host.suite().afcs.vertical, Vertical::VerticalSpeed);
     for _ in 0..3_000 {
         together.frame();
         let aircraft = &together.msfs.aircraft;
-        if together.host.suite().afcs.vertical == Vertical::SelectedCapture {
+        // So slow a climb is captured where the altitude is held already. A frame brings two
+        // steps, and the second one can go on from the capture to the hold.
+        let vertical = together.host.suite().afcs.vertical;
+        if matches!(vertical, Vertical::SelectedCapture | Vertical::Altitude) {
             left_ft.get_or_insert(3_250.0 - aircraft.altitude_ft);
         }
         if left_ft.is_some() {

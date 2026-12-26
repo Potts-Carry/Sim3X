@@ -1,5 +1,7 @@
 //! The avionics and the units wired to them.
 
+use std::time::Duration;
+
 use avionics_simulate::{Sensors, instant};
 use sim_atmosphere::AtmosphereField;
 use sim_core::AirframeArticulation;
@@ -17,8 +19,10 @@ use sim3x_avionics::sensed::{
     Ages, AirData, Attitude, Fault, FaultKind, GpsFix, Navigator, Sensed, Servos, Standby, Traffic,
     Unit, Weather, Yoke,
 };
+use sim3x_avionics::step::Clock;
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
+use sim3x_avionics::time::Time;
 use sim3x_stations::{Ground, on_the_panel_lux};
 
 use crate::alignment::{ALIGN_S, Alignment};
@@ -69,6 +73,9 @@ pub struct Installation {
     ground: Ground,
     voice: VoiceRadios,
     uptime_s: f64,
+    /// The instant of the last step.
+    now: Time,
+    clock: Clock,
 }
 
 impl Installation {
@@ -87,6 +94,8 @@ impl Installation {
             ground: Ground::default(),
             voice: VoiceRadios::default(),
             uptime_s,
+            now: Time::START,
+            clock: Clock::new(),
         }
     }
 
@@ -99,7 +108,7 @@ impl Installation {
         let mut sensed = self.sense(readings, field, db, dt_s);
         self.failures.apply(&mut sensed);
         self.fuelled(&sensed, db);
-        self.suite.step(sensed, dt_s, db);
+        self.go_on(sensed, db, dt_s);
         if let Some(inhg) = self.suite.baro_sync.asked() {
             self.standby.set_baro(inhg);
         }
@@ -116,6 +125,18 @@ impl Installation {
     #[must_use]
     pub fn lets_through(&self, command: &Command) -> bool {
         self.failures.lets_through(command, self.uptime_s)
+    }
+
+    /// Steps the avionics on what is `sensed`. The simulator steps this deck as often as the
+    /// avionics are to step, so there are no frames to cut.
+    fn go_on(&mut self, sensed: Sensed, db: &dyn NavDb, dt_s: f64) {
+        let gone_by = Duration::try_from_secs_f64(dt_s).unwrap_or_default();
+        self.now = self.now.after(gone_by);
+        match self.clock.tick(self.now) {
+            Ok(tick) => self.suite.tick(sensed, &tick, db),
+            // No time has gone by: they only look again.
+            Err(_) => self.suite.step(sensed, 0.0, db),
+        }
     }
 
     /// Turns the altimeter setting of the standby instrument to `inhg` inches of mercury, as
