@@ -1,6 +1,8 @@
 //! Localizers whose published course is not quite where they lead: the variation of the day
 //! they were surveyed is another one than today's.
 
+use alloc::vec::Vec;
+
 use super::table::{at_localizer, choose, press, select_altitude, tune};
 use super::*;
 use crate::demo::antenna;
@@ -80,6 +82,9 @@ fn beyond(from_north: bool, angle_deg: f64, wind: [f64; 2], fault: Fault) -> f64
     };
     let mut flier = Flier::at(270.0, 9.0, 90.0 + sign * angle_deg);
     flier.at = flier.at.moved(side_deg, 2.5);
+    // Five milliseconds each: in larger ones the aircraft rolls too quickly, which hides a part
+    // of the way beyond.
+    flier.parts = 10;
     flier.altitude_ft = 2_000.0;
     flier.wind = wind;
     flier.fault = fault;
@@ -104,17 +109,20 @@ fn beyond(from_north: bool, angle_deg: f64, wind: [f64; 2], fault: Fault) -> f64
 
 #[test]
 fn a_localizer_is_met_without_going_far_beyond_it() {
+    let mut far = Vec::new();
     for (told, wind, fault) in conditions() {
         for (angle_deg, most_m) in [(30.0, 50.0), (45.0, 80.0), (90.0, 60.0)] {
             for from_north in [true, false] {
                 let beyond_m = beyond(from_north, angle_deg, wind, fault);
-                assert!(
-                    beyond_m < most_m,
-                    "{told} {wind:?} at {angle_deg}: {beyond_m} m"
-                );
+                if beyond_m >= most_m {
+                    far.push(std::format!(
+                        "{told} {wind:?} at {angle_deg}: {beyond_m:.2} m of {most_m}"
+                    ));
+                }
             }
         }
     }
+    assert!(far.is_empty(), "{far:#?}");
 }
 
 #[test]
