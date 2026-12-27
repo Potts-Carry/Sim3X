@@ -14,7 +14,7 @@ use crate::suite::selections::Selections;
 use super::{Afcs, Commands, Lateral, Situation, Vertical};
 
 /// Bank per degree of heading or track error.
-const BANK_PER_DEG: f64 = 1.2;
+pub(super) const BANK_PER_DEG: f64 = 1.2;
 /// Steepest angle a course is intercepted at, degrees.
 const MAX_INTERCEPT_DEG: f64 = 45.0;
 /// A turn to a published side does not go round for a heading this near on the other,
@@ -41,7 +41,7 @@ const PATH_LIMIT_FPM: f64 = 500.0;
 /// Pitch that changes speed by a knot per second, degrees.
 const PITCH_PER_KT_S: f64 = 3.0;
 /// Fastest change of the bank command, degrees per second.
-const ROLL_RATE_DPS: f64 = 6.0;
+pub(super) const ROLL_RATE_DPS: f64 = 6.0;
 /// A bank that is commanded now has come about on average this much later, seconds.
 pub(in crate::suite) const BANKED_IN_S: f64 = 2.5;
 /// Fastest change of the pitch command, degrees per second.
@@ -55,7 +55,7 @@ const FPM_PER_KT: f64 = FEET_PER_NM / 60.0;
 /// Speed the laws go by when neither the air data nor the position gives one, knots.
 const ASSUMED_SPEED_KT: f64 = 100.0;
 /// Slower than this the laws no longer grow more sensitive, knots.
-const SLOWEST_KT: f64 = 40.0;
+pub(super) const SLOWEST_KT: f64 = 40.0;
 /// Distance assumed to a glide slope's transmitter when none is known, nautical miles.
 const ASSUMED_SLOPE_NM: f64 = 4.0;
 /// Angle assumed of a glide slope when no approach in the plan has one, degrees. The law needs
@@ -104,7 +104,7 @@ impl State {
     }
 
     /// Bank of a standard-rate turn, degrees.
-    fn standard_rate_deg(&self) -> f64 {
+    pub(super) fn standard_rate_deg(&self) -> f64 {
         standard_rate_deg(self.air.map_or(self.speed_kt(), |air| air.tas_kt))
     }
 }
