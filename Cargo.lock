@@ -364,7 +364,7 @@ dependencies = [
 [[package]]
 name = "avionics-base"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "libm",
  "serde",
@@ -373,13 +373,27 @@ dependencies = [
 [[package]]
 name = "avionics-simulate"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "avionics-base",
+ "avionics-variation",
+ "cockpit-link",
+ "glam 0.33.12",
  "sim-avionics-bay",
  "sim-core",
+ "sim-geo",
+ "sim-gnss",
+ "sim-navaids",
  "sim-transponder",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "avionics-variation"
+version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
+dependencies = [
+ "avionics-base",
  "world-core",
  "world-geomag",
 ]
@@ -601,7 +615,7 @@ dependencies = [
 [[package]]
 name = "ccsds-ndm"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "quick-xml",
  "serde_json",
@@ -729,6 +743,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cockpit-link"
+version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
+dependencies = [
+ "avionics-base",
 ]
 
 [[package]]
@@ -1417,7 +1439,7 @@ dependencies = [
 [[package]]
 name = "flightdeck-briefing"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "serde",
  "serde_json",
@@ -1427,7 +1449,7 @@ dependencies = [
 [[package]]
 name = "flightdeck-link"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "airmass-awc",
  "airmass-core",
@@ -1450,7 +1472,7 @@ dependencies = [
 [[package]]
 name = "flightdeck-map"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flate2",
  "flightbag",
@@ -1476,7 +1498,7 @@ dependencies = [
 [[package]]
 name = "flightdeck-notam"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flightbag-core",
  "flightdeck-briefing",
@@ -1494,7 +1516,7 @@ dependencies = [
 [[package]]
 name = "flightdeck-ownship"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flightbag",
  "flightbag-core",
@@ -1508,7 +1530,7 @@ dependencies = [
 [[package]]
 name = "flightdeck-store"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "chacha20poly1305",
  "getrandom 0.3.4",
@@ -2392,7 +2414,7 @@ dependencies = [
 [[package]]
 name = "icao-fpl"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flightbag-aircraft",
  "serde",
@@ -3332,7 +3354,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 [[package]]
 name = "maplibre"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7#70393631d6c62fb77a4dc1f07ffc377e7ab938d7"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
 dependencies = [
  "async-trait",
  "bytemuck",
@@ -3387,7 +3409,7 @@ dependencies = [
 [[package]]
 name = "maplibre-build-tools"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7#70393631d6c62fb77a4dc1f07ffc377e7ab938d7"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
 dependencies = [
  "flate2",
  "log",
@@ -3400,7 +3422,7 @@ dependencies = [
 [[package]]
 name = "maplibre-coords"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7#70393631d6c62fb77a4dc1f07ffc377e7ab938d7"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
 dependencies = [
  "bytemuck",
  "bytemuck_derive",
@@ -3412,7 +3434,7 @@ dependencies = [
 [[package]]
 name = "maplibre-tcs"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=70393631d6c62fb77a4dc1f07ffc377e7ab938d7#70393631d6c62fb77a4dc1f07ffc377e7ab938d7"
+source = "git+https://github.com/luofang34/maplibre-rs-experimental?rev=59dae1cde95acbdf87e194048e195ff1826372a9#59dae1cde95acbdf87e194048e195ff1826372a9"
 dependencies = [
  "downcast-rs 2.0.2",
  "maplibre-coords",
@@ -5922,7 +5944,7 @@ version = "0.1.0"
 [[package]]
 name = "sim-aircraft-systems"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "sim-avionics-bay",
  "sim-core",
@@ -5932,7 +5954,7 @@ dependencies = [
 [[package]]
 name = "sim-analysis"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "h3o",
@@ -5949,7 +5971,7 @@ dependencies = [
 [[package]]
 name = "sim-analysis-contract"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flate2",
  "glam 0.33.12",
@@ -5963,7 +5985,7 @@ dependencies = [
 [[package]]
 name = "sim-apollo"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "mbd-aero",
@@ -5978,7 +6000,7 @@ dependencies = [
 [[package]]
 name = "sim-atmosphere"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -5994,7 +6016,7 @@ dependencies = [
 [[package]]
 name = "sim-aviate"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "aviate-airframe-fixed-wing",
  "aviate-core",
@@ -6017,7 +6039,7 @@ dependencies = [
 [[package]]
 name = "sim-avionics-bay"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "sim-atmosphere",
@@ -6031,7 +6053,7 @@ dependencies = [
 [[package]]
 name = "sim-avionics-panel"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "sim-avionics-bay",
  "sim-maplibre",
@@ -6042,7 +6064,7 @@ dependencies = [
 [[package]]
 name = "sim-bodies"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "sim-atmosphere",
@@ -6056,7 +6078,7 @@ dependencies = [
 [[package]]
 name = "sim-chain-trial"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "aviate-core",
  "glam 0.33.12",
@@ -6078,7 +6100,7 @@ dependencies = [
 [[package]]
 name = "sim-cockpit-3d"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "serde",
@@ -6091,7 +6113,7 @@ dependencies = [
 [[package]]
 name = "sim-cockpit-page"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "indicate-instrument-scene",
  "sim-aircraft-systems",
@@ -6102,7 +6124,7 @@ dependencies = [
 [[package]]
 name = "sim-core"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "jsbsim",
@@ -6122,7 +6144,7 @@ dependencies = [
 [[package]]
 name = "sim-devices"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "ccsds-ndm",
  "glam 0.33.12",
@@ -6139,7 +6161,7 @@ dependencies = [
 [[package]]
 name = "sim-flight-chain"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "aviate-core",
  "aviate-hal-io",
@@ -6168,7 +6190,7 @@ dependencies = [
 [[package]]
 name = "sim-flock"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "rand_chacha",
@@ -6182,7 +6204,7 @@ dependencies = [
 [[package]]
 name = "sim-geo"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "world-core",
@@ -6191,7 +6213,7 @@ dependencies = [
 [[package]]
 name = "sim-glass"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "indicate-instrument-glyphs",
  "indicate-instrument-scene",
@@ -6218,7 +6240,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-link"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "postcard",
  "serde",
@@ -6229,10 +6251,9 @@ dependencies = [
 [[package]]
 name = "sim-glass-maps"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "glam 0.33.12",
- "maplibre",
  "serde_json",
  "sim-core",
  "sim-geo",
@@ -6259,7 +6280,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-view"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=0b2f26e926b6aca9bccda0e0ded3350088dc814a#0b2f26e926b6aca9bccda0e0ded3350088dc814a"
+source = "git+https://github.com/luofang34/avionics-core?rev=484c02bc0c0181267680a20d54d94697c9bb516c#484c02bc0c0181267680a20d54d94697c9bb516c"
 dependencies = [
  "sim-glass",
  "sim-indicate",
@@ -6272,7 +6293,7 @@ dependencies = [
 [[package]]
 name = "sim-gnss"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -6284,7 +6305,7 @@ dependencies = [
 [[package]]
 name = "sim-hst"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flate2",
  "glam 0.33.12",
@@ -6304,7 +6325,7 @@ dependencies = [
 [[package]]
 name = "sim-indicate"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "indicate-alerts",
@@ -6336,7 +6357,7 @@ dependencies = [
 [[package]]
 name = "sim-input"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "serde",
  "serde_json",
@@ -6347,7 +6368,7 @@ dependencies = [
 [[package]]
 name = "sim-link"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -6355,7 +6376,7 @@ dependencies = [
 [[package]]
 name = "sim-link-host"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "navigate-celestial",
@@ -6375,7 +6396,7 @@ dependencies = [
 [[package]]
 name = "sim-maplibre"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "async-trait",
  "bytemuck",
@@ -6427,7 +6448,7 @@ dependencies = [
 [[package]]
 name = "sim-navaids"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flate2",
  "glam 0.33.12",
@@ -6441,7 +6462,7 @@ dependencies = [
 [[package]]
 name = "sim-navdata"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "futures-util",
  "image",
@@ -6457,7 +6478,7 @@ dependencies = [
 [[package]]
 name = "sim-navigate"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "image",
@@ -6495,7 +6516,7 @@ dependencies = [
 [[package]]
 name = "sim-orbital"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "ccsds-ndm",
  "flate2",
@@ -6517,7 +6538,7 @@ dependencies = [
 [[package]]
 name = "sim-p38g"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "earcut",
  "glam 0.33.12",
@@ -6528,7 +6549,7 @@ dependencies = [
 [[package]]
 name = "sim-pack"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flate2",
  "glam 0.33.12",
@@ -6552,7 +6573,7 @@ dependencies = [
 [[package]]
 name = "sim-pilotage"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "icao-fpl",
@@ -6571,7 +6592,7 @@ dependencies = [
 [[package]]
 name = "sim-radar"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -6586,7 +6607,7 @@ dependencies = [
 [[package]]
 name = "sim-raketa"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flate2",
  "glam 0.33.12",
@@ -6611,7 +6632,7 @@ dependencies = [
 [[package]]
 name = "sim-render"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "bytemuck",
  "glam 0.33.12",
@@ -6625,7 +6646,7 @@ dependencies = [
 [[package]]
 name = "sim-rf"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -6639,7 +6660,7 @@ dependencies = [
 [[package]]
 name = "sim-scenario"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flightbag",
  "glam 0.33.12",
@@ -6666,7 +6687,7 @@ dependencies = [
 [[package]]
 name = "sim-scenery"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "flightbag",
  "flightbag-airports",
@@ -6684,7 +6705,7 @@ dependencies = [
 [[package]]
 name = "sim-spacetime"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -6701,7 +6722,7 @@ dependencies = [
 [[package]]
 name = "sim-transponder"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "libm",
@@ -6714,7 +6735,7 @@ dependencies = [
 [[package]]
 name = "sim-universe"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "glam 0.33.12",
  "mbd-core",
@@ -6733,7 +6754,7 @@ dependencies = [
 [[package]]
 name = "sim-weather"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "airmass-awc",
  "glam 0.33.12",
@@ -6750,7 +6771,7 @@ dependencies = [
 [[package]]
 name = "sim-wp3d"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "earcut",
  "glam 0.33.12",
@@ -6978,7 +6999,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "image",
- "maplibre",
  "pollster 0.4.0",
  "postcard",
  "serde",
@@ -7000,6 +7020,14 @@ dependencies = [
  "tracing-subscriber",
  "web-time",
  "wgpu",
+]
+
+[[package]]
+name = "sim3x-second-radio"
+version = "0.1.0"
+dependencies = [
+ "sim3x-lines",
+ "sim3x-tuning",
 ]
 
 [[package]]
@@ -7035,14 +7063,6 @@ dependencies = [
  "tracing",
  "wasm-bindgen-futures",
  "wgpu",
-]
-
-[[package]]
-name = "sim3x-second-radio"
-version = "0.1.0"
-dependencies = [
- "sim3x-lines",
- "sim3x-tuning",
 ]
 
 [[package]]
@@ -7172,7 +7192,7 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "simulate-app"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "aviate-core",
  "aviate-hal-io",
@@ -7363,7 +7383,7 @@ dependencies = [
 [[package]]
 name = "spice-kernels"
 version = "0.1.0"
-source = "git+https://github.com/SokolySystems/Simulate?rev=bc51bd9fff06da0d11ea2e33a7562f6290f5abe9#bc51bd9fff06da0d11ea2e33a7562f6290f5abe9"
+source = "git+https://github.com/SokolySystems/Simulate?rev=092f16dd74e540660b857f6d0c895c1cd4ff925b#092f16dd74e540660b857f6d0c895c1cd4ff925b"
 dependencies = [
  "libm",
  "thiserror 2.0.21",

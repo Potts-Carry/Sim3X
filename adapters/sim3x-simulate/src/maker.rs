@@ -28,6 +28,11 @@ pub fn install(equipment: Equipment, options: Options) -> Equipment {
 struct Maker(Rc<Aboard>);
 
 impl AvionicsMaker for Maker {
+    /// The hangar tells by it which aeroplanes have the flight deck.
+    fn name(&self) -> Option<&str> {
+        Some("Sim3X")
+    }
+
     fn fits(&self, tail: &Tail<'_>) -> bool {
         TAILS.contains(&(tail.aircraft, tail.livery))
     }
@@ -37,5 +42,16 @@ impl AvionicsMaker for Maker {
         let suite = self.0.wake(c172s(tail.registration));
         let aboard = Rc::clone(&self.0);
         Box::new(FlightDeck::on(aboard, suite, database, power))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hangar_can_name_the_flight_deck() {
+        let maker = Maker(Rc::new(Aboard::with(Options::default())));
+        assert_eq!(maker.name(), Some("Sim3X"));
     }
 }
