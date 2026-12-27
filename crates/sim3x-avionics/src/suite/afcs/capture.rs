@@ -1,11 +1,13 @@
 //! Armed modes becoming active.
 
-use libm::cos;
+use core::f64::consts::FRAC_PI_2;
+
+use libm::{asin, cos, sin};
 
 use crate::earth::wrap_180;
 use crate::suite::nav::{NavSource, SourceKind, VerticalKind};
 
-use super::laws::{AirState, State};
+use super::laws::{AirState, BANK_PER_DEG, ROLL_RATE_DPS, SLOWEST_KT, State};
 use super::reversion::{approach_ahead, course_of, localizer_ahead};
 use super::{Afcs, Lateral, Situation, Vertical};
 
@@ -21,6 +23,10 @@ const LEVEL_FPM: f64 = 200.0;
 const CAPTURE_LEAD_S: f64 = 10.0;
 /// A localizer is not captured further off its course than this, degrees.
 const LOCALIZER_CONE_DEG: f64 = 105.0;
+/// A turn at the standard rate goes round in two minutes, degrees a second.
+const STANDARD_RATE_DPS: f64 = 3.0;
+/// What an aircraft lags behind the bank it is commanded, seconds. Assumed: nothing tells it.
+const BANK_LAG_S: f64 = 0.7;
 
 impl Afcs {
     /// The lateral mode the selected source gives. There is none without a signal, nor,
@@ -85,9 +91,13 @@ impl Afcs {
         if self.lateral_armed.is_none() {
             return;
         }
+        let course_deg = match mode {
+            Lateral::BackCourse => cdi.course_deg + 180.0,
+            _ => cdi.course_deg,
+        };
         let turn_room = cdi
             .across_nm
-            .is_some_and(|across| across.abs() < turn_width_nm(state, cdi.course_deg));
+            .is_some_and(|across| across.abs() < turn_width_nm(state, course_deg));
         if within_a_dot(situation) || turn_room {
             self.capture_as_lateral(mode);
         }
@@ -239,13 +249,44 @@ fn near_path(situation: &Situation<'_>, kind: VerticalKind) -> bool {
     on_course && near
 }
 
-/// Width of the turn onto a course from the present track, nautical miles.
+/// Distance from a course at which the turn onto it has to begin, nautical miles, so that the
+/// aircraft comes out of it on the course: the way it is carried toward the course while the
+/// bank comes about, in the turn itself, and while the law takes the bank off again.
 fn turn_width_nm(state: &State, course_deg: f64) -> f64 {
     let Some(track) = state.track_deg.or(state.heading_deg) else {
         return 0.0;
     };
-    let turn = wrap_180(course_deg - track).abs().min(90.0).to_radians();
-    // A standard-rate turn covers a circle in two minutes.
-    let radius = state.speed_kt() / 60.0 * 2.0 / core::f64::consts::TAU;
-    radius * (1.0 - cos(turn)) * 1.2
+    let to_turn = wrap_180(course_deg - track);
+    let turn = to_turn.abs().to_radians();
+    let speed_kt = state.speed_kt();
+    let closing_kt = speed_kt * sin(turn);
+    // The turn is a circle in the air, and the wind carries it along. Without the heading and
+    // the speed through the air there is no telling the wind.
+    let (tas_kt, from) = match (&state.air, state.heading_deg) {
+        (Some(air), Some(heading)) => (
+            air.tas_kt.max(SLOWEST_KT),
+            (wrap_180(course_deg - heading) * 1.0_f64.copysign(to_turn)).to_radians(),
+        ),
+        _ => (speed_kt, turn),
+    };
+    let drift_kt = closing_kt - tas_kt * sin(from);
+    // It ends heading into the wind by as much as holds the course.
+    let to = asin((-drift_kt / tas_kt).clamp(-1.0, 1.0));
+    // An aircraft that flies away from where the course leads has to come round to it first.
+    let from = from.min(FRAC_PI_2);
+    if from <= to {
+        return 0.0;
+    }
+    let rate = STANDARD_RATE_DPS.to_radians();
+    let turning_s = (from - to) / rate;
+    let circle_kt_s = tas_kt / rate * (cos(to) - cos(from));
+    // The bank comes about evenly, so half of that time is lost, and the aircraft lags behind.
+    let standard_deg = state.standard_rate_deg();
+    let missing_deg = (standard_deg.copysign(to_turn) - state.roll_deg).abs();
+    let banking_s = missing_deg / ROLL_RATE_DPS / 2.0 + BANK_LAG_S;
+    // The law takes the bank off over the last degrees, in proportion to them.
+    let last = (standard_deg / BANK_PER_DEG).to_radians().min(turn);
+    let levelling_s = last * last / 2.0 / rate;
+    let kt_s = circle_kt_s + drift_kt * turning_s + closing_kt * banking_s + speed_kt * levelling_s;
+    kt_s / 3_600.0
 }
