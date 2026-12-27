@@ -90,10 +90,15 @@ impl<E: Equipment> Deck<E> {
     /// Has the avionics go through a frame of `dt_s` that ends now, with what is `sensed` at
     /// its end, and tells whether a step came in it. Without time they only look again, and it
     /// is no later for them than at their last step.
+    ///
+    /// For units that had power before the flight was heard of, more time has gone by than for
+    /// this program.
     pub(super) fn go_through(&mut self, mut sensed: Sensed, dt_s: f64) -> bool {
+        let before_s = self.alignment.map_or(0.0, |found| found.before_s());
         let database = self.database.as_ref();
         if dt_s <= 0.0 {
-            sensed.uptime_s = (self.uptime_s - self.pace.since_step_s()).max(0.0);
+            let ago_s = self.pace.since_step_s();
+            sensed.uptime_s = before_s + (self.uptime_s - ago_s).max(0.0);
             self.suite.step(sensed, 0.0, database);
             return true;
         }
@@ -102,7 +107,7 @@ impl<E: Equipment> Deck<E> {
         let mut has_stepped = false;
         for step in self.pace.frame(dt_s) {
             let sensed = Sensed {
-                uptime_s: (self.uptime_s - step.before_s).max(0.0),
+                uptime_s: before_s + (self.uptime_s - step.before_s).max(0.0),
                 ..sensed.clone()
             };
             self.suite.tick(sensed, &step.tick, database);

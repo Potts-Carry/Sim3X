@@ -178,7 +178,9 @@ fn the_menus_have_no_aircraft() {
     together.fly(0.2);
     let shown = together.shown();
     assert!(shown.sensed.attitude.is_some());
-    assert!(shown.sensed.uptime_s < 0.5, "{}", shown.sensed.uptime_s);
+    // In the air the power has been on for half a minute.
+    let begun_s = shown.sensed.uptime_s - 30.0;
+    assert!((0.0..0.5).contains(&begun_s), "{begun_s}");
 }
 
 /// The menu over a flight has cameras of the menus too, and the frames of the flight go on in it.

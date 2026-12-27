@@ -1,6 +1,7 @@
 //! An aircraft whose bus goes dead, with readings that stand still and look sound.
 
 use sim3x_avionics::command::{RadioCommand, TunerId};
+use sim3x_avionics::suite::afcs::AutopilotStatus;
 
 use super::*;
 
@@ -143,4 +144,36 @@ fn a_flight_that_begins_on_the_ground_begins_with_the_alignment() {
     bench.fly(0.2);
     let suite = bench.host.suite();
     assert!(suite.sensed.attitude.is_some() && !suite.status.aligning);
+}
+
+/// Whether the autopilot flies soon after its key is pushed, `seconds` into a flight.
+fn engages_after(bench: &mut Bench, seconds: f64) -> bool {
+    bench.fly(seconds);
+    bench.command(Command::Afcs(AfcsKey::Autopilot));
+    bench.fly(1.0);
+    bench.host.suite().afcs.engaged
+}
+
+#[test]
+fn an_aircraft_found_in_the_air_has_tested_its_servos_long_ago() {
+    let mut bench = Bench::new();
+    assert!(engages_after(&mut bench, 0.2), "the first flight");
+    // The aircraft is put to the other end of the world.
+    let gps = bench.sensed.gps.as_mut().unwrap();
+    gps.at = LatLon::new(46.7, 8.0);
+    bench.fly(0.2);
+    assert!(
+        !bench.host.suite().afcs.engaged,
+        "what it held is of the flight before"
+    );
+    assert!(engages_after(&mut bench, 0.2), "and the crew may engage it");
+}
+
+#[test]
+fn servos_that_lose_their_power_in_the_air_test_themselves_again() {
+    let mut bench = Bench::engaged();
+    bench.fly_at(0.0, 20.0);
+    bench.fly_at(24.0, 1.0);
+    let status = |bench: &Bench| bench.host.suite().afcs.status();
+    assert_eq!(status(&bench), AutopilotStatus::Testing);
 }

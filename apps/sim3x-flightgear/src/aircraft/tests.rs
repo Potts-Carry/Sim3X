@@ -89,11 +89,12 @@ impl Bench {
         }
     }
 
-    /// The avionics have been switched on again, and remember.
+    /// The avionics have been switched on again, and remember. In the air that was half a minute
+    /// before.
     fn is_new_flight(&self) -> bool {
         let suite = self.suite();
         assert_eq!(suite.radios.com[0].active_khz, 124_350);
-        suite.sensed.uptime_s < 1.0 && !suite.afcs.engaged
+        (30.0..31.0).contains(&suite.sensed.uptime_s) && !suite.afcs.engaged
     }
 }
 
@@ -106,7 +107,8 @@ fn before_flightgear_speaks_every_sensor_has_failed() {
     assert!((sensed.uptime_s - 3.0).abs() < 1e-6);
     bench.fly(1.0);
     let suite = bench.suite();
-    assert!((suite.sensed.uptime_s - 4.0).abs() < 0.05, "they stay on");
+    let stayed_s = suite.sensed.uptime_s - 30.0;
+    assert!((stayed_s - 4.0).abs() < 0.05, "they stay on: {stayed_s}");
     assert!((suite.flight.altitude_ft.unwrap() - 3_000.0).abs() < 30.0);
 }
 
