@@ -95,3 +95,15 @@ fn an_airport_the_directory_does_not_have_says_so() {
     crew.tap(&Act::Tab(Tabs::Waypoint, DIRECTORY));
     assert!(is_lettered(&crew, "No Directory Information"));
 }
+
+#[test]
+fn the_name_of_an_airport_keeps_its_accents() {
+    let mut crew = Crew::aboard();
+    show_page(&mut crew, Page::Waypoint);
+    crew.tap(&Act::Tab(Tabs::Waypoint, DIRECTORY));
+    let detail = crew.unit.cache.details.get_mut("KTST").unwrap();
+    let entry = detail.as_mut().unwrap().directory.as_mut().unwrap();
+    entry.name = "Dübendorf".into();
+    crew.look();
+    assert!(is_lettered(&crew, "Dübendorf (KTST)"));
+}
