@@ -163,7 +163,9 @@ fn a_simulator_that_hangs_is_told_from_one_that_stutters() {
 #[test]
 fn the_menus_have_no_aircraft() {
     let mut together = Together::with_the_autopilot();
+    together.msfs.system_event("Sim", 0);
     together.msfs.aircraft.camera = 32.0;
+    together.msfs.system_event("Sim", 1);
     together.msfs.system_event("Pause_EX1", 8);
     for _ in 0..12 {
         together.msfs.fly(0.0);
@@ -177,6 +179,29 @@ fn the_menus_have_no_aircraft() {
     let shown = together.shown();
     assert!(shown.sensed.attitude.is_some());
     assert!(shown.sensed.uptime_s < 0.5, "{}", shown.sensed.uptime_s);
+}
+
+/// The menu over a flight has cameras of the menus too, and the frames of the flight go on in it.
+/// That cost the autopilot in a session.
+#[test]
+fn the_menu_over_a_flight_changes_nothing() {
+    let mut together = Together::with_the_autopilot();
+    together.read_card();
+    let before = together.shown();
+    together.msfs.system_event("Pause_EX1", 8);
+    for camera in [29.0, 34.0] {
+        together.msfs.aircraft.camera = camera;
+        for _ in 0..20 {
+            together.msfs.fly(0.0);
+            together.wait(0.25);
+        }
+    }
+    assert_eq!(together.shown(), before);
+    together.msfs.system_event("Pause_EX1", 0);
+    together.msfs.aircraft.camera = 2.0;
+    together.fly(2.0);
+    assert!(together.host.suite().afcs.engaged);
+    assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
 }
 
 #[test]

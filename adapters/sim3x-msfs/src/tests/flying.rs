@@ -23,6 +23,10 @@ fn the_menus_are_no_flight() {
     session.take(event(101, 1));
     assert_eq!(clock(&session.take(aircraft.frame())), Some(0.0));
     let mut menu = aircraft.clone();
+    // The flight is ended, and the menus begin a simulation of their own.
+    session.take(event(101, 0));
+    assert_eq!(session.take(aircraft.frame()), News::Nothing, "ended");
+    session.take(event(101, 1));
     // The first menu, and the one of the aircraft. The simulation runs in both.
     for camera in [32.0, 12.0] {
         menu.set("CAMERA STATE", camera);
@@ -31,8 +35,36 @@ fn the_menus_are_no_flight() {
     }
     assert!(!session.is_paused(), "there is no flight to go on with");
     session.take(event(102, 0));
+    assert_eq!(session.take(menu.frame()), News::Nothing);
+    assert_eq!(
+        clock(&session.take(aircraft.frame())),
+        Some(0.0),
+        "the next"
+    );
+}
+
+/// The cameras are those a session showed, 29 for a moment on the way in and out.
+#[test]
+fn the_menu_over_a_flight_only_holds_it() {
+    let mut aircraft = Aircraft::flying();
+    let mut session = begun();
+    aircraft.set("SIMULATION TIME", 100.0);
+    session.take(aircraft.frame());
+    let mut menu = aircraft.clone();
+    session.take(event(102, 8));
+    for camera in [29.0, 34.0, 32.0, 29.0] {
+        menu.set("CAMERA STATE", camera);
+        assert_eq!(session.take(menu.frame()), News::Paused, "camera {camera}");
+        assert!(session.is_paused());
+    }
+    session.take(event(102, 0));
+    aircraft.set("SIMULATION TIME", 100.05);
+    let on = clock(&session.take(aircraft.frame())).unwrap();
+    assert!((on - 0.05).abs() < 1e-9, "it goes on where it was");
+    session.take(event(102, 8));
     session.take(event(101, 0));
-    assert_eq!(session.take(aircraft.frame()), News::Nothing, "ended");
+    assert!(!session.is_paused(), "left out of the menu");
+    assert_eq!(session.take(menu.frame()), News::Nothing);
 }
 
 #[test]

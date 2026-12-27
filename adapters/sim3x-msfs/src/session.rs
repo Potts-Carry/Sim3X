@@ -24,7 +24,8 @@ const RUNNING: u32 = 101;
 const PAUSED: u32 = 102;
 /// Aircraft are heard within this distance, metres.
 const RADIUS_M: u32 = 74_000;
-/// The cameras of the menus begin here; those before belong to a flight.
+/// The cameras of the menus begin here; those before belong to a flight. The menu over a flight
+/// that is held shows some of the same cameras as the first one, in which no flight has begun.
 const MENUS: f64 = 11.0;
 /// What comes once a second is this much later than the last frame only when frames are missing,
 /// seconds.
@@ -55,7 +56,8 @@ pub struct Session {
     orders: Vec<Order>,
     running: bool,
     paused: bool,
-    in_menu: bool,
+    /// A flight has begun, and the simulator has not ended it since.
+    in_flight: bool,
     /// Its own autopilot has the controls.
     rival: bool,
     hands: Hands,
@@ -80,7 +82,7 @@ impl Default for Session {
             orders: Vec::new(),
             running: false,
             paused: false,
-            in_menu: false,
+            in_flight: false,
             rival: false,
             hands: Hands::default(),
             moved: None,
@@ -140,11 +142,11 @@ impl Session {
         matches!(message, Message::Data(data) if data.request == FLIGHT)
     }
 
-    /// Whether the flight stands still, as the simulator has said. The menus are paused too,
-    /// but have no flight to go on with.
+    /// Whether the flight stands still, as the simulator has said, with the menu over it or
+    /// without. The menus before and after a flight are paused too, but have none to go on with.
     #[must_use]
     pub const fn is_paused(&self) -> bool {
-        self.running && self.paused && !self.in_menu
+        self.in_flight && self.paused
     }
 
     /// Whether the simulator's clock is seen to go on without a frame: it flies, and nothing is
@@ -189,7 +191,10 @@ impl Session {
         match message {
             Message::Event { event, value } => {
                 match event {
-                    RUNNING => self.running = value != 0,
+                    RUNNING => {
+                        self.running = value != 0;
+                        self.in_flight &= self.running;
+                    }
                     PAUSED => self.paused = value != 0,
                     _ => self.hands.take(event, value),
                 }
@@ -222,11 +227,15 @@ impl Session {
         };
         self.rival = flight.flag(MASTER);
         let before_s = self.clock_s.replace(clock_s);
-        self.in_menu = flight.number("CAMERA STATE").is_none_or(|at| at >= MENUS);
-        if !self.running || self.in_menu {
+        let in_menu = flight.number("CAMERA STATE").is_none_or(|at| at >= MENUS);
+        self.in_flight |= self.running && !in_menu;
+        if self.is_paused() {
+            return News::Paused;
+        }
+        if !self.running || in_menu {
             return News::Nothing;
         }
-        if self.paused || flight.flag("IS SLEW ACTIVE") {
+        if flight.flag("IS SLEW ACTIVE") {
             return News::Paused;
         }
         let after_s = before_s.map_or(0.0, |before_s| clock_s - before_s);
