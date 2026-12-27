@@ -18,6 +18,8 @@ const LEVEL_DEG: [f64; 2] = [10.0, 5.0];
 /// The alignment of the reference, and of that of the standby instrument.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Alignment {
+    /// Seconds the power had been on before the avionics heard of the flight.
+    before_s: f64,
     /// Seconds since the power came on.
     powered_s: f64,
     /// Seconds of these in which it found some of its level.
@@ -30,6 +32,7 @@ impl Alignment {
     /// The alignment as the power comes on.
     pub(super) const fn powered_up() -> Self {
         Self {
+            before_s: 0.0,
             powered_s: 0.0,
             levelled_s: 0.0,
             settling_s: 0.0,
@@ -41,10 +44,17 @@ impl Alignment {
     pub(super) const fn found(on_ground: bool) -> Self {
         let before_s = if on_ground { 0.0 } else { ALIGN_S };
         Self {
+            before_s,
             powered_s: before_s,
             levelled_s: before_s,
             settling_s: 0.0,
         }
+    }
+
+    /// Seconds the power had been on before the avionics heard of the flight. What the units test
+    /// after power comes on was over by then too.
+    pub(super) const fn before_s(&self) -> f64 {
+        self.before_s
     }
 
     /// Takes from `sensed` the attitudes that are not found yet, `dt_s` after the last time, and
